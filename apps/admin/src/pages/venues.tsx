@@ -145,6 +145,8 @@ function VenueRecord({ v, onClose, reload }: { v: VenueDetail; onClose: () => vo
       lat: String(v.lat), lng: String(v.lng), isSample: v.isSample, feedPolicy: x?.feedPolicy ?? 'OWNER_ONLY',
     },
     labels: VENUE_LABELS,
+    // Motivo é opcional ao editar o local (capa, logo…): salva direto e a janela fecha.
+    noteRequired: false,
     // A API chama de `image` o problema do arquivo anexado.
     alias: { image: 'imageData' },
     check: (d) => {
@@ -173,7 +175,10 @@ function VenueRecord({ v, onClose, reload }: { v: VenueDetail; onClose: () => vo
         note,
       );
     },
-    onSaved: reload,
+    onSaved: () => {
+      reload();
+      onClose();
+    },
   });
   const p = editor.problems;
   const upcoming = v.events.filter((e) => e.upcoming);

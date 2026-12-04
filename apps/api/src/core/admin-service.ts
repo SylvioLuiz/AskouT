@@ -855,7 +855,7 @@ export class AdminService {
   async editVenue(actor: Actor, venueId: unknown, input: AdminVenueEditInput): Promise<AdminVenueDetail> {
     this.assertAdmin(actor);
     if (typeof input !== 'object' || input === null || Array.isArray(input)) throw validationError('Dados inválidos', { venue: 'Dados do local inválidos' });
-    const reason = noteText(input.note, true);
+    const reason = noteText(input.note, false);
     const current = typeof venueId === 'string' && venueId.length > 0 && venueId.length <= 64 ? await this.deps.places.findVenue(venueId) : undefined;
     if (!current) throw notFound('Local não encontrado');
     const extra = await this.deps.admin.venueExtras(current.id);

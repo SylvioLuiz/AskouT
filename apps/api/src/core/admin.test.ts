@@ -495,10 +495,12 @@ test('números da pessoa para a gestão: só admin, contagens e último uso', as
   await rejectsWith(w.core.admin.userStats(A, 'nao-existe'), 'NOT_FOUND');
 });
 
-test('editar local pela gestão: motivo obrigatório, campos de admin e auditoria com o que mudou', async () => {
+test('editar local pela gestão: motivo opcional, campos de admin e auditoria com o que mudou', async () => {
   const { w, A, U, ana } = await setup();
   await rejectsWith(w.core.admin.editVenue(U(ana), 'v1', { name: 'X', note: 'x' }), 'FORBIDDEN');
-  await rejectsWith(w.core.admin.editVenue(A, 'v1', { name: 'Bar do Zé Novo' }), 'VALIDATION');
+  const noNote = await w.core.admin.editVenue(A, 'v1', { name: 'Bar do Zé Sem Motivo' });
+  assert.equal(noNote.name, 'Bar do Zé Sem Motivo'); // motivo é opcional
+  await w.core.admin.editVenue(A, 'v1', { name: 'Bar do Zé' });
   await rejectsWith(w.core.admin.editVenue(A, 'v1', { name: 'Bar do Zé', note: 'nada' }), 'CONFLICT');
   await rejectsWith(w.core.admin.editVenue(A, 'v1', { lat: 200, note: 'posição' }), 'VALIDATION');
   await rejectsWith(w.core.admin.editVenue(A, 'v1', { feedPolicy: 'TODOS', note: 'feed' }), 'VALIDATION');
