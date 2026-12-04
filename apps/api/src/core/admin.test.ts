@@ -782,3 +782,36 @@ test('gestão: endereço que a busca gratuita não acha com o Google sem cota ho
   w.placeSource.premiumPaused = false;
   assert.deepEqual(await w.core.admin.geocodeAddress(A, 'Av. Sem Mapa, 9'), { items: [] });
 });
+
+test('gestão: unir locais move eventos sem repetir, leva horários e capa e apaga o de origem', async () => {
+  const { w, A, U, ana } = await setup();
+  const H = 3600_000;
+  const day = Date.UTC(2026, 11, 31, 1, 0); // 31/12 22:00 em São Paulo
+  const hours = [{ open: '13:00', close: '22:00' }, null, { open: '09:00', close: '18:00' }, null, null, null, null];
+  await w.places.createVenue({ id: 'keep', name: 'Blitz Haus', address: 'R. Augusta, 657', category: 'night_club', lat: -23.5521, lng: -46.6521, isSample: false });
+  await w.places.createVenue({ id: 'gone', name: 'Blitz Haus', address: 'Rua Augusta, 657', category: null, lat: -23.5521, lng: -46.6521, isSample: false, hours, coverUrl: '/venues/gone/cover?v=1' });
+  await w.places.setVenueCover('gone', 'image/jpeg', new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]));
+  const mk = (id: string, venueId: string, title: string, startsAt: number) => w.places.createEvent({ id, venueId, title, description: null, startsAt: new Date(startsAt), endsAt: new Date(startsAt + 5 * H), kind: 'NIGHT', isFree: false, imageUrl: null, tags: [], isSample: false });
+  await mk('k1', 'keep', 'Réveillon OPEN BAR - O Maior Ano Novo da Rua Augusta', day);
+  await mk('g1', 'gone', 'RÉVEILLON', day - 22 * H + 3 * H); // 31/12 00:00 BRT: mesmo dia, título contido
+  await mk('g2', 'gone', 'FLUXO', Date.UTC(2026, 11, 18, 3, 0));
+  await mk('g3', 'gone', 'HIGH', Date.UTC(2026, 11, 26, 3, 0));
+  await rejectsWith(w.core.admin.mergeVenues(U(ana), { fromId: 'gone', intoId: 'keep', note: 'x' }), 'FORBIDDEN');
+  await rejectsWith(w.core.admin.mergeVenues(A, { fromId: 'gone', intoId: 'gone', note: 'x' }), 'VALIDATION');
+  await rejectsWith(w.core.admin.mergeVenues(A, { fromId: 'gone', intoId: 'keep' }), 'VALIDATION');
+  await rejectsWith(w.core.admin.mergeVenues(A, { fromId: 'nao-existe', intoId: 'keep', note: 'x' }), 'NOT_FOUND');
+  // Com seguidor no local de origem: recusa e não apaga nada.
+  await w.places.followVenue(ana, 'gone', w.clock.now());
+  await rejectsWith(w.core.admin.mergeVenues(A, { fromId: 'gone', intoId: 'keep', note: 'x' }), 'CONFLICT');
+  assert.ok(await w.places.findVenue('gone'));
+  await w.places.unfollowVenue(ana, 'gone');
+  const r = await w.core.admin.mergeVenues(A, { fromId: 'gone', intoId: 'keep', note: 'duplicado do Hunter' });
+  assert.deepEqual([r.moved, r.skipped], [2, 1]);
+  assert.equal(await w.places.findVenue('gone'), undefined);
+  assert.deepEqual((await w.places.listVenueEvents('keep')).map((e) => e.title).sort(), ['FLUXO', 'HIGH', 'Réveillon OPEN BAR - O Maior Ano Novo da Rua Augusta']);
+  const kept = await w.places.findVenue('keep');
+  assert.deepEqual(kept?.hours?.[2], { open: '09:00', close: '18:00' }, 'horário levado');
+  assert.ok(kept?.coverUrl && kept.coverUrl.includes('/venues/keep/cover'), 'capa levada');
+  assert.ok(await w.places.findVenueCover('keep'));
+  assert.equal(kept?.category, 'night_club', 'o que o destino já tinha fica');
+});

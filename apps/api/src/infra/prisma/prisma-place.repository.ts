@@ -264,6 +264,21 @@ export class PrismaPlaceRepository implements PlaceRepository {
     return res.count > 0;
   }
 
+  async moveVenueEvents(fromVenueId: string, toVenueId: string, eventIds: string[]): Promise<number> {
+    if (!isUuid(fromVenueId) || !isUuid(toVenueId) || eventIds.length === 0 || !eventIds.every(isUuid)) return 0;
+    const [moved] = await this.prisma.$transaction([
+      this.prisma.placeEvent.updateMany({ where: { id: { in: eventIds }, venueId: fromVenueId }, data: { venueId: toVenueId } }),
+      this.prisma.hunterEventLink.updateMany({ where: { eventId: { in: eventIds }, venueId: fromVenueId }, data: { venueId: toVenueId } }),
+    ]);
+    return moved.count;
+  }
+
+  async deleteVenue(venueId: string): Promise<boolean> {
+    if (!isUuid(venueId)) return false;
+    const res = await this.prisma.venue.deleteMany({ where: { id: venueId } });
+    return res.count > 0;
+  }
+
   async deleteEvent(venueId: string, eventId: string) {
     if (!isUuid(venueId) || !isUuid(eventId)) return false;
     const res = await this.prisma.placeEvent.deleteMany({ where: { id: eventId, venueId } });

@@ -166,25 +166,30 @@ export interface ActionSpec {
   /** Pede também uma data (AAAA-MM-DD), com valor inicial opcional. */
   dateLabel?: string;
   dateInitial?: string;
-  run: (note: string, date: string) => Promise<unknown>;
+  /** Pede para escolher uma opção (ex.: o local que fica); a escolha chega como terceiro argumento de `run`. */
+  choiceLabel?: string;
+  choices?: { value: string; label: string }[];
+  run: (note: string, date: string, choice: string) => Promise<unknown>;
 }
 
 /** Confirma uma ação da gestão, com motivo opcional ou obrigatório. Os motivos ficam na auditoria. */
 export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');
   const [date, setDate] = useState(spec.dateInitial ?? '');
+  const [choice, setChoice] = useState('');
+  const choiceId = useId();
   const dateId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const noteId = useId();
-  const missing = (spec.noteRequired === true && note.trim() === '') || (spec.dateLabel !== undefined && date === '');
+  const missing = (spec.noteRequired === true && note.trim() === '') || (spec.dateLabel !== undefined && date === '') || (spec.choiceLabel !== undefined && choice === '');
 
   async function confirm() {
     if (missing || busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      await spec.run(note.trim(), date);
+      await spec.run(note.trim(), date, choice);
       window.dispatchEvent(new Event(CHANGED_EVENT));
       onDone();
       onClose();
@@ -197,6 +202,23 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onCl
   return (
     <Modal title={spec.title} onClose={onClose}>
       {spec.description ? <div className="modal__body">{spec.description}</div> : null}
+      {spec.choiceLabel ? (
+        <div className="field">
+          <label htmlFor={choiceId}>{spec.choiceLabel}</label>
+          {spec.choices && spec.choices.length > 0 ? (
+            <select id={choiceId} value={choice} onChange={(e) => setChoice(e.target.value)} autoFocus>
+              <option value="">Escolha…</option>
+              {spec.choices.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <p className="muted small">Nenhum outro local na lista. Busque pelo nome para o outro aparecer junto e tente de novo.</p>
+          )}
+        </div>
+      ) : null}
       {spec.dateLabel ? (
         <div className="field">
           <label htmlFor={dateId}>{spec.dateLabel}</label>

@@ -3,7 +3,7 @@ import { api, appUrl, venueMediaUrl } from '../api.ts';
 import { VENUE_COVER, VENUE_LOGO, resizeImage } from '../image.ts';
 import { useAsync, useDebounced } from '../hooks.ts';
 import { CLAIM_LABEL, EVENT_KIND_LABEL, FEED_POLICY_LABEL, formatDate, formatDateTime, formatEventWhen, plural } from '../labels.ts';
-import type { FeedPolicy, GeocodeHit, GoogleSuggestion, VenueDetail } from '../types.ts';
+import type { FeedPolicy, GeocodeHit, GoogleSuggestion, VenueDetail, VenueRow } from '../types.ts';
 import { ActionDialog, Badge, Loadable, Modal, PageHead, Pager, SearchBox, SortTh } from '../ui.tsx';
 import { useSort } from '../sort.ts';
 import type { ActionSpec } from '../ui.tsx';
@@ -356,6 +356,24 @@ function VenueRecord({ v, onClose, reload }: { v: VenueDetail; onClose: () => vo
   );
 }
 
+function mergeAction(from: VenueRow, others: VenueRow[]): ActionSpec {
+  return {
+    title: `Unir ${from.name} a outro local`,
+    description: (
+      <p>
+        Os eventos de <strong>{from.name}</strong> ({from.address ?? 'sem endereço'}) vão para o local escolhido, sem repetir o que já existe no mesmo dia. Horários, descrição, Instagram, capa e logo vão junto, só onde o escolhido está sem eles. Depois <strong>{from.name}</strong> é apagado, e isso não tem como desfazer. Não une se ele tiver responsável, seguidores, equipe ou atividade.
+      </p>
+    ),
+    confirmLabel: 'Unir e apagar este local',
+    danger: true,
+    noteLabel: 'Motivo',
+    noteRequired: true,
+    choiceLabel: 'Local que fica',
+    choices: others.map((o) => ({ value: o.id, label: `${o.name} · ${o.address ?? 'sem endereço'} · ${plural(o.eventsCount, 'evento', 'eventos')}` })),
+    run: (note, _date, choice) => api.mergeVenues(from.id, choice, note),
+  };
+}
+
 function removeOwnerAction(id: string, name: string, username: string): ActionSpec {
   return {
     title: `Tirar o responsável de ${name}`,
@@ -700,6 +718,11 @@ export function VenuesPage() {
                       <button type="button" className="btn btn--small" onClick={() => setOpenId(v.id)}>
                         Detalhes
                       </button>{' '}
+                      {!v.owner ? (
+                        <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => setAction(mergeAction(v, list.data?.items.filter((o) => o.id !== v.id) ?? []))}>
+                          Unir a outro
+                        </button>
+                      ) : null}{' '}
                       {v.owner ? (
                         <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => setAction(removeOwnerAction(v.id, v.name, v.owner?.username ?? ''))}>
                           Tirar responsável

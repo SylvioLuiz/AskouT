@@ -308,6 +308,14 @@ export class AdminController {
     return this.core.admin.postDetail(actor, id);
   }
 
+  /** Une o local `:id` ao local `intoId` (`{intoId, note}`): move os eventos, leva horários e capa e apaga o `:id`. */
+  @Post('venues/:id/merge')
+  @HttpCode(200)
+  mergeVenues(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.admin.mergeVenues(actor, { fromId: id, intoId: b.intoId, note: b.note });
+  }
+
   @Delete('venues/:id/owner')
   removeOwner(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     return this.core.admin.removeVenueOwner(actor, id, asBody(body).note);

@@ -877,6 +877,60 @@ export class AdminService {
     return this.venueDetail(actor, current.id);
   }
 
+  /**
+   * Une dois locais: passa os eventos de `fromId` para `intoId` (sem repetir o evento que já existe no mesmo dia com título
+   * parecido), leva horários, descrição, Instagram, capa e logo só se o destino estiver sem eles, e apaga `fromId`.
+   * Recusa se o local de origem tem responsável, seguidores, equipe, pedidos de dono ou atividade (posts, check-ins, stories,
+   * conversas, ofertas, impulsionamentos): isso não é movido, então apagar perderia dados.
+   */
+  async mergeVenues(actor: Actor, input: { fromId?: unknown; intoId?: unknown; note?: unknown }): Promise<{ moved: number; skipped: number; venue: AdminVenueDetail }> {
+    this.assertAdmin(actor);
+    const note = noteText(input.note, true);
+    const idOf = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length <= 64 ? v : undefined);
+    const fromId = idOf(input.fromId);
+    const intoId = idOf(input.intoId);
+    if (!fromId || !intoId) throw validationError('Dados inválidos', { intoId: 'Escolha o local que fica' });
+    if (fromId === intoId) throw validationError('Dados inválidos', { intoId: 'Escolha outro local' });
+    const { places } = this.deps;
+    const from = await places.findVenue(fromId);
+    const into = await places.findVenue(intoId);
+    if (!from || !into) throw notFound('Local não encontrado');
+    const extras = await this.deps.admin.venueExtras(from.id);
+    const followers = await places.countVenueFollowers(from.id);
+    const c = extras?.counts;
+    const busy = from.ownerId ? 'tem responsável' : followers > 0 ? 'tem seguidores' : (extras?.managers.length ?? 0) > 0 ? 'tem equipe' : (extras?.claims.length ?? 0) > 0 ? 'tem pedidos de dono'
+      : c && (c.checkins || c.posts || c.feedPosts || c.stories || c.conversations || c.offers || c.boosts) ? 'tem posts, check-ins, stories, conversas, ofertas ou impulsionamentos' : undefined;
+    if (busy) throw conflict(`Não dá para unir: o local de origem ${busy}, e isso não é movido. Resolva isso antes ou una na outra direção`);
+
+    const dayOf = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const kept = await places.listVenueEvents(into.id);
+    const contained = (a: string, b: string) => a.length >= 4 && b.length >= 4 && (a.includes(b) || b.includes(a));
+    const mine = await places.listVenueEvents(from.id);
+    const isTwin = (e: (typeof mine)[number]) => kept.some((t) => dayOf(t.startsAt) === dayOf(e.startsAt) && contained(venueNameKey(t.title), venueNameKey(e.title)));
+    const toMove = mine.filter((e) => !isTwin(e));
+    const moved = toMove.length > 0 ? await places.moveVenueEvents(from.id, into.id, toMove.map((e) => e.id)) : 0;
+
+    // Cadastro: só o que o destino não tem.
+    const profile: VenueProfileInput = {};
+    if (!(Array.isArray(into.hours) && into.hours.some((d) => d)) && Array.isArray(from.hours) && from.hours.some((d) => d)) profile.hours = from.hours;
+    if (!into.description && from.description) profile.description = from.description;
+    if (!into.instagram && from.instagram) profile.instagram = from.instagram;
+    const dataUrl = (m: { mime: string; data: Uint8Array }) => `data:${m.mime};base64,${Buffer.from(m.data).toString('base64')}`;
+    if (!into.coverUrl && from.coverUrl) {
+      const bytes = await places.findVenueCover(from.id);
+      if (bytes) profile.imageData = dataUrl(bytes); else if (from.coverUrl.startsWith('https://')) profile.imageUrl = from.coverUrl;
+    }
+    if (!into.logoUrl && from.logoUrl) {
+      const bytes = await places.findVenueLogo(from.id);
+      if (bytes) profile.logoData = dataUrl(bytes); else if (from.logoUrl.startsWith('https://')) profile.logoUrl = from.logoUrl;
+    }
+    if (Object.keys(profile).length > 0) await this.venues.adminUpdateProfile(into.id, profile);
+
+    if (!(await places.deleteVenue(from.id))) throw notFound('Local não encontrado');
+    await this.log(actor.userId, 'VENUES_MERGED', 'VENUE', into.id, `${note ?? ''} (unido a partir de ${from.name} [${from.id}]: ${moved} evento(s) movido(s), ${mine.length - toMove.length} repetido(s) descartado(s))`.slice(0, 400), { targetLabel: into.name });
+    return { moved, skipped: mine.length - toMove.length, venue: await this.venueDetail(actor, into.id) };
+  }
+
   /** Tira o responsável de um local (ele volta a poder ser reivindicado). */
   async removeVenueOwner(actor: Actor, venueId: unknown, note: unknown): Promise<{ removed: true }> {
     this.assertAdmin(actor);

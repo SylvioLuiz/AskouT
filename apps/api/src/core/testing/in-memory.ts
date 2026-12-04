@@ -1964,6 +1964,23 @@ export class InMemoryPlaceRepository implements PlaceRepository {
     return true;
   }
 
+  async moveVenueEvents(fromVenueId: string, toVenueId: string, eventIds: string[]) {
+    let moved = 0;
+    for (const id of eventIds) {
+      const e = this.events.get(id);
+      if (e && e.venueId === fromVenueId && this.venues.has(toVenueId)) { this.events.set(id, { ...e, venueId: toVenueId }); moved += 1; }
+    }
+    return moved;
+  }
+
+  async deleteVenue(venueId: string) {
+    if (!this.venues.delete(venueId)) return false;
+    for (const [id, e] of [...this.events]) if (e.venueId === venueId) { this.events.delete(id); this.covers.delete(id); }
+    this.venueCovers.delete(venueId);
+    this.venueLogos.delete(venueId);
+    return true;
+  }
+
   async deleteEvent(venueId: string, eventId: string) {
     const current = this.events.get(eventId);
     if (!current || current.venueId !== venueId) return false;

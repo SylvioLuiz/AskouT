@@ -717,6 +717,10 @@ export interface PlaceRepository {
   listVenuesManagedBy(userId: string): Promise<VenueRecord[]>;
   /** Convites ainda sem resposta feitos à pessoa. */
   listVenueManagerInvites(userId: string): Promise<{ venue: VenueRecord; record: VenueManagerRecord }[]>;
+  /** Passa eventos de um local para outro (o vínculo com o Hunter vai junto). Devolve quantos moveu. */
+  moveVenueEvents(fromVenueId: string, toVenueId: string, eventIds: string[]): Promise<number>;
+  /** Apaga o local e o que depende dele (eventos, capa, logo, vínculos). false se não existia. */
+  deleteVenue(venueId: string): Promise<boolean>;
   /** Todos os eventos do local (passados também), do mais novo para o mais antigo. */
   listVenueEvents(venueId: string): Promise<PlaceEventRecord[]>;
   /** Troca os campos editáveis; false se o evento não é do local. */
