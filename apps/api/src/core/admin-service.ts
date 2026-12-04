@@ -986,7 +986,7 @@ export class AdminService {
    * Cria o local a partir do perfil que o Hunter guarda no banco dele (nome, endereço, posição e foto), sem consultar o
    * Google. Mesma identidade (`hunter:ID`) ou mesmo nome a menos de 250 m: devolve o existente em vez de duplicar.
    */
-  async hunterVenueCreate(input: { hunterId?: unknown; name?: unknown; address?: unknown; category?: unknown; lat?: unknown; lng?: unknown; imageData?: unknown }): Promise<{ created: boolean; venue: { id: string; name: string } }> {
+  async hunterVenueCreate(input: { hunterId?: unknown; name?: unknown; address?: unknown; category?: unknown; lat?: unknown; lng?: unknown; imageData?: unknown; hours?: unknown }): Promise<{ created: boolean; venue: { id: string; name: string } }> {
     if (typeof input.hunterId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(input.hunterId)) throw validationError('Dados inválidos', { hunterId: 'Identificador do Hunter inválido' });
     const key = `hunter:${input.hunterId}`;
     const linked = await this.deps.places.findVenueByExternalKey(key);
@@ -998,7 +998,7 @@ export class AdminService {
       if (twin) return { created: false, venue: twin };
     }
     const image = input.imageData === undefined || input.imageData === null || input.imageData === '' ? {} : { imageData: input.imageData };
-    const venue = await this.createVenueFrom(null, { name: input.name, address: input.address, category: input.category, lat: input.lat, lng: input.lng, ...image }, 'painel do Hunter, com dados do banco do Hunter', key);
+    const venue = await this.createVenueFrom(null, { name: input.name, address: input.address, category: input.category, lat: input.lat, lng: input.lng, ...image, ...(input.hours === undefined || input.hours === null ? {} : { hours: input.hours }) }, 'painel do Hunter, com dados do banco do Hunter', key);
     return { created: true, venue };
   }
 
@@ -1077,7 +1077,7 @@ export class AdminService {
   private async checkNewVenue(input: AdminVenueCreateInput): Promise<{ record: VenueRecord; profile: VenueProfileInput; isSample: boolean; feedPolicy: FeedPolicy; located: 'SHEET' | 'FREE' | 'GOOGLE'; duplicate?: { id: string; name: string } }> {
     const id = this.deps.ids.next();
     const blank: VenueRecord = { id, name: '', address: null, category: null, lat: 0, lng: 0, isSample: false, ownerId: null };
-    const profile: VenueProfileInput = { name: input.name ?? '', address: input.address, category: input.category, description: input.description, imageUrl: input.imageUrl, imageData: input.imageData, logoUrl: input.logoUrl, logoData: input.logoData, instagram: input.instagram };
+    const profile: VenueProfileInput = { name: input.name ?? '', address: input.address, category: input.category, description: input.description, imageUrl: input.imageUrl, imageData: input.imageData, logoUrl: input.logoUrl, logoData: input.logoData, hours: input.hours, instagram: input.instagram };
     const checked = this.venues.checkProfileForAdmin(blank, profile);
     const isSample = flagOf(input.isSample, false, 'isSample');
     const feedPolicy = feedPolicyOf(input.feedPolicy, 'OWNER_ONLY');
@@ -1108,8 +1108,8 @@ export class AdminService {
   /** Grava um local já conferido: cadastro, descrição/imagens/Instagram e os campos da gestão. */
   private async saveNewVenue(c: { record: VenueRecord; profile: VenueProfileInput; isSample: boolean; feedPolicy: FeedPolicy }): Promise<void> {
     await this.deps.places.createVenue(c.record);
-    const { description, imageUrl, imageData, logoUrl, logoData, instagram } = c.profile;
-    const extra: VenueProfileInput = { description, imageUrl, imageData, logoUrl, logoData, instagram };
+    const { description, imageUrl, imageData, logoUrl, logoData, instagram, hours } = c.profile;
+    const extra: VenueProfileInput = { description, imageUrl, imageData, logoUrl, logoData, instagram, hours };
     if (Object.values(extra).some((v) => v !== undefined && v !== null && v !== '')) await this.venues.adminUpdateProfile(c.record.id, extra);
     await this.deps.admin.updateVenueAdminFields(c.record.id, { lat: c.record.lat, lng: c.record.lng, isSample: c.isSample, feedPolicy: c.feedPolicy });
   }

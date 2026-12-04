@@ -97,7 +97,7 @@ export class HunterServiceController {
   async venueCreate(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
     this.auth(authorization);
     const b = asBody(body);
-    return this.core.admin.hunterVenueCreate({ hunterId: b.hunterId, name: b.name, address: b.address, category: b.category, lat: b.lat, lng: b.lng, imageData: b.imageData });
+    return this.core.admin.hunterVenueCreate({ hunterId: b.hunterId, name: b.name, address: b.address, category: b.category, lat: b.lat, lng: b.lng, imageData: b.imageData, hours: b.hours });
   }
 
   /** Cria o local a partir de um lugar do Google (ou devolve o que já existe, sem duplicar). */

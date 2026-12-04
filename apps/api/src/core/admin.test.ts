@@ -745,6 +745,11 @@ test('painel do Hunter: cria o local com os dados do banco do Hunter (foto inclu
   assert.deepEqual(await w.core.admin.hunterVenueCreate(input), { created: false, venue: first.venue }, 'mesma identidade do Hunter: devolve o existente');
   const twin = await w.core.admin.hunterVenueCreate({ ...input, hunterId: 'h-outro' });
   assert.deepEqual([twin.created, twin.venue.id], [false, first.venue.id], 'mesmo nome a menos de 250 m: não duplica');
+  const hours = [{ open: '12:00', close: '23:00' }, null, { open: '17:00', close: '05:00' }, { open: '17:00', close: '05:00' }, { open: '17:00', close: '05:00' }, { open: '17:00', close: '06:00' }, { open: '12:00', close: '06:00' }];
+  const withHours = await w.core.admin.hunterVenueCreate({ hunterId: 'h-horas', name: 'Casa das Horas', address: 'Rua A, 1', lat: -22.9, lng: -43.2, hours });
+  assert.equal(withHours.created, true);
+  assert.deepEqual((await w.places.findVenue(withHours.venue.id))?.hours?.[2], { open: '17:00', close: '05:00' }, 'o horário é gravado na criação');
+  await rejectsWith(w.core.admin.hunterVenueCreate({ hunterId: 'h-horas2', name: 'Casa Torta', address: 'Rua B, 2', lat: -21.9, lng: -42.2, hours: [{ open: '12:00', close: '23:00' }] }), 'VALIDATION');
   await rejectsWith(w.core.admin.hunterVenueCreate({ ...input, hunterId: 'x/y' }), 'VALIDATION');
   await rejectsWith(w.core.admin.hunterVenueCreate({ ...input, hunterId: 'h-img', name: 'Outro Lugar', imageData: 'data:image/png;base64,AAAA' }), 'VALIDATION');
 });

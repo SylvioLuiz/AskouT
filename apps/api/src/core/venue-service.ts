@@ -786,6 +786,8 @@ export class VenueService {
     const cover = resolveImage({ url: input.imageUrl, data: input.imageData }, venue.coverUrl ?? null, `/venues/${venue.id}/cover`, VENUE_COVER_MAX_BYTES, '250 KB', () => '(foto enviada)');
     const logo = resolveImage({ url: input.logoUrl, data: input.logoData }, venue.logoUrl ?? null, `/venues/${venue.id}/logo`, VENUE_LOGO_MAX_BYTES, '125 KB', () => '(logo enviada)', { url: 'logoUrl', data: 'logoData' });
     const instagram = input.instagram === undefined ? (venue.instagram ?? null) : instagramHandle(input.instagram);
+    // Horário inválido recusa já na conferência, antes de gravar qualquer coisa.
+    if (input.hours !== undefined) parseHours(input.hours);
     return { name, address, category, description, coverUrl: cover.url, logoUrl: logo.url, instagram };
   }
 
