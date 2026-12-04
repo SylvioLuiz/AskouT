@@ -754,6 +754,11 @@ test('painel do Hunter: cria o local com os dados do banco do Hunter (foto inclu
   assert.deepEqual(await w.core.admin.hunterVenueHours(first.venue.id, hours), { applied: true });
   assert.deepEqual((await w.places.findVenue(first.venue.id))?.hours?.[5], { open: '17:00', close: '06:00' });
   assert.deepEqual(await w.core.admin.hunterVenueHours(first.venue.id, [null, null, null, null, null, null, null]), { applied: false });
+  // Duplicidade: nome contido no outro, ali perto, devolve o que já existe em vez de criar outro.
+  const base = await w.core.admin.hunterVenueCreate({ hunterId: 'h-blitz1', name: 'Blitz Haus', address: 'Rua Augusta, 657', lat: -23.5505, lng: -46.6520 });
+  const dup = await w.core.admin.hunterVenueCreate({ hunterId: 'h-blitz2', name: 'Blitz Haus Club', address: 'Rua Augusta, 657', lat: -23.5506, lng: -46.6521 });
+  assert.equal(dup.created, false);
+  assert.equal(dup.venue.id, base.venue.id);
   // Foto do site: preenche local sem capa; com capa já cadastrada não troca.
   const semFoto = await w.core.admin.hunterVenueCreate({ hunterId: 'h-semfoto', name: 'Casa Sem Foto', address: 'Rua C, 3', lat: -21.8, lng: -42.1 });
   assert.deepEqual(await w.core.admin.hunterVenueCover(semFoto.venue.id, png), { applied: true });

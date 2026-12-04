@@ -165,6 +165,8 @@ export interface AdminVenueImportResult {
 export const VENUE_IMPORT_MAX_ROWS = 200;
 /** Mesmo nome a menos disto é o mesmo local. */
 const VENUE_DUPLICATE_RADIUS_M = 250;
+/** Mesmo nome exato a menos disto também é o mesmo local. */
+const VENUE_DUPLICATE_WIDE_RADIUS_M = 3000;
 
 /** Nome comparável: sem acento, maiúscula, pontuação e espaços. */
 const venueNameKey = (name: string) => fold(name).replace(/[^a-z0-9]/g, '');
@@ -1088,8 +1090,15 @@ export class AdminService {
   private async findDuplicateVenue(name: string, lat: number, lng: number): Promise<{ id: string; name: string } | undefined> {
     const key = venueNameKey(name);
     if (!key) return undefined;
-    const near = await this.deps.places.searchVenues(name, { lat, lng }, VENUE_DUPLICATE_RADIUS_M, 20);
-    const hit = near.find((r) => venueNameKey(r.venue.name) === key);
+    // Perto (250 m): nome igual ou um contido no outro ("Blitz Haus" e "Blitz Haus Club").
+    const near = await this.deps.places.searchVenues('', { lat, lng }, VENUE_DUPLICATE_RADIUS_M, 50);
+    const contained = (k: string) => key.length >= 4 && k.length >= 4 && (k.includes(key) || key.includes(k));
+    let hit = near.find((r) => venueNameKey(r.venue.name) === key) ?? near.find((r) => contained(venueNameKey(r.venue.name)));
+    // Um pouco mais longe (o pino do mapa nem sempre cai em cima da porta): só nome igual.
+    if (!hit) {
+      const wide = await this.deps.places.searchVenues('', { lat, lng }, VENUE_DUPLICATE_WIDE_RADIUS_M, 100);
+      hit = wide.find((r) => venueNameKey(r.venue.name) === key);
+    }
     return hit ? { id: hit.venue.id, name: hit.venue.name } : undefined;
   }
 
