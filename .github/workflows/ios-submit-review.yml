@@ -1,0 +1,31 @@
+# Envia uma build do TestFlight para a revisão da Apple. Só roda à mão: Actions → "iOS → Enviar para revisão" → Run workflow.
+name: iOS → Enviar para revisão
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: 'Versão (ex. 1.0.11)', required: true }
+      build: { description: 'Número da build no TestFlight', required: true }
+      notes: { description: 'O que há de novo', required: false, default: 'Correção de estabilidade na abertura do app.' }
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Enviar
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          VERSION: ${{ inputs.version }}
+          BUILD: ${{ inputs.build }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/asc"
+          printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
+          ASC_KEY_PATH="$RUNNER_TEMP/asc/AuthKey.p8" node .github/scripts/ios-submit-review.mjs
+      - name: Apagar a chave
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"
