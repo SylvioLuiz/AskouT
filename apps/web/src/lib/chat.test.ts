@@ -269,8 +269,8 @@ test('formatWhenCard: dia na primeira linha, horário na segunda (redondo abrevi
   const { formatWhenCard } = await import('./chat.ts');
   const now = new Date(2026, 11, 3, 22, 0);
   const at = (d: number, h: number, m = 0) => new Date(2026, 11, d, h, m).toISOString();
-  assert.deepEqual(formatWhenCard(at(4, 12), at(4, 16), now), { day: 'Amanhã, 4 de Dez', time: '12h às 16h' });
-  assert.deepEqual(formatWhenCard(at(4, 13, 30), at(4, 17, 30), now), { day: 'Amanhã, 4 de Dez', time: '13:30 às 17:30' });
+  assert.deepEqual(formatWhenCard(at(4, 12), at(4, 16), now), { day: 'Amanhã', time: '12h às 16h' });
+  assert.deepEqual(formatWhenCard(at(4, 13, 30), at(4, 17, 30), now), { day: 'Amanhã', time: '13:30 às 17:30' });
   assert.deepEqual(formatWhenCard(at(5, 12), at(5, 17, 30), now), { day: '5 de Dez', time: '12h às 17:30' });
   assert.deepEqual(formatWhenCard(at(3, 23), null, new Date(2026, 11, 3, 10, 0)), { day: 'Hoje, 3 de Dez', time: '23h' });
   assert.equal(formatWhenCard(null, null, now).time, '');

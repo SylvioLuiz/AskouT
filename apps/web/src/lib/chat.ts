@@ -73,7 +73,7 @@ function dayMonthCap(d: Date): string {
 }
 
 /**
- * Data e horário do card do evento em duas linhas: `day` ("Amanhã, 5 de Dez" ou "5 de Dez") e `time` ("12h às 16h",
+ * Data e horário do card do evento em duas linhas: `day` ("Amanhã", "Hoje, 3 de Dez" ou "5 de Dez") e `time` ("12h às 16h",
  * "13:30 às 17:30"). Quando o evento já passou ou está em andamento, a primeira linha traz o aviso e a segunda o que sobra.
  */
 export function formatWhenCard(startsAt: string | null, endsAt: string | null, now: Date): { day: string; time: string } {
@@ -87,7 +87,7 @@ export function formatWhenCard(startsAt: string | null, endsAt: string | null, n
   if (start.getTime() <= now.getTime()) return { day: t('Agora'), time: hasEnd ? t('até {time}', { time: shortClock(end) }) : '' };
   const diff = -dayDiff(start, now);
   const date = dayMonthCap(start);
-  const day = diff === 0 ? `${t('Hoje')}, ${date}` : diff === 1 ? `${t('Amanhã')}, ${date}` : date;
+  const day = diff === 0 ? `${t('Hoje')}, ${date}` : diff === 1 ? t('Amanhã') : date;
   if (!hasEnd) return { day, time: shortClock(start) };
   const span = Math.abs(dayDiff(end, start));
   return { day, time: span > 1 ? t('{a} até {day}', { a: shortClock(start), day: dayMonthCap(end) }) : t('{a} às {b}', { a: shortClock(start), b: shortClock(end) }) };
