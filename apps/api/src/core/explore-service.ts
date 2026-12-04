@@ -17,6 +17,9 @@ export const EXPLORE_SEARCH_RADIUS_M = 1_000_000;
 export const EXPLORE_MAX_OFFSET = 2000;
 export const EXPLORE_MAX_SPAN_DAYS = 62;
 export const EXPLORE_DEFAULT_SPAN_DAYS = 30;
+/** Feed da Home (locais seguidos): olha mais à frente e traz mais eventos, para os de daqui a semanas não ficarem de fora. */
+export const FOLLOWED_SPAN_DAYS = 90;
+export const FOLLOWED_LIMIT = 40;
 export const EXPLORE_QUERY_MAX = 80;
 /** Mínimo de letras para gastar uma busca paga no Google. */
 const GOOGLE_SEARCH_MIN_CHARS = 3;
@@ -180,8 +183,8 @@ export class ExploreService {
     const venueIds = await this.deps.places.listFollowedVenueIds(actorId);
     if (venueIds.length === 0) return { events: [] };
     const from = this.deps.clock.now();
-    const to = new Date(from.getTime() + EXPLORE_DEFAULT_SPAN_DAYS * DAY_MS);
-    const found = await this.deps.places.searchEvents({ from, to, venueIds, limit: 10 });
+    const to = new Date(from.getTime() + FOLLOWED_SPAN_DAYS * DAY_MS);
+    const found = await this.deps.places.searchEvents({ from, to, venueIds, limit: FOLLOWED_LIMIT });
     return { events: found.map((r) => toEventItem(r.event, r.venue, null)) };
   }
 

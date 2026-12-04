@@ -294,6 +294,15 @@ test('feed: eventos de quem o bar segue aparecem para quem segue, só os que ain
   assert.deepEqual((await w.core.explore.followedEvents(bia)).events, []);
 });
 
+test('feed: evento de daqui a semanas aparece mesmo com muitos eventos próximos', async () => {
+  const { w, dono, ana } = await setup();
+  const now = w.clock.now().getTime();
+  await w.core.venues.follow(ana, 'v1');
+  for (let i = 1; i <= 12; i++) await w.core.venues.createEvent(dono, 'v1', { title: `Perto ${i}`, kind: 'SHOW', startsAt: new Date(now + i * H).toISOString(), endsAt: new Date(now + (i + 1) * H).toISOString(), isFree: true });
+  await w.core.venues.createEvent(dono, 'v1', { title: 'Mais pra frente', kind: 'SHOW', startsAt: new Date(now + 16 * 24 * H).toISOString(), endsAt: new Date(now + 16 * 24 * H + 3 * H).toISOString(), isFree: true });
+  assert.ok((await w.core.explore.followedEvents(ana)).events.some((e) => e.title === 'Mais pra frente'));
+});
+
 test('ranking de frequentadores: conta presença em eventos que já começaram, respeita privacidade e bloqueio', async () => {
   const { w, ana, bia } = await setup();
   const u = await w.signUpMany('caio', 'dedo');
