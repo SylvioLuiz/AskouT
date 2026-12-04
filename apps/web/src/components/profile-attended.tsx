@@ -31,7 +31,7 @@ export function OriginTag({ origin }: { origin?: EventOrigin }) {
 }
 
 /** Cartão de um evento em que a pessoa confirmou presença. `action` é a opção da dona (tirar ou mostrar no perfil), que aparece ao segurar o cartão. */
-export function GoingTile({ event, action }: { event: AttendedEvent; action?: { label: string; aria: string; busy: boolean; run: () => void } }) {
+export function GoingTile({ event, action, note }: { event: Pick<AttendedEvent, 'id' | 'title' | 'kind' | 'startsAt' | 'endsAt' | 'imageUrl'> & Partial<Pick<AttendedEvent, 'origin' | 'private'>>; note?: string; action?: { label: string; aria: string; busy: boolean; run: () => void } }) {
   const [failed, setFailed] = useState(false);
   const image = failed ? null : safeImage(event.imageUrl);
   const menu = useTileMenu(action !== undefined);
@@ -45,6 +45,7 @@ export function GoingTile({ event, action }: { event: AttendedEvent; action?: { 
           <span className="ptile__tags">
             <OriginTag origin={event.origin} />
             {event.private ? <span className="tag">{t('Privado')}</span> : null}
+            {note ? <span className="tag">{note}</span> : null}
           </span>
         </span>
       </Link>

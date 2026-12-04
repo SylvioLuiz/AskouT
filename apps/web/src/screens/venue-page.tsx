@@ -21,6 +21,7 @@ import { kindLabel, safeImage } from '../lib/explore.ts';
 import { resizePostPhoto } from '../lib/image.ts';
 import type { FeedSettings, VenueEvent, VenueProfile } from '../lib/types.ts';
 import { Feed } from '../components/feed.tsx';
+import { GoingTile } from '../components/profile-attended.tsx';
 import { policyNote } from '../lib/feed.ts';
 import { DAY_LONG, VENUE_ADDRESS_MAX, VENUE_CATEGORY_MAX, VENUE_DESCRIPTION_MAX, VENUE_NAME_MAX, VENUE_POST_CAPTION_MAX, VENUE_POST_PHOTOS_MAX, applyToAll, daysSummary, draftFromProfile, friendsWentLabel, hoursLines, openStatus, profileBody, profileProblem } from '../lib/venue-profile.ts';
 import type { VenueProfileDraft } from '../lib/venue-profile.ts';
@@ -246,6 +247,22 @@ export function VenueHero({ venue, now, onShare, preview = false }: { venue: Ven
       </dl>
       {google && !coverFailed ? <p className="vhero__credit">{t('Foto:')} {venue.photoAuthor ? `${venue.photoAuthor} · ` : ''}Google</p> : null}
     </header>
+  );
+}
+
+/** Eventos do local em duas colunas, com o mesmo cartão (foto + título + quando) do perfil pessoal. */
+function EventTiles({ events, label, goingNote }: { events: Array<VenueEvent & { goingCount?: number }>; label: string; goingNote?: boolean }) {
+  const tiles = events.map((e) => (
+    <GoingTile key={e.id} event={e} {...(goingNote && e.goingCount ? { note: e.goingCount === 1 ? t('1 pessoa foi') : t('{n} pessoas foram', { n: e.goingCount }) } : {})} />
+  ));
+  return (
+    <div className="pgrid" aria-label={label}>
+      {[tiles.filter((_, i) => i % 2 === 0), tiles.filter((_, i) => i % 2 === 1)].map((column, index) => (
+        <ul className="pgrid__col" key={index}>
+          {column}
+        </ul>
+      ))}
+    </div>
   );
 }
 
@@ -712,20 +729,12 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
           {v.upcomingEvents.length === 0 ? (
             <EmptyState title={t('Nenhum evento marcado')}>{t('Quando o local divulgar eventos, eles aparecem aqui.')}</EmptyState>
           ) : (
-            <ul className="vagenda" aria-label={t('Próximos eventos')}>
-              {v.upcomingEvents.map((e) => (
-                <AgendaRow key={e.id} event={e} now={now} />
-              ))}
-            </ul>
+            <EventTiles events={v.upcomingEvents} label={t('Próximos eventos')} />
           )}
           {v.pastEvents && v.pastEvents.length > 0 ? (
             <section className="vpast">
               <h2 className="vpast__title">{t('Já rolou aqui')}</h2>
-              <ul className="vagenda" aria-label={t('Já rolou aqui')}>
-                {v.pastEvents.map((e) => (
-                  <AgendaRow key={e.id} event={e} now={now} goingCount={e.goingCount} />
-                ))}
-              </ul>
+              <EventTiles events={v.pastEvents} label={t('Já rolou aqui')} goingNote />
             </section>
           ) : null}
         </>

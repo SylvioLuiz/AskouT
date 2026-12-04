@@ -802,6 +802,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Já rolou aqui": "Ya pasó aquí",
   " · 1 pessoa foi": " · 1 persona fue",
   " · {n} pessoas foram": " · {n} personas fueron",
+  "1 pessoa foi": "1 persona fue",
+  "{n} pessoas foram": "{n} personas fueron",
   "Atualizando…": "Actualizando…",
   "Criado por @{username}": "Creado por @{username}",
   "Pelo que você curte e pelos seus amigos": "Según lo que te gusta y tus amigos",

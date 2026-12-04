@@ -867,6 +867,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Já rolou aqui": "Already happened here",
   " · 1 pessoa foi": " · 1 person went",
   " · {n} pessoas foram": " · {n} people went",
+  "1 pessoa foi": "1 person went",
+  "{n} pessoas foram": "{n} people went",
   "Criado por @{username}": "Created by @{username}",
   "Pelo que você curte e pelos seus amigos": "Based on what you like and your friends",
   "Pedido enviado para {label}": "Request sent to {label}",
