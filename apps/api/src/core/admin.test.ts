@@ -736,6 +736,19 @@ test('painel do Hunter: busca no Google e cria o local sem duplicar (auditoria c
   await rejectsWith(w.core.admin.hunterGoogleCreate({ placeId: 'nao/valido' }), 'VALIDATION');
 });
 
+test('painel do Hunter: cria o local com os dados do banco do Hunter (foto inclusa), sem Google e sem duplicar', async () => {
+  const { w } = await setup();
+  const png = 'data:image/png;base64,' + Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]).toString('base64');
+  const input = { hunterId: 'h-tokyo', name: 'Tokyo 東京', address: 'Av. Paulista, 1', category: 'bar', lat: -23.56, lng: -46.65, imageData: png };
+  const first = await w.core.admin.hunterVenueCreate(input);
+  assert.equal(first.created, true);
+  assert.deepEqual(await w.core.admin.hunterVenueCreate(input), { created: false, venue: first.venue }, 'mesma identidade do Hunter: devolve o existente');
+  const twin = await w.core.admin.hunterVenueCreate({ ...input, hunterId: 'h-outro' });
+  assert.deepEqual([twin.created, twin.venue.id], [false, first.venue.id], 'mesmo nome a menos de 250 m: não duplica');
+  await rejectsWith(w.core.admin.hunterVenueCreate({ ...input, hunterId: 'x/y' }), 'VALIDATION');
+  await rejectsWith(w.core.admin.hunterVenueCreate({ ...input, hunterId: 'h-img', name: 'Outro Lugar', imageData: 'data:image/png;base64,AAAA' }), 'VALIDATION');
+});
+
 test('gestão: endereço que a busca gratuita não acha com o Google sem cota hoje diz o motivo', async () => {
   const { w, A } = await setup();
   w.placeSource.premiumSearch = false;

@@ -90,6 +90,16 @@ export class HunterServiceController {
     return this.core.admin.hunterGoogleSearch({ text: q.q, lat: q.lat, lng: q.lng });
   }
 
+  /** Cria o local com os dados que o Hunter guarda (nome, endereço, posição e foto), sem Google; devolve o que já existe, sem duplicar. */
+  @Public()
+  @Post('venues')
+  @HttpCode(200)
+  async venueCreate(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
+    this.auth(authorization);
+    const b = asBody(body);
+    return this.core.admin.hunterVenueCreate({ hunterId: b.hunterId, name: b.name, address: b.address, category: b.category, lat: b.lat, lng: b.lng, imageData: b.imageData });
+  }
+
   /** Cria o local a partir de um lugar do Google (ou devolve o que já existe, sem duplicar). */
   @Public()
   @Post('google/venues')

@@ -982,6 +982,26 @@ export class AdminService {
     return { created: true, venue };
   }
 
+  /**
+   * Cria o local a partir do perfil que o Hunter guarda no banco dele (nome, endereço, posição e foto), sem consultar o
+   * Google. Mesma identidade (`hunter:ID`) ou mesmo nome a menos de 250 m: devolve o existente em vez de duplicar.
+   */
+  async hunterVenueCreate(input: { hunterId?: unknown; name?: unknown; address?: unknown; category?: unknown; lat?: unknown; lng?: unknown; imageData?: unknown }): Promise<{ created: boolean; venue: { id: string; name: string } }> {
+    if (typeof input.hunterId !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(input.hunterId)) throw validationError('Dados inválidos', { hunterId: 'Identificador do Hunter inválido' });
+    const key = `hunter:${input.hunterId}`;
+    const linked = await this.deps.places.findVenueByExternalKey(key);
+    if (linked) return { created: false, venue: { id: linked.id, name: linked.name } };
+    const lat = typeof input.lat === 'string' ? Number(input.lat) : input.lat;
+    const lng = typeof input.lng === 'string' ? Number(input.lng) : input.lng;
+    if (typeof input.name === 'string' && typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng)) {
+      const twin = await this.findDuplicateVenue(input.name.trim(), lat, lng);
+      if (twin) return { created: false, venue: twin };
+    }
+    const image = input.imageData === undefined || input.imageData === null || input.imageData === '' ? {} : { imageData: input.imageData };
+    const venue = await this.createVenueFrom(null, { name: input.name, address: input.address, category: input.category, lat: input.lat, lng: input.lng, ...image }, 'painel do Hunter, com dados do banco do Hunter', key);
+    return { created: true, venue };
+  }
+
   private async searchGoogleVenues(text: unknown, center: { lat: number; lng: number } | undefined): Promise<{ available: boolean; items: GoogleVenueHit[] }> {
     if (typeof text !== 'string' || text.trim().length < 3) throw validationError('Dados inválidos', { text: 'Escreva pelo menos 3 letras para buscar' });
     const source = this.deps.placeSource;
@@ -1106,7 +1126,7 @@ export class AdminService {
 
   /** Confere e grava um local novo da gestão; `origin` vai para a auditoria (cadastro manual, busca no Google…). */
   /** `actor` nulo: criado pelo sistema (painel do Hunter); a auditoria registra como SYSTEM. */
-  private async createVenueFrom(actor: Actor | null, input: AdminVenueCreateInput, origin: string): Promise<{ id: string; name: string }> {
+  private async createVenueFrom(actor: Actor | null, input: AdminVenueCreateInput, origin: string, extKey?: string): Promise<{ id: string; name: string }> {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) throw validationError('Dados inválidos', { venue: 'Dados do local inválidos' });
     const reason = noteText(input.note, false);
     let googleKey: string | undefined;
@@ -1119,6 +1139,7 @@ export class AdminService {
     const c = await this.checkNewVenue(input);
     if (c.duplicate) throw conflict(`Já existe “${c.duplicate.name}” com esse nome a menos de ${VENUE_DUPLICATE_RADIUS_M} m`);
     if (googleKey) c.record.externalKey = googleKey;
+    else if (extKey) c.record.externalKey = extKey;
     await this.saveNewVenue(c);
     const where = (googleKey ? 'a partir do Google; ' : '') + (c.located === 'SHEET' ? 'posição informada' : c.located === 'FREE' ? 'posição pelo endereço (OpenStreetMap)' : 'posição pelo endereço (Google)');
     await this.log(actor?.userId ?? null, 'VENUE_CREATED', 'VENUE', c.record.id, `${reason ? `${reason} ` : ''}(${origin}; ${where})`.slice(0, 400), {
