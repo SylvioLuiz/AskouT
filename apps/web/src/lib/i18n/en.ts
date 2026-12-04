@@ -1509,6 +1509,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Respondeu ao seu story": "Replied to your story",
   "Até {time}": "Until {time}",
   "Até {day} às {time}": "Until {day} at {time}",
+  "{a} às {b}": "{a} to {b}",
+  "{a} até {day}": "{a} until {day}",
   "Agora": "Now",
   "Respondendo a {name}": "Replying to {name}",
   "Responder": "Reply",

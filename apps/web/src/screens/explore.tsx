@@ -20,7 +20,7 @@ import { useThemes } from '../lib/use-themes.ts';
 import { isLiveNow, liveFirst } from '../lib/live-events.ts';
 import { LiveTag } from '../components/live-tag.tsx';
 import { useAsync, useDebounced, useTitle } from '../hooks.ts';
-import { formatRating, formatWhen, } from '../lib/chat.ts';
+import { formatRating, formatWhen, formatWhenCard } from '../lib/chat.ts';
 import { toApiError } from '../lib/errors.ts';
 import {
   KINDS,
@@ -137,7 +137,7 @@ function ListEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
             </p>
           ) : null}
           {event.author ? <p className="evcard__author">{t('Criado por @{username}', { username: event.author.username })}</p> : null}
-          <p className="evcard__when">{formatWhen(event.startsAt, event.endsAt, now)}</p>
+          <EventWhen event={event} now={now} />
           {event.goingCount !== undefined ? <p className="evcard__hot">{t('{n} confirmados agora', { n: event.goingCount })}</p> : null}
           {event.distanceM !== null ? <p className="evcard__dist">{t('a {distance}', { distance: formatDistance(event.distanceM) })}</p> : null}
         </div>
@@ -148,6 +148,17 @@ function ListEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
 }
 
 /** Prévia que aparece enquanto o card é segurado: um mini "evento aberto". Não recebe toques (soltar o dedo fecha). */
+/** Data e horário do card em duas linhas: "Amanhã, 5 de Dez" e, embaixo, "12h às 16h". */
+function EventWhen({ event, now }: { event: ExploreEvent; now: Date }) {
+  const w = formatWhenCard(event.startsAt, event.endsAt, now);
+  return (
+    <p className="evcard__when">
+      <span className="evcard__day">{w.day}</span>
+      {w.time ? <span className="evcard__time">{w.time}</span> : null}
+    </p>
+  );
+}
+
 function EventPreview({ event, now }: { event: ExploreEvent; now: Date }) {
   const image = safeImage(event.imageUrl);
   const where = [event.venue.name, (event.venue.address ?? '').split(',')[0]?.trim()].filter(Boolean).join(' · ');

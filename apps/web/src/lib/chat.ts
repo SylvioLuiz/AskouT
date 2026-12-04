@@ -62,6 +62,37 @@ export function formatWhen(startsAt: string | null, endsAt: string | null, now: 
   return t('{day} às {time}{until}', { day, time: clock.format(start), until });
 }
 
+/** Hora curta: "12h" quando é redonda, "13:30" quando não é. */
+export function shortClock(d: Date): string {
+  return d.getMinutes() === 0 ? `${d.getHours()}h` : clock.format(d);
+}
+
+/** "5 de Dez" (mês com inicial maiúscula, sem ponto). */
+function dayMonthCap(d: Date): string {
+  return dayMonth.format(d).replace(/\./g, '').replace(/(?<![\p{L}])(?!de(?![\p{L}]))\p{L}/gu, (c) => c.toUpperCase());
+}
+
+/**
+ * Data e horário do card do evento em duas linhas: `day` ("Amanhã, 5 de Dez" ou "5 de Dez") e `time` ("12h às 16h",
+ * "13:30 às 17:30"). Quando o evento já passou ou está em andamento, a primeira linha traz o aviso e a segunda o que sobra.
+ */
+export function formatWhenCard(startsAt: string | null, endsAt: string | null, now: Date): { day: string; time: string } {
+  const text = formatWhen(startsAt, endsAt, now);
+  if (startsAt === null) return { day: text, time: '' };
+  const start = new Date(startsAt);
+  if (Number.isNaN(start.getTime())) return { day: text, time: '' };
+  const end = endsAt === null ? undefined : new Date(endsAt);
+  const hasEnd = end !== undefined && !Number.isNaN(end.getTime());
+  if ((hasEnd && end.getTime() <= now.getTime()) || (!hasEnd && now.getTime() - start.getTime() > 86_400_000)) return { day: text, time: '' };
+  if (start.getTime() <= now.getTime()) return { day: t('Agora'), time: hasEnd ? t('até {time}', { time: shortClock(end) }) : '' };
+  const diff = -dayDiff(start, now);
+  const date = dayMonthCap(start);
+  const day = diff === 0 ? `${t('Hoje')}, ${date}` : diff === 1 ? `${t('Amanhã')}, ${date}` : date;
+  if (!hasEnd) return { day, time: shortClock(start) };
+  const span = Math.abs(dayDiff(end, start));
+  return { day, time: span > 1 ? t('{a} até {day}', { a: shortClock(start), day: dayMonthCap(end) }) : t('{a} às {b}', { a: shortClock(start), b: shortClock(end) }) };
+}
+
 /** "a 1,2 km de você · 800 m de Bia" */
 export function formatDistances(item: Pick<SuggestionItem, 'distanceFromMeM' | 'distanceFromThemM'>, otherName: string): string {
   return t('a {me} de você · {them} de {otherName}', { me: formatDistance(item.distanceFromMeM), them: formatDistance(item.distanceFromThemM), otherName });

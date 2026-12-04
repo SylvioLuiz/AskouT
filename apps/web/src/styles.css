@@ -8058,3 +8058,6 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .emojipanel__tabs { position: sticky; top: -6px; z-index: 1; margin-top: -6px; padding-top: 6px; background: var(--surface); grid-column: 1 / -1; display: flex; gap: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--line); margin-bottom: 2px; }
 .emojipanel__tab { flex: 1; min-height: 32px; border: 0; border-radius: 10px; background: transparent; color: var(--muted, var(--ink)); font: inherit; font-weight: 600; cursor: pointer; }
 .emojipanel__tab--on { background: var(--brand-soft); color: var(--ink); }
+
+/* Card do evento: dia na primeira linha, horário na de baixo. */
+.evcard__when .evcard__day, .evcard__when .evcard__time { display: block; }
