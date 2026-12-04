@@ -54,9 +54,12 @@ export function countTags(events: PlaceEventRecord[], prefix: string, limit: num
   return [...counts.entries()].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || (a.tag < b.tag ? -1 : 1)).slice(0, limit);
 }
 
-/** Só letras e números, sem acento: "What's Bar" e "whats bar" viram "whatsbar". */
+/**
+ * Só letras e números, sem acento: "What's Bar" e "whats bar" viram "whatsbar". O "y" vale como "i", porque o mesmo nome
+ * se escreve das duas formas ("Tokyo" e "Tokio", "Mayara" e "Maiara"). O SQL da busca de locais faz a mesma troca.
+ */
 export function compactName(text: string): string {
-  return fold(text).replace(/[^a-z0-9]/g, '');
+  return fold(text).replace(/y/g, 'i').replace(/[^a-z0-9]/g, '');
 }
 
 /** O nome contém o que foi digitado, ignorando acento, maiúsculas, pontuação e espaços. */

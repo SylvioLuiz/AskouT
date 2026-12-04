@@ -10,3 +10,9 @@ test('busca de local ignora acento, maiúscula, pontuação e espaços', () => {
   assert.ok(!nameMatches('Bar do Zé', 'whats'));
   assert.equal(compactName("What's Bar!"), 'whatsbar');
 });
+
+test('busca de local: "y" e "i" valem o mesmo (Tokio acha Tokyo)', () => {
+  assert.ok(nameMatches('Tokyo 東 京', 'tokio'));
+  assert.ok(nameMatches('Tokio Bar', 'tokyo'));
+  assert.equal(compactName('Tokyo'), compactName('Tokio'));
+});

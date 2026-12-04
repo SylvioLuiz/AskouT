@@ -365,12 +365,12 @@ export class PrismaPlaceRepository implements PlaceRepository {
           center
             ? await this.prisma.$queryRaw<{ id: string }[]>`
                 SELECT id FROM "Venue"
-                WHERE regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñý', 'aaaaaaeeeeiiiiooooouuuucny'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
+                WHERE regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
                 ORDER BY power(lat - ${center.lat}, 2) + power((lng - ${center.lng}) * ${cosLat}, 2)
                 LIMIT ${PREFILTER_CAP}`
             : await this.prisma.$queryRaw<{ id: string }[]>`
                 SELECT id FROM "Venue"
-                WHERE regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñý', 'aaaaaaeeeeiiiiooooouuuucny'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
+                WHERE regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
                 LIMIT ${PREFILTER_CAP}`
         ).map((r) => r.id)
       : undefined;
