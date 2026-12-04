@@ -248,7 +248,7 @@ export type { PostedEventsPage, PostedEventView } from './profile-event-service.
 export type { EventCardView } from './event-card.ts';
 export { BlockService } from './block-service.ts';
 export { FollowService } from './follow-service.ts';
-export type { ConnectionsPage, FollowResult } from './follow-service.ts';
+export type { ConnectionsPage, FollowResult, FollowedVenue, FollowedVenuesPage } from './follow-service.ts';
 export { ReferralService, REFERRAL_BADGE_THRESHOLD } from './referral-service.ts';
 export { BadgeService, BADGE_IDS, ORGANIZER_MIN_GUESTS, REGULAR_MIN_EVENTS, NOW_MIN_PEOPLE } from './badge-service.ts';
 export type { BadgeId, ProfileBadgeView } from './badge-service.ts';

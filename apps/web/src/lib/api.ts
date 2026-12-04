@@ -63,6 +63,7 @@ import type {
   Slot,
   SlotInput,
   ConnectionsPage,
+  FollowedVenuesPage,
   EventKind,
   EventPage,
   EventInvite,
@@ -427,6 +428,8 @@ export function createApi(deps: ApiDeps) {
       request<ConnectionsPage>('GET', `/users/${id(userId)}/followers${connectionsQuery(page, q)}`),
     following: (userId: string, page?: PageRequest, q?: string) =>
       request<ConnectionsPage>('GET', `/users/${id(userId)}/following${connectionsQuery(page, q)}`),
+    /** Locais que a pessoa segue (aba Locais de Seguindo). */
+    followingVenues: (userId: string, page?: PageRequest) => request<FollowedVenuesPage>('GET', `/users/${id(userId)}/following-venues${connectionsQuery(page, undefined)}`),
     mutualFriends: (userId: string) => request<{ items: PublicProfile[]; total: number }>('GET', `/users/${id(userId)}/mutual-friends`),
     followRequests: (page?: PageRequest) =>
       request<ConnectionsPage>('GET', `/me/follow-requests${pageQuery(page)}`),

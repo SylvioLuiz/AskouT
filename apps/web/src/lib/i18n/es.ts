@@ -3935,4 +3935,7 @@ export const ES: Readonly<Record<string, string>> = {
   "A nova data já é a atual ({date})": "La nueva fecha ya es la actual ({date})",
   "Escolher a nova data": "Elegir la nueva fecha",
   "Ainda sem nova data": "Aún sin nueva fecha",
+  "Locais não seguem pessoas": "Los lugares no siguen a personas",
+  "Quem segue este perfil são pessoas. Os locais que ele segue estão em Seguindo.": "Quienes siguen este perfil son personas. Los lugares que sigue están en Siguiendo.",
+  "Não segue nenhum local ainda": "Aún no sigue ningún lugar",
 };

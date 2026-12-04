@@ -34,6 +34,23 @@ export interface ConnectionsPage {
   offset: number;
 }
 
+/** Local que a pessoa segue, como a lista do perfil mostra. */
+export interface FollowedVenue {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+}
+
+export interface FollowedVenuesPage {
+  items: FollowedVenue[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 const USER_NOT_FOUND = 'Usuário não encontrado';
 
 export class FollowService {
@@ -118,6 +135,24 @@ export class FollowService {
 
   listFollowing(viewerId: string, targetId: string, page?: Partial<Page>, query?: unknown): Promise<ConnectionsPage> {
     return this.listConnections(viewerId, targetId, 'following', page, query);
+  }
+
+  /**
+   * Locais que a pessoa segue (aba "Locais" de Seguindo). Mesma regra de quem pode ver as conexões:
+   * perfil privado só para quem segue com aprovação. Local que sumiu fica de fora.
+   */
+  async listFollowedVenues(viewerId: string, targetId: string, pageInput?: Partial<Page>): Promise<FollowedVenuesPage> {
+    const target = await this.requireVisibleTarget(viewerId, targetId);
+    if (viewerId !== targetId && target.isPrivate) {
+      const viewerFollows = await this.deps.follows.get(viewerId, targetId);
+      if (viewerFollows?.status !== 'ACCEPTED') throw forbidden('Esta conta é privada');
+    }
+    const page = normalizePage(pageInput);
+    const ids = await this.deps.places.listFollowedVenueIds(targetId);
+    const venues = (await Promise.all(ids.map((id) => this.deps.places.findVenue(id)))).filter((v): v is NonNullable<typeof v> => v !== undefined);
+    venues.sort((a, b) => a.name.localeCompare(b.name, 'pt-BR') || a.id.localeCompare(b.id));
+    const items = venues.slice(page.offset, page.offset + page.limit).map((v) => ({ id: v.id, name: v.name, category: v.category ?? null, address: v.address ?? null, logoUrl: v.logoUrl ?? null, coverUrl: v.coverUrl ?? null }));
+    return { items, total: venues.length, ...page };
   }
 
   /** Solicitações pendentes recebidas pelo próprio usuário. */

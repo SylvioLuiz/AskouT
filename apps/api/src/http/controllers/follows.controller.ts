@@ -48,6 +48,11 @@ export class FollowsController {
     return this.core.follows.listFollowing(actor.userId, userId, { limit: parseIntParam(limit), offset: parseIntParam(offset) }, q);
   }
 
+  @Get('users/:userId/following-venues')
+  followingVenues(@CurrentActor() actor: Actor, @Param('userId', uuid()) userId: string, @Query('limit') limit: unknown, @Query('offset') offset: unknown) {
+    return this.core.follows.listFollowedVenues(actor.userId, userId, { limit: parseIntParam(limit), offset: parseIntParam(offset) });
+  }
+
   @Get('users/:userId/mutual-friends')
   mutualFriends(@CurrentActor() actor: Actor, @Param('userId', uuid()) userId: string) {
     return this.core.follows.mutualFriends(actor.userId, userId);

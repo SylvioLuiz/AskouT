@@ -3934,4 +3934,7 @@ export const EN: Readonly<Record<string, string>> = {
   "A nova data já é a atual ({date})": "The new date is already set ({date})",
   "Escolher a nova data": "Pick the new date",
   "Ainda sem nova data": "No new date yet",
+  "Locais não seguem pessoas": "Venues don't follow people",
+  "Quem segue este perfil são pessoas. Os locais que ele segue estão em Seguindo.": "People are the ones who follow this profile. The venues they follow are under Following.",
+  "Não segue nenhum local ainda": "Doesn't follow any venue yet",
 };

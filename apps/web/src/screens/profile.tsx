@@ -22,7 +22,8 @@ import { toApiError } from '../lib/errors.ts';
 import type { ApiError } from '../lib/errors.ts';
 import { formatCount, pluralize } from '../lib/format.ts';
 import { hasIncomingRequest, profileAction, relationNote } from '../lib/relations.ts';
-import type { ConnectionsPage } from '../lib/types.ts';
+import type { ConnectionsPage, FollowedVenuesPage } from '../lib/types.ts';
+import { VenueLogo } from '../components/venue-logo.tsx';
 import { FOLLOW_HINT, safeStorage, takeFirstFollowHint } from '../lib/hints.ts';
 import { Link, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
@@ -363,8 +364,66 @@ export function ProfileScreen({ username }: { username: string }) {
 
 const PAGE_SIZE = 30;
 
+/** Aba Locais de Seguidores/Seguindo: seguindo = locais que a pessoa segue; seguidores = nenhum (local não segue pessoa). */
+function VenuesTab({ userId, direction }: { userId: string; direction: 'followers' | 'following' }) {
+  const [page, setPage] = useState<FollowedVenuesPage | undefined>();
+  const [error, setError] = useState<ApiError | undefined>();
+  const [loading, setLoading] = useState(false);
+
+  async function load(offset: number) {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const next = await api.followingVenues(userId, { limit: PAGE_SIZE, offset });
+      setPage((current) => (offset === 0 || !current ? next : { ...next, items: [...current.items, ...next.items] }));
+    } catch (failure) {
+      setError(toApiError(failure));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    setPage(undefined);
+    if (direction === 'following') void load(0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId, direction]);
+
+  if (direction === 'followers') return <EmptyState title={t('Locais não seguem pessoas')}>{t('Quem segue este perfil são pessoas. Os locais que ele segue estão em Seguindo.')}</EmptyState>;
+  if (error) return error.code === 'FORBIDDEN' || error.code === 'NOT_FOUND' ? <EmptyState title={t('Você não pode ver esta lista')}>{t('Só quem segue este perfil privado, com aprovação, vê as conexões.')}</EmptyState> : <ErrorState message={error.message} onRetry={() => void load(page?.items.length ?? 0)} />;
+  if (!page) return loading ? <Loading /> : null;
+  if (page.items.length === 0) return <EmptyState title={t('Não segue nenhum local ainda')} />;
+  const hasMore = page.items.length < page.total;
+  return (
+    <>
+      <p className="muted">{pluralize(page.total, 'local', 'locais')}</p>
+      <ul className="list">
+        {page.items.map((venue) => (
+          <li key={venue.id} className="person">
+            <Link to={`/bares/${encodeURIComponent(venue.id)}`} className="person__link">
+              <VenueLogo name={venue.name} logoUrl={venue.logoUrl} size={44} />
+              <span className="person__body">
+                <span className="person__name">{venue.name}</span>
+                {venue.category || venue.address ? <span className="person__handle">{[venue.category, venue.address].filter(Boolean).join(' · ')}</span> : null}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {hasMore ? (
+        <div className="more">
+          <Button variant="secondary" loading={loading} onClick={() => load(page.items.length)}>
+            {t('Carregar mais')}
+          </Button>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 export function ConnectionsScreen({ username, direction }: { username: string; direction: 'followers' | 'following' }) {
   const view = useAsync(() => api.getProfile(username), [username]);
+  const [tab, setTab] = useState<'people' | 'venues'>('people');
   const [page, setPage] = useState<ConnectionsPage | undefined>();
   const [error, setError] = useState<ApiError | undefined>();
   const [loading, setLoading] = useState(false);
@@ -413,22 +472,32 @@ export function ConnectionsScreen({ username, direction }: { username: string; d
   if (view.error) return <NotFoundProfile error={view.error} onRetry={view.reload} />;
 
   const hasMore = page ? page.items.length < page.total && page.items.length > 0 : false;
+  const peopleTab = tab === 'people';
 
   return (
     <>
       <PageHead title={title} back={back} subtitle={`@${username}`} />
-      {error ? (
+      <div className="segtabs segtabs--fill" role="tablist" aria-label={title}>
+        <button type="button" role="tab" aria-selected={tab === 'people'} className="segtabs__tab" onClick={() => setTab('people')}>
+          {t('Pessoas')}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === 'venues'} className="segtabs__tab" onClick={() => setTab('venues')}>
+          {t('Locais')}
+        </button>
+      </div>
+      {tab === 'venues' && userId ? <VenuesTab userId={userId} direction={direction} /> : null}
+      {peopleTab && error ? (
         error.code === 'FORBIDDEN' || error.code === 'NOT_FOUND' ? (
           <EmptyState title={t('Você não pode ver esta lista')}>{t('Só quem segue este perfil privado, com aprovação, vê as conexões.')}</EmptyState>
         ) : (
           <ErrorState message={error.message} onRetry={() => void load(page?.items.length ?? 0)} />
         )
       ) : null}
-      {(unfilteredTotal ?? 0) > 0 || query ? <PeopleSearch value={query} onChange={setQuery} /> : null}
-      {!page && loading ? <Loading /> : null}
-      {page && page.items.length === 0 && term ? <EmptyState title={t('Ninguém encontrado')}>{t('Confira o nome ou o @ digitado.')}</EmptyState> : null}
-      {page && page.items.length === 0 && !term ? <EmptyState title={direction === 'followers' ? t('Ninguém segue este perfil ainda') : t('Não segue ninguém ainda')} /> : null}
-      {page && page.items.length > 0 ? (
+      {peopleTab && ((unfilteredTotal ?? 0) > 0 || query) ? <PeopleSearch value={query} onChange={setQuery} /> : null}
+      {peopleTab && !page && loading ? <Loading /> : null}
+      {peopleTab && page && page.items.length === 0 && term ? <EmptyState title={t('Ninguém encontrado')}>{t('Confira o nome ou o @ digitado.')}</EmptyState> : null}
+      {peopleTab && page && page.items.length === 0 && !term ? <EmptyState title={direction === 'followers' ? t('Ninguém segue este perfil ainda') : t('Não segue ninguém ainda')} /> : null}
+      {peopleTab && page && page.items.length > 0 ? (
         <>
           <p className="muted">{term ? pluralize(page.total, t('resultado'), t('resultados')) : pluralize(page.total, direction === 'followers' ? 'seguidor' : 'pessoa', direction === 'followers' ? 'seguidores' : 'pessoas')}</p>
           <ul className="list">

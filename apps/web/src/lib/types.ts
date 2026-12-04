@@ -158,6 +158,22 @@ export interface SignupStarted {
   resendAvailableAt: string;
 }
 
+export interface FollowedVenue {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+}
+
+export interface FollowedVenuesPage {
+  items: FollowedVenue[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
 export interface ConnectionsPage {
   items: PublicProfile[];
   total: number;

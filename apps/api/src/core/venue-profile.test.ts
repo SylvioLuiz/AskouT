@@ -430,3 +430,14 @@ test('check-in vale mais que presença confirmada no ranking e entra em "amigos 
   await w.core.follows.unfollow(ana, caio);
   assert.deepEqual((await rank(bia)).map((r) => r[0]), ['dedo', 'ana', 'bia']);
 });
+
+test('perfil: locais que a pessoa segue aparecem na aba Locais, respeitando conta privada', async () => {
+  const { w, ana, bia } = await setup();
+  await w.core.venues.follow(ana, 'v1');
+  const mine = await w.core.follows.listFollowedVenues(bia, ana);
+  assert.equal(mine.total, 1);
+  assert.equal(mine.items[0]?.id, 'v1');
+  assert.deepEqual((await w.core.follows.listFollowedVenues(ana, bia)).items, []);
+  await w.core.venues.unfollow(ana, 'v1');
+  assert.equal((await w.core.follows.listFollowedVenues(bia, ana)).total, 0);
+});
