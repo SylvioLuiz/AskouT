@@ -20,6 +20,8 @@ import { t } from '../lib/i18n/index.ts';
 import { useWideDesktop } from '../lib/use-desktop.ts';
 
 const FOR_YOU_AFTER_EVENTS = 15;
+/** Quantos cartazes de evento a Home desenha por vez: centenas de uma vez estouram a memória da tela do app no iPhone (fica recarregando). */
+const EVENTS_PAGE = 15;
 
 export function HomeScreen() {
   useTitle(t('Home'));
@@ -29,6 +31,8 @@ export function HomeScreen() {
   const flashOn = flash.data?.active === true;
   const followed = useAsync(() => api.followedEvents(), []);
   const followedEvents = followed.data?.events ?? [];
+  const [eventsShown, setEventsShown] = useState(EVENTS_PAGE);
+  const visibleEvents = followedEvents.slice(0, eventsShown);
   // "Para você" entra depois do 15º evento; com menos eventos que isso, continua no meio dos posts.
   const forYouInEvents = followedEvents.length >= FOR_YOU_AFTER_EVENTS;
   const sponsored = useAsync(() => api.sponsoredEvents(), []);
@@ -106,13 +110,18 @@ export function HomeScreen() {
             </h2>
           </div>
           <ul className="evposters">
-            {followedEvents.map((event, i) => (
+            {visibleEvents.map((event, i) => (
               <Fragment key={event.id}>
                 <EventCard event={event} now={now} poster />
                 {i === FOR_YOU_AFTER_EVENTS - 1 ? <li className="evposters__insert"><ForYou reloadKey={String(feedKey)} /></li> : null}
               </Fragment>
             ))}
           </ul>
+          {followedEvents.length > eventsShown ? (
+            <div className="section__more" style={{ display: 'flex', justifyContent: 'center', marginTop: 12 }}>
+              <button type="button" className="btn btn--quiet" onClick={() => setEventsShown((n) => n + EVENTS_PAGE)}>{t('Ver mais eventos')}</button>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
