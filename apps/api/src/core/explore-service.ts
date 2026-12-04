@@ -17,9 +17,10 @@ export const EXPLORE_SEARCH_RADIUS_M = 1_000_000;
 export const EXPLORE_MAX_OFFSET = 2000;
 export const EXPLORE_MAX_SPAN_DAYS = 62;
 export const EXPLORE_DEFAULT_SPAN_DAYS = 30;
-/** Feed da Home (locais seguidos): olha mais à frente e traz mais eventos, para os de daqui a semanas não ficarem de fora. */
-export const FOLLOWED_SPAN_DAYS = 90;
-export const FOLLOWED_LIMIT = 40;
+/** Feed da Home (locais seguidos): traz todos os eventos dos locais seguidos, também os de daqui a semanas. */
+export const FOLLOWED_SPAN_DAYS = 365;
+/** Sem corte prático: todos os eventos dos locais seguidos que ainda não acabaram (o teto só protege o servidor). */
+export const FOLLOWED_LIMIT = 500;
 export const EXPLORE_QUERY_MAX = 80;
 /** Mínimo de letras para gastar uma busca paga no Google. */
 const GOOGLE_SEARCH_MIN_CHARS = 3;

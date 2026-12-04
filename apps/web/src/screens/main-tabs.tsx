@@ -4,7 +4,7 @@ import { api } from '../client.ts';
 import { useUser } from '../auth.tsx';
 import { ForYou } from '../components/for-you.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { agendaEvents, nextPlan, planWhenLabel } from '../lib/agenda.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import { PullRefresh } from '../components/pull-refresh.tsx';
@@ -19,6 +19,8 @@ import { EventCard } from './explore.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { useWideDesktop } from '../lib/use-desktop.ts';
 
+const FOR_YOU_AFTER_EVENTS = 15;
+
 export function HomeScreen() {
   useTitle(t('Home'));
   const user = useUser();
@@ -27,6 +29,8 @@ export function HomeScreen() {
   const flashOn = flash.data?.active === true;
   const followed = useAsync(() => api.followedEvents(), []);
   const followedEvents = followed.data?.events ?? [];
+  // "Para você" entra depois do 15º evento; com menos eventos que isso, continua no meio dos posts.
+  const forYouInEvents = followedEvents.length >= FOR_YOU_AFTER_EVENTS;
   const sponsored = useAsync(() => api.sponsoredEvents(), []);
   const sponsoredEvents = sponsored.data?.events ?? [];
   const now = new Date();
@@ -102,8 +106,11 @@ export function HomeScreen() {
             </h2>
           </div>
           <ul className="evposters">
-            {followedEvents.map((event) => (
-              <EventCard key={event.id} event={event} now={now} poster />
+            {followedEvents.map((event, i) => (
+              <Fragment key={event.id}>
+                <EventCard event={event} now={now} poster />
+                {i === FOR_YOU_AFTER_EVENTS - 1 ? <li className="evposters__insert"><ForYou reloadKey={String(feedKey)} /></li> : null}
+              </Fragment>
             ))}
           </ul>
         </section>
@@ -128,7 +135,7 @@ export function HomeScreen() {
       {/* Sem título: o normal da página inicial são os posts de quem você segue. Só as recomendações ("Para você") têm título. */}
       <section className="section" aria-label={t('Posts de quem você segue')}>
         {/* Na página inicial, os posts seguem o desenho dos eventos: nome de quem postou em cima, ações embaixo. */}
-        <PostList dateRail enter poster={false} load={(offset, before) => api.homeFeed({ limit: 6, offset }, before)} emptyTitle={t('Ainda não há posts')} emptyHint={t('Seus posts e os de quem você segue aparecem aqui.')} inject={wide ? [{ after: 2, node: <ForYou reloadKey={String(feedKey)} /> }] : [{ after: 2, node: <ForYou reloadKey={String(feedKey)} /> }, { after: 5, node: <SuggestedPeople /> }]} reloadKey={String(feedKey)} />
+        <PostList dateRail enter poster={false} load={(offset, before) => api.homeFeed({ limit: 6, offset }, before)} emptyTitle={t('Ainda não há posts')} emptyHint={t('Seus posts e os de quem você segue aparecem aqui.')} inject={[...(forYouInEvents ? [] : [{ after: 2, node: <ForYou reloadKey={String(feedKey)} /> }]), ...(wide ? [] : [{ after: 5, node: <SuggestedPeople /> }])]} reloadKey={String(feedKey)} />
       </section>
       </div>
       {wide ? (

@@ -5631,6 +5631,7 @@ select option:checked { color: var(--brand-ink); background-color: var(--brand);
 
 /* ---------- Cartaz: evento e post em foto inteira (Home) ---------- */
 .evposters { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.evposters__insert { grid-column: 1 / -1; list-style: none; }
 .poster { position: relative; isolation: isolate; border-radius: 28px; overflow: hidden; color: #fff; background: rgb(32 32 44); }
 .poster--event { min-height: 440px; display: flex; flex-direction: column; justify-content: flex-end; }
 .poster__bg { position: absolute; inset: 0; z-index: -2; }
