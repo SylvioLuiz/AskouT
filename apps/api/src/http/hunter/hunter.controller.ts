@@ -109,6 +109,15 @@ export class HunterServiceController {
     return this.core.admin.hunterVenueHours(id, asBody(body).hours);
   }
 
+  /** Foto lida do site oficial, num local já existente (só preenche local sem responsável e sem capa). */
+  @Public()
+  @Post('venues/:id/cover')
+  @HttpCode(200)
+  async venueCover(@Headers('authorization') authorization: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    this.auth(authorization);
+    return this.core.admin.hunterVenueCover(id, asBody(body).imageData);
+  }
+
   /** Cria o local a partir de um lugar do Google (ou devolve o que já existe, sem duplicar). */
   @Public()
   @Post('google/venues')

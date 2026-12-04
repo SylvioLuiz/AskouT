@@ -754,6 +754,12 @@ test('painel do Hunter: cria o local com os dados do banco do Hunter (foto inclu
   assert.deepEqual(await w.core.admin.hunterVenueHours(first.venue.id, hours), { applied: true });
   assert.deepEqual((await w.places.findVenue(first.venue.id))?.hours?.[5], { open: '17:00', close: '06:00' });
   assert.deepEqual(await w.core.admin.hunterVenueHours(first.venue.id, [null, null, null, null, null, null, null]), { applied: false });
+  // Foto do site: preenche local sem capa; com capa já cadastrada não troca.
+  const semFoto = await w.core.admin.hunterVenueCreate({ hunterId: 'h-semfoto', name: 'Casa Sem Foto', address: 'Rua C, 3', lat: -21.8, lng: -42.1 });
+  assert.deepEqual(await w.core.admin.hunterVenueCover(semFoto.venue.id, png), { applied: true });
+  assert.ok((await w.places.findVenue(semFoto.venue.id))?.coverUrl);
+  assert.deepEqual(await w.core.admin.hunterVenueCover(semFoto.venue.id, png), { applied: false });
+  await rejectsWith(w.core.admin.hunterVenueCover('nao-existe', png), 'NOT_FOUND');
   await rejectsWith(w.core.admin.hunterVenueHours('nao-existe', hours), 'NOT_FOUND');
   await rejectsWith(w.core.admin.hunterVenueHours(withHours.venue.id.replace(/.$/, 'x'), hours), 'NOT_FOUND');
   await rejectsWith(w.core.admin.hunterVenueCreate({ ...input, hunterId: 'x/y' }), 'VALIDATION');
