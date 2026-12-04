@@ -100,6 +100,15 @@ export class HunterServiceController {
     return this.core.admin.hunterVenueCreate({ hunterId: b.hunterId, name: b.name, address: b.address, category: b.category, lat: b.lat, lng: b.lng, imageData: b.imageData, hours: b.hours });
   }
 
+  /** Funcionamento lido do site oficial, num local já existente (só preenche local sem responsável e sem horário). */
+  @Public()
+  @Post('venues/:id/hours')
+  @HttpCode(200)
+  async venueHours(@Headers('authorization') authorization: string | undefined, @Param('id') id: string, @Body() body: unknown) {
+    this.auth(authorization);
+    return this.core.admin.hunterVenueHours(id, asBody(body).hours);
+  }
+
   /** Cria o local a partir de um lugar do Google (ou devolve o que já existe, sem duplicar). */
   @Public()
   @Post('google/venues')

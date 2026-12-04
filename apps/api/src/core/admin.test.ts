@@ -750,6 +750,12 @@ test('painel do Hunter: cria o local com os dados do banco do Hunter (foto inclu
   assert.equal(withHours.created, true);
   assert.deepEqual((await w.places.findVenue(withHours.venue.id))?.hours?.[2], { open: '17:00', close: '05:00' }, 'o horário é gravado na criação');
   await rejectsWith(w.core.admin.hunterVenueCreate({ hunterId: 'h-horas2', name: 'Casa Torta', address: 'Rua B, 2', lat: -21.9, lng: -42.2, hours: [{ open: '12:00', close: '23:00' }] }), 'VALIDATION');
+  // Local que já existia sem horário: o Hunter preenche; com horário já cadastrado, não sobrescreve.
+  assert.deepEqual(await w.core.admin.hunterVenueHours(first.venue.id, hours), { applied: true });
+  assert.deepEqual((await w.places.findVenue(first.venue.id))?.hours?.[5], { open: '17:00', close: '06:00' });
+  assert.deepEqual(await w.core.admin.hunterVenueHours(first.venue.id, [null, null, null, null, null, null, null]), { applied: false });
+  await rejectsWith(w.core.admin.hunterVenueHours('nao-existe', hours), 'NOT_FOUND');
+  await rejectsWith(w.core.admin.hunterVenueHours(withHours.venue.id.replace(/.$/, 'x'), hours), 'NOT_FOUND');
   await rejectsWith(w.core.admin.hunterVenueCreate({ ...input, hunterId: 'x/y' }), 'VALIDATION');
   await rejectsWith(w.core.admin.hunterVenueCreate({ ...input, hunterId: 'h-img', name: 'Outro Lugar', imageData: 'data:image/png;base64,AAAA' }), 'VALIDATION');
 });

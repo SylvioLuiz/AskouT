@@ -1002,6 +1002,20 @@ export class AdminService {
     return { created: true, venue };
   }
 
+  /**
+   * Hunter: preenche o funcionamento lido do site oficial num local que já existe. Só mexe em local sem responsável e
+   * sem horário cadastrado: nunca sobrescreve o que um dono ou a gestão informou.
+   */
+  async hunterVenueHours(venueId: unknown, hours: unknown): Promise<{ applied: boolean }> {
+    const venue = typeof venueId === 'string' && venueId.length > 0 && venueId.length <= 64 ? await this.deps.places.findVenue(venueId) : undefined;
+    if (!venue) throw notFound('Local não encontrado');
+    if (venue.ownerId) return { applied: false };
+    const has = Array.isArray(venue.hours) && venue.hours.some((d) => d);
+    if (has) return { applied: false };
+    await this.venues.adminUpdateProfile(venue.id, { hours });
+    return { applied: true };
+  }
+
   private async searchGoogleVenues(text: unknown, center: { lat: number; lng: number } | undefined): Promise<{ available: boolean; items: GoogleVenueHit[] }> {
     if (typeof text !== 'string' || text.trim().length < 3) throw validationError('Dados inválidos', { text: 'Escreva pelo menos 3 letras para buscar' });
     const source = this.deps.placeSource;
