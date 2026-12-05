@@ -74,10 +74,13 @@ function PostTile({ post, username, mine, onRemove, onHide, busy }: { post: Post
       {mine && menu.open ? (
         <TileMenu
           title={event.title}
-          actions={[
-            { label: t('Deixar só no Participou'), busy, run: onHide },
-            { label: t('Apagar evento'), busy, danger: true, run: () => setAsking(true) },
-          ]}
+          actions={post.author.username === username
+            // Evento de outra pessoa em que você foi marcada: não dá para apagá-lo; tirar do perfil desfaz a marcação (a presença fica no Participou).
+            ? [{ label: t('Tirar do perfil'), busy, run: onHide }]
+            : [
+                { label: t('Deixar só no Participou'), busy, run: onHide },
+                { label: t('Apagar evento'), busy, danger: true, run: () => setAsking(true) },
+              ]}
           onClose={() => menu.setOpen(false)}
         />
       ) : null}
@@ -160,7 +163,13 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
   async function hidePost(post: PostView) {
     setBusyId(post.id);
     try {
-      await api.setGoingOnProfile(post.id, false);
+      // Evento de outra pessoa que aparece por causa da marcação: sem desfazer a marcação ele volta ao atualizar.
+      if (post.author.username !== username) {
+        await api.respondTag(post.id, 'decline');
+        await api.setGoingOnProfile(post.id, false).catch(() => undefined); // sem presença confirmada, não há o que mudar
+      } else {
+        await api.setGoingOnProfile(post.id, false);
+      }
       const rest = eventPosts.filter((x) => x.id !== post.id);
       setEventPosts(rest);
       onCount?.((page?.total ?? 0) + rest.length + going.length);
