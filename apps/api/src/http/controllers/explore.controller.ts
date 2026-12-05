@@ -4,6 +4,7 @@ import type { Core } from '../../core/index.ts';
 import type { Actor } from '../../core/types.ts';
 import type { EventCoverView, EventPageView } from '../../core/event-page-service.ts';
 import { asBody } from '../support/parse.ts';
+import { DomainError } from '../../core/errors.ts';
 import { parseStoryOverlaysHeader } from '../../core/story-overlays.ts';
 import { CurrentActor, Public } from '../decorators.ts';
 import { CORE, PLACE_PHOTOS } from '../tokens.ts';
@@ -276,7 +277,14 @@ export class ExploreController {
   @Patch('events/:id/going')
   @HttpCode(200)
   async setGoingOnProfile(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
-    return this.presentPage(await this.core.eventPages.setGoingOnProfile(actor.userId, id, asBody(body).onProfile));
+    const onProfile = asBody(body).onProfile;
+    try {
+      return this.presentPage(await this.core.eventPages.setGoingOnProfile(actor.userId, id, onProfile));
+    } catch (failure) {
+      // Tirar do perfil precisa funcionar mesmo sem poder abrir o evento (convite que deixou de valer).
+      if (onProfile === false && failure instanceof DomainError && (await this.core.eventPages.hideGoingQuietly(actor.userId, id))) return { onProfile: false };
+      throw failure;
+    }
   }
 
   /** Lembretes deste evento: `{reminders, custom, general}` (custom false = segue a escolha geral). */

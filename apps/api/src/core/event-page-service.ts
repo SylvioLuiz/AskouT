@@ -634,6 +634,16 @@ export class EventPageService {
     return this.get(viewerId, ref.id);
   }
 
+  /**
+   * Tirar a presença da aba Eventos (só Participou) sem abrir o evento: vale mesmo que o convite tenha deixado de valer
+   * (saiu da conversa, evento arquivado ou privado). A escolha é só da própria pessoa e mexe apenas na presença dela.
+   */
+  async hideGoingQuietly(viewerId: string, rawId: unknown): Promise<boolean> {
+    const id = parseId(rawId);
+    for (const source of ['PLACE', 'USER'] as const) if (await this.deps.eventRoom.setGoingOnProfile({ source, id }, viewerId, false)) return true;
+    return false;
+  }
+
   /** "Eu vou". O dono já conta como confirmado: confirmar de novo não muda nada. */
   /** `onProfile`: mostrar o evento na aba Eventos do perfil (true) ou só na aba Participou, que só a pessoa vê (false, o padrão). */
   async go(viewerId: string, rawId: unknown, onProfile?: unknown): Promise<EventPageView> {
