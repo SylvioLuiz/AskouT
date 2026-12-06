@@ -17,7 +17,7 @@ import { toApiError } from '../lib/errors.ts';
 import type { ExploreEvent, ExplorePlace } from '../lib/types.ts';
 import { Link, navigate } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
-import { BackIcon, LocationIcon, MinusIcon, PlusIcon, RouteIcon, SearchIcon } from '../components/icons.tsx';
+import { BackIcon, CalendarIcon, LocationIcon, MinusIcon, PlusIcon, RouteIcon, SearchIcon } from '../components/icons.tsx';
 import type { MapView } from '../components/map-engine.ts';
 import { t } from '../lib/i18n/index.ts';
 import { trackSponsoredOpen, useSponsoredView } from '../components/sponsored-view.tsx';
@@ -31,6 +31,23 @@ const MIN_AREA_KM = 1;
 const MAX_AREA_KM = 100;
 
 type Mode = 'places' | 'events';
+
+const ONLY_EVENTS_KEY = 'askout.map.onlyEvents';
+function readOnlyWithEvents(): boolean {
+  try {
+    return window.localStorage.getItem(ONLY_EVENTS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+function saveOnlyWithEvents(on: boolean): void {
+  try {
+    if (on) window.localStorage.setItem(ONLY_EVENTS_KEY, '1');
+    else window.localStorage.removeItem(ONLY_EVENTS_KEY);
+  } catch {
+    // sem armazenamento: vale só nesta visita
+  }
+}
 
 /** Área escolhida com "Pesquisar nesta área": centro e raio da parte visível do mapa. */
 interface Area {
@@ -274,7 +291,7 @@ export function EventsMapScreen() {
   useEffect(() => {
     if (noLiveEvents) setMode('places');
   }, [noLiveEvents]);
-  const places = useMemo(() => placesResult.data?.places ?? [], [placesResult.data]);
+  const allPlaces = useMemo(() => placesResult.data?.places ?? [], [placesResult.data]);
 
   // Próximos eventos da área (30 dias): contam no pin de cada local; os que estão num lugar fora da lista de locais
   // (não está no Google) ganham pin próprio, de outra cor.
@@ -286,7 +303,17 @@ export function EventsMapScreen() {
     return r.events;
   }, [waiting, position?.lat, position?.lng, area]);
   const upcoming = useMemo(() => upcomingResult.data ?? [], [upcomingResult.data]);
-  const { countByPlace, loose } = useMemo(() => eventsByPlace(places, upcoming), [places, upcoming]);
+  const { countByPlace, loose } = useMemo(() => eventsByPlace(allPlaces, upcoming), [allPlaces, upcoming]);
+  // "Só com evento": no mapa e no carrossel ficam os locais com evento agora ou nos próximos 30 dias. A escolha fica salva.
+  const [onlyWithEvents, setOnlyWithEvents] = useState(() => readOnlyWithEvents());
+  function toggleOnlyWithEvents() {
+    setOnlyWithEvents((on) => {
+      saveOnlyWithEvents(!on);
+      return !on;
+    });
+    setSelectedId(undefined);
+  }
+  const places = useMemo(() => (onlyWithEvents ? allPlaces.filter((p) => (countByPlace.get(p.key) ?? 0) > 0) : allPlaces), [onlyWithEvents, allPlaces, countByPlace]);
 
   const pins = useMemo(
     () => [
@@ -359,7 +386,8 @@ export function EventsMapScreen() {
   }, [ids.length, mode]);
 
   const active = mode === 'places' ? placesResult : eventsResult;
-  const loading = waiting || (active.loading && !active.data);
+  // Filtrando por evento, os locais só fazem sentido depois que os eventos da área chegaram.
+  const loading = waiting || (active.loading && !active.data) || (mode === 'places' && onlyWithEvents && upcomingResult.loading && !upcomingResult.data);
   const noLocation = mode === 'places' && !position && !area && !waiting;
   // Nova busca com cartões já na tela: eles ficam (esmaecidos) até os novos chegarem, sem o rodapé sumir e voltar.
   const refreshing = active.loading && !!active.data;
@@ -397,8 +425,12 @@ export function EventsMapScreen() {
   const resultsLabel =
     mode === 'places'
       ? count === 1
-        ? t(area ? '1 local nesta área' : '1 local por perto')
-        : t(area ? '{n} locais nesta área' : '{n} locais por perto', { n: count })
+        ? onlyWithEvents
+          ? t(area ? '1 local com evento nesta área' : '1 local com evento por perto')
+          : t(area ? '1 local nesta área' : '1 local por perto')
+        : onlyWithEvents
+          ? t(area ? '{n} locais com evento nesta área' : '{n} locais com evento por perto', { n: count })
+          : t(area ? '{n} locais nesta área' : '{n} locais por perto', { n: count })
       : count === 1
         ? t(area ? '1 evento agora nesta área' : '1 evento agora')
         : t(area ? '{n} eventos agora nesta área' : '{n} eventos agora', { n: count });
@@ -441,6 +473,12 @@ export function EventsMapScreen() {
               {t('Acontecendo agora {n}', { n: events.length })}
             </button>
           </div>
+        ) : null}
+        {mode === 'places' ? (
+          <button type="button" className={`evmap__filter${onlyWithEvents ? ' is-on' : ''}`} aria-pressed={onlyWithEvents} onClick={toggleOnlyWithEvents}>
+            <CalendarIcon />
+            {t('Só com evento')}
+          </button>
         ) : null}
         {meHint && !moved && !searching ? (
           <p key={meHint} className="evmap__hint" role="status">
@@ -494,7 +532,11 @@ export function EventsMapScreen() {
           <div className="evmap__status">
             {mode === 'places' ? (
               <p>
-                {placesResult.data?.placesAvailable === false
+                {onlyWithEvents && allPlaces.length > 0
+                  ? area
+                    ? t('Nenhum local com evento nesta área.')
+                    : t('Nenhum local com evento por perto.')
+                  : placesResult.data?.placesAvailable === false
                   ? t('A busca de locais de fora está indisponível agora.')
                   : area
                     ? t('Nenhum local encontrado nesta área.')
