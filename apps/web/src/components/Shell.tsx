@@ -242,7 +242,8 @@ function MainShell({ children }: { children: ReactNode }) {
     setTabBadge(tabCount);
   }, [tabCount]);
   useEffect(() => () => setTabBadge(0), []);
-  const inChat = /^\/conversas\/[^/]+$/.test(pathname);
+  // Conversa aberta (não a lista de Solicitações, que tem topo próprio e ficava cortada sem a barra de cima).
+  const inChat = /^\/conversas\/[^/]+$/.test(pathname) && pathname !== '/conversas/solicitacoes';
   const inEvent = /^\/eventos\/[^/]+$/.test(pathname);
   // Criar publicação: tela cheia, como nos apps de foto (sem a barra de cima e a de baixo).
   const inCompose = pathname === '/criar';
