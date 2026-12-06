@@ -432,3 +432,4 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 .analyze__gif { max-width: 200px; border-radius: 8px; }
 .analyze__evidence { max-height: 50vh; }
 .analyze__decisions { flex-wrap: wrap; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }

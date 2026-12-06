@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, feedImageUrl, postImageUrl } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { REASON_LABEL, RESOLUTION_LABEL, formatDateTime } from '../labels.ts';
-import type { ConversationReportRow, FeedReportRow, PostReportRow, StoryReportRow, UserReportRow, VenueStoryReportRow } from '../types.ts';
+import type { ReportDecision, ConversationReportRow, FeedReportRow, PostReportRow, StoryReportRow, UserReportRow, VenueStoryReportRow } from '../types.ts';
 import { ActionDialog, Badge, Loadable, Modal, PageHead, Pager, Tabs } from '../ui.tsx';
 import type { ActionSpec } from '../ui.tsx';
 import { PersonLink, RecordLink } from '../record.tsx';
@@ -12,12 +12,47 @@ import { FeedPostSummary, FeedThumb, deleteFeedCommentAction, deleteFeedPostActi
 
 type Kind = 'posts' | 'feed' | 'stories' | 'venue-stories' | 'conversations' | 'users';
 
-function Outcome({ r }: { r: { resolution: PostReportRow['resolution']; resolutionNote: string | null; resolvedAt: string | null } }) {
+/** Quem decidiu e a resposta enviada, por id da denúncia (carregado na aba Decididas). */
+const DecisionsContext = createContext<ReadonlyMap<string, ReportDecision>>(new Map());
+
+const THANKS = 'Continue analisando e nos enviando. Ficamos felizes em ajudar o AskouT a ser um lugar livre de desrespeito.';
+/** Respostas prontas para quem denunciou, uma para cada desfecho. */
+const REPLY_TEMPLATES = {
+  dismissed: { label: 'Sem quebra de regras', text: `Obrigado por avisar! Verificamos e não houve quebra de regras no conteúdo denunciado. Mas ${THANKS.charAt(0).toLowerCase()}${THANKS.slice(1)}` },
+  removed: { label: 'Conteúdo removido', text: `Obrigado por avisar! Verificamos e o conteúdo denunciado quebrava as regras do AskouT, então foi removido. ${THANKS}` },
+  suspended: { label: 'Conta suspensa', text: `Obrigado por avisar! Verificamos e a conta responsável quebrava as regras do AskouT, então foi suspensa. ${THANKS}` },
+  actioned: { label: 'Providência tomada', text: `Obrigado por avisar! Verificamos e tomamos as providências necessárias com a pessoa responsável. ${THANKS}` },
+  gone: { label: 'Já tinha saído do ar', text: `Obrigado por avisar! Quando fomos verificar, o conteúdo denunciado já não estava mais no ar. ${THANKS}` },
+  unclear: { label: 'Faltou informação', text: 'Obrigado por avisar! Verificamos, mas não encontramos informações suficientes para agir agora. Se acontecer de novo, denuncie outra vez e conte o máximo de detalhes. Ficamos felizes em ajudar o AskouT a ser um lugar livre de desrespeito.' },
+} as const;
+type TemplateKey = keyof typeof REPLY_TEMPLATES;
+
+/** Põe as respostas prontas na ação, começando pela que combina com ela (sem problema, apagar, suspender, providência). */
+function withTemplates(a: ActionSpec): ActionSpec {
+  if (a.replyTo === undefined) return a;
+  const first: TemplateKey = a.confirmLabel === 'Marcar sem problema' ? 'dismissed' : a.title.startsWith('Apagar') ? 'removed' : a.title.startsWith('Suspender') ? 'suspended' : 'actioned';
+  const order: TemplateKey[] = [first, ...(['dismissed', 'removed', 'suspended', 'actioned', 'gone', 'unclear'] as TemplateKey[]).filter((k) => k !== first)];
+  return { ...a, replyTemplates: order.map((k) => REPLY_TEMPLATES[k]) };
+}
+
+function Outcome({ r }: { r: { id: string; resolution: PostReportRow['resolution']; resolutionNote: string | null; resolvedAt: string | null } }) {
+  const decision = useContext(DecisionsContext).get(r.id);
   if (!r.resolution) return null;
   return (
     <div className="outcome">
-      <Badge tone={r.resolution === 'ACTIONED' ? 'ok' : 'neutral'}>{RESOLUTION_LABEL[r.resolution]}</Badge> <span className="muted small">{formatDateTime(r.resolvedAt)}</span>
-      {r.resolutionNote ? <div className="pre small">{r.resolutionNote}</div> : null}
+      <Badge tone={r.resolution === 'ACTIONED' ? 'ok' : 'neutral'}>{RESOLUTION_LABEL[r.resolution]}</Badge>{' '}
+      <span className="muted small">
+        {formatDateTime(r.resolvedAt)}
+        {decision?.decidedBy ? <> · por <PersonLink id={decision.decidedBy.id} username={decision.decidedBy.username} /></> : null}
+      </span>
+      {r.resolutionNote ? <div className="pre small"><span className="muted">Nota interna:</span> {r.resolutionNote}</div> : null}
+      {decision?.reply ? (
+        <div className="pre small">
+          <span className="muted">Resposta enviada a quem denunciou ({formatDateTime(decision.reply.at)}):</span> “{decision.reply.message}”
+        </div>
+      ) : (
+        <div className="muted small">Nenhuma resposta enviada a quem denunciou.</div>
+      )}
     </div>
   );
 }
@@ -39,7 +74,7 @@ function PostReportCard({ r, onAction }: { r: PostReportRow; onAction: (a: Actio
   const [analyzing, setAnalyzing] = useState(false);
   const act = (a: ActionSpec) => {
     setAnalyzing(false);
-    onAction(a);
+    onAction(withTemplates(a));
   };
   const decisions = open ? (
     <>
@@ -93,7 +128,7 @@ function FeedReportCard({ r, onAction }: { r: FeedReportRow; onAction: (a: Actio
   const [analyzing, setAnalyzing] = useState(false);
   const act = (a: ActionSpec) => {
     setAnalyzing(false);
-    onAction(a);
+    onAction(withTemplates(a));
   };
   const decisions = open ? (
     <>
@@ -203,7 +238,7 @@ function VenueStoryReportCard({ r, onAction }: { r: VenueStoryReportRow; onActio
   const [analyzing, setAnalyzing] = useState(false);
   const act = (a: ActionSpec) => {
     setAnalyzing(false);
-    onAction(a);
+    onAction(withTemplates(a));
   };
   const decisions = open ? (
     <>
@@ -262,7 +297,7 @@ function StoryReportCard({ r, onAction }: { r: StoryReportRow; onAction: (a: Act
   const [analyzing, setAnalyzing] = useState(false);
   const act = (a: ActionSpec) => {
     setAnalyzing(false);
-    onAction(a);
+    onAction(withTemplates(a));
   };
   const decisions = open ? (
     <>
@@ -334,7 +369,7 @@ function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onA
   const [analyzing, setAnalyzing] = useState(false);
   const act = (a: ActionSpec) => {
     setAnalyzing(false);
-    onAction(a);
+    onAction(withTemplates(a));
   };
   const decisions = open ? (
     <>
@@ -412,7 +447,7 @@ function UserReportCard({ r, onAction }: { r: UserReportRow; onAction: (a: Actio
   const [analyzing, setAnalyzing] = useState(false);
   const act = (a: ActionSpec) => {
     setAnalyzing(false);
-    onAction(a);
+    onAction(withTemplates(a));
   };
   const decisions = open ? (
     <>
@@ -506,7 +541,7 @@ function UserReportCard({ r, onAction }: { r: UserReportRow; onAction: (a: Actio
 
 // ---------- Analisar: o conteúdo denunciado em tela cheia, com as decisões embaixo ----------
 
-type AnyReport = { reason: PostReportRow['reason']; details: string | null; createdAt: string; reporter: { id: string; username: string }; resolution: PostReportRow['resolution']; resolutionNote: string | null; resolvedAt: string | null };
+type AnyReport = { id: string; reason: PostReportRow['reason']; details: string | null; createdAt: string; reporter: { id: string; username: string }; resolution: PostReportRow['resolution']; resolutionNote: string | null; resolvedAt: string | null };
 
 function AnalyzeModal({ r, onClose, decisions, children }: { r: AnyReport; onClose: () => void; decisions: ReactNode; children: ReactNode }) {
   return (
@@ -688,6 +723,11 @@ export function ReportsPage() {
   const users = useAsync(() => (kind === 'users' ? api.userReports({ resolved, offset }) : Promise.resolve(undefined)), [kind, resolved, offset]);
   const convs = useAsync(() => (kind === 'conversations' ? api.conversationReports({ resolved, offset }) : Promise.resolve(undefined)), [kind, resolved, offset]);
 
+  const current = { posts, feed, stories, 'venue-stories': venueStories, users, conversations: convs }[kind].data;
+  const ids = resolved ? (current?.items ?? []).map((x: { id: string }) => x.id).join(',') : '';
+  const decisions = useAsync(() => (ids ? api.reportDecisions(ids.split(',')) : Promise.resolve({ items: [] as ReportDecision[] })), [ids]);
+  const decisionMap = new Map((decisions.data?.items ?? []).map((d) => [d.reportId, d]));
+
   const reload = () => {
     posts.reload();
     feed.reload();
@@ -699,7 +739,7 @@ export function ReportsPage() {
   };
 
   return (
-    <>
+    <DecisionsContext.Provider value={decisionMap}>
       <PageHead title="Denúncias" hint="Decida cada denúncia: a decisão e a nota ficam na auditoria. A resposta opcional vai para o app de quem denunciou." />
       <div className="toolbar">
         <Tabs
@@ -784,6 +824,6 @@ export function ReportsPage() {
         </Loadable>
       )}
       {action ? <ActionDialog spec={action} onClose={() => setAction(undefined)} onDone={reload} /> : null}
-    </>
+    </DecisionsContext.Provider>
   );
 }
