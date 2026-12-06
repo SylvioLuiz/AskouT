@@ -1404,7 +1404,8 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
       {view ? <ArrivalSwitch match={view} background={background} eta={eta} pill onChanged={onEnded} onFeedback={onFeedback} /> : null}
       <BackgroundHint background={background} name={name} />
       {following && !ending ? <ShowArrivalButton inviteId={invite.id} other={invite.other} /> : null}
-      {after && !ending ? (
+      {/* Dá para encerrar a qualquer hora, com o NOW ainda ligado ou já acabado. */}
+      {!ending ? (
         <button type="button" className="nowmatches__end" onClick={() => setEnding(true)} aria-label={t('Encerrar encontro com {name}', { name })}>
           {t('Encerrar encontro')}
         </button>
@@ -2097,7 +2098,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const match = useAsync(() => api.flashMatch(inviteId), [inviteId]);
   usePolling(match.reload, 8_000);
   useReopenLiveArrival(match.data ? [match.data] : undefined);
-  const tickNow = useTick(1000);
+  useTick(1000);
 
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -2243,8 +2244,6 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const places = ranked.items;
   const placePins: PlacePin[] = searching ? found.map((p) => ({ key: p.key, name: p.name, lat: p.lat, lng: p.lng })) : places.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }));
   const left = minutesLeft(data.expiresAt, Date.parse(data.now));
-  // "Encerrar" só aparece depois que o NOW acabou (antes disso ele termina sozinho no horário).
-  const nowEnded = Date.parse(data.expiresAt) <= Math.max(tickNow, Date.parse(data.now));
   const them = data.them;
   const myPoint = share.mine ?? (data.me ? { lat: data.me.lat, lng: data.me.lng } : undefined);
   const themPoint = them ? { lat: them.lat, lng: them.lng } : undefined;
@@ -2291,7 +2290,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         back="/now"
         subtitle={t('Encontro NOW · acaba em {left}', { left: formatRemaining(left) })}
         action={
-          nowEnded ? (
+          !confirmEnd ? (
             <button
               type="button"
               className="matchend"
@@ -2433,7 +2432,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         <Link to={`/conversas/${data.conversationId}`} className="btn btn--secondary btn--full">
           <ChatIcon /> {t('Abrir a conversa')}
         </Link>
-        {confirmEnd || !nowEnded ? null : (
+        {confirmEnd ? null : (
           <Button
             variant="secondary"
             full
