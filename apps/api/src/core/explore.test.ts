@@ -296,3 +296,43 @@ test('Explorar: lugar de fora com erro de digitação ou cidade junto ainda apar
   assert.deepEqual(forced.places.map((p) => p.name), ['Bar Brahma', 'Bar Brahma Granja Viana']);
   assert.equal(forced.canSearchGoogle, false, 'já procurou no Google');
 });
+
+test('"Veja mais": só eventos que não acabaram, sem limite de data, os mais perto primeiro, sem os dos locais seguidos', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  const ev = (id: string, venueId: string, startsInH: number, durH: number) =>
+    w.places.createEvent({ id, venueId, title: id, description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags: [], startsAt: new Date(w.clock.now().getTime() + startsInH * H), endsAt: new Date(w.clock.now().getTime() + (startsInH + durH) * H), isSample: false });
+  await ev('past', 'v-near', -10, 2); // já acabou
+  await ev('now', 'v-far', -1, 3); // acontecendo agora, longe
+  await ev('year', 'v-near', 24 * 300, 2); // daqui a quase um ano, perto
+  const seen = await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng });
+  assert.equal(seen.located, true);
+  const ids = seen.events.map((e) => e.id);
+  assert.ok(!ids.includes('past'));
+  // perto (faixa 0) por data, depois o longe (a ~22 km: faixa 1)
+  assert.deepEqual(ids, ['e1', 'e2', 'year', 'now', 'e3']);
+  // sem posição: pela data de início
+  const nopos = await w.core.explore.discover(ana!, {});
+  assert.equal(nopos.located, false);
+  assert.deepEqual(nopos.events.map((e) => e.id), ['now', 'e1', 'e3', 'e2', 'year']);
+  // quem segue o local não vê os eventos dele aqui (já aparecem no feed)
+  await w.core.venues.follow(ana!, 'v-near');
+  assert.deepEqual((await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng })).events.map((e) => e.id), ['now', 'e3']);
+});
+
+test('"Para você" de locais: perto primeiro, sem os que a pessoa já segue nem os de teste', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await w.places.createVenue({ id: 'm1', name: 'Bar Mogi 1', address: 'Rua M, 1', category: 'bar', lat: HERE.lat + 0.01, lng: HERE.lng, isSample: false });
+  await w.places.createVenue({ id: 'm2', name: 'Bar Mogi 2', address: null, category: 'bar', lat: HERE.lat + 0.02, lng: HERE.lng, isSample: false });
+  await w.places.createVenue({ id: 'sp', name: 'Bar Longe', address: null, category: 'bar', lat: HERE.lat - 5, lng: HERE.lng, isSample: false });
+  await w.places.createVenue({ id: 'ts', name: 'Bar de Teste', address: null, category: 'bar', lat: HERE.lat, lng: HERE.lng, isSample: true });
+  await w.core.venues.follow(ana!, 'm1');
+  const r = await w.core.explore.suggestedVenues(ana!, { lat: HERE.lat, lng: HERE.lng });
+  assert.equal(r.located, true);
+  assert.deepEqual(r.venues.map((v) => v.id), ['m2', 'sp']);
+  const noPos = await w.core.explore.suggestedVenues(ana!, {});
+  assert.equal(noPos.located, false);
+  assert.ok(!noPos.venues.some((v) => v.id === 'm1' || v.id === 'ts'));
+});

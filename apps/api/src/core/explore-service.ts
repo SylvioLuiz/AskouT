@@ -39,6 +39,36 @@ const PEOPLE_LIMIT = 10;
 /** Quantos eventos públicos criados por pessoas entram na lista do Explorar. */
 const PEOPLE_EVENT_LIMIT = 15;
 const DAY_MS = 86_400_000;
+/** "Veja mais" na Home: quantos eventos por página, e até onde olhar para a frente (sem limite prático de data). */
+export const DISCOVER_PAGE = 15;
+export const DISCOVER_SPAN_DAYS = 365 * 5;
+const DISCOVER_POOL = 500;
+/** "Para você" de locais: quantos locais para seguir a Home mostra. */
+export const SUGGESTED_VENUES_LIMIT = 12;
+/** Raios (m) tentados em ordem até achar locais suficientes perto da pessoa; o último é "qualquer distância". */
+const SUGGESTED_RADII_M = [15_000, 50_000, 150_000, 0];
+
+/** Quanto mais perto, mais cedo: faixas em vez de metro a metro, para o dia do evento ainda ordenar dentro da faixa. */
+function distanceBand(distanceM: number | null): number {
+  if (distanceM === null) return 0;
+  if (distanceM <= 10_000) return 0;
+  if (distanceM <= 30_000) return 1;
+  if (distanceM <= 100_000) return 2;
+  return 3;
+}
+
+export interface SuggestedVenueItem {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  distanceM: number | null;
+  followerCount: number;
+  /** Próximo evento do local, quando há. */
+  next: { title: string; startsAt: string } | null;
+}
 
 export interface ExploreInput {
   q?: unknown;
@@ -207,6 +237,76 @@ export class ExploreService {
     const to = new Date(from.getTime() + FOLLOWED_SPAN_DAYS * DAY_MS);
     const found = await this.deps.places.searchEvents({ from, to, venueIds, limit: FOLLOWED_LIMIT });
     return { events: found.map((r) => toEventItem(r.event, r.venue, null, from)) };
+  }
+
+  /**
+   * "Veja mais" na Home: eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data (locais e pessoas
+   * com perfil público). Com a posição da pessoa, os mais perto vêm primeiro e os mais longe depois; sem ela, os que começam antes.
+   * Os dos locais que a pessoa segue já aparecem em outra seção da Home e ficam de fora.
+   */
+  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; offset?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
+    const lat = parseNumber(input.lat, 'lat');
+    const lng = parseNumber(input.lng, 'lng');
+    if ((lat === undefined) !== (lng === undefined)) throw validationError('Posição incompleta', { lat: 'Envie lat e lng juntos' });
+    if (lat !== undefined && lng !== undefined && (Math.abs(lat) > 90 || Math.abs(lng) > 180)) throw validationError('Posição inválida', { lat: 'Coordenadas fora do intervalo' });
+    const center = lat !== undefined && lng !== undefined ? { lat, lng } : undefined;
+    const offset = parseNumber(input.offset, 'offset') ?? 0;
+    if (!Number.isInteger(offset) || offset < 0 || offset > EXPLORE_MAX_OFFSET) throw validationError('Posição da lista inválida', { offset: `Entre 0 e ${EXPLORE_MAX_OFFSET}` });
+    const from = this.deps.clock.now();
+    const to = new Date(from.getTime() + DISCOVER_SPAN_DAYS * DAY_MS);
+    const followed = new Set(await this.deps.places.listFollowedVenueIds(actorId));
+    const [found, people] = await Promise.all([
+      this.deps.places.searchEvents({ ...(center ? { center } : {}), from, to, limit: DISCOVER_POOL }),
+      this.peopleEvents(actorId, { center, radiusM: 40_000_000, from, to, kind: undefined, freeOnly: false }),
+    ]);
+    const items = [...found.filter((r) => !followed.has(r.venue.id)).map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people.filter((p) => !followed.has(p.venue.id))];
+    const ordered = items
+      .map((item) => ({ item, band: center ? distanceBand(item.distanceM) : 0 }))
+      .sort((a, b) => a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
+      .map((x) => x.item);
+    return { events: ordered.slice(offset, offset + DISCOVER_PAGE), hasMore: ordered.length > offset + DISCOVER_PAGE, offset, located: Boolean(center) };
+  }
+
+  /**
+   * "Para você" de locais: locais do AskouT para seguir, os mais perto da pessoa primeiro (quem é de Mogi vê locais de Mogi).
+   * Sem posição, os mais seguidos. Ficam de fora os que ela já segue, os dela, os de teste e os sem página pública.
+   */
+  async suggestedVenues(actorId: string, input: { lat?: unknown; lng?: unknown }): Promise<{ venues: SuggestedVenueItem[]; located: boolean }> {
+    const lat = parseNumber(input.lat, 'lat');
+    const lng = parseNumber(input.lng, 'lng');
+    if ((lat === undefined) !== (lng === undefined)) throw validationError('Posição incompleta', { lat: 'Envie lat e lng juntos' });
+    if (lat !== undefined && lng !== undefined && (Math.abs(lat) > 90 || Math.abs(lng) > 180)) throw validationError('Posição inválida', { lat: 'Coordenadas fora do intervalo' });
+    const center = lat !== undefined && lng !== undefined ? { lat, lng } : undefined;
+    const { places } = this.deps;
+    const followed = new Set(await places.listFollowedVenueIds(actorId));
+    let pool: { venue: VenueRecord; distanceM: number | null }[] = [];
+    for (const radiusM of center ? SUGGESTED_RADII_M : [0]) {
+      const rows = await places.searchVenues('', center, radiusM, 200);
+      pool = rows.filter(({ venue }) => !followed.has(venue.id) && !venue.isSample && venue.ownerId !== actorId && !venue.isOrganization && !venue.isUserCreated);
+      if (pool.length >= SUGGESTED_VENUES_LIMIT) break;
+    }
+    const now = this.deps.clock.now();
+    const ranked = await Promise.all(
+      pool.map(async ({ venue, distanceM }) => {
+        const upcoming = (await places.listVenueEvents(venue.id)).filter((e) => e.endsAt.getTime() > now.getTime()).sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())[0];
+        return { venue, distanceM, followerCount: await places.countVenueFollowers(venue.id), upcoming };
+      }),
+    );
+    ranked.sort((a, b) => distanceBand(a.distanceM) - distanceBand(b.distanceM) || Number(Boolean(b.upcoming)) - Number(Boolean(a.upcoming)) || b.followerCount - a.followerCount || (a.distanceM ?? 0) - (b.distanceM ?? 0));
+    return {
+      located: Boolean(center),
+      venues: ranked.slice(0, SUGGESTED_VENUES_LIMIT).map(({ venue, distanceM, followerCount, upcoming }) => ({
+        id: venue.id,
+        name: venue.name,
+        category: venue.category,
+        address: venue.address,
+        logoUrl: venue.logoUrl ?? null,
+        coverUrl: venue.coverUrl ?? null,
+        distanceM: distanceM === null ? null : Math.round(distanceM),
+        followerCount,
+        next: upcoming ? { title: upcoming.title, startsAt: upcoming.startsAt.toISOString() } : null,
+      })),
+    };
   }
 
   /**

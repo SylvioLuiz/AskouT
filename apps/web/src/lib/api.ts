@@ -115,6 +115,7 @@ import type {
   HomeFeedPage,
   PostView,
   ExploreParams,
+  SuggestedVenue,
   ExploreResult,
   ExplorePlace,
   PlaceSearchResult,
@@ -612,6 +613,27 @@ export function createApi(deps: ApiDeps) {
     confirmStorePurchase: (boostId: string, receipt: string) => request<BoostView>('POST', `/me/boosts/${id(boostId)}/store-purchase`, { body: { receipt } }),
     sponsoredEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/sponsored'),
     followedEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/followed-events'),
+    /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro. */
+    discoverEvents: (params: { lat?: number; lng?: number; offset?: number }) => {
+      const query = new URLSearchParams();
+      if (params.lat !== undefined && params.lng !== undefined) {
+        query.set('lat', String(params.lat));
+        query.set('lng', String(params.lng));
+      }
+      if (params.offset) query.set('offset', String(params.offset));
+      const text = query.toString();
+      return request<{ events: ExploreEvent[]; hasMore: boolean; offset: number; located: boolean }>('GET', `/explore/discover${text ? `?${text}` : ''}`);
+    },
+    /** "Para você" da Home: locais para seguir perto da pessoa. */
+    suggestedVenues: (params: { lat?: number; lng?: number }) => {
+      const query = new URLSearchParams();
+      if (params.lat !== undefined && params.lng !== undefined) {
+        query.set('lat', String(params.lat));
+        query.set('lng', String(params.lng));
+      }
+      const text = query.toString();
+      return request<{ venues: SuggestedVenue[]; located: boolean }>('GET', `/explore/suggested-venues${text ? `?${text}` : ''}`);
+    },
     eventPage: (eventId: string, position?: { lat: number; lng: number }) =>
       request<EventPage>('GET', `${visitor() ? '/public' : ''}/events/${id(eventId)}${position ? `?lat=${position.lat}&lng=${position.lng}` : ''}`, visitor() ? { auth: false } : {}),
     /** Quem já foi convidado para o evento (marcado ou recebeu o cartão). O dono vê todos; os demais, quem eles convidaram. */
