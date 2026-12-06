@@ -4151,7 +4151,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Recusou": "Rechazó",
   "{name}: convite será cancelado. Toque para manter.": "{name}: la invitación se cancelará. Toca para mantenerla.",
   "{name}: convidado. Toque para cancelar o convite.": "{name}: invitado. Toca para cancelar la invitación.",
-  "Desmarque um convidado para cancelar o convite. Cada pessoa recebe o convite e aceita para o evento ir para o perfil dela.": "Desmarca a un invitado para cancelar su invitación. Cada persona recibe la invitación y la acepta para que el evento vaya a su perfil.",
+  "Desmarque um convidado para cancelar o convite.": "Desmarca a un invitado para cancelar su invitación.",
   "Tirar também do grupo do evento quem teve o convite cancelado (sai da votação da data)": "Quitar también del grupo del evento a quien se le canceló la invitación (sale de la votación de la fecha)",
   "1 convite cancelado.": "1 invitación cancelada.",
   "{n} convites cancelados.": "{n} invitaciones canceladas.",
