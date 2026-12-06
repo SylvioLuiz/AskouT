@@ -275,3 +275,13 @@ test('formatWhenCard: dia na primeira linha, horário na segunda (redondo abrevi
   assert.deepEqual(formatWhenCard(at(3, 23), null, new Date(2026, 11, 3, 10, 0)), { day: 'Hoje, 3 de Dez', time: '23h' });
   assert.equal(formatWhenCard(null, null, now).time, '');
 });
+
+test('formatWhen: evento diário mostra só a sessão do dia', () => {
+  // MIS: 18/11 14:00 até 18/12 20:00, todo dia das 14h às 20h.
+  const from = new Date(2026, 10, 18, 14, 0).toISOString();
+  const until = new Date(2026, 11, 18, 20, 0).toISOString();
+  assert.match(formatWhen(from, until, new Date(2026, 11, 6, 10, 0)), /^Hoje às 14:00 até 20:00$/);
+  assert.match(formatWhen(from, until, new Date(2026, 11, 6, 15, 0)), /^Até 20:00$/);
+  assert.match(formatWhen(from, until, new Date(2026, 11, 6, 21, 0)), /^Amanhã às 14:00 até 20:00$/);
+  assert.match(formatWhen(from, until, new Date(2026, 11, 19, 10, 0)), /^Aconteceu em/);
+});

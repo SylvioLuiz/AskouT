@@ -831,6 +831,8 @@ export interface ExploreEvent {
   sponsored?: boolean;
   /** Evento público criado por uma pessoa: quem criou. Sem isto, o evento é de um local. */
   author?: { userId: string; username: string; displayName: string; avatarUrl: string | null };
+  /** Acontece todo dia no mesmo horário entre `from` e `until`: `startsAt`/`endsAt` já são a sessão do dia (ou a próxima). */
+  daily?: { from: string; until: string };
 }
 
 /** Quem publica no feed: todos que veem a página, todos com aprovação do dono, ou só o dono. */

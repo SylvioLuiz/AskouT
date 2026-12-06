@@ -2,6 +2,7 @@
 import type { EventPage } from './types.ts';
 import { intlLocale } from '../lib/i18n/index.ts';
 import { t } from '../lib/i18n/index.ts';
+import { isDailyEvent } from './daily-session.ts';
 
 const dayMonthParts = new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short' });
 /** "17 out" (curto, para caber nas colunas). */
@@ -30,6 +31,11 @@ export function eventTimeLabel(startsAt: string | null, endsAt: string | null): 
   const start = new Date(startsAt);
   if (Number.isNaN(start.getTime())) return { main: '—', sub: null };
   const end = new Date(endsAt ?? '');
+  // Exposição/mostra: o horário de cada dia, "14:00 até 20:00" (o período inteiro vai na data).
+  if (!Number.isNaN(end.getTime()) && isDailyEvent(start, end)) {
+    const close = new Date(start.getTime() + ((end.getTime() - start.getTime()) % 86_400_000));
+    return { main: clock.format(start), sub: t('até {time}', { time: clock.format(close) }) };
+  }
   const sameDayEnd = !Number.isNaN(end.getTime()) && sameDay(start, end);
   return { main: clock.format(start), sub: sameDayEnd ? t('até {time}', { time: clock.format(end) }) : null };
 }

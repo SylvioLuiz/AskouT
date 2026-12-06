@@ -1,4 +1,5 @@
 import { originGroupFor } from './community-service.ts';
+import { dailySession, isDailyEvent } from './daily-session.ts';
 import { canOpenByInvite } from './event-invites.ts';
 import { VISITOR_ID } from './visitor.ts';
 import { POST_VIDEO_MAX_BYTES, parseChatMedia } from './media.ts';
@@ -119,6 +120,11 @@ export interface EventPageView {
   /** Nulo em evento de pessoa cuja data ainda vai ser decidida numa votação. */
   startsAt: string | null;
   endsAt: string | null;
+  /**
+   * Evento de local que acontece todo dia entre `startsAt` e `endsAt` (exposição, temporada): a sessão de hoje (ou a
+   * próxima). `startsAt`/`endsAt` continuam sendo o primeiro e o último dia, como foram cadastrados.
+   */
+  session?: { startsAt: string; endsAt: string };
   /** Adiado. Sem `postponedFrom`, a nova data ainda vai ser definida: a data guardada é a antiga (o app não a mostra como certa). */
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
@@ -471,6 +477,7 @@ export class EventPageService {
           kind: event.kind,
           startsAt: event.startsAt.toISOString(),
           endsAt: event.endsAt.toISOString(),
+          ...(isDailyEvent(event.startsAt, event.endsAt) ? { session: sessionView(event.startsAt, event.endsAt, this.deps.clock.now()) } : {}),
           postponed: Boolean(event.postponedAt),
           postponedFrom: event.postponedAt && event.postponedFrom ? event.postponedFrom.toISOString() : null,
           isFree: event.isFree,
@@ -911,4 +918,9 @@ export class EventPageService {
     return { mime: media.mime, data: media.data };
   }
 
+}
+
+function sessionView(startsAt: Date, endsAt: Date, now: Date): { startsAt: string; endsAt: string } {
+  const s = dailySession(startsAt, endsAt, now);
+  return { startsAt: s.startsAt.toISOString(), endsAt: s.endsAt.toISOString() };
 }

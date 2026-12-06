@@ -1,3 +1,4 @@
+import { dailySession } from './daily-session.ts';
 import { MIN_ACCOUNT_AGE, parseBirthDate } from './age-service.ts';
 import { ActivityService } from './activity-service.ts';
 import type { ActivityPage } from './activity-service.ts';
@@ -1325,7 +1326,9 @@ export class AdminService {
     const ids = [...new Set([...first.map((a) => a.userId), ...(venue.ownerId ? [venue.ownerId] : [])])];
     const profiles = new Map((ids.length > 0 ? await users.findProfilesByIds(ids) : []).map((p) => [p.userId, p]));
     const now = clock.now().getTime();
-    const status = event.endsAt.getTime() < now ? 'PAST' : event.startsAt.getTime() <= now ? 'LIVE' : 'UPCOMING';
+    // Evento diário: acontecendo só dentro do horário de cada dia.
+    const session = dailySession(event.startsAt, event.endsAt, new Date(now));
+    const status = event.endsAt.getTime() < now ? 'PAST' : session.startsAt.getTime() <= now && now < session.endsAt.getTime() ? 'LIVE' : 'UPCOMING';
     // Locais costumam repetir o mesmo nome toda semana: lista as outras datas para não confundir um com o outro.
     const titleKey = event.title.trim().toLocaleLowerCase('pt-BR');
     const siblings = (await places.listVenueEvents(venue.id)).filter((e) => e.title.trim().toLocaleLowerCase('pt-BR') === titleKey);

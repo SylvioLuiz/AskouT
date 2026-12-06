@@ -46,6 +46,14 @@ import { LiveTag } from '../components/live-tag.tsx';
 import { GoingChoiceSheet } from '../components/going-choice.tsx';
 import { EventReminderSheet } from '../components/event-reminders.tsx';
 import { EventSkeleton } from '../components/skeletons.tsx';
+import { dailySession } from '../lib/daily-session.ts';
+
+/** Acontecendo agora; no evento diário, só dentro do horário do dia. */
+function isLiveNow(startsAt: string, endsAt: string): boolean {
+  const now = new Date();
+  const s = dailySession(new Date(startsAt), new Date(endsAt), now);
+  return s.startsAt.getTime() <= now.getTime() && now.getTime() < s.endsAt.getTime();
+}
 
 /** O mesmo texto máximo que a API aceita num post de evento. */
 const EVENT_POST_CAPTION_MAX = 500;
@@ -468,7 +476,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 <span className="visually-hidden">{kindLabel(e.kind)}</span>
               </span>
               <div className="evhero__pills">
-                {!dateTbd && e.startsAt && e.endsAt && Date.parse(e.startsAt) <= Date.now() && Date.now() < Date.parse(e.endsAt) ? <LiveTag /> : null}
+                {!dateTbd && e.startsAt && e.endsAt && isLiveNow(e.startsAt, e.endsAt) ? <LiveTag /> : null}
                 {postponed ? <span className="evhero__pill evhero__pill--postponed">{t('Adiado')}</span> : null}
                 <span className="evhero__pill">{kindLabel(e.kind)}</span>
                 {e.isFree ? <span className="evhero__pill">{t('Grátis')}</span> : null}

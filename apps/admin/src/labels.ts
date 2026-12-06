@@ -1,3 +1,4 @@
+import { dailySession, isDailyEvent } from './daily-session.ts';
 import type { ClaimStatus, ReportReason, Resolution, UserStatus } from './types.ts';
 
 export const REASON_LABEL: Record<ReportReason, string> = {
@@ -148,12 +149,21 @@ export function formatEventWhen(startsAt: string, endsAt: string): string {
   if (Number.isNaN(start.getTime())) return '—';
   const day = `${weekdayOnly.format(start)}, ${dateOnly.format(start)}`.replace(/\./g, '');
   if (Number.isNaN(end.getTime())) return `${day} · ${hourMinute.format(start)}`;
+  // Evento diário: "todo dia 14:00–20:00, até 18 de dez".
+  if (isDailyEvent(start, end)) return `${day} · todo dia ${hourMinute.format(start)}–${hourMinute.format(new Date(start.getTime() + ((end.getTime() - start.getTime()) % 86_400_000)))}, até ${dateOnly.format(end).replace(/\./g, '')}`;
   const long = end.getTime() - start.getTime() > 24 * 3_600_000;
   return `${day} · ${hourMinute.format(start)}–${long ? `${dateOnly.format(end).replace(/\./g, '')}, ` : ''}${hourMinute.format(end)}`;
 }
 
 /** Duração em horas e minutos: "6h", "1h30", "45min". */
 export function formatDuration(startsAt: string, endsAt: string): string {
+  // Evento diário (exposição, mostra): a duração de cada dia, não o período inteiro ("6h", não "726h").
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
+  if (!Number.isNaN(start.getTime()) && !Number.isNaN(end.getTime()) && isDailyEvent(start, end)) {
+    const session = dailySession(start, end, start);
+    return `${formatDuration(session.startsAt.toISOString(), session.endsAt.toISOString())} por dia`;
+  }
   const minutes = Math.round((new Date(endsAt).getTime() - new Date(startsAt).getTime()) / 60_000);
   if (!Number.isFinite(minutes) || minutes <= 0) return '—';
   const h = Math.floor(minutes / 60);
@@ -163,7 +173,10 @@ export function formatDuration(startsAt: string, endsAt: string): string {
 
 /** Situação do evento agora: por vir, acontecendo ou já passou. */
 export function eventStatus(startsAt: string, endsAt: string, now = Date.now()): 'UPCOMING' | 'LIVE' | 'PAST' {
-  return new Date(endsAt).getTime() < now ? 'PAST' : new Date(startsAt).getTime() <= now ? 'LIVE' : 'UPCOMING';
+  if (new Date(endsAt).getTime() < now) return 'PAST';
+  // Evento diário: acontecendo só dentro do horário de cada dia.
+  const s = dailySession(new Date(startsAt), new Date(endsAt), new Date(now));
+  return s.startsAt.getTime() <= now && now < s.endsAt.getTime() ? 'LIVE' : 'UPCOMING';
 }
 
 export function formatDate(iso: string | null | undefined): string {

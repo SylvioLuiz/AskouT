@@ -1,4 +1,5 @@
 import { byDayAndNightlife } from './explore-priority.ts';
+import { dailySession, isDailyEvent } from './daily-session.ts';
 import { ratingView } from './venue-service.ts';
 import { notFound, validationError } from './errors.ts';
 import { fold, normalizeTag } from './explore-match.ts';
@@ -76,6 +77,11 @@ export interface ExploreEventItem {
   sponsored?: boolean;
   /** Evento criado por uma pessoa (público): quem criou. Sem isto, o evento é de um local. */
   author?: { userId: string; username: string; displayName: string; avatarUrl: string | null };
+  /**
+   * Acontece todo dia entre duas datas (exposição, temporada): `startsAt`/`endsAt` são a sessão do dia (ou a próxima),
+   * e aqui ficam o primeiro dia (com o horário de abertura) e o último (com o de fechamento).
+   */
+  daily?: { from: string; until: string };
 }
 
 export interface ExplorePlaceItem {
@@ -148,13 +154,21 @@ function parseBool(raw: unknown): boolean {
   return raw === true || raw === 'true' || raw === '1' || raw === 1;
 }
 
-function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanceM: number | null): ExploreEventItem {
+/**
+ * `at`: a partir de quando a tela olha (agora, ou o começo do período). Evento que acontece todo dia entre duas datas
+ * sai com o horário da sessão desse dia (ou da próxima) e `daily` com o período inteiro; assim qualquer versão do app
+ * mostra "hoje, 14h às 20h" em vez de "acontecendo agora, até daqui a um mês".
+ */
+function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanceM: number | null, at: Date): ExploreEventItem {
+  const daily = isDailyEvent(event.startsAt, event.endsAt);
+  const session = dailySession(event.startsAt, event.endsAt, at);
   return {
     id: event.id,
     title: event.title,
     description: event.description,
-    startsAt: event.startsAt.toISOString(),
-    endsAt: event.endsAt.toISOString(),
+    startsAt: session.startsAt.toISOString(),
+    endsAt: session.endsAt.toISOString(),
+    ...(daily ? { daily: { from: event.startsAt.toISOString(), until: event.endsAt.toISOString() } } : {}),
     kind: event.kind,
     isFree: event.isFree,
     imageUrl: event.imageUrl,
@@ -186,7 +200,7 @@ export class ExploreService {
     const from = this.deps.clock.now();
     const to = new Date(from.getTime() + FOLLOWED_SPAN_DAYS * DAY_MS);
     const found = await this.deps.places.searchEvents({ from, to, venueIds, limit: FOLLOWED_LIMIT });
-    return { events: found.map((r) => toEventItem(r.event, r.venue, null)) };
+    return { events: found.map((r) => toEventItem(r.event, r.venue, null, from)) };
   }
 
   /**
@@ -215,7 +229,7 @@ export class ExploreService {
       }
       if (!pick || seen.has(pick.event.id)) continue;
       seen.add(pick.event.id);
-      out.push({ ...toEventItem(pick.event, pick.venue, null), sponsored: true });
+      out.push({ ...toEventItem(pick.event, pick.venue, null, now), sponsored: true });
     }
     return { events: out };
   }
@@ -269,7 +283,8 @@ export class ExploreService {
     const slicePage = <T,>(rows: T[]): { rows: T[]; hasMore: boolean } => ({ rows: rows.slice(0, EVENT_LIMIT), hasMore: rows.length > EVENT_LIMIT });
 
     const toItems = async (rows: { event: PlaceEventRecord; venue: VenueRecord; distanceM: number | null }[]): Promise<ExploreEventItem[]> => {
-      const items = rows.map((r) => toEventItem(r.event, r.venue, r.distanceM));
+      // Sessão diária que só cai depois do período (a de hoje já acabou e o período é só hoje): fica de fora.
+      const items = rows.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)).filter((i) => !i.daily || i.startsAt < to.toISOString());
       if (!hot) {
         // Impulsionados sobem para o começo da lista (a ordem entre os demais não muda) e levam o selo “Patrocinado”.
         const active = await this.boosts.activeTargets(now);
@@ -584,7 +599,7 @@ export class ExploreService {
     const found = await this.deps.places.findEvent(id);
     if (!found) throw notFound('Evento não encontrado');
     const distance = lat !== undefined && lng !== undefined ? distanceMeters({ lat, lng }, found.venue) : null;
-    return { ...toEventItem(found.event, found.venue, distance), postedByMe: await this.deps.profileEvents.has(actorId, id) };
+    return { ...toEventItem(found.event, found.venue, distance, this.deps.clock.now()), postedByMe: await this.deps.profileEvents.has(actorId, id) };
   }
 }
 

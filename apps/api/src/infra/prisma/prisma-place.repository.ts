@@ -2,7 +2,7 @@ import type { PostponedState } from '../../core/event-changes.ts';
 import type { PrismaClient } from '@prisma/client';
 import { isUuid } from './helpers.ts';
 import { boundingBox, distanceMeters } from '../../core/geo.ts';
-import { compactName, compareMatches, countTags, matchEvent, matchVenue, type EventMatch } from '../../core/explore-match.ts';
+import { compactName, compareMatchesAt, countTags, matchEvent, matchVenue, type EventMatch } from '../../core/explore-match.ts';
 import type { EventSearchQuery, PlaceRepository } from '../../core/ports.ts';
 import type { PlaceEventRecord, VenueHours, VenueManagerRecord, VenueProfilePatch, VenueRecord } from '../../core/types.ts';
 
@@ -332,7 +332,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
       const m = matchEvent(toEvent(r), toVenue(r.venue), q);
       if (m) out.push(m);
     }
-    return out.sort(compareMatches).slice(q.offset ?? 0, (q.offset ?? 0) + q.limit);
+    return out.sort(compareMatchesAt(q.from)).slice(q.offset ?? 0, (q.offset ?? 0) + q.limit);
   }
 
   async findEvent(id: string) {

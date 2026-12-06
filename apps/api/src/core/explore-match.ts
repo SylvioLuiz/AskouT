@@ -1,6 +1,7 @@
 import { distanceMeters } from './geo.ts';
 import type { EventSearchQuery } from './ports.ts';
 import type { PlaceEventRecord, VenueRecord } from './types.ts';
+import { dailySession } from './daily-session.ts';
 
 /** Minúsculas e sem acento, para comparar texto. */
 export function fold(text: string): string {
@@ -42,6 +43,19 @@ export function matchEvent(event: PlaceEventRecord, venue: VenueRecord, q: Event
 export function compareMatches(a: EventMatch, b: EventMatch): number {
   return (
     a.event.startsAt.getTime() - b.event.startsAt.getTime() ||
+    (a.distanceM ?? 0) - (b.distanceM ?? 0) ||
+    (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0)
+  );
+}
+
+/**
+ * Ordem da busca a partir de `at` (o começo do período): evento que acontece todo dia entre duas datas entra pelo
+ * horário da sessão desse dia, e não pelo primeiro dia (senão uma exposição de um mês fica sempre no topo).
+ */
+export function compareMatchesAt(at: Date): (a: EventMatch, b: EventMatch) => number {
+  const start = (m: EventMatch) => dailySession(m.event.startsAt, m.event.endsAt, at).startsAt.getTime();
+  return (a, b) => (
+    start(a) - start(b) ||
     (a.distanceM ?? 0) - (b.distanceM ?? 0) ||
     (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0)
   );

@@ -3,6 +3,7 @@ import { formatDistance } from './flash.ts';
 import { formatVoiceTime } from './voice.ts';
 import type { ChatMemberRead, ChatMessage, ConversationItem, SuggestionCard, SuggestionItem } from './types.ts';
 import { intlLocale, t } from '../lib/i18n/index.ts';
+import { dailySession, isDailyEvent } from './daily-session.ts';
 
 const clock = new Intl.DateTimeFormat(intlLocale(), { hour: '2-digit', minute: '2-digit', hour12: false });
 const dayMonth = new Intl.DateTimeFormat(intlLocale(), { day: 'numeric', month: 'short' });
@@ -38,8 +39,24 @@ export function listTimeLabel(iso: string, now: Date): string {
 }
 
 /** Quando o evento acontece, em palavras, sem fingir horário que não existe. */
+/**
+ * Evento que acontece todo dia no mesmo horário entre duas datas (exposição, mostra): a sessão que vale agora (a de hoje
+ * ou a próxima). Nulo para evento comum ou quando a última sessão já passou.
+ */
+function dailyParts(startsAt: string | null, endsAt: string | null, now: Date): { startsAt: string; endsAt: string } | null {
+  if (startsAt === null || endsAt === null) return null;
+  const start = new Date(startsAt);
+  const end = new Date(endsAt);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || !isDailyEvent(start, end)) return null;
+  if (end.getTime() <= now.getTime()) return null;
+  const session = dailySession(start, end, now);
+  return { startsAt: session.startsAt.toISOString(), endsAt: session.endsAt.toISOString() };
+}
+
 export function formatWhen(startsAt: string | null, endsAt: string | null, now: Date): string {
   if (startsAt === null) return t('Horário não informado');
+  const daily = dailyParts(startsAt, endsAt, now);
+  if (daily) return formatWhen(daily.startsAt, daily.endsAt, now);
   const start = new Date(startsAt);
   if (Number.isNaN(start.getTime())) return t('Horário não informado');
   const end = endsAt === null ? undefined : new Date(endsAt);
@@ -77,6 +94,8 @@ function dayMonthCap(d: Date): string {
  * "13:30 às 17:30"). Quando o evento já passou ou está em andamento, a primeira linha traz o aviso e a segunda o que sobra.
  */
 export function formatWhenCard(startsAt: string | null, endsAt: string | null, now: Date): { day: string; time: string } {
+  const daily = dailyParts(startsAt, endsAt, now);
+  if (daily) return formatWhenCard(daily.startsAt, daily.endsAt, now);
   const text = formatWhen(startsAt, endsAt, now);
   if (startsAt === null) return { day: text, time: '' };
   const start = new Date(startsAt);

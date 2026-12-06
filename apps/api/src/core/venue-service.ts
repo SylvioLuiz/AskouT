@@ -1,4 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import { dailySession, isDailyEvent } from './daily-session.ts';
 import { decodeImageDataUrl } from './image.ts';
 import { DomainError, conflict, forbidden, notFound, rateLimited, validationError } from './errors.ts';
 import { fold, normalizeTag } from './explore-match.ts';
@@ -153,6 +154,8 @@ export interface VenueEventView {
   ticketUrl: string | null;
   /** Para a lista do painel: ainda vai acontecer, está acontecendo ou já passou. */
   phase: 'UPCOMING' | 'LIVE' | 'PAST';
+  /** Acontece todo dia entre `startsAt` e `endsAt`: a sessão de hoje (ou a próxima). `phase` LIVE só durante ela. */
+  session?: { startsAt: string; endsAt: string };
   /** Adiado. Sem `postponedFrom`, a nova data ainda vai ser definida (a data guardada é a antiga). */
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
@@ -1113,9 +1116,13 @@ export class VenueService {
   }
 
   private eventView(e: PlaceEventRecord): VenueEventView {
-    const now = this.deps.clock.now().getTime();
-    const phase = e.endsAt.getTime() <= now ? 'PAST' : e.startsAt.getTime() <= now ? 'LIVE' : 'UPCOMING';
-    return { id: e.id, title: e.title, description: e.description, kind: e.kind, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString(), isFree: e.isFree, imageUrl: e.imageUrl, tags: e.tags, ticketUrl: e.ticketUrl ?? null, phase, postponed: Boolean(e.postponedAt), postponedFrom: e.postponedAt && e.postponedFrom ? e.postponedFrom.toISOString() : null, sample: e.isSample };
+    const at = this.deps.clock.now();
+    const now = at.getTime();
+    const daily = isDailyEvent(e.startsAt, e.endsAt);
+    // Todo dia entre duas datas: "agora" só durante a sessão do dia; entre uma sessão e outra, "vai acontecer".
+    const session = dailySession(e.startsAt, e.endsAt, at);
+    const phase = e.endsAt.getTime() <= now ? 'PAST' : session.startsAt.getTime() <= now ? 'LIVE' : 'UPCOMING';
+    return { id: e.id, title: e.title, description: e.description, kind: e.kind, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString(), ...(daily ? { session: { startsAt: session.startsAt.toISOString(), endsAt: session.endsAt.toISOString() } } : {}), isFree: e.isFree, imageUrl: e.imageUrl, tags: e.tags, ticketUrl: e.ticketUrl ?? null, phase, postponed: Boolean(e.postponedAt), postponedFrom: e.postponedAt && e.postponedFrom ? e.postponedFrom.toISOString() : null, sample: e.isSample };
   }
 
   private parseEvent(input: VenueEventInput, keepStart?: Date, current?: PlaceEventRecord): Omit<PlaceEventRecord, 'id' | 'venueId' | 'isSample' | 'imageUrl'> & { cover: CoverChange } {
