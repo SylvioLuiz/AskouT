@@ -4103,4 +4103,11 @@ export const EN: Readonly<Record<string, string>> = {
   "Sem permissão de localização, sua posição só atualiza com o AskouT aberto.": "Without location permission, your position only updates while AskouT is open.",
   "A economia de bateria pode parar sua localização com a tela bloqueada, e {name} vê \"sem sinal\". Em Ajustes > Bateria, escolha \"Sem restrição\".": "Battery saving can stop your location when the screen is locked, and {name} sees \"no signal\". In Settings > Battery, choose \"Unrestricted\".",
   "Permitir localização": "Allow location",
+  "Ver no app do AskouT": "See it in the AskouT app",
+  "Abre esta mesma tela no app.": "Opens this same screen in the app.",
+  "Continue no app do AskouT": "Continue in the AskouT app",
+  "O AskouT é melhor no app": "AskouT is better in the app",
+  "Você já tem o app: avisos, NOW e conversas chegam na hora.": "You already have the app: alerts, NOW and chats arrive instantly.",
+  "Avisos dos rolês, NOW e conversas na hora. É grátis.": "Plan alerts, NOW and chats in real time. It's free.",
+  "Baixar": "Download",
 };

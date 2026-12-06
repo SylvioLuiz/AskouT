@@ -3,7 +3,18 @@
     "details": [
       {
         "appIDs": ["359NDWACC5.br.com.askout"],
-        "components": [{ "/": "/convite/*", "comment": "Convite: abre o app instalado" }]
+        "components": [
+          { "/": "/convite/*", "comment": "Convite: abre o app instalado" },
+          { "/": "/eventos/*", "comment": "Evento" },
+          { "/": "/bares/*", "comment": "Local" },
+          { "/": "/locais/*", "comment": "Local (endereço antigo)" },
+          { "/": "/u/*", "comment": "Perfil" },
+          { "/": "/posts/*", "comment": "Publicação" },
+          { "/": "/checkin/*", "comment": "Check-in pelo QR do local" },
+          { "/": "/planejar/*", "comment": "Votação de data" },
+          { "/": "/albuns/*", "comment": "Álbum" },
+          { "/": "/now/encontro/*", "comment": "Encontro do NOW" }
+        ]
       }
     ]
   }
