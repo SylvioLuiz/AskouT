@@ -1,3 +1,4 @@
+import { IbgeAreaCatalog } from '../infra/geo/ibge-area-catalog.ts';
 import { AppleJwsPurchaseVerifier } from '../infra/store/apple-purchase-verifier.ts';
 import { GooglePlayPurchaseVerifier, StorePurchaseRouter } from '../infra/store/google-play-verifier.ts';
 import { GoogleAccessTokens } from '../infra/google/service-account.ts';
@@ -104,6 +105,7 @@ export const coreProvider = {
       notifications: new PrismaNotificationRepository(prisma),
       pushSubscriptions: new PrismaPushSubscriptionRepository(prisma),
       adminPushes: new PrismaAdminPushRepository(prisma),
+      areas: new IbgeAreaCatalog(),
       push: new CompositePushSender(config.vapid ? new WebPushSender({ keys: { publicKey: config.vapid.publicKey, privateKey: config.vapid.privateKey }, subject: config.vapid.subject }) : new DisabledPushSender(), googleTokens || config.apns ? new NativePushRouter({ apns: config.apns ? new ApnsSender({ config: config.apns }) : undefined, fcm: googleTokens ? new FcmSender({ tokens: googleTokens, projectId: config.fcmProjectId }) : undefined }) : undefined),
       places: new PrismaPlaceRepository(prisma),
       claims: new PrismaVenueClaimRepository(prisma),
