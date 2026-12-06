@@ -376,11 +376,29 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .warntext { color: var(--warn); }
 
 /* Notificações (agendador) */
-.pushform fieldset { border: 0; padding: 0; }
-.pushform fieldset label { display: flex; align-items: center; gap: 8px; font-weight: 400; }
-.pushform legend { font-weight: 600; margin-bottom: 6px; }
-.pushpick { display: grid; gap: 8px; margin-top: 6px; }
-.pushpick__chips, .pushpick__hits { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+/* Nova notificação: passos à esquerda, prévia e resumo à direita. */
+.pushform { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 24px; align-items: start; }
+@media (max-width: 860px) { .pushform { grid-template-columns: 1fr; } }
+.pushform__main { display: grid; gap: 14px; min-width: 0; }
+.pushform__step { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); min-width: 0; }
+.pushform__step h3 { margin: 0 0 4px; font-size: 0.95rem; }
+.pushform__label { font-weight: 600; font-size: 0.875rem; margin-top: 4px; }
+.pushform__input { box-sizing: border-box; width: 100%; border: 1px solid var(--line); background: var(--surface); color: inherit; border-radius: 8px; padding: 9px 12px; font: inherit; resize: vertical; }
+.pushform__date { max-width: 260px; }
+.pushform__side { position: sticky; top: 0; display: grid; gap: 10px; }
+.pushform__summary { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 0.875rem; overflow-wrap: anywhere; }
+.pushform__send { width: 100%; justify-content: center; }
+.pushpreview { display: grid; gap: 2px; padding: 12px 14px; border-radius: 16px; background: color-mix(in srgb, var(--ink) 7%, var(--surface)); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.08); overflow-wrap: anywhere; }
+.pushpreview__app { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.pushpick { display: grid; gap: 8px; margin-top: 6px; min-width: 0; }
+.pushpick .search { box-sizing: border-box; width: 100%; }
+.pushpick__chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .pushpick__chips li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 18%, transparent); }
+.pushpick__list { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); border-radius: 8px; max-height: 260px; overflow-y: auto; }
+.pushpick__list li + li { border-top: 1px solid var(--line); }
+.pushpick__list button { display: grid; gap: 2px; width: 100%; text-align: left; padding: 8px 12px; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.pushpick__list button:hover:not(:disabled) { background: color-mix(in srgb, var(--brand) 10%, transparent); }
+.pushpick__list button:disabled { opacity: 0.55; cursor: default; }
+.pushdest__picked { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--brand) 12%, transparent); overflow-wrap: anywhere; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }

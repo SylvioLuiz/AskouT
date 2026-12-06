@@ -51,11 +51,14 @@ function PeoplePicker({ value, onChange }: { value: Person[]; onChange: (next: P
       ) : null}
       <input className="search" type="search" placeholder="Buscar por nome, @usuário ou e-mail" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar pessoa" />
       {hits.length > 0 ? (
-        <ul className="pushpick__hits">
+        <ul className="pushpick__list">
           {hits.map((u) => (
             <li key={u.id}>
-              <button type="button" className="btn btn--small" disabled={chosen.has(u.id)} onClick={() => onChange([...value, { id: u.id, username: u.username, displayName: u.displayName }])}>
-                {chosen.has(u.id) ? '✓ ' : '+ '}@{u.username} <span className="muted">{u.displayName}</span>
+              <button type="button" disabled={chosen.has(u.id)} onClick={() => onChange([...value, { id: u.id, username: u.username, displayName: u.displayName }])}>
+                <strong>
+                  {chosen.has(u.id) ? '✓ ' : '+ '}@{u.username}
+                </strong>
+                <span className="muted small">{u.displayName}</span>
               </button>
             </li>
           ))}
@@ -65,10 +68,100 @@ function PeoplePicker({ value, onChange }: { value: Person[]; onChange: (next: P
   );
 }
 
+/** Telas do app que a notificação pode abrir. "EVENT" e "VENUE" pedem para escolher qual; "OTHER" é um caminho digitado. */
+const DESTINATIONS = [
+  { key: 'HOME', label: 'Início', url: '/' },
+  { key: 'EXPLORE', label: 'Explorar', url: '/explorar' },
+  { key: 'MAP', label: 'Mapa de eventos', url: '/explorar/mapa' },
+  { key: 'NOW', label: 'NOW', url: '/now' },
+  { key: 'CHATS', label: 'Conversas', url: '/conversas' },
+  { key: 'AGENDA', label: 'Agenda', url: '/agenda' },
+  { key: 'ACTIVITY', label: 'Notificações (atividades)', url: '/atividades' },
+  { key: 'CREATE', label: 'Criar post', url: '/criar' },
+  { key: 'PROFILE', label: 'Perfil da pessoa', url: '/perfil' },
+  { key: 'ALBUMS', label: 'Álbuns', url: '/albuns' },
+  { key: 'VENUES', label: 'Meus locais', url: '/locais' },
+  { key: 'SETTINGS', label: 'Configurações', url: '/configuracao' },
+  { key: 'EVENT', label: 'Um evento…', url: '' },
+  { key: 'VENUE', label: 'Um local…', url: '' },
+  { key: 'OTHER', label: 'Outro caminho…', url: '' },
+] as const;
+type DestKey = (typeof DESTINATIONS)[number]['key'];
+type Picked = { id: string; label: string; sub?: string };
+
+/** Busca um evento ou um local da base e devolve o escolhido. */
+function RecordPick({ kind, value, onChange }: { kind: 'EVENT' | 'VENUE'; value: Picked | undefined; onChange: (next: Picked | undefined) => void }) {
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Picked[]>([]);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) {
+      setHits([]);
+      return;
+    }
+    setLoading(true);
+    const timer = window.setTimeout(() => {
+      const load =
+        kind === 'EVENT'
+          ? api.placeEvents({ q: term, offset: 0 }).then((page) => page.items.slice(0, 8).map((e) => ({ id: e.id, label: e.title, sub: `${e.venue.name} · ${formatDateTime(e.startsAt)}` })))
+          : api.venues({ q: term, offset: 0 }).then((page) => page.items.slice(0, 8).map((v) => ({ id: v.id, label: v.name, ...(v.address ? { sub: v.address } : {}) })));
+      load.then(setHits, () => setHits([])).finally(() => setLoading(false));
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [q, kind]);
+  if (value) {
+    return (
+      <div className="pushdest__picked">
+        <span>
+          <strong>{value.label}</strong>
+          {value.sub ? <span className="muted small"> · {value.sub}</span> : null}
+        </span>
+        <button type="button" className="btn btn--small" onClick={() => onChange(undefined)}>
+          Trocar
+        </button>
+      </div>
+    );
+  }
+  return (
+    <div className="pushpick">
+      <input className="search" type="search" placeholder={kind === 'EVENT' ? 'Buscar evento pelo nome' : 'Buscar local pelo nome'} value={q} onChange={(e) => setQ(e.target.value)} aria-label={kind === 'EVENT' ? 'Buscar evento' : 'Buscar local'} autoFocus />
+      {loading ? <span className="muted small">Buscando…</span> : null}
+      {hits.length > 0 ? (
+        <ul className="pushpick__list">
+          {hits.map((h) => (
+            <li key={h.id}>
+              <button type="button" onClick={() => onChange(h)}>
+                <strong>{h.label}</strong>
+                {h.sub ? <span className="muted small">{h.sub}</span> : null}
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
+/** Botões lado a lado no lugar de rádios soltos. */
+function Choice<T extends string>({ label, options, value, onChange }: { label: string; options: readonly { value: T; label: string }[]; value: T; onChange: (v: T) => void }) {
+  return (
+    <div className="seg" role="radiogroup" aria-label={label}>
+      {options.map((o) => (
+        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={o.value === value ? 'btn btn--primary' : 'btn'} onClick={() => onChange(o.value)}>
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function NewPush({ onDone }: { onDone: () => void }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
-  const [url, setUrl] = useState('/');
+  const [dest, setDest] = useState<DestKey>('HOME');
+  const [picked, setPicked] = useState<Picked | undefined>();
+  const [otherUrl, setOtherUrl] = useState('/');
   const [audience, setAudience] = useState<'ALL' | 'USERS'>('USERS');
   const [people, setPeople] = useState<Person[]>([]);
   const [platforms, setPlatforms] = useState<PushPlatform[]>(['IOS', 'ANDROID']);
@@ -78,6 +171,19 @@ function NewPush({ onDone }: { onDone: () => void }) {
   const [problems, setProblems] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | undefined>();
   const togglePlatform = (p: PushPlatform) => setPlatforms((cur) => (cur.includes(p) ? cur.filter((x) => x !== p) : [...cur, p]));
+
+  const url =
+    dest === 'EVENT' ? (picked ? `/eventos/${picked.id}` : '') : dest === 'VENUE' ? (picked ? `/bares/${picked.id}` : '') : dest === 'OTHER' ? otherUrl.trim() : (DESTINATIONS.find((d) => d.key === dest)?.url ?? '/');
+  const destLabel = DESTINATIONS.find((d) => d.key === dest)?.label ?? '';
+  const everyone = audience === 'ALL';
+  const missing =
+    title.trim() === '' ? 'Escreva o título.' :
+    body.trim() === '' ? 'Escreva o texto.' :
+    url === '' ? (dest === 'EVENT' ? 'Escolha o evento que a notificação abre.' : dest === 'VENUE' ? 'Escolha o local que a notificação abre.' : 'Escreva o caminho que a notificação abre.') :
+    audience === 'USERS' && people.length === 0 ? 'Escolha pelo menos uma pessoa.' :
+    platforms.length === 0 ? 'Escolha iPhone, Android ou os dois.' :
+    when === 'later' && sendAt === '' ? 'Escolha a data e a hora do envio.' :
+    undefined;
 
   async function submit() {
     setBusy(true);
@@ -96,55 +202,102 @@ function NewPush({ onDone }: { onDone: () => void }) {
     }
   }
 
-  const everyone = audience === 'ALL';
   return (
     <form
       className="pushform"
       onSubmit={(e) => {
         e.preventDefault();
+        if (missing) return;
         if (everyone && !window.confirm('Mandar para todo mundo que tem o app nos aparelhos escolhidos?')) return;
         void submit();
       }}
     >
-      <div className="field">
-        <label htmlFor="push-title">Título</label>
-        <input id="push-title" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Tem show hoje perto de você" />
-        <span className="muted small">{problems.title ?? `${title.length}/${TITLE_MAX}`}</span>
+      <div className="pushform__main">
+        <section className="pushform__step">
+          <h3>1. Mensagem</h3>
+          <label className="pushform__label" htmlFor="push-title">Título</label>
+          <input id="push-title" className="pushform__input" value={title} maxLength={TITLE_MAX} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Tem show hoje perto de você" />
+          <span className="muted small">{problems.title ?? `${title.length}/${TITLE_MAX}`}</span>
+          <label className="pushform__label" htmlFor="push-body">Texto</label>
+          <textarea id="push-body" className="pushform__input" rows={3} value={body} maxLength={BODY_MAX} onChange={(e) => setBody(e.target.value)} placeholder="Ex.: Abra o Explorar e veja o que rola hoje." />
+          <span className="muted small">{problems.body ?? `${body.length}/${BODY_MAX}`}</span>
+        </section>
+
+        <section className="pushform__step">
+          <h3>2. Ao tocar, abre</h3>
+          <select
+            className="pushform__input"
+            value={dest}
+            aria-label="Tela que a notificação abre"
+            onChange={(e) => {
+              setDest(e.target.value as DestKey);
+              setPicked(undefined);
+            }}
+          >
+            <optgroup label="Telas do app">
+              {DESTINATIONS.filter((d) => d.url !== '').map((d) => (
+                <option key={d.key} value={d.key}>
+                  {d.label}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Algo específico">
+              {DESTINATIONS.filter((d) => d.url === '').map((d) => (
+                <option key={d.key} value={d.key}>
+                  {d.label}
+                </option>
+              ))}
+            </optgroup>
+          </select>
+          {dest === 'EVENT' || dest === 'VENUE' ? <RecordPick key={dest} kind={dest} value={picked} onChange={setPicked} /> : null}
+          {dest === 'OTHER' ? <input className="pushform__input" value={otherUrl} onChange={(e) => setOtherUrl(e.target.value)} placeholder="/conversas" aria-label="Caminho no app" /> : null}
+          <span className="muted small">{problems.url ?? (url ? `Caminho: ${url}` : ' ')}</span>
+        </section>
+
+        <section className="pushform__step">
+          <h3>3. Para quem</h3>
+          <Choice label="Para quem" value={audience} onChange={setAudience} options={[{ value: 'USERS', label: 'Pessoas escolhidas' }, { value: 'ALL', label: 'Todo mundo com o app' }] as const} />
+          {audience === 'USERS' ? <PeoplePicker value={people} onChange={setPeople} /> : <p className="muted small">Vai para todas as pessoas com o app instalado e avisos ligados.</p>}
+          {problems.userIds || problems.audience ? <span className="muted small">{problems.userIds ?? problems.audience}</span> : null}
+          <span className="pushform__label">Aparelhos</span>
+          <div className="seg" role="group" aria-label="Aparelhos">
+            {(['IOS', 'ANDROID'] as const).map((p) => (
+              <button key={p} type="button" aria-pressed={platforms.includes(p)} className={platforms.includes(p) ? 'btn btn--primary' : 'btn'} onClick={() => togglePlatform(p)}>
+                {platforms.includes(p) ? '✓ ' : ''}
+                {PLATFORM[p]}
+              </button>
+            ))}
+          </div>
+          {problems.platforms ? <span className="muted small">{problems.platforms}</span> : null}
+        </section>
+
+        <section className="pushform__step">
+          <h3>4. Quando</h3>
+          <Choice label="Quando" value={when} onChange={setWhen} options={[{ value: 'now', label: 'Enviar agora' }, { value: 'later', label: 'Agendar' }] as const} />
+          {when === 'later' ? <input className="pushform__input pushform__date" type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} aria-label="Data e hora do envio" /> : null}
+          {problems.sendAt ? <span className="muted small">{problems.sendAt}</span> : null}
+        </section>
       </div>
-      <div className="field">
-        <label htmlFor="push-body">Texto</label>
-        <textarea id="push-body" rows={3} value={body} maxLength={BODY_MAX} onChange={(e) => setBody(e.target.value)} />
-        <span className="muted small">{problems.body ?? `${body.length}/${BODY_MAX}`}</span>
-      </div>
-      <div className="field">
-        <label htmlFor="push-url">Abre no app</label>
-        <input id="push-url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="/explorar" />
-        <span className="muted small">{problems.url ?? 'Caminho dentro do app: /explorar, /now, /eventos/<id>, /bares/<id>...'}</span>
-      </div>
-      <fieldset className="field">
-        <legend>Para quem</legend>
-        <label><input type="radio" checked={audience === 'USERS'} onChange={() => setAudience('USERS')} /> Pessoas escolhidas</label>
-        <label><input type="radio" checked={everyone} onChange={() => setAudience('ALL')} /> Todo mundo com o app</label>
-        {audience === 'USERS' ? <PeoplePicker value={people} onChange={setPeople} /> : null}
-        {problems.userIds || problems.audience ? <span className="muted small">{problems.userIds ?? problems.audience}</span> : null}
-      </fieldset>
-      <fieldset className="field">
-        <legend>Aparelhos</legend>
-        <label><input type="checkbox" checked={platforms.includes('IOS')} onChange={() => togglePlatform('IOS')} /> iPhone</label>
-        <label><input type="checkbox" checked={platforms.includes('ANDROID')} onChange={() => togglePlatform('ANDROID')} /> Android</label>
-        {problems.platforms ? <span className="muted small">{problems.platforms}</span> : null}
-      </fieldset>
-      <fieldset className="field">
-        <legend>Quando</legend>
-        <label><input type="radio" checked={when === 'now'} onChange={() => setWhen('now')} /> Agora</label>
-        <label><input type="radio" checked={when === 'later'} onChange={() => setWhen('later')} /> Agendar</label>
-        {when === 'later' ? <input type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} aria-label="Data e hora do envio" /> : null}
-        {problems.sendAt ? <span className="muted small">{problems.sendAt}</span> : null}
-      </fieldset>
-      {error ? <p className="notice notice--bad">{error}</p> : null}
-      <button type="submit" className="btn btn--primary" aria-busy={busy} disabled={busy}>
-        <span>{when === 'now' ? 'Enviar agora' : 'Agendar'}</span>
-      </button>
+
+      <aside className="pushform__side">
+        <span className="pushform__label">Prévia no celular</span>
+        <div className="pushpreview">
+          <span className="pushpreview__app">AskouT · agora</span>
+          <strong>{title.trim() || 'Título da notificação'}</strong>
+          <span>{body.trim() || 'Texto da notificação'}</span>
+        </div>
+        <ul className="pushform__summary">
+          <li>Abre: {dest === 'EVENT' || dest === 'VENUE' ? (picked?.label ?? '—') : dest === 'OTHER' ? url || '—' : destLabel}</li>
+          <li>Para: {everyone ? 'todo mundo' : people.length === 0 ? '—' : people.length === 1 ? `@${people[0]!.username}` : `${people.length} pessoas`}</li>
+          <li>Aparelhos: {platforms.length === 0 ? '—' : platforms.map((p) => PLATFORM[p]).join(' e ')}</li>
+          <li>Quando: {when === 'now' ? 'agora' : sendAt ? formatDateTime(new Date(sendAt).toISOString()) : '—'}</li>
+        </ul>
+        {error ? <p className="notice notice--bad">{error}</p> : null}
+        {missing ? <p className="muted small">{missing}</p> : null}
+        <button type="submit" className="btn btn--primary pushform__send" aria-busy={busy} disabled={busy || missing !== undefined}>
+          <span>{when === 'now' ? 'Enviar agora' : 'Agendar'}</span>
+        </button>
+      </aside>
     </form>
   );
 }
@@ -278,7 +431,7 @@ export function PushesPage() {
       </Loadable>
       {list.data ? <RecordCount count={list.data.length} /> : null}
       {creating ? (
-        <Modal title="Nova notificação" onClose={() => setCreating(false)}>
+        <Modal title="Nova notificação" onClose={() => setCreating(false)} wide>
           <NewPush
             onDone={() => {
               setCreating(false);
