@@ -2,12 +2,15 @@ import type { PostponedState } from '../../core/event-changes.ts';
 import type { PrismaClient } from '@prisma/client';
 import { isUuid } from './helpers.ts';
 import { boundingBox, distanceMeters } from '../../core/geo.ts';
-import { compactName, compareMatchesAt, countTags, matchEvent, matchVenue, type EventMatch } from '../../core/explore-match.ts';
+import { compactName, compareMatchesAt, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
 import type { EventSearchQuery, PlaceRepository } from '../../core/ports.ts';
 import type { PlaceEventRecord, VenueHours, VenueManagerRecord, VenueProfilePatch, VenueRecord } from '../../core/types.ts';
 
 /** Teto de linhas trazidas da caixa antes do filtro exato; evita ler a cidade inteira. */
 const PREFILTER_CAP = 500;
+/** Busca com erro de digitação: o banco pré-seleciona por trigramas (folgado) e o `matchVenue` decide. */
+const FUZZY_PREFILTER = 0.3;
+const FUZZY_CAP = 100;
 
 /** Chave estrangeira violada (P2003): o local não existe mais. */
 function isForeignKeyViolation(failure: unknown): boolean {
@@ -380,7 +383,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
     // pelo país e o da esquina não pode ficar de fora por acaso.
     const needle = compactName(text);
     const cosLat = center ? Math.max(Math.cos((center.lat * Math.PI) / 180), 0.2) : 1;
-    const ids = needle
+    const exactIds = needle
       ? (
           center
             ? await this.prisma.$queryRaw<{ id: string }[]>`
@@ -394,6 +397,10 @@ export class PrismaPlaceRepository implements PlaceRepository {
                 LIMIT ${PREFILTER_CAP}`
         ).map((r) => r.id)
       : undefined;
+    // Erro de digitação ("buxicho", "bar do joao"): o banco acha os nomes parecidos por trigramas (pg_trgm) e o
+    // `matchVenue` confere de verdade. Sem a extensão no banco, segue só a busca exata.
+    const fuzzyIds = needle && typoAllowance(needle.length) > 0 && (exactIds?.length ?? 0) < limit ? await this.similarVenueIds(needle, center, cosLat) : [];
+    const ids = exactIds ? [...new Set([...exactIds, ...fuzzyIds])] : undefined;
     if (ids && ids.length === 0) return [];
     const rows = await this.prisma.venue.findMany({
       // Organização ou local criado do zero sem dono (pedido em análise ou recusado) fica fora das buscas.
@@ -406,7 +413,28 @@ export class PrismaPlaceRepository implements PlaceRepository {
       const m = matchVenue(toVenue(r), text, center, radiusM);
       if (m) out.push(m);
     }
-    return out.sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || (a.venue.id < b.venue.id ? -1 : 1)).slice(0, limit);
+    return out.sort(compareVenueMatches).slice(0, limit);
+  }
+
+  /** Locais com nome parecido (trigramas do nome sem acento, espaço e pontuação), os mais parecidos e mais perto primeiro. */
+  private async similarVenueIds(needle: string, center: { lat: number; lng: number } | undefined, cosLat: number): Promise<string[]> {
+    try {
+      const rows = center
+        ? await this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT id FROM "Venue"
+            WHERE word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) >= ${FUZZY_PREFILTER}
+            ORDER BY word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) DESC,
+              power(lat - ${center.lat}, 2) + power((lng - ${center.lng}) * ${cosLat}, 2)
+            LIMIT ${FUZZY_CAP}`
+        : await this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT id FROM "Venue"
+            WHERE word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) >= ${FUZZY_PREFILTER}
+            ORDER BY word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) DESC
+            LIMIT ${FUZZY_CAP}`;
+      return rows.map((r) => r.id);
+    } catch {
+      return [];
+    }
   }
 }
 

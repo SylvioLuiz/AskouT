@@ -1145,6 +1145,8 @@ export interface PushSubscriptionRepository {
   listForUser(userId: string): Promise<PushSubscriptionRecord[]>;
   /** Aparelhos cujo endereço começa com um dos `prefixes` (`apns:`, `fcm:`), em ordem de endereço, depois de `after`. */
   listByPrefixes?(prefixes: string[], after: string | null, limit: number): Promise<PushSubscriptionRecord[]>;
+  /** Aparelhos de várias pessoas de uma vez (prévia e envio da gestão). */
+  listForUsers?(userIds: string[]): Promise<PushSubscriptionRecord[]>;
 }
 
 export type AdminPushPlatform = 'IOS' | 'ANDROID';
@@ -1155,8 +1157,11 @@ export interface AdminPushRecord {
   title: string;
   body: string;
   url: string;
-  audience: 'ALL' | 'USERS';
+  /** ALL: todo mundo com o app; USERS: pessoas escolhidas; AREA: quem salvou a região dentro das áreas (lista congelada ao agendar). */
+  audience: 'ALL' | 'USERS' | 'AREA';
   userIds: string[];
+  /** Só em AREA: as áreas escolhidas, em texto ("Campinas, SP · 10 km de Av. Paulista"). */
+  areaLabel: string | null;
   platforms: AdminPushPlatform[];
   sendAt: Date;
   status: AdminPushStatus;
@@ -1576,9 +1581,30 @@ export interface EventShoppingRepository {
   expenseFile(id: string): Promise<{ mime: string; name: string; data: Uint8Array } | undefined>;
 }
 
+/** Município ou estado do Brasil (malha do IBGE), para mandar notificação por localização. */
+export interface AreaShape {
+  kind: 'CITY' | 'STATE';
+  /** Código IBGE do município (7 dígitos) ou sigla do estado. */
+  code: string;
+  /** "Campinas, SP" ou "São Paulo (estado)". */
+  label: string;
+  box: { minLat: number; maxLat: number; minLng: number; maxLng: number };
+  contains(lat: number, lng: number): boolean;
+}
+
+export interface AreaCatalog {
+  /** Municípios e estados pelo nome (sem acento), estados primeiro. */
+  search(query: string, limit: number): { kind: 'CITY' | 'STATE'; code: string; label: string }[];
+  find(kind: 'CITY' | 'STATE', code: string): AreaShape | undefined;
+  /** Município onde fica o ponto ("Campinas, SP"). */
+  locate(lat: number, lng: number): string | undefined;
+}
+
 export interface CoreDeps {
   /** Notificações da gestão (agendador). Sem isto, o agendador fica indisponível. */
   adminPushes?: AdminPushRepository;
+  /** Municípios e estados (IBGE) para a notificação por localização. Sem isto, só dá para usar raio. */
+  areas?: AreaCatalog;
   /** Reels do perfil dos locais. Sem isto, o local não tem reels próprios (só os dos álbuns). */
   venueReels?: VenueReelRepository;
   venueStories: VenueStoryRepository;

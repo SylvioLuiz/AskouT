@@ -140,11 +140,28 @@ export class AdminController {
     return this.core.adminPushes.list(actor);
   }
 
-  /** `{title, body, url, audience: 'ALL'|'USERS', userIds?, platforms: ['IOS','ANDROID'], sendAt?}` (sem `sendAt`: já). */
+  /**
+   * `{title, body, url, audience: 'ALL'|'USERS'|'AREA', userIds?, areas?, platforms: ['IOS','ANDROID'], sendAt?}` (sem `sendAt`: já).
+   * `areas`: `{kind: 'CITY'|'STATE', code}` ou `{kind: 'RADIUS', lat, lng, radiusKm, label?}`.
+   */
   @Post('pushes')
   schedulePush(@CurrentActor() actor: Actor, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.adminPushes.schedule(actor, { title: b.title, body: b.body, url: b.url, audience: b.audience, userIds: b.userIds, platforms: b.platforms, sendAt: b.sendAt });
+    return this.core.adminPushes.schedule(actor, { title: b.title, body: b.body, url: b.url, audience: b.audience, userIds: b.userIds, areas: b.areas, platforms: b.platforms, sendAt: b.sendAt });
+  }
+
+  /** Municípios e estados pelo nome (`?q=`), para a notificação por localização. */
+  @Get('pushes/areas')
+  pushAreas(@CurrentActor() actor: Actor, @Query('q') q: unknown) {
+    return this.core.adminPushes.areaSearch(actor, q);
+  }
+
+  /** Prévia: para quem vai (mesmo público do envio), sem mandar nada. */
+  @Post('pushes/preview')
+  @HttpCode(200)
+  previewPush(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.adminPushes.preview(actor, { audience: b.audience, userIds: b.userIds, areas: b.areas, platforms: b.platforms });
   }
 
   /** Detalhe com a entrega: quem recebeu e em qual aparelho. */

@@ -228,6 +228,11 @@ function PosterEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
   );
 }
 
+/** O toque caiu num botão ou link do cartão (Seguir, Rota, Mapa...): esse controle cuida do clique, o cartão não abre a página. */
+function tappedControl(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('a, button, input, label') !== null;
+}
+
 function PlaceRow({ place }: { place: ExplorePlace }) {
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
@@ -272,7 +277,7 @@ function PlaceRow({ place }: { place: ExplorePlace }) {
   if (venue) {
     const status = openStatus(venue.hours, new Date());
     return (
-      <li className="placerow placerow--venue" ref={adRef}>
+      <li className="placerow placerow--venue placerow--tap" ref={adRef} onClick={(ev) => { if (!tappedControl(ev.target)) { if (place.sponsored) trackSponsoredOpen('EXPLORE', { venueId: venue.id }); void openPage(); } }}>
         <button type="button" className="placerow__profile" onClick={() => { if (place.sponsored) trackSponsoredOpen('EXPLORE', { venueId: venue.id }); void openPage(); }} aria-label={t('Abrir página de {name}', { name: place.name })}>
           <VenueLogo name={place.name} logoUrl={venue.logoUrl} size={48} />
           <span className="placerow__info">
@@ -301,13 +306,17 @@ function PlaceRow({ place }: { place: ExplorePlace }) {
   }
 
   return (
-    <li className="placerow">
+    <li className="placerow placerow--tap" onClick={(ev) => { if (!opening && !tappedControl(ev.target)) void openPage(); }}>
       {place.photoPath ? <PlacePhoto path={place.photoPath} author={place.photoAuthor} /> : null}
       <div className="sugcard__tags">
         <span className={`tag tag--${place.source === 'ASKOUT' ? 'event' : place.source === 'GOOGLE' ? 'google' : 'osm'}`}>{sourceName(place.source)}</span>
         {place.sample ? <SampleBadge /> : null}
       </div>
-      <h3 className="placerow__name">{place.name}</h3>
+      <h3 className="placerow__name">
+        <button type="button" className="placerow__open" disabled={opening} onClick={() => void openPage()} aria-label={t('Abrir página de {name}', { name: place.name })}>
+          {place.name}
+        </button>
+      </h3>
       {place.address ? <p className="placerow__line">{place.address}</p> : null}
       {place.rating !== null ? <Rating rating={place.rating} count={place.ratingCount} /> : null}
       <p className="placerow__line">
@@ -377,11 +386,15 @@ export function ExploreScreen() {
   const position = where.position;
   const waiting = where.status === 'asking';
 
+  // "Procurar no Google": vale só para o texto em que a pessoa pediu; mudou o texto, volta à busca normal.
+  const [googleFor, setGoogleFor] = useState<string | null>(null);
+  const google = q !== '' && googleFor === q;
   const result = useAsync<ExploreResult | null>(async () => {
     if (waiting) return null;
     const { from, to } = rangeFor(range, new Date());
     return api.explore({
       q: q || undefined,
+      google: google || undefined,
       lat: position?.lat,
       lng: position?.lng,
       // Sem texto vale o raio escolhido (padrão 10 km). Busca por nome ou # procura em qualquer distância.
@@ -392,7 +405,7 @@ export function ExploreScreen() {
       free,
       hot,
     });
-  }, [q, range, kind, free, hot, radiusKm, position?.lat, position?.lng, waiting]);
+  }, [q, google, range, kind, free, hot, radiusKm, position?.lat, position?.lng, waiting]);
 
   const raw = result.data;
   // "Carregar mais" ao rolar: páginas seguintes dos eventos, somadas à primeira (que vem do useAsync acima).
@@ -561,6 +574,16 @@ export function ExploreScreen() {
     { id: 'tags', label: '#', n: counts?.tags ?? null },
   ];
   const show = (section: Exclude<Tab, 'all'>) => tab === 'all' || tab === section;
+  // Busca por nome sem o local certo: a pessoa pede para procurar também no Google (pago, só quando ela pede ou nada perto combina).
+  const googlePrompt =
+    data?.canSearchGoogle && !google ? (
+      <p className="placesearch__google">
+        <span>{data.places.length > 0 ? t('Não é nenhum desses?') : t('Não achou?')}</span>
+        <button type="button" className="linkbtn" disabled={result.loading} onClick={() => setGoogleFor(q)}>
+          {t('Procurar no Google')}
+        </button>
+      </p>
+    ) : null;
   const nothing = data && data.events.length + data.places.length + data.people.length + data.tags.length === 0;
 
   return (
@@ -728,7 +751,8 @@ export function ExploreScreen() {
             )
           ) : nothing ? (
             <EmptyState title={t('Nada encontrado')}>
-              {q.startsWith('#') ? t('Nenhum evento com essa #.') : t('Confira o que digitou ou aumente o raio. Locais de fora só aparecem com a sua localização liberada.')}
+              {q.startsWith('#') ? t('Nenhum evento com essa #.') : t('Confira o que digitou ou aumente o raio.')}
+              {googlePrompt}
             </EmptyState>
           ) : (
             <div className="results">
@@ -771,6 +795,8 @@ export function ExploreScreen() {
                   </ul>
                 </section>
               ) : null}
+              {show('places') ? googlePrompt : null}
+              {show('places') && data.googlePaused && !data.places.some((p) => p.source === 'GOOGLE') ? <p className="muted">{t('A busca no Google atingiu o limite de hoje. Mostrando só o AskouT e o OpenStreetMap.')}</p> : null}
               {show('places') && !data.placesAvailable ? <p className="muted">{t('A fonte de locais de fora não respondeu agora. Os locais do AskouT aparecem normalmente.')}</p> : null}
               {show('people') && data.people.length > 0 ? (
                 <section aria-label={t('Pessoas')}>

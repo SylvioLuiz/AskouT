@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { BACKGROUND_SEND_EVERY_MS, backgroundLocationBridge, ownArrivalStep, shouldSendFix } from './background-arrival.ts';
+import { BACKGROUND_SEND_EVERY_MS, backgroundLocationBridge, backgroundProblem, locationPermissionBridge, ownArrivalStep, shouldSendFix } from './background-arrival.ts';
 
 describe('chegada em segundo plano', () => {
   it('só usa a ponte do app quando ela está completa', () => {
@@ -8,6 +8,16 @@ describe('chegada em segundo plano', () => {
     assert.equal(backgroundLocationBridge({ AskouTBackgroundLocation: { start: async () => async () => {} } }), undefined);
     const bridge = { start: async () => async () => {}, put: async () => 200, openSettings: async () => {} };
     assert.equal(backgroundLocationBridge({ AskouTBackgroundLocation: bridge }), bridge);
+  });
+
+  it('localização aproximada no Android: diz que é por isso que não vai com o celular bloqueado', async () => {
+    assert.equal(locationPermissionBridge({ AskouTLocation: { ensure: async () => 'granted' } }), undefined, 'app antigo');
+    const location = (p: 'precise' | 'approximate' | 'off') => ({ precision: async () => p, requestPrecise: async () => p });
+    assert.ok(locationPermissionBridge({ AskouTLocation: location('precise') }));
+    assert.equal(await backgroundProblem('NOT_AUTHORIZED', location('approximate')), 'approximate');
+    assert.equal(await backgroundProblem('NOT_AUTHORIZED', location('off')), 'denied');
+    assert.equal(await backgroundProblem('NOT_AUTHORIZED', undefined), 'denied');
+    assert.equal(await backgroundProblem('ERROR', location('approximate')), undefined);
   });
 
   it('respeita o intervalo, mas manda logo quando andou bastante', () => {

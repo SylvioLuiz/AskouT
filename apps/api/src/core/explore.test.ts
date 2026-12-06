@@ -66,7 +66,7 @@ test('busca por # acha eventos e sugere hashtags; por texto acha eventos, locais
   assert.deepEqual(bar.places.map((p) => [p.source, p.name]), [['ASKOUT', 'Bar do Zé']]);
 });
 
-test('lugares externos entram só com posição, sem repetir os do AskouT, e respeitam fonte indisponível', async () => {
+test('lugares de perto entram só com posição, sem repetir os do AskouT, e respeitam fonte indisponível', async () => {
   const w = makeWorld();
   const { ana } = await w.signUpMany('ana');
   await seed(w);
@@ -80,7 +80,7 @@ test('lugares externos entram só com posição, sem repetir os do AskouT, e res
   assert.equal(v.places[1]!.rating, 4.5);
   const calls = w.placeSource.calls;
   await w.core.explore.search(ana!, { q: 'bar' });
-  assert.equal(w.placeSource.calls, calls, 'sem posição não consulta a fonte externa');
+  assert.equal(w.placeSource.calls, calls, 'sem posição não consulta os lugares de perto');
   await w.core.explore.search(ana!, { q: 'bar', lat: HERE.lat, lng: HERE.lng, kind: 'SHOW' });
   assert.equal(w.placeSource.calls, calls, 'com filtro de tipo não mostra lugares');
   w.placeSource.available = false;
@@ -251,4 +251,48 @@ test('visitante (site público) não gasta o Google sozinho na busca do Explorar
   const v = await w.core.publicReads.search({ q: 'buxixo', lat: HERE.lat, lng: HERE.lng, radiusKm: 30 });
   assert.equal(w.placeSource.premiumCalls, 0);
   assert.deepEqual(v.places, []);
+});
+
+test('sem posição, a busca por nome ainda procura no OpenStreetMap', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  w.placeSource.searchable = [{ externalId: 'node/1', source: 'OSM', name: 'Boteco Saideira', category: 'bar', lat: HERE.lat + 0.01, lng: HERE.lng, address: 'Rua B, 2' }];
+  const v = await w.core.explore.search(ana!, { q: 'saideira' });
+  assert.deepEqual(v.places.map((p) => [p.source, p.name, p.distanceM]), [['OSM', 'Boteco Saideira', null]]);
+  assert.equal(w.placeSource.calls, 0, 'a busca por perto precisa de posição');
+});
+
+test('busca de locais aceita erro de digitação no banco do AskouT', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  await w.places.createVenue({ id: 'v-bux', name: 'Buxixo Bar', address: null, category: 'bar', lat: HERE.lat + 0.01, lng: HERE.lng, isSample: false });
+  await w.places.createVenue({ id: 'v-joao', name: 'Bar do João', address: null, category: 'bar', lat: HERE.lat + 0.01, lng: HERE.lng, isSample: false });
+  const names = async (q: string) => (await w.core.explore.search(ana!, { q, lat: HERE.lat, lng: HERE.lng })).places.filter((p) => p.source === 'ASKOUT').map((p) => p.name);
+  assert.deepEqual(await names('buxicho'), ['Buxixo Bar'], 'uma letra trocada');
+  assert.deepEqual(await names('buxxixo'), ['Buxixo Bar'], 'uma letra a mais');
+  assert.deepEqual(await names('bar do jaoo'), ['Bar do João'], 'duas letras invertidas, sem acento');
+  assert.deepEqual(await names('xyzw'), [], 'texto curto não vale como erro');
+  // Quem contém o texto vem antes de quem só chegou perto.
+  await w.places.createVenue({ id: 'v-bux2', name: 'Buxicho Lounge', address: null, category: 'bar', lat: HERE.lat + 0.05, lng: HERE.lng, isSample: false });
+  assert.deepEqual(await names('buxicho'), ['Buxicho Lounge', 'Buxixo Bar']);
+});
+
+test('Explorar: lugar de fora com erro de digitação ou cidade junto ainda aparece; "Procurar no Google" força a busca paga', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  w.placeSource.places = [];
+  w.placeSource.searchable = [{ externalId: 'node/9', source: 'OSM', name: 'Bar Brahma', category: 'bar', lat: HERE.lat + 0.01, lng: HERE.lng, address: 'Av. São João, 677 - Centro - São Paulo' }];
+  w.placeSource.premiumSearch = true;
+  w.placeSource.premiumOnly = [{ externalId: 'gb', source: 'GOOGLE', name: 'Bar Brahma Granja Viana', category: 'bar', lat: HERE.lat + 0.2, lng: HERE.lng }];
+  const plain = await w.core.explore.search(ana!, { q: 'bar brahma', lat: HERE.lat, lng: HERE.lng });
+  assert.deepEqual(plain.places.map((p) => p.name), ['Bar Brahma'], 'achou perto no OSM: não gasta o Google');
+  assert.equal(w.placeSource.premiumCalls, 0);
+  assert.equal(plain.canSearchGoogle, true);
+  const forced = await w.core.explore.search(ana!, { q: 'bar brahma', lat: HERE.lat, lng: HERE.lng, google: '1' });
+  assert.equal(w.placeSource.premiumCalls, 1);
+  assert.deepEqual(forced.places.map((p) => p.name), ['Bar Brahma', 'Bar Brahma Granja Viana']);
+  assert.equal(forced.canSearchGoogle, false, 'já procurou no Google');
 });

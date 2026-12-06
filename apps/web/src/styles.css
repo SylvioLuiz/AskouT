@@ -3409,6 +3409,19 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
   border-radius: var(--radius-panel);
 }
 
+/* O cartão inteiro abre a página do local (os botões de dentro seguem com a ação deles). */
+.placerow--tap { cursor: pointer; }
+.placerow--tap:active { background: var(--surface-2, var(--surface)); }
+.placerow__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .placerow__name {
   margin: 8px 0 2px;
   font-family: var(--font-display);
@@ -8348,3 +8361,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .tagged__state--on {
   color: var(--brand);
 }
+
+/* NOW: por que a sua posição pode parar com o celular bloqueado (localização aproximada, permissão, bateria). */
+.bghint { display: grid; gap: 4px; margin-top: 8px; font-size: 0.8125rem; }
+.bghint p { margin: 0; }
+.bghint .linkbtn { justify-self: start; padding: 4px 0; font-size: 0.8125rem; }
+.bghint__act { display: flex; gap: 16px; }
