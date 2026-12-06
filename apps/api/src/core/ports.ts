@@ -1002,6 +1002,8 @@ export interface EventSearchQuery {
   /** Quantos pular (paginação: "carregar mais"). */
   offset?: number;
   limit: number;
+  /** Quantos eventos (os que começam primeiro) o banco separa antes de filtrar e ordenar; o padrão é 500. Quem precisa ver tudo (Veja mais da Home) sobe isto. */
+  prefilterCap?: number;
 }
 
 /** Fonte externa de lugares (OpenStreetMap). Nunca lança: se não conseguir, devolve `available: false`. */

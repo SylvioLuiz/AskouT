@@ -3,6 +3,7 @@ import { EmptyState, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useUser } from '../auth.tsx';
 import { ForYou } from '../components/for-you.tsx';
+import { DiscoverSection } from '../components/discover.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { Fragment, useMemo, useState } from 'react';
 import { agendaEvents, nextPlan, planWhenLabel } from '../lib/agenda.ts';
@@ -131,6 +132,9 @@ export function HomeScreen() {
           </ul>
         </section>
       ) : null}
+
+      {/* Entre os eventos dos locais seguidos e os posts antigos: tudo que é público e ainda vai acontecer, os mais perto primeiro. */}
+      <DiscoverSection now={now} reloadKey={String(feedKey)} />
 
       {/* Sem título: o normal da página inicial são os posts de quem você segue. Só as recomendações ("Para você") têm título. */}
       <section className="section" aria-label={t('Posts de quem você segue')}>

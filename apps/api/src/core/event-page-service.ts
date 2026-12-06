@@ -485,7 +485,7 @@ export class EventPageService {
           postponedFrom: event.postponedAt && event.postponedFrom ? event.postponedFrom.toISOString() : null,
           isFree: event.isFree,
           sample: event.isSample || venue.isSample,
-          cover: event.imageUrl ? { kind: 'URL', url: event.imageUrl } : null,
+          cover: event.imageUrl ? { kind: 'URL', url: event.imageUrl } : venue.coverUrl ? { kind: 'URL', url: venue.coverUrl } : null,
           venue: { id: venue.id, name: venue.name, address: venue.address, lat: venue.lat, lng: venue.lng },
           tags: [...event.tags],
           ticketUrl: event.ticketUrl ?? null,
