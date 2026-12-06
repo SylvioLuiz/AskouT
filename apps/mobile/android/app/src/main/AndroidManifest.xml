@@ -10,6 +10,11 @@
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
 
+        <!-- O site (askout.com.br) pode perguntar ao Chrome se o app está instalado (getInstalledRelatedApps) para oferecer "Abrir no app". -->
+        <meta-data
+            android:name="asset_statements"
+            android:resource="@string/asset_statements" />
+
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
@@ -32,9 +37,11 @@
             </intent-filter>
 
             <!--
-              Convite (https://askout.com.br/convite/usuario) abre o app instalado. A verificação automática precisa do
-              https://askout.com.br/.well-known/assetlinks.json com o SHA-256 da chave da Play (ver GOLIVE.md). Sem ela, a página
-              do convite chama o app pelo intent:// (br.com.askout://convite/usuario) ou leva ao Google Play.
+              Links do site abrem a mesma tela no app instalado (App Links): convite, evento, local, perfil, publicação,
+              check-in pelo QR, votação de data, álbum e encontro do NOW. A lista é a mesma do apple-app-site-association
+              e do deep-link.ts. A verificação automática precisa do https://askout.com.br/.well-known/assetlinks.json com o
+              SHA-256 da chave da Play (ver GOLIVE.md). Sem ela, o site oferece "Abrir no app" pelo intent://
+              (br.com.askout://caminho), que abre o app instalado ou leva ao Google Play.
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -43,6 +50,15 @@
                 <data android:scheme="https" />
                 <data android:host="askout.com.br" />
                 <data android:pathPrefix="/convite/" />
+                <data android:pathPrefix="/eventos/" />
+                <data android:pathPrefix="/bares/" />
+                <data android:pathPrefix="/locais/" />
+                <data android:pathPrefix="/u/" />
+                <data android:pathPrefix="/posts/" />
+                <data android:pathPrefix="/checkin/" />
+                <data android:pathPrefix="/planejar/" />
+                <data android:pathPrefix="/albuns/" />
+                <data android:pathPrefix="/now/encontro/" />
             </intent-filter>
 
             <!--

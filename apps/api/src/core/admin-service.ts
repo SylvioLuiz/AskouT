@@ -124,6 +124,8 @@ export interface GoogleVenueHit {
   lat: number;
   lng: number;
   mapsUri: string | null;
+  /** Referência da foto do lugar no Google (só a busca do Hunter usa; a imagem sai por /hunter/google/photo). */
+  photoRef?: string | null;
   status: 'NEW' | 'LINKED' | 'DUPLICATE';
   existing: { id: string; name: string } | null;
 }
@@ -1047,12 +1049,13 @@ export class AdminService {
    * Busca no Google pedida pelo painel do Hunter (ponte autenticada pelo token de serviço, sem pessoa logada): a mesma
    * busca da gestão, com a posição da região para ordenar os resultados.
    */
-  async hunterGoogleSearch(input: { text?: unknown; lat?: unknown; lng?: unknown }): Promise<{ available: boolean; items: GoogleVenueHit[] }> {
+  async hunterGoogleSearch(input: { text?: unknown; lat?: unknown; lng?: unknown; radius?: unknown }): Promise<{ available: boolean; items: GoogleVenueHit[] }> {
     const n = (v: unknown): number | undefined => { const x = typeof v === 'string' ? Number(v) : v; return typeof x === 'number' && Number.isFinite(x) ? x : undefined; };
     const lat = n(input.lat);
     const lng = n(input.lng);
     const center = lat !== undefined && lng !== undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
-    return this.searchGoogleVenues(input.text, center);
+    const r = n(input.radius);
+    return this.searchGoogleVenues(input.text, center, r !== undefined ? { radiusM: r } : undefined);
   }
 
   /**
@@ -1116,7 +1119,7 @@ export class AdminService {
     return { applied: true };
   }
 
-  private async searchGoogleVenues(text: unknown, center: { lat: number; lng: number } | undefined): Promise<{ available: boolean; reason?: GoogleUnavailableReason; items: GoogleVenueHit[] }> {
+  private async searchGoogleVenues(text: unknown, center: { lat: number; lng: number } | undefined, opts?: { radiusM?: number }): Promise<{ available: boolean; reason?: GoogleUnavailableReason; items: GoogleVenueHit[] }> {
     if (typeof text !== 'string' || text.trim().length < 3) throw validationError('Dados inválidos', { text: 'Escreva pelo menos 3 letras para buscar' });
     const source = this.deps.placeSource;
     // Qual dos casos: sem chave do Google no servidor, cota do dia acabou (ou o Google respondeu 429), ou o Google falhou agora.
@@ -1124,7 +1127,7 @@ export class AdminService {
     if (source.premiumPaused === true) return { available: false, reason: 'LIMIT', items: [] };
     const pausedNow = () => (source as { premiumPaused?: boolean }).premiumPaused === true;
     let failed = false;
-    const found = await source.search(text.trim().replace(/\s+/g, ' ').slice(0, 120), center, 20, { premium: true }).catch(() => {
+    const found = await source.search(text.trim().replace(/\s+/g, ' ').slice(0, 120), center, 20, { premium: true, ...(opts?.radiusM ? { radiusM: opts.radiusM } : {}) }).catch(() => {
       failed = true;
       return { available: false, places: [] };
     });
@@ -1148,6 +1151,7 @@ export class AdminService {
         lat: p.lat,
         lng: p.lng,
         mapsUri: p.mapsUri ?? null,
+        photoRef: p.photoRef ?? null,
         status: linked ? 'LINKED' : duplicate ? 'DUPLICATE' : 'NEW',
         existing,
       });

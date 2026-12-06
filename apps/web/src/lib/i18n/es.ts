@@ -4132,4 +4132,11 @@ export const ES: Readonly<Record<string, string>> = {
   "A equipe do AskouT analisou sua denúncia sobre: {what}.": "El equipo de AskouT revisó tu denuncia sobre: {what}.",
   "Próxima resposta": "Siguiente respuesta",
   "Ver suas denúncias": "Ver tus denuncias",
+  "Ver no app do AskouT": "Ver en la app de AskouT",
+  "Abre esta mesma tela no app.": "Abre esta misma pantalla en la app.",
+  "Continue no app do AskouT": "Sigue en la app de AskouT",
+  "O AskouT é melhor no app": "AskouT es mejor en la app",
+  "Você já tem o app: avisos, NOW e conversas chegam na hora.": "Ya tienes la app: avisos, NOW y chats llegan al instante.",
+  "Avisos dos rolês, NOW e conversas na hora. É grátis.": "Avisos de planes, NOW y chats al instante. Es gratis.",
+  "Baixar": "Descargar",
 };

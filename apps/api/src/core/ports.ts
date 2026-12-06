@@ -1010,7 +1010,7 @@ export interface PlaceSource {
    * Qualquer lugar pelo nome ou endereço. `premium: true` pede a fonte paga (Google), que só é usada quando a pessoa
    * pede "buscar mais no Google"; sem isso, a busca usa só fontes gratuitas (OpenStreetMap).
    */
-  search?(text: string, center: { lat: number; lng: number } | undefined, limit: number, opts?: { premium?: boolean }): Promise<{ available: boolean; places: ExternalPlace[] }>;
+  search?(text: string, center: { lat: number; lng: number } | undefined, limit: number, opts?: { premium?: boolean; radiusM?: number }): Promise<{ available: boolean; places: ExternalPlace[] }>;
   /** Há uma fonte paga (Google) para a busca por texto, que o app oferece num botão à parte. */
   readonly premiumSearch?: boolean;
   /**

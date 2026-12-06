@@ -8446,3 +8446,33 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .bghint p { margin: 0; }
 .bghint .linkbtn { justify-self: start; padding: 4px 0; font-size: 0.8125rem; }
 .bghint__act { display: flex; gap: 16px; }
+
+/* ---------- "Abrir no app" / "Baixe o app" (site no navegador do celular) ---------- */
+.appnudge {
+  position: fixed;
+  left: 12px;
+  right: 12px;
+  bottom: calc(var(--sa-bottom) + 84px);
+  z-index: 30;
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 8px 10px 10px;
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  border: 0.5px solid var(--line-strong);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.18);
+  animation: appnudge-in 0.25s ease-out;
+}
+.appnudge__icon { flex: none; width: 44px; height: 44px; border-radius: 11px; }
+.appnudge__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.appnudge__title { font-size: 0.9375rem; line-height: 1.25; }
+.appnudge__body { font-size: 0.8125rem; line-height: 1.3; color: var(--muted); }
+.appnudge__action { flex: none; }
+.appnudge__close { flex: none; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.appnudge__close:hover { background: rgb(0 0 0 / 0.06); }
+@keyframes appnudge-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .appnudge { animation: none; } }

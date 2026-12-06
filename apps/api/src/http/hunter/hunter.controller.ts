@@ -13,9 +13,11 @@ import { PrismaHunterStore } from './prisma-hunter-store.ts';
 import { HunterSync, fetchHunterRuns } from './hunter-feed.ts';
 import { HunterLog } from './hunter-log.ts';
 import type { Core } from '../../core/index.ts';
-import { CORE } from '../tokens.ts';
+import { CORE, PLACE_PHOTOS } from '../tokens.ts';
+import type { PlacePhotos } from '../controllers/places.controller.ts';
 
 import { HUNTER_BRIDGE } from './hunter-token.ts';
+import { PHOTO_REF_RE } from '../../infra/google/google-place-source.ts';
 export { HUNTER_BRIDGE };
 
 /** Cria a ponte. O token vem só do ambiente do servidor (HUNTER_SERVICE_TOKEN, mínimo de 32 caracteres). */
@@ -55,10 +57,12 @@ export class HunterServiceController {
   private readonly bridge: HunterBridge;
 
   private readonly core: Core;
+  private readonly photos: PlacePhotos;
 
-  constructor(@Inject(HUNTER_BRIDGE) bridge: HunterBridge, @Inject(CORE) core: Core) {
+  constructor(@Inject(HUNTER_BRIDGE) bridge: HunterBridge, @Inject(CORE) core: Core, @Inject(PLACE_PHOTOS) photos: PlacePhotos) {
     this.bridge = bridge;
     this.core = core;
+    this.photos = photos;
   }
 
   private auth(header: unknown): void {
@@ -85,9 +89,19 @@ export class HunterServiceController {
   /** Busca de lugares no Google para o painel do Hunter (`q`, e `lat`/`lng` da região para ordenar). */
   @Public()
   @Get('google/search')
-  async googleSearch(@Headers('authorization') authorization: string | undefined, @Query() q: { q?: unknown; lat?: unknown; lng?: unknown }) {
+  async googleSearch(@Headers('authorization') authorization: string | undefined, @Query() q: { q?: unknown; lat?: unknown; lng?: unknown; radius?: unknown }) {
     this.auth(authorization);
-    return this.core.admin.hunterGoogleSearch({ text: q.q, lat: q.lat, lng: q.lng });
+    return this.core.admin.hunterGoogleSearch({ text: q.q, lat: q.lat, lng: q.lng, radius: q.radius });
+  }
+
+  /** Foto de um lugar do Google (base64), para o Hunter guardar a capa do local na varredura de uma cidade. */
+  @Public()
+  @Get('google/photo')
+  async googlePhoto(@Headers('authorization') authorization: string | undefined, @Query() q: { ref?: unknown }) {
+    this.auth(authorization);
+    if (typeof q.ref !== 'string' || !PHOTO_REF_RE.test(q.ref) || !this.photos.google) return { available: false };
+    const got = await this.photos.google.photo(q.ref).catch(() => undefined);
+    return got ? { available: true, type: got.type, data: Buffer.from(got.bytes).toString('base64') } : { available: false };
   }
 
   /** Cria o local com os dados que o Hunter guarda (nome, endereço, posição e foto), sem Google; devolve o que já existe, sem duplicar. */

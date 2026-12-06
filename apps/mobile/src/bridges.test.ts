@@ -595,6 +595,24 @@ it('link do convite abre o app pelo site (Universal Link / App Link) ou pelo int
   assert.equal(deepLinkPath('https://askout.com.br/convite/<x>'), undefined);
 });
 
+it('links compartilhados do site (evento, local, perfil, publicação, check-in) abrem a mesma tela no app', async () => {
+  const { deepLinkPath } = await import('./deep-link.ts');
+  assert.equal(deepLinkPath('https://askout.com.br/eventos/place%3Aabc_1'), '/eventos/place%3Aabc_1');
+  assert.equal(deepLinkPath('https://askout.com.br/bares/abc-1'), '/bares/abc-1');
+  assert.equal(deepLinkPath('https://askout.com.br/locais/abc-1'), '/locais/abc-1');
+  assert.equal(deepLinkPath('https://www.askout.com.br/u/ana.s'), '/u/ana.s');
+  assert.equal(deepLinkPath('https://askout.com.br/posts/9f1'), '/posts/9f1');
+  assert.equal(deepLinkPath('https://askout.com.br/checkin/bar-1?codigo=AB12'), '/checkin/bar-1?codigo=AB12', 'QR do local mantém o código');
+  assert.equal(deepLinkPath('https://askout.com.br/planejar/p1'), '/planejar/p1');
+  assert.equal(deepLinkPath('br.com.askout://u/ana.s'), '/u/ana.s', 'botão "Abrir no app" do site no iPhone');
+  assert.equal(deepLinkPath('br.com.askout://bares/../configuracao'), undefined);
+  assert.equal(deepLinkPath('br.com.askout://bares/%2e%2e/configuracao'), undefined);
+  assert.equal(deepLinkPath('https://askout.com.br/u'), undefined);
+  assert.equal(deepLinkPath('https://askout.com.br/u/a/b/c/d/e'), undefined);
+  assert.equal(deepLinkPath('br.com.askout://u/<x>'), undefined);
+  assert.equal(deepLinkPath('https://evil.example/u/ana'), undefined);
+});
+
 describe('galeria (iPhone)', () => {
   it('lê o arquivo exportado, devolve como File e apaga o temporário', async () => {
     const { createGalleryBridge } = await import('./gallery-bridge.ts');

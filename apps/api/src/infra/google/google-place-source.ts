@@ -223,23 +223,24 @@ export class GooglePlaceSource implements PlaceSource, GooglePlacePicker {
    * Qualquer lugar pelo nome ou endereço (não só bares perto): é o que a pessoa digita ao vincular um rolê que ainda não
    * está no AskouT. Com `center`, os resultados perto dele vêm primeiro.
    */
-  async search(text: string, center: { lat: number; lng: number } | undefined, limit: number, _opts?: { premium?: boolean }): Promise<{ available: boolean; places: ExternalPlace[] }> {
+  async search(text: string, center: { lat: number; lng: number } | undefined, limit: number, _opts?: { premium?: boolean; radiusM?: number }): Promise<{ available: boolean; places: ExternalPlace[] }> {
     const at = center ? `${Math.round(center.lat * 100) / 100},${Math.round(center.lng * 100) / 100}` : '-';
     const size = Math.max(1, Math.min(limit, 20));
-    const key = `search|${text.trim().toLowerCase().replace(/\s+/g, ' ')}|${at}|${size}`;
+    const radius = _opts?.radiusM && _opts.radiusM >= 500 && _opts.radiusM <= 50_000 ? Math.round(_opts.radiusM) : 50_000;
+    const key = `search|${text.trim().toLowerCase().replace(/\s+/g, ' ')}|${at}|${size}|${radius}`;
     const hit = this.cached(key);
     if (hit) return { available: true, places: hit };
     // Pedidos iguais ao mesmo tempo (filtros trocados enquanto a busca anda) dividem uma chamada só.
     const pending = this.searchPending.get(key);
     if (pending) return pending.then((r) => ({ available: r.available, places: r.places.map((p) => ({ ...p })) }));
-    const run = this.fetchSearch(text, center, size, key).finally(() => this.searchPending.delete(key));
+    const run = this.fetchSearch(text, center, size, key, radius).finally(() => this.searchPending.delete(key));
     this.searchPending.set(key, run);
     return run;
   }
 
   private readonly searchPending = new Map<string, Promise<{ available: boolean; places: ExternalPlace[] }>>();
 
-  private async fetchSearch(text: string, center: { lat: number; lng: number } | undefined, size: number, key: string): Promise<{ available: boolean; places: ExternalPlace[] }> {
+  private async fetchSearch(text: string, center: { lat: number; lng: number } | undefined, size: number, key: string, radius = 50_000): Promise<{ available: boolean; places: ExternalPlace[] }> {
     if (!this.spend('search')) return { available: false, places: [] };
     try {
       const response = await this.fetchImpl(`${ENDPOINT}/places:searchText`, {
@@ -251,7 +252,7 @@ export class GooglePlaceSource implements PlaceSource, GooglePlacePicker {
           languageCode: 'pt-BR',
           regionCode: 'BR',
           // A posição só ordena os resultados; arredondada a ~1 km, vizinhos reaproveitam a mesma busca guardada.
-          ...(center ? { locationBias: { circle: { center: { latitude: Math.round(center.lat * 100) / 100, longitude: Math.round(center.lng * 100) / 100 }, radius: 50_000 } } } : {}),
+          ...(center ? { locationBias: { circle: { center: { latitude: Math.round(center.lat * 100) / 100, longitude: Math.round(center.lng * 100) / 100 }, radius } } } : {}),
         }),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
