@@ -1337,6 +1337,11 @@ export type AuditAction =
   | 'HUNTER_EVENT_REMOVED'
   | 'HUNTER_EVENTS_REMOVED_ALL'
   | 'HUNTER_SYNC_RUN'
+  // Proteção judicial
+  | 'JUDICIAL_EXPORT'
+  | 'LEGAL_HOLD_ON'
+  | 'LEGAL_HOLD_OFF'
+  | 'LEGAL_HOLD_PRESERVED'
   // Ações sensíveis de quem usa o app
   | 'ACCOUNT_DELETED'
   | 'ACCOUNT_DATA_EXPORTED'

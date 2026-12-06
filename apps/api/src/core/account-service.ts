@@ -1,5 +1,6 @@
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
 import type { AuthService } from './auth-service.ts';
+import type { JudicialService } from './judicial-service.ts';
 import type { CoreDeps } from './ports.ts';
 import { recordAudit } from './audit.ts';
 
@@ -15,10 +16,12 @@ export interface AccountExportFile {
 export class AccountService {
   private readonly deps: CoreDeps;
   private readonly auth: AuthService;
+  private readonly judicial: JudicialService | undefined;
 
-  constructor(deps: CoreDeps, auth: AuthService) {
+  constructor(deps: CoreDeps, auth: AuthService, judicial?: JudicialService) {
     this.deps = deps;
     this.auth = auth;
+    this.judicial = judicial;
   }
 
   /** Se a conta tem senha própria. Quem entra só com Google ou Apple não tem senha para trocar. */
@@ -88,6 +91,8 @@ export class AccountService {
       throw conflict('Você tem um impulsionamento pago em andamento. Espere terminar ou fale com o suporte antes de apagar a conta.');
     }
 
+    // Retenção legal: guarda a cópia antes. Se não der para guardar, a conta não é apagada.
+    await this.judicial?.preserveBeforeAccountDeletion(user.id);
     await account.deleteAccount(user.id);
     // Fica o registro de que a conta existiu e foi apagada pela própria pessoa (sem e-mail nem outros dados).
     await recordAudit(this.deps, {

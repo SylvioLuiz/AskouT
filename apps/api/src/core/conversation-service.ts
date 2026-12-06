@@ -1,3 +1,4 @@
+import type { JudicialService } from './judicial-service.ts';
 import { extractMentions } from './mentions.ts';
 import { canOpenByInvite, recordCardInvites } from './event-invites.ts';
 import { buildEventCards } from './event-card.ts';
@@ -529,9 +530,13 @@ export class ConversationService {
   /** Avisado quando uma sugestão de local é aceita ou tem o aceite cancelado (o encontro NOW passa a ir para lá). */
   private readonly places: PlaceAgreement | undefined;
 
-  constructor(deps: CoreDeps, places?: PlaceAgreement) {
+  /** Retenção legal: guarda o texto original antes de apagar a mensagem. */
+  private readonly judicial: JudicialService | undefined;
+
+  constructor(deps: CoreDeps, places?: PlaceAgreement, judicial?: JudicialService) {
     this.deps = deps;
     this.places = places;
+    this.judicial = judicial;
   }
 
   /**
@@ -1074,6 +1079,7 @@ export class ConversationService {
     if (message.senderId !== actorId) throw forbidden('Só quem enviou apaga a mensagem');
     if (!['TEXT', 'AUDIO', 'IMAGE', 'VIDEO', 'FILE', 'EVENT'].includes(message.kind)) throw validationError('Esta mensagem não pode ser apagada', { message: 'Só texto, áudio, foto, vídeo, arquivo e evento' });
     const now = clock.now();
+    await this.judicial?.preserveBeforeMessageDeletion(message);
     if (!(await conversations.softDeleteMessage(messageId, now))) throw conflict('Esta mensagem já foi apagada');
     return toMessageView({ ...message, body: DELETED_BODY, deletedAt: now }, actorId);
   }

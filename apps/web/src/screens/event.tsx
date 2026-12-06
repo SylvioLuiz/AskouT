@@ -835,9 +835,11 @@ export function EventScreen({ eventId }: { eventId: string }) {
             <EventInviteSheet
               eventId={e.id}
               {...(e.isOwner && e.group ? { groupId: e.group.conversationId } : {})}
-              onInvite={(n) => {
+              onInvite={(n, cancelled) => {
                 setInvitingFriends(false);
-                setInviteNote(n === 0 ? t('Essas pessoas já estavam convidadas.') : n === 1 ? t('1 pessoa convidada.') : t('{n} pessoas convidadas.', { n }));
+                const invitedText = n === 0 ? undefined : n === 1 ? t('1 pessoa convidada.') : t('{n} pessoas convidadas.', { n });
+                const cancelledText = cancelled === 0 ? undefined : cancelled === 1 ? t('1 convite cancelado.') : t('{n} convites cancelados.', { n: cancelled });
+                setInviteNote([invitedText, cancelledText].filter(Boolean).join(' ') || t('Essas pessoas já estavam convidadas.'));
                 loaded.reload();
                 pendingInvites.reload();
               }}
