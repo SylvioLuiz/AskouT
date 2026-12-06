@@ -131,3 +131,9 @@
 @media (min-width: 1100px) and (max-width: 1179px) {
   .convsplit .fab--split { left: 104px; }
 }
+
+/* Computador: o cartão do perfil já fica preso ao lado; no topo só as abas. */
+@media (min-width: 900px) {
+  .profile__mini { display: none; }
+  .profile__sticky { margin: 0; padding: 0; }
+}

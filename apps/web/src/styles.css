@@ -8120,3 +8120,13 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .chatpeek__empty { text-align: center; }
 .chatpeek__actions { width: min(100%, 420px); display: grid; gap: 8px; }
 .convrow--press { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+
+/* Perfil: ao rolar, nome compacto e abas presos no topo (como no Instagram). */
+.profile__sticky { position: sticky; top: var(--topbar-h, 0px); z-index: 12; margin: 0 -16px; padding: 0 16px; background: var(--bg); }
+.profile__sticky .tabs { margin-bottom: 0; }
+.profile__sticky--on { box-shadow: 0 6px 12px -10px rgb(0 0 0 / 0.35); }
+.profile__sticky + [role='tabpanel'] { margin-top: 14px; }
+.profile__mini { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: calc(4px + var(--sa-top, 0px) * 0) 0 4px; font-size: 0.9375rem; animation: profile-mini-in 160ms ease-out; }
+.profile__mini strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.profile__mini .muted { font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@keyframes profile-mini-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }

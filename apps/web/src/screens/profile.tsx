@@ -68,6 +68,19 @@ export function ProfileScreen({ username }: { username: string }) {
   const search = useSearch();
   const initialTab = search.get('aba');
   const [tab, setTab] = useState<'events' | 'posts' | 'attended'>(initialTab === 'posts' ? 'posts' : initialTab === 'participou' ? 'attended' : 'events');
+  // Cabeçalho do perfil saiu da tela (rolou para baixo): mostra o nome compacto junto das abas presas no topo.
+  const headerRef = useRef<HTMLElement>(null);
+  const [stuck, setStuck] = useState(false);
+  const loaded = data !== undefined;
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    // A barra do topo do app cobre o começo da tela: o cabeçalho "saiu" quando passa por baixo dela.
+    const top = Math.round(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h')) || 0);
+    const io = new IntersectionObserver(([entry]) => setStuck(entry ? !entry.isIntersecting && entry.boundingClientRect.top < top : false), { threshold: 0, rootMargin: `-${top}px 0px 0px 0px` });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [loaded, username]);
   const [eventTotal, setEventTotal] = useState<number | undefined>();
   const [storyOpen, setStoryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -164,7 +177,7 @@ export function ProfileScreen({ username }: { username: string }) {
       {/* No celular os blocos são transparentes (display: contents); no computador, o cartão do perfil fica à esquerda e o conteúdo à direita. */}
       <div className="profilepage">
       <div className="profilepage__side">
-      <header className="profile">
+      <header className="profile" ref={headerRef}>
         {relationship.isSelf ? (
           <div className="avatarbtn__wrap">
             {hasStory ? (
@@ -331,6 +344,15 @@ export function ProfileScreen({ username }: { username: string }) {
         </EmptyState>
       ) : (
         <>
+          {/* Como no Instagram: ao rolar, o nome (compacto) e as abas ficam presos no topo. */}
+          <div className={`profile__sticky${stuck ? ' profile__sticky--on' : ''}`}>
+          {stuck ? (
+            <div className="profile__mini" aria-hidden="true">
+              <Avatar profile={profile} size={28} />
+              <strong>{profile.displayName}</strong>
+              <span className="muted">@{profile.username}</span>
+            </div>
+          ) : null}
           <div className={`tabs${showAttended ? ' tabs--3' : ''}`} role="tablist" aria-label={t('Conteúdo do perfil')}>
             <button type="button" role="tab" id="aba-eventos" aria-selected={activeTab === 'events'} aria-controls="painel-perfil" className={`tabs__tab${activeTab === 'events' ? ' tabs__tab--on' : ''}`} onClick={() => setTab('events')}>
               {t('Eventos')}
@@ -346,6 +368,7 @@ export function ProfileScreen({ username }: { username: string }) {
               </button>
             ) : null}
           </div>
+          </div>
           <div id="painel-perfil" role="tabpanel" aria-labelledby={tabLabel}>
             {activeTab === 'events' ? (
               <PostedEvents username={profile.username} mine={relationship.isSelf} onCount={setEventTotal} />
@@ -354,6 +377,7 @@ export function ProfileScreen({ username }: { username: string }) {
             ) : (
               <AttendedEvents username={profile.username} />
             )}
+            <EndGlow />
           </div>
         </>
       )}
