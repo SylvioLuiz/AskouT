@@ -1926,7 +1926,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const [choosing, setChoosing] = useState(false);
   const [confirmSuggest, setConfirmSuggest] = useState<SuggestionCard | undefined>();
   /** O lugar que você acabou de mandar: a lista dá lugar a um cartão travado até a resposta ou "Mandar outra sugestão". */
-  const [sentSuggestion, setSentSuggestion] = useState<{ id: string; place: string } | undefined>();
+  const [sentSuggestion, setSentSuggestion] = useState<{ id: string; place: string; replaces: string | undefined } | undefined>();
   // Busca pelo nome em "Lugares entre vocês": com texto, os lugares achados vão para o mapa.
   const [searching, setSearching] = useState(false);
   const [found, setFound] = useState<readonly ExplorePlace[]>([]);
@@ -2027,7 +2027,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
     try {
       const message = await api.sendSuggestion(data.conversationId, card);
       chat.reload();
-      setSentSuggestion({ id: message.id, place: card.venueName });
+      setSentSuggestion({ id: message.id, place: card.venueName, replaces: dest?.name });
       setChoosing(false);
       setPickedKey(undefined);
     } catch (failure) {
@@ -2065,6 +2065,31 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const distance = them && myPoint ? distanceMeters(myPoint, them) : undefined;
   const step = meetupStep({ me: myPoint ?? null, them: themPoint ?? null, destination: dest });
   const name = data.other.username;
+  const sentCard =
+    sentLocked && sentSuggestion ? (
+      <section className="matchplaces" aria-labelledby="lugares-entre-voces">
+        <h2 id="lugares-entre-voces" className="matchplaces__h">
+          {sentSuggestion.replaces ? t('Mudança de local') : t('Lugares entre vocês')}
+        </h2>
+        <div className="sentplace" role="status">
+          <span className="sentplace__icon" aria-hidden="true">
+            <CheckIcon />
+          </span>
+          <p className="sentplace__title">
+            {sentSuggestion.replaces ? t('Mudança para {place} enviada a {name}', { place: sentSuggestion.place, name }) : t('{place} foi para {name}', { place: sentSuggestion.place, name })}
+          </p>
+          <span className="tag tag--open">{t('Aguardando {name}', { name })}</span>
+          <p className="muted">
+            {sentSuggestion.replaces
+              ? t('{name} recebe um aviso e responde no chat. Se aceitar, o encontro muda de {from} para {place}.', { name, from: sentSuggestion.replaces, place: sentSuggestion.place })
+              : t('{name} recebe um aviso e responde no chat. Quando aceitar, o lugar vira o ponto de encontro de vocês.', { name })}
+          </p>
+        </div>
+        <Button full variant="secondary" onClick={() => setSentSuggestion(undefined)}>
+          {sentSuggestion.replaces ? t('Propor outra mudança') : t('Mandar outra sugestão')}
+        </Button>
+      </section>
+    ) : null;
   const routeLines: { me?: RouteLine | undefined; them?: RouteLine | undefined } | undefined =
     dest && routes.data
       ? {
@@ -2143,33 +2168,20 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         </Suspense>
       ) : null}
 
-      {sentLocked && sentSuggestion ? (
-        <section className="matchplaces" aria-labelledby="lugares-entre-voces">
-          <h2 id="lugares-entre-voces" className="matchplaces__h">
-            {t('Lugares entre vocês')}
-          </h2>
-          <div className="sentplace" role="status">
-            <span className="sentplace__icon" aria-hidden="true">
-              <CheckIcon />
-            </span>
-            <p className="sentplace__title">{t('{place} foi para {name}', { place: sentSuggestion.place, name })}</p>
-            <span className="tag tag--open">{t('Aguardando {name}', { name })}</span>
-            <p className="muted">{t('{name} recebe um aviso e responde no chat. Quando aceitar, o lugar vira o ponto de encontro de vocês.', { name })}</p>
-          </div>
-          <Button full variant="secondary" onClick={() => setSentSuggestion(undefined)}>
-            {t('Mandar outra sugestão')}
-          </Button>
-        </section>
+      {sentCard && !dest ? (
+        sentCard
       ) : dest && !showList ? (
         <>
           <MatchDestination match={data} mode={mode} onMode={setMode} me={routes.data?.me} them={routes.data?.them} routesLoading={routes.loading} busy={destBusy} onClear={() => void clearDestination()} />
-          <button type="button" className="placesfold" onClick={() => setChoosing(true)}>
-            <span>
-              <strong>{t('Lugares entre vocês')}</strong>
-              <span className="muted">{t('Trocar o lugar? Ver as opções')}</span>
-            </span>
-            <ChevronDownIcon />
-          </button>
+          {sentCard ?? (
+            <button type="button" className="placesfold" onClick={() => setChoosing(true)}>
+              <span>
+                <strong>{t('Lugares entre vocês')}</strong>
+                <span className="muted">{t('Quer mudar o local? Ver as opções')}</span>
+              </span>
+              <ChevronDownIcon />
+            </button>
+          )}
         </>
       ) : (
         <MatchPlaces
@@ -2185,6 +2197,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
           onChoose={(item) => suggestInChat(toCard(item))}
           openKeys={ranked.mine}
           theirKeys={ranked.theirs}
+          changing={dest?.name}
           more={suggestions.data && suggestions.data.items.length > 0 ? more : undefined}
           searching={searching}
           search={
@@ -2196,7 +2209,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
               otherName={name}
               busy={destBusy}
               placeholder={t('Já tem um lugar? Busque pelo nome')}
-              actionLabel={t('Mandar')}
+              actionLabel={dest ? t('Propor mudança') : t('Mandar')}
               onSearching={setSearching}
               onResults={setFound}
               onSuggest={(p) => suggestInChat(placeCard(p))}
@@ -2223,7 +2236,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
       )}
 
       {confirmSuggest && dest ? (
-        <Sheet title={t('Sugerir outro local?')} onClose={() => setConfirmSuggest(undefined)}>
+        <Sheet title={t('Mudar o local?')} onClose={() => setConfirmSuggest(undefined)}>
           <ReplaceConfirm place={dest.name} next={confirmSuggest.venueName} otherName={name} busy={destBusy} onCancel={() => setConfirmSuggest(undefined)} onConfirm={() => void deliverInChat(confirmSuggest)} />
         </Sheet>
       ) : null}
