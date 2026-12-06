@@ -808,3 +808,43 @@ export interface ReportDecision {
   decidedAt: string | null;
   reply: { message: string; at: string; by: { id: string; username: string } | null } | null;
 }
+
+// ---------- Proteção judicial ----------
+
+export type JudicialScope = 'PROFILE' | 'MESSAGES' | 'CONTENT' | 'ACCESS_LOGS';
+
+export interface JudicialOverview {
+  legalHold: { since: string; reason: string; by: string | null; byUsername: string | null } | null;
+  accessLogs: { count: number; oldest: string | null; newest: string | null; retentionDays: number };
+  accountDeleted: boolean;
+  preservedMessages: number;
+  scopes: { value: JudicialScope; label: string }[];
+}
+
+export interface JudicialExportInput {
+  caseNumber: string;
+  court: string;
+  authority?: string;
+  documentRef?: string;
+  legalBasis?: string;
+  reason: string;
+  /** AAAA-MM-DD (horário de Brasília). */
+  from: string;
+  to: string;
+  scopes: JudicialScope[];
+}
+
+export interface JudicialExportResult {
+  filename: string;
+  sha256: string;
+  bytes: number;
+  files: { name: string; sha256: string; bytes: number }[];
+  zipBase64: string;
+}
+
+export interface PreservedAccount {
+  userId: string;
+  label: string | null;
+  deletedAt: string;
+  legalHold: boolean;
+}

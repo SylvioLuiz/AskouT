@@ -85,6 +85,10 @@ export const ACTION_LABEL: Record<string, string> = {
   BOOST_PAID: 'Impulsionamento pago',
   BOOST_PAYMENT_REFUSED: 'Pagamento recusado (valor diferente)',
   ROLE_CHANGED: 'Papel da conta trocado',
+  JUDICIAL_EXPORT: 'Gerou exportação judicial',
+  LEGAL_HOLD_ON: 'Ligou a retenção legal',
+  LEGAL_HOLD_OFF: 'Desligou a retenção legal',
+  LEGAL_HOLD_PRESERVED: 'Conta apagada preservada pela retenção legal',
 };
 
 /** Grupos do filtro "O que" da auditoria (na ordem do menu). */
@@ -95,6 +99,7 @@ export const ACTION_GROUPS: { label: string; actions: string[] }[] = [
   { label: 'Impulsionamento', actions: ['BOOST_ORDERED', 'BOOST_CANCELLED', 'BOOST_PAID', 'BOOST_PAYMENT_REFUSED', 'PAYMENTS_ENABLED', 'PAYMENTS_DISABLED', 'BOOST_PACKAGES_UPDATED'] },
   { label: 'Configurações', actions: ['EVENT_EXTRA_CREATED', 'EVENT_EXTRA_UPDATED', 'EVENT_EXTRA_MOVED', 'EVENT_EXTRA_REMOVED', 'TASTE_CREATED', 'TASTE_UPDATED', 'TASTE_MOVED', 'TASTE_REMOVED', 'ALERT_WORD_CREATED', 'ALERT_WORD_UPDATED', 'ALERT_WORD_REMOVED', 'RECO_EXPERIMENT_ENABLED', 'RECO_EXPERIMENT_CHANGED', 'RECO_EXPERIMENT_DISABLED'] },
   { label: 'Hunter', actions: ['HUNTER_ENABLED', 'HUNTER_DISABLED', 'HUNTER_EVENT_REMOVED', 'HUNTER_EVENTS_REMOVED_ALL', 'HUNTER_SYNC_RUN'] },
+  { label: 'Proteção judicial', actions: ['JUDICIAL_EXPORT', 'LEGAL_HOLD_ON', 'LEGAL_HOLD_OFF', 'LEGAL_HOLD_PRESERVED'] },
   { label: 'Acesso à gestão', actions: ['ADMIN_LOGIN', 'ADMIN_PASSWORD_CHANGED'] },
 ];
 

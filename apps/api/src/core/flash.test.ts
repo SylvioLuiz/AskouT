@@ -276,6 +276,10 @@ test('encerrar o encontro apaga as posições', async () => {
   await w.core.flash.shareLocation(ana, inviteId, GPS);
   assert.deepEqual(await w.core.flash.end(bia, inviteId), { ended: true });
   assert.equal(w.flash.positions.size, 0);
+  const aviso = (await w.core.notifications.list(ana)).items.find((n) => n.title === 'bia encerrou o encontro');
+  assert.ok(aviso, 'quem não encerrou recebe o aviso');
+  assert.equal(aviso.url, '/now');
+  assert.ok(!(await w.core.notifications.list(bia)).items.some((n) => n.title.includes('encerrou o encontro')), 'quem encerrou não recebe');
   await rejectsWith(w.core.flash.getMatch(ana, inviteId), 'NOT_FOUND');
 });
 
