@@ -65,7 +65,8 @@ export class PrismaAlbumRepository implements AlbumRepository {
 
   async listPhotos(albumId: string): Promise<AlbumPhotoMeta[]> {
     if (!isUuid(albumId)) return [];
-    return this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, isPublic: true, createdAt: true } });
+    const rows = await this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, isPublic: true, videoMime: true, createdAt: true } });
+    return rows.map(({ videoMime, ...r }) => ({ ...r, reel: videoMime !== null }));
   }
 
   async countPhotos(albumId: string, authorId?: string): Promise<number> {
@@ -88,11 +89,11 @@ export class PrismaAlbumRepository implements AlbumRepository {
     if (refIds.length === 0 || limit <= 0) return [];
     const rows = await this.prisma.albumPhoto.findMany({
       where: { isPublic: true, album: { kind: 'EVENT', refId: { in: refIds } } },
-      select: { id: true, albumId: true, authorId: true, isPublic: true, createdAt: true, album: { select: { refId: true } } },
+      select: { id: true, albumId: true, authorId: true, isPublic: true, videoMime: true, createdAt: true, album: { select: { refId: true } } },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: limit,
     });
-    return rows.map((r) => ({ id: r.id, albumId: r.albumId, authorId: r.authorId, isPublic: r.isPublic, createdAt: r.createdAt, refId: r.album.refId }));
+    return rows.map((r) => ({ id: r.id, albumId: r.albumId, authorId: r.authorId, isPublic: r.isPublic, reel: r.videoMime !== null, createdAt: r.createdAt, refId: r.album.refId }));
   }
 
   async findPublicPhoto(photoId: string): Promise<AlbumPhotoRecord | undefined> {
@@ -115,5 +116,17 @@ export class PrismaAlbumRepository implements AlbumRepository {
   async setStartedAt(albumId: string, at: Date): Promise<void> {
     if (!isUuid(albumId)) return;
     await this.prisma.album.updateMany({ where: { id: albumId }, data: { startedAt: at } });
+  }
+
+  async attachVideo(albumId: string, photoId: string, authorId: string, mime: string, data: Uint8Array): Promise<boolean> {
+    if (!isUuid(albumId) || !isUuid(photoId) || !isUuid(authorId)) return false;
+    // Só o autor, e só uma vez: o vídeo de um reel não é trocado depois.
+    return (await this.prisma.albumPhoto.updateMany({ where: { id: photoId, albumId, authorId, videoMime: null }, data: { videoMime: mime, videoData: Buffer.from(data) } })).count > 0;
+  }
+
+  async findVideo(photoId: string, publicOnly: boolean): Promise<{ albumId: string; authorId: string; mime: string; data: Uint8Array } | undefined> {
+    if (!isUuid(photoId)) return undefined;
+    const row = await this.prisma.albumPhoto.findFirst({ where: { id: photoId, videoMime: { not: null }, ...(publicOnly ? { isPublic: true } : {}) }, select: { albumId: true, authorId: true, videoMime: true, videoData: true } });
+    return row && row.videoMime && row.videoData ? { albumId: row.albumId, authorId: row.authorId, mime: row.videoMime, data: new Uint8Array(row.videoData) } : undefined;
   }
 }

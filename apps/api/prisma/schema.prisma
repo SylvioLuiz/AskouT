@@ -254,6 +254,7 @@ model User {
   eventsMissed      EventMissed[]
   albumMembers      AlbumMember[]
   albumPhotos       AlbumPhoto[]
+  venueReels        VenueReel[]  @relation("VenueReelAuthor")
   venueStories      VenueStory[]       @relation("VenueStoryAuthor")
   venueStoryReports VenueStoryReport[] @relation("VenueStoryReports")
   venueStoryMutes   VenueStoryMute[]
@@ -997,6 +998,7 @@ model Venue {
   calendarDrafts VenueCalendarDraft[]
   followers VenueFollow[]
   stories   VenueStory[]
+  reels     VenueReel[]
   conversations Conversation[]
   storyMutes VenueStoryMute[]
   ratings   VenueRating[]
@@ -2178,6 +2180,9 @@ model AlbumPhoto {
   data      Bytes
   /// Álbum de evento de local: pública aparece também nas fotos do local. Privada (padrão) fica só para quem foi.
   isPublic  Boolean  @default(false)
+  /// Reel: `mime`/`data` guardam a capa (um quadro do vídeo) e o vídeo vertical fica aqui.
+  videoMime String?
+  videoData Bytes?
   createdAt DateTime @default(now())
 
   album  Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
@@ -2343,4 +2348,24 @@ model EventExpense {
   shopping EventShopping @relation(fields: [eventPostId], references: [eventPostId], onDelete: Cascade)
 
   @@index([eventPostId, createdAt])
+}
+
+/// Reel do local: vídeo vertical curto que quem administra o local publica no perfil dele. A capa é um quadro do vídeo.
+/// Fica sem vídeo só entre o envio da capa e o do vídeo (a lista não mostra até o vídeo chegar).
+model VenueReel {
+  id        String   @id @default(uuid()) @db.Uuid
+  venueId   String   @db.Uuid
+  authorId  String   @db.Uuid
+  caption   String?
+  coverMime String
+  coverData Bytes
+  videoMime String?
+  videoData Bytes?
+  createdAt DateTime @default(now())
+
+  venue  Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  author User  @relation("VenueReelAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([venueId, createdAt])
+  @@index([authorId])
 }

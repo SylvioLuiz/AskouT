@@ -25,10 +25,23 @@ export interface AlbumPhotoRecord {
   data: Uint8Array;
   /** Aparece também nas fotos do local (só em álbum de evento de local). Sem o campo: privada. */
   isPublic?: boolean;
+  /** Reel: tem um vídeo vertical (os bytes acima são a capa). */
+  reel?: boolean;
   createdAt: Date;
 }
 
 export type AlbumPhotoMeta = Omit<AlbumPhotoRecord, 'data' | 'mime'>;
+
+/** Reel do perfil de um local: vídeo vertical que quem administra o local publica. */
+export interface VenueReelRecord {
+  id: string;
+  venueId: string;
+  authorId: string;
+  caption: string | null;
+  createdAt: Date;
+  /** O vídeo já chegou (antes disso o reel não aparece). */
+  hasVideo: boolean;
+}
 
 /** Foto pública de um álbum de evento, com o evento (`refId`) a que o álbum pertence. */
 export interface PublicAlbumPhoto extends AlbumPhotoMeta {

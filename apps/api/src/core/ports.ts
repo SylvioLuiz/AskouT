@@ -1,5 +1,5 @@
 import type { PostponedState } from './event-changes.ts';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto } from './album.ts';
+import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto, VenueReelRecord } from './album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from './venue-story.ts';
 import type { EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
 
@@ -1486,6 +1486,22 @@ export interface AlbumRepository {
   markSummarized(albumId: string, userId: string, at: Date): Promise<boolean>;
   /** Muda o início do álbum (o evento mudou de data ou foi adiado). */
   setStartedAt(albumId: string, at: Date): Promise<void>;
+  /** Põe o vídeo num item do autor que ainda não tem vídeo (vira reel). */
+  attachVideo(albumId: string, photoId: string, authorId: string, mime: string, data: Uint8Array): Promise<boolean>;
+  /** O vídeo do reel. Com `publicOnly`, só se o reel está público. */
+  findVideo(photoId: string, publicOnly: boolean): Promise<{ albumId: string; authorId: string; mime: string; data: Uint8Array } | undefined>;
+}
+
+/** Reels do perfil dos locais. */
+export interface VenueReelRepository {
+  add(reel: VenueReelRecord, cover: { mime: string; data: Uint8Array }): Promise<void>;
+  find(id: string): Promise<VenueReelRecord | undefined>;
+  /** Só os que já têm vídeo, do mais novo ao mais antigo. */
+  listByVenue(venueId: string, limit: number): Promise<VenueReelRecord[]>;
+  attachVideo(id: string, mime: string, data: Uint8Array): Promise<boolean>;
+  cover(id: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
+  video(id: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
+  delete(id: string): Promise<boolean>;
 }
 
 /** Stories públicos de locais verificados, denúncias, silenciar local e preferência de quem vê. */
@@ -1561,6 +1577,8 @@ export interface EventShoppingRepository {
 export interface CoreDeps {
   /** Notificações da gestão (agendador). Sem isto, o agendador fica indisponível. */
   adminPushes?: AdminPushRepository;
+  /** Reels do perfil dos locais. Sem isto, o local não tem reels próprios (só os dos álbuns). */
+  venueReels?: VenueReelRepository;
   venueStories: VenueStoryRepository;
   eventShopping: EventShoppingRepository;
   albums: AlbumRepository;

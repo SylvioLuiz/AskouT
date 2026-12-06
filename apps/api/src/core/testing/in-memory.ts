@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto } from '../album.ts';
+import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto, VenueReelRecord } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -11,6 +11,7 @@ import type {
   InviteClickRecord,
   ReferralRepository,
   AlbumRepository,
+  VenueReelRepository,
   VenueStoryRepository,
   PostRepository,
   EventRoomRepository,
@@ -4166,6 +4167,7 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   readonly members = new Map<string, Map<string, Date>>();
   readonly photos = new Map<string, AlbumPhotoRecord>();
   readonly summarized = new Set<string>();
+  readonly videos = new Map<string, { mime: string; data: Uint8Array }>();
 
   async ensure(album: AlbumRecord): Promise<AlbumRecord> {
     const existing = [...this.albums.values()].find((a) => a.kind === album.kind && a.refId === album.refId);
@@ -4218,7 +4220,7 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .filter((p) => p.albumId === albumId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, createdAt: p.createdAt }));
+      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, reel: this.videos.has(p.id), createdAt: p.createdAt }));
   }
 
   async setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean> {
@@ -4233,7 +4235,7 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .flatMap((p) => {
         const album = this.albums.get(p.albumId);
-        return p.isPublic === true && album && album.kind === 'EVENT' && wanted.has(album.refId) ? [{ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: true, createdAt: p.createdAt, refId: album.refId }] : [];
+        return p.isPublic === true && album && album.kind === 'EVENT' && wanted.has(album.refId) ? [{ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: true, reel: this.videos.has(p.id), createdAt: p.createdAt, refId: album.refId }] : [];
       })
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
       .slice(0, Math.max(0, limit));
@@ -4270,6 +4272,60 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   async setStartedAt(albumId: string, at: Date): Promise<void> {
     const album = this.albums.get(albumId);
     if (album) album.startedAt = at;
+  }
+
+  async attachVideo(albumId: string, photoId: string, authorId: string, mime: string, data: Uint8Array): Promise<boolean> {
+    const p = this.photos.get(photoId);
+    if (!p || p.albumId !== albumId || p.authorId !== authorId || this.videos.has(photoId)) return false;
+    this.videos.set(photoId, { mime, data: new Uint8Array(data) });
+    return true;
+  }
+
+  async findVideo(photoId: string, publicOnly: boolean): Promise<{ albumId: string; authorId: string; mime: string; data: Uint8Array } | undefined> {
+    const p = this.photos.get(photoId);
+    const v = this.videos.get(photoId);
+    if (!p || !v || (publicOnly && p.isPublic !== true)) return undefined;
+    return { albumId: p.albumId, authorId: p.authorId, mime: v.mime, data: v.data };
+  }
+}
+
+export class InMemoryVenueReelRepository implements VenueReelRepository {
+  readonly reels = new Map<string, VenueReelRecord & { cover: { mime: string; data: Uint8Array }; video?: { mime: string; data: Uint8Array } }>();
+
+  async add(reel: VenueReelRecord, cover: { mime: string; data: Uint8Array }): Promise<void> {
+    this.reels.set(reel.id, { ...reel, hasVideo: false, cover });
+  }
+
+  async find(id: string): Promise<VenueReelRecord | undefined> {
+    const r = this.reels.get(id);
+    return r ? { id: r.id, venueId: r.venueId, authorId: r.authorId, caption: r.caption, createdAt: r.createdAt, hasVideo: r.video !== undefined } : undefined;
+  }
+
+  async listByVenue(venueId: string, limit: number): Promise<VenueReelRecord[]> {
+    return [...this.reels.values()]
+      .filter((r) => r.venueId === venueId && r.video)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, limit)
+      .map((r) => ({ id: r.id, venueId: r.venueId, authorId: r.authorId, caption: r.caption, createdAt: r.createdAt, hasVideo: true }));
+  }
+
+  async attachVideo(id: string, mime: string, data: Uint8Array): Promise<boolean> {
+    const r = this.reels.get(id);
+    if (!r || r.video) return false;
+    r.video = { mime, data };
+    return true;
+  }
+
+  async cover(id: string): Promise<{ mime: string; data: Uint8Array } | undefined> {
+    return this.reels.get(id)?.cover;
+  }
+
+  async video(id: string): Promise<{ mime: string; data: Uint8Array } | undefined> {
+    return this.reels.get(id)?.video;
+  }
+
+  async delete(id: string): Promise<boolean> {
+    return this.reels.delete(id);
   }
 }
 
