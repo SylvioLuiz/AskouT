@@ -4153,7 +4153,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Recusou": "Declined",
   "{name}: convite será cancelado. Toque para manter.": "{name}: invite will be cancelled. Tap to keep it.",
   "{name}: convidado. Toque para cancelar o convite.": "{name}: invited. Tap to cancel the invite.",
-  "Desmarque um convidado para cancelar o convite. Cada pessoa recebe o convite e aceita para o evento ir para o perfil dela.": "Unselect an invited person to cancel their invite. Each person gets the invite and accepts it to add the event to their profile.",
+  "Desmarque um convidado para cancelar o convite.": "Unselect an invited person to cancel their invite.",
   "Tirar também do grupo do evento quem teve o convite cancelado (sai da votação da data)": "Also remove people whose invite was cancelled from the event group (they leave the date poll)",
   "1 convite cancelado.": "1 invite cancelled.",
   "{n} convites cancelados.": "{n} invites cancelled.",

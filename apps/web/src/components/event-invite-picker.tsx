@@ -140,6 +140,12 @@ export function EventInviteSheet({ eventId, groupId, picked: initial = [], onDon
             <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('Buscar')} autoComplete="off" enterKeyHint="search" />
           </label>
         ) : null}
+        <p className="muted sharesheet__note">
+          {[
+            invitedCount > 0 ? (invitedCount === 1 ? t('1 pessoa já está convidada.') : t('{n} pessoas já estão convidadas.', { n: invitedCount })) : undefined,
+            t('Desmarque um convidado para cancelar o convite.'),
+          ].filter(Boolean).join(' ')}
+        </p>
         {loading ? <Loading /> : null}
         {!loading && error ? <ErrorState message={error.message} onRetry={() => { friends.reload(); invites.reload(); }} /> : null}
         {!loading && !error && targets.length === 0 ? (
@@ -159,7 +165,7 @@ export function EventInviteSheet({ eventId, groupId, picked: initial = [], onDon
               const pending = s === 'PENDING';
               const cancel = pending && toCancel.includes(userId);
               const on = accepted || (pending && !cancel) || chosen.includes(userId);
-              const badge = accepted ? t('Vai') : cancel ? t('Cancelar convite') : pending ? t('Convidado') : s === 'DECLINED' && !on ? t('Recusou') : undefined;
+              const badge = accepted ? t('Vai') : cancel ? t('Cancelar') : pending ? t('Convidado') : s === 'DECLINED' && !on ? t('Recusou') : undefined;
               return (
                 <li key={target.key}>
                   <button
@@ -187,12 +193,6 @@ export function EventInviteSheet({ eventId, groupId, picked: initial = [], onDon
           </ul>
         ) : null}
 
-        <p className="muted sharesheet__note">
-          {[
-            invitedCount > 0 ? (invitedCount === 1 ? t('1 pessoa já está convidada.') : t('{n} pessoas já estão convidadas.', { n: invitedCount })) : undefined,
-            t('Desmarque um convidado para cancelar o convite. Cada pessoa recebe o convite e aceita para o evento ir para o perfil dela.'),
-          ].filter(Boolean).join(' ')}
-        </p>
         <div className="sharesheet__foot">
           {message ? <Notice tone="error">{message}</Notice> : null}
           {groupId && onInvite && chosen.some((id) => !inGroup.includes(id)) ? (
