@@ -38,6 +38,17 @@ export class AuthGuard implements CanActivate {
       if (!allowed) throw forbidden('Complete seu cadastro para continuar');
     }
     request.actor = { userId: actor.userId, role: actor.role };
+    // Marco Civil, art. 15: data, hora e IP de uso da aplicação. Não espera nem derruba a requisição.
+    const agent = request.headers['user-agent'];
+    void this.core.judicial
+      .recordAccess({
+        userId: actor.userId,
+        ip: request.ip,
+        port: request.socket?.remotePort && !request.headers['x-forwarded-for'] ? request.socket.remotePort : null,
+        userAgent: typeof agent === 'string' ? agent : null,
+        surface: (request.originalUrl ?? request.url ?? '').includes('/admin/') ? 'ADMIN' : 'APP',
+      })
+      .catch(() => undefined);
     return true;
   }
 }

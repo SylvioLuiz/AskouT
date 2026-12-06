@@ -43,6 +43,7 @@ import { CloakroomService } from './cloakroom-service.ts';
 import { RecoExperiment } from './reco-experiment.ts';
 import { RegionService } from './region-service.ts';
 import { AccountService } from './account-service.ts';
+import { JudicialService } from './judicial-service.ts';
 import { AgeService } from './age-service.ts';
 import { GifService } from './gif.ts';
 import { RecommendationService } from './recommendation-service.ts';
@@ -77,7 +78,8 @@ export function createCore(input: CoreInput) {
   const auth = new AuthService(deps);
   const posts = new PostService(deps, profiles);
   const eventPages = new EventPageService(deps, profiles, input.notifications);
-  const conversations = new ConversationService(deps, flash);
+  const judicial = new JudicialService(deps);
+  const conversations = new ConversationService(deps, flash, judicial);
   const interests = new InterestService(deps);
   const match = new MatchService(deps, interests);
   const venueStories = new VenueStoryService(deps, interests);
@@ -143,7 +145,9 @@ export function createCore(input: CoreInput) {
     regions: new RegionService(deps),
     consents: new ConsentService(deps),
     cloakroom: new CloakroomService(deps),
-    account: new AccountService(deps, auth),
+    account: new AccountService(deps, auth, judicial),
+    /** Proteção judicial: retenção legal, registros de acesso (Marco Civil) e exportação para ordem judicial. */
+    judicial,
     age: new AgeService(deps),
     gifs: new GifService(deps),
     notifications,
