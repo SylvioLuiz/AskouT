@@ -1,5 +1,6 @@
-# Gera o .aab ASSINADO para enviar ao Google Play (Play Console → Testar ou Produção → Criar versão → enviar o arquivo).
-# Só roda à mão: GitHub → Actions → "Android → AAB para o Google Play" → Run workflow (escolha a branch).
+# Gera o .aab ASSINADO e cria a versão no Google Play sozinho (faixa escolhida ao rodar: interno, fechado, aberto ou produção).
+# Só roda à mão: GitHub → Actions → "Android → AAB para o Google Play" → Run workflow (escolha a branch e a faixa).
+# Com "Faixa" = nenhuma, só gera o arquivo (para enviar à mão no Play Console).
 # O .aab fica para baixar na página da execução, em "Artifacts" (vale 30 dias), junto do mapping.txt do R8:
 # no Play Console, na versão enviada, "Enviar arquivo de desofuscação" com esse mapping.txt (erros legíveis no Android vitals).
 #
@@ -8,6 +9,17 @@
 #   ANDROID_KEYSTORE_PASSWORD       senha do arquivo .jks
 #   ANDROID_KEY_ALIAS               nome (alias) da chave dentro do .jks
 #   ANDROID_KEY_PASSWORD            senha da chave (muitas vezes igual à do arquivo)
+#   PLAY_SERVICE_ACCOUNT_JSON       conteúdo do .json da conta de serviço com acesso ao app no Play Console
+#                                   (só para criar a versão sozinho; sem ele, use Faixa = nenhuma)
+#
+# Conta de serviço (uma vez só):
+#   1. console.cloud.google.com → um projeto → APIs e serviços → ativar "Google Play Android Developer API".
+#   2. IAM e administrador → Contas de serviço → Criar → depois, na conta criada, Chaves → Adicionar chave → JSON (baixa o .json).
+#   3. play.google.com/console → Usuários e permissões → Convidar novos usuários → o e-mail da conta de serviço
+#      → no app Askout: "Lançar apps para faixas de teste" e "Lançar para produção..." (e "Ver informações do app").
+#   4. Cole o conteúdo inteiro do .json no segredo PLAY_SERVICE_ACCOUNT_JSON.
+# A PRIMEIRA versão do app precisa ter sido enviada à mão no Play Console; depois disso a API aceita.
+# App ainda em rascunho na loja (nunca publicado): rode com Situação = draft.
 #
 # versionCode: cada envio à loja precisa de um número maior que o anterior. Sem preencher, usa o número desta
 # execução + 1 (sempre cresce). versionName é o que aparece para as pessoas na loja (ex.: 1.0.1).
@@ -24,6 +36,20 @@ on:
         description: 'versionName (o que aparece na loja, ex.: 1.0.1)'
         required: false
         default: '1.0'
+      track:
+        description: 'Faixa do Google Play onde criar a versão'
+        type: choice
+        options: [internal, alpha, beta, production, nenhuma]
+        default: internal
+      status:
+        description: 'Situação da versão (draft = rascunho para revisar e lançar no Play Console)'
+        type: choice
+        options: [completed, draft]
+        default: completed
+      notes:
+        description: 'Novidades desta versão (pt-BR, até 500 letras). Vazio = sem texto.'
+        required: false
+        default: ''
 
 concurrency:
   group: android-aab
@@ -52,6 +78,14 @@ jobs:
           [ -n "$KEY_ALIAS" ] || missing="$missing ANDROID_KEY_ALIAS"
           [ -n "$KEY_PASS" ] || missing="$missing ANDROID_KEY_PASSWORD"
           if [ -n "$missing" ]; then echo "::error::Faltam os segredos:$missing (ver o topo deste arquivo)"; exit 1; fi
+
+      - name: Conferir a conta do Google Play
+        if: inputs.track != 'nenhuma'
+        env:
+          PLAY: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          if [ -z "$PLAY" ]; then echo "::error::Falta o segredo PLAY_SERVICE_ACCOUNT_JSON (ver o topo deste arquivo) ou rode com Faixa = nenhuma"; exit 1; fi
+          echo "$PLAY" | python3 -c 'import json,sys; d=json.load(sys.stdin); assert d.get("type")=="service_account" and d.get("client_email")'             || { echo "::error::PLAY_SERVICE_ACCOUNT_JSON não é o .json de uma conta de serviço"; exit 1; }
 
       - uses: actions/setup-node@v5
         with:
@@ -109,11 +143,43 @@ jobs:
           mkdir -p "$RUNNER_TEMP/aab"
           cp "$aab" "$RUNNER_TEMP/aab/askout-$name-$code.aab"
           cp "$mapping" "$RUNNER_TEMP/aab/mapping-$name-$code.txt"
+          echo "AAB=$RUNNER_TEMP/aab/askout-$name-$code.aab" >> "$GITHUB_ENV"
+          echo "MAPPING=$RUNNER_TEMP/aab/mapping-$name-$code.txt" >> "$GITHUB_ENV"
+          echo "RELEASE_NAME=$name ($code)" >> "$GITHUB_ENV"
           size=$(du -h "$aab" | cut -f1)
           {
             echo "### AAB pronto: askout-$name-$code.aab ($size, versionCode $code, versionName $name)"
             echo "Assinatura conferida. Envie também \`mapping-$name-$code.txt\` como arquivo de desofuscação no Play Console."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Texto de novidades
+        if: inputs.track != 'nenhuma' && inputs.notes != ''
+        env:
+          NOTES: ${{ inputs.notes }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/whatsnew"
+          printf '%s' "${NOTES:0:500}" > "$RUNNER_TEMP/whatsnew/whatsnew-pt-BR"
+          echo "WHATSNEW=$RUNNER_TEMP/whatsnew" >> "$GITHUB_ENV"
+
+      - name: Criar a versão no Google Play
+        if: inputs.track != 'nenhuma'
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: br.com.askout
+          releaseFiles: ${{ env.AAB }}
+          mappingFile: ${{ env.MAPPING }}
+          releaseName: ${{ env.RELEASE_NAME }}
+          track: ${{ inputs.track }}
+          status: ${{ inputs.status }}
+          whatsNewDirectory: ${{ env.WHATSNEW }}
+
+      - name: Resumo do envio
+        if: inputs.track != 'nenhuma'
+        env:
+          TRACK: ${{ inputs.track }}
+          STATUS: ${{ inputs.status }}
+        run: echo "### Versão $RELEASE_NAME criada no Google Play (faixa $TRACK, situação $STATUS), com o mapping do R8." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Apagar a chave do runner
         if: always()
