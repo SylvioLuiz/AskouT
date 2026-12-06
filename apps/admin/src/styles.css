@@ -410,3 +410,14 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pushdest__picked { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, var(--brand) 12%, transparent); overflow-wrap: anywhere; }
 tr.clickable { cursor: pointer; }
 tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+
+/* Denúncias > Analisar */
+.analyze { display: grid; gap: 10px; }
+.analyze__content { display: grid; gap: 8px; padding: 12px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.analyze__title { margin: 0; font-size: 15px; }
+.analyze__gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
+.analyze__gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+.analyze__media { max-width: 100%; max-height: 60vh; border-radius: 10px; display: block; margin: 0 auto; background: #000; }
+.analyze__gif { max-width: 200px; border-radius: 8px; }
+.analyze__evidence { max-height: 50vh; }
+.analyze__decisions { flex-wrap: wrap; }

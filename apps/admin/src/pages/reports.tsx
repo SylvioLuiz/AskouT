@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { api } from '../api.ts';
+import type { ReactNode } from 'react';
+import { api, feedImageUrl, postImageUrl } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { REASON_LABEL, RESOLUTION_LABEL, formatDateTime } from '../labels.ts';
 import type { ConversationReportRow, FeedReportRow, PostReportRow, StoryReportRow, UserReportRow, VenueStoryReportRow } from '../types.ts';
-import { ActionDialog, Badge, Loadable, PageHead, Pager, Tabs } from '../ui.tsx';
+import { ActionDialog, Badge, Loadable, Modal, PageHead, Pager, Tabs } from '../ui.tsx';
 import type { ActionSpec } from '../ui.tsx';
 import { PersonLink, RecordLink } from '../record.tsx';
 import { PostThumb, deletePostAction } from './posts.tsx';
@@ -35,6 +36,24 @@ function answeringFirst(spec: ActionSpec, reporter: string, resolve: (note: stri
 
 function PostReportCard({ r, onAction }: { r: PostReportRow; onAction: (a: ActionSpec) => void }) {
   const open = r.resolution === null;
+  const [analyzing, setAnalyzing] = useState(false);
+  const act = (a: ActionSpec) => {
+    setAnalyzing(false);
+    onAction(a);
+  };
+  const decisions = open ? (
+    <>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Denúncia sem problema', description: <p>O post fica no ar e a denúncia sai da fila.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolvePostReport(r.id, 'DISMISSED', n, reply) })}>
+            Sem problema
+          </button>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (ex.: falou com a pessoa).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolvePostReport(r.id, 'ACTIONED', n, reply) })}>
+            Providência tomada
+          </button>
+          <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => act(answeringFirst(deletePostAction(r.post), r.reporter.username, (n, reply) => api.resolvePostReport(r.id, 'ACTIONED', n, reply)))}>
+            Apagar post
+          </button>
+    </>
+  ) : null;
   return (
     <article className="report">
       <PostThumb post={r.post} />
@@ -52,18 +71,16 @@ function PostReportCard({ r, onAction }: { r: PostReportRow; onAction: (a: Actio
         </div>
         <Outcome r={r} />
       </div>
-      {open ? (
-        <div className="report__actions">
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Denúncia sem problema', description: <p>O post fica no ar e a denúncia sai da fila.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolvePostReport(r.id, 'DISMISSED', n, reply) })}>
-            Sem problema
-          </button>
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (ex.: falou com a pessoa).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolvePostReport(r.id, 'ACTIONED', n, reply) })}>
-            Providência tomada
-          </button>
-          <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => onAction(answeringFirst(deletePostAction(r.post), r.reporter.username, (n, reply) => api.resolvePostReport(r.id, 'ACTIONED', n, reply)))}>
-            Apagar post
-          </button>
-        </div>
+      <div className="report__actions">
+        <button type="button" className="btn btn--small btn--primary" onClick={() => setAnalyzing(true)}>
+          Analisar
+        </button>
+        {decisions}
+      </div>
+      {analyzing ? (
+        <AnalyzeModal r={r} onClose={() => setAnalyzing(false)} decisions={decisions}>
+          <PostContent r={r} />
+        </AnalyzeModal>
       ) : null}
     </article>
   );
@@ -73,6 +90,54 @@ function FeedReportCard({ r, onAction }: { r: FeedReportRow; onAction: (a: Actio
   const open = r.resolution === null;
   const target = r.reported;
   const isComment = r.kind === 'COMMENT';
+  const [analyzing, setAnalyzing] = useState(false);
+  const act = (a: ActionSpec) => {
+    setAnalyzing(false);
+    onAction(a);
+  };
+  const decisions = open ? (
+    <>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Denúncia sem problema', description: <p>O conteúdo continua no ar e a denúncia sai da fila.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveFeedReport(r.id, 'DISMISSED', n, reply) })}>
+            Sem problema
+          </button>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (ex.: falou com a pessoa).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveFeedReport(r.id, 'ACTIONED', n, reply) })}>
+            Providência tomada
+          </button>
+          {isComment && r.commentId && r.commentAlive ? (
+            <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => act(answeringFirst(deleteFeedCommentAction({ id: r.commentId!, author: { username: target.username } }), r.reporter.username, (n, reply) => api.resolveFeedReport(r.id, 'ACTIONED', n, reply)))}>
+              Apagar comentário
+            </button>
+          ) : null}
+          {r.post ? (
+            <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => act(answeringFirst(deleteFeedPostAction(r.post!), r.reporter.username, (n, reply) => api.resolveFeedReport(r.id, 'ACTIONED', n, reply)))}>
+              Apagar publicação
+            </button>
+          ) : null}
+          {target.status !== 'SUSPENDED' ? (
+            <button
+              type="button"
+              className="btn btn--small btn--danger-quiet"
+              onClick={() =>
+                act({
+                  title: `Suspender @${target.username}`,
+                  description: <p>A conta perde o acesso agora e esta denúncia é encerrada como “providência tomada”.</p>,
+                  confirmLabel: 'Suspender e encerrar',
+                  danger: true,
+                  noteLabel: 'Motivo',
+                  noteRequired: true,
+                  replyTo: r.reporter.username,
+                  run: async (n, _d, _c, reply) => {
+                    await api.setUserStatus(target.id, 'SUSPENDED', n);
+                    await api.resolveFeedReport(r.id, 'ACTIONED', n, reply);
+                  },
+                })
+              }
+            >
+              Suspender @{target.username}
+            </button>
+          ) : null}
+    </>
+  ) : null;
   return (
     <article className="report">
       {r.post ? <FeedThumb post={r.post} /> : <div className="thumb thumb--empty" aria-hidden="true" />}
@@ -100,48 +165,16 @@ function FeedReportCard({ r, onAction }: { r: FeedReportRow; onAction: (a: Actio
         )}
         <Outcome r={r} />
       </div>
-      {open ? (
-        <div className="report__actions">
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Denúncia sem problema', description: <p>O conteúdo continua no ar e a denúncia sai da fila.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveFeedReport(r.id, 'DISMISSED', n, reply) })}>
-            Sem problema
-          </button>
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (ex.: falou com a pessoa).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveFeedReport(r.id, 'ACTIONED', n, reply) })}>
-            Providência tomada
-          </button>
-          {isComment && r.commentId && r.commentAlive ? (
-            <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => onAction(answeringFirst(deleteFeedCommentAction({ id: r.commentId!, author: { username: target.username } }), r.reporter.username, (n, reply) => api.resolveFeedReport(r.id, 'ACTIONED', n, reply)))}>
-              Apagar comentário
-            </button>
-          ) : null}
-          {r.post ? (
-            <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => onAction(answeringFirst(deleteFeedPostAction(r.post!), r.reporter.username, (n, reply) => api.resolveFeedReport(r.id, 'ACTIONED', n, reply)))}>
-              Apagar publicação
-            </button>
-          ) : null}
-          {target.status !== 'SUSPENDED' ? (
-            <button
-              type="button"
-              className="btn btn--small btn--danger-quiet"
-              onClick={() =>
-                onAction({
-                  title: `Suspender @${target.username}`,
-                  description: <p>A conta perde o acesso agora e esta denúncia é encerrada como “providência tomada”.</p>,
-                  confirmLabel: 'Suspender e encerrar',
-                  danger: true,
-                  noteLabel: 'Motivo',
-                  noteRequired: true,
-                  replyTo: r.reporter.username,
-                  run: async (n, _d, _c, reply) => {
-                    await api.setUserStatus(target.id, 'SUSPENDED', n);
-                    await api.resolveFeedReport(r.id, 'ACTIONED', n, reply);
-                  },
-                })
-              }
-            >
-              Suspender @{target.username}
-            </button>
-          ) : null}
-        </div>
+      <div className="report__actions">
+        <button type="button" className="btn btn--small btn--primary" onClick={() => setAnalyzing(true)}>
+          Analisar
+        </button>
+        {decisions}
+      </div>
+      {analyzing ? (
+        <AnalyzeModal r={r} onClose={() => setAnalyzing(false)} decisions={decisions}>
+          <FeedContent r={r} />
+        </AnalyzeModal>
       ) : null}
     </article>
   );
@@ -167,6 +200,24 @@ function VenueStoryReportCard({ r, onAction }: { r: VenueStoryReportRow; onActio
   const [media, setMedia] = useState<{ url: string; mime: string } | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   useEffect(() => () => { if (media) URL.revokeObjectURL(media.url); }, [media]);
+  const [analyzing, setAnalyzing] = useState(false);
+  const act = (a: ActionSpec) => {
+    setAnalyzing(false);
+    onAction(a);
+  };
+  const decisions = open ? (
+    <>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Denúncia sem problema', description: <p>O story continua no ar, a denúncia sai da fila e deixa de contar para a suspensão do local.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveVenueStoryReport(r.id, 'DISMISSED', n, reply) })}>
+            Sem problema
+          </button>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho. A publicação do local é liberada.</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveVenueStoryReport(r.id, 'ACTIONED', n, reply) })}>
+            Providência tomada
+          </button>
+          <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => act({ title: 'Apagar story', description: <p>O story do local sai do ar e as denúncias dele saem da fila. Isso não pode ser desfeito.</p>, confirmLabel: 'Apagar story', danger: true, noteLabel: 'Motivo', noteRequired: true, replyTo: r.reporter.username, run: async (n, _d, _c, reply) => { if (reply) await api.resolveVenueStoryReport(r.id, 'ACTIONED', n, reply); await api.deleteVenueStory(r.story.id, n); } })}>
+            Apagar story
+          </button>
+    </>
+  ) : null;
   return (
     <article className="report">
       {media ? (
@@ -191,18 +242,16 @@ function VenueStoryReportCard({ r, onAction }: { r: VenueStoryReportRow; onActio
         </div>
         <Outcome r={r} />
       </div>
-      {open ? (
-        <div className="report__actions">
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Denúncia sem problema', description: <p>O story continua no ar, a denúncia sai da fila e deixa de contar para a suspensão do local.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveVenueStoryReport(r.id, 'DISMISSED', n, reply) })}>
-            Sem problema
-          </button>
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho. A publicação do local é liberada.</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveVenueStoryReport(r.id, 'ACTIONED', n, reply) })}>
-            Providência tomada
-          </button>
-          <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => onAction({ title: 'Apagar story', description: <p>O story do local sai do ar e as denúncias dele saem da fila. Isso não pode ser desfeito.</p>, confirmLabel: 'Apagar story', danger: true, noteLabel: 'Motivo', noteRequired: true, replyTo: r.reporter.username, run: async (n, _d, _c, reply) => { if (reply) await api.resolveVenueStoryReport(r.id, 'ACTIONED', n, reply); await api.deleteVenueStory(r.story.id, n); } })}>
-            Apagar story
-          </button>
-        </div>
+      <div className="report__actions">
+        <button type="button" className="btn btn--small btn--primary" onClick={() => setAnalyzing(true)}>
+          Analisar
+        </button>
+        {decisions}
+      </div>
+      {analyzing ? (
+        <AnalyzeModal r={r} onClose={() => setAnalyzing(false)} decisions={decisions}>
+          <VenueContent r={r} />
+        </AnalyzeModal>
       ) : null}
     </article>
   );
@@ -210,6 +259,42 @@ function VenueStoryReportCard({ r, onAction }: { r: VenueStoryReportRow; onActio
 
 function StoryReportCard({ r, onAction }: { r: StoryReportRow; onAction: (a: ActionSpec) => void }) {
   const open = r.resolution === null;
+  const [analyzing, setAnalyzing] = useState(false);
+  const act = (a: ActionSpec) => {
+    setAnalyzing(false);
+    onAction(a);
+  };
+  const decisions = open ? (
+    <>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Denúncia sem problema', description: <p>O story continua no ar e a denúncia sai da fila.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveStoryReport(r.id, 'DISMISSED', n, reply) })}>
+            Sem problema
+          </button>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (ex.: falou com a pessoa).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveStoryReport(r.id, 'ACTIONED', n, reply) })}>
+            Providência tomada
+          </button>
+          <button
+            type="button"
+            className="btn btn--small btn--danger-quiet"
+            onClick={() =>
+              act({
+                title: 'Apagar story',
+                description: <p>O story de @{r.story.author.username} sai do ar e as denúncias dele saem da fila. Isso não pode ser desfeito.</p>,
+                confirmLabel: 'Apagar story',
+                danger: true,
+                noteLabel: 'Motivo',
+                noteRequired: true,
+                replyTo: r.reporter.username,
+                run: async (n, _d, _c, reply) => {
+                  if (reply) await api.resolveStoryReport(r.id, 'ACTIONED', n, reply);
+                  await api.deleteStory(r.story.id, n);
+                },
+              })
+            }
+          >
+            Apagar story
+          </button>
+    </>
+  ) : null;
   return (
     <article className="report">
       <StoryPreview r={r} />
@@ -228,36 +313,16 @@ function StoryReportCard({ r, onAction }: { r: StoryReportRow; onAction: (a: Act
         </div>
         <Outcome r={r} />
       </div>
-      {open ? (
-        <div className="report__actions">
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Denúncia sem problema', description: <p>O story continua no ar e a denúncia sai da fila.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveStoryReport(r.id, 'DISMISSED', n, reply) })}>
-            Sem problema
-          </button>
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (ex.: falou com a pessoa).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveStoryReport(r.id, 'ACTIONED', n, reply) })}>
-            Providência tomada
-          </button>
-          <button
-            type="button"
-            className="btn btn--small btn--danger-quiet"
-            onClick={() =>
-              onAction({
-                title: 'Apagar story',
-                description: <p>O story de @{r.story.author.username} sai do ar e as denúncias dele saem da fila. Isso não pode ser desfeito.</p>,
-                confirmLabel: 'Apagar story',
-                danger: true,
-                noteLabel: 'Motivo',
-                noteRequired: true,
-                replyTo: r.reporter.username,
-                run: async (n, _d, _c, reply) => {
-                  if (reply) await api.resolveStoryReport(r.id, 'ACTIONED', n, reply);
-                  await api.deleteStory(r.story.id, n);
-                },
-              })
-            }
-          >
-            Apagar story
-          </button>
-        </div>
+      <div className="report__actions">
+        <button type="button" className="btn btn--small btn--primary" onClick={() => setAnalyzing(true)}>
+          Analisar
+        </button>
+        {decisions}
+      </div>
+      {analyzing ? (
+        <AnalyzeModal r={r} onClose={() => setAnalyzing(false)} decisions={decisions}>
+          <StoryContent r={r} />
+        </AnalyzeModal>
       ) : null}
     </article>
   );
@@ -266,6 +331,44 @@ function StoryReportCard({ r, onAction }: { r: StoryReportRow; onAction: (a: Act
 function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onAction: (a: ActionSpec) => void }) {
   const open = r.resolution === null;
   const target = r.reported;
+  const [analyzing, setAnalyzing] = useState(false);
+  const act = (a: ActionSpec) => {
+    setAnalyzing(false);
+    onAction(a);
+  };
+  const decisions = open ? (
+    <>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Denúncia sem problema', description: <p>A denúncia sai da fila sem nenhuma providência.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveConversationReport(r.id, 'DISMISSED', n, reply) })}>
+            Sem problema
+          </button>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho.</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveConversationReport(r.id, 'ACTIONED', n, reply) })}>
+            Providência tomada
+          </button>
+          {target && target.status !== 'SUSPENDED' ? (
+            <button
+              type="button"
+              className="btn btn--small btn--danger-quiet"
+              onClick={() =>
+                act({
+                  title: `Suspender @${target.username}`,
+                  description: <p>A conta perde o acesso agora e esta denúncia é encerrada como “providência tomada”.</p>,
+                  confirmLabel: 'Suspender e encerrar',
+                  danger: true,
+                  noteLabel: 'Motivo',
+                  noteRequired: true,
+                  replyTo: r.reporter.username,
+                  run: async (n, _d, _c, reply) => {
+                    await api.setUserStatus(target.id, 'SUSPENDED', n);
+                    await api.resolveConversationReport(r.id, 'ACTIONED', n, reply);
+                  },
+                })
+              }
+            >
+              Suspender @{target.username}
+            </button>
+          ) : null}
+    </>
+  ) : null;
   return (
     <article className="report">
       <div className="report__main">
@@ -288,38 +391,16 @@ function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onA
         </details>
         <Outcome r={r} />
       </div>
-      {open ? (
-        <div className="report__actions">
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Denúncia sem problema', description: <p>A denúncia sai da fila sem nenhuma providência.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveConversationReport(r.id, 'DISMISSED', n, reply) })}>
-            Sem problema
-          </button>
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho.</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveConversationReport(r.id, 'ACTIONED', n, reply) })}>
-            Providência tomada
-          </button>
-          {target && target.status !== 'SUSPENDED' ? (
-            <button
-              type="button"
-              className="btn btn--small btn--danger-quiet"
-              onClick={() =>
-                onAction({
-                  title: `Suspender @${target.username}`,
-                  description: <p>A conta perde o acesso agora e esta denúncia é encerrada como “providência tomada”.</p>,
-                  confirmLabel: 'Suspender e encerrar',
-                  danger: true,
-                  noteLabel: 'Motivo',
-                  noteRequired: true,
-                  replyTo: r.reporter.username,
-                  run: async (n, _d, _c, reply) => {
-                    await api.setUserStatus(target.id, 'SUSPENDED', n);
-                    await api.resolveConversationReport(r.id, 'ACTIONED', n, reply);
-                  },
-                })
-              }
-            >
-              Suspender @{target.username}
-            </button>
-          ) : null}
-        </div>
+      <div className="report__actions">
+        <button type="button" className="btn btn--small btn--primary" onClick={() => setAnalyzing(true)}>
+          Analisar
+        </button>
+        {decisions}
+      </div>
+      {analyzing ? (
+        <AnalyzeModal r={r} onClose={() => setAnalyzing(false)} decisions={decisions}>
+          <ConvContent r={r} />
+        </AnalyzeModal>
       ) : null}
     </article>
   );
@@ -328,29 +409,17 @@ function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onA
 function UserReportCard({ r, onAction }: { r: UserReportRow; onAction: (a: ActionSpec) => void }) {
   const open = r.resolution === null;
   const target = r.reported;
-  return (
-    <article className="report">
-      <div className="report__main">
-        <div>
-          <Badge tone="info">{r.kind === 'COMMENT' ? 'Comentário' : 'Perfil'}</Badge> <Badge tone="warn">{REASON_LABEL[r.reason]}</Badge>{' '}
-          <span className="muted small">denunciado por <PersonLink id={r.reporter.id} username={r.reporter.username} /> em {formatDateTime(r.createdAt)}</span>
-        </div>
-        <p className="muted small">
-          Pessoa denunciada: <PersonLink id={target.id} username={target.username} /> {target.status === 'SUSPENDED' ? <Badge tone="bad">Suspensa</Badge> : null}
-        </p>
-        {r.details ? <p className="pre">“{r.details}”</p> : null}
-        <details open>
-          <summary>{r.kind === 'COMMENT' ? 'Comentário denunciado' : 'Nome e descrição no momento da denúncia'}</summary>
-          <pre className="evidence">{r.evidence || 'Nada anexado.'}</pre>
-        </details>
-        <Outcome r={r} />
-      </div>
-      {open ? (
-        <div className="report__actions">
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Denúncia sem problema', description: <p>A denúncia sai da fila sem nenhuma providência.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveUserReport(r.id, 'DISMISSED', n, reply) })}>
+  const [analyzing, setAnalyzing] = useState(false);
+  const act = (a: ActionSpec) => {
+    setAnalyzing(false);
+    onAction(a);
+  };
+  const decisions = open ? (
+    <>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Denúncia sem problema', description: <p>A denúncia sai da fila sem nenhuma providência.</p>, confirmLabel: 'Marcar sem problema', noteLabel: 'Nota', replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveUserReport(r.id, 'DISMISSED', n, reply) })}>
             Sem problema
           </button>
-          <button type="button" className="btn btn--small" onClick={() => onAction({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (por exemplo, pediu para a pessoa mudar o texto).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveUserReport(r.id, 'ACTIONED', n, reply) })}>
+          <button type="button" className="btn btn--small" onClick={() => act({ title: 'Providência tomada', description: <p>Use quando você já agiu por outro caminho (por exemplo, pediu para a pessoa mudar o texto).</p>, confirmLabel: 'Registrar providência', noteLabel: 'O que foi feito', noteRequired: true, replyTo: r.reporter.username, run: (n, _d, _c, reply) => api.resolveUserReport(r.id, 'ACTIONED', n, reply) })}>
             Providência tomada
           </button>
           {r.kind === 'COMMENT' && r.commentId && r.commentExists ? (
@@ -358,7 +427,7 @@ function UserReportCard({ r, onAction }: { r: UserReportRow; onAction: (a: Actio
               type="button"
               className="btn btn--small btn--danger-quiet"
               onClick={() =>
-                onAction({
+                act({
                   title: 'Apagar comentário',
                   description: <p>O comentário de @{target.username} sai do post e esta denúncia é encerrada como “providência tomada”. Isso não pode ser desfeito.</p>,
                   confirmLabel: 'Apagar e encerrar',
@@ -383,7 +452,7 @@ function UserReportCard({ r, onAction }: { r: UserReportRow; onAction: (a: Actio
               type="button"
               className="btn btn--small btn--danger-quiet"
               onClick={() =>
-                onAction({
+                act({
                   title: `Suspender @${target.username}`,
                   description: <p>A conta perde o acesso agora e esta denúncia é encerrada como “providência tomada”.</p>,
                   confirmLabel: 'Suspender e encerrar',
@@ -401,9 +470,208 @@ function UserReportCard({ r, onAction }: { r: UserReportRow; onAction: (a: Actio
               Suspender @{target.username}
             </button>
           ) : null}
+    </>
+  ) : null;
+  return (
+    <article className="report">
+      <div className="report__main">
+        <div>
+          <Badge tone="info">{r.kind === 'COMMENT' ? 'Comentário' : 'Perfil'}</Badge> <Badge tone="warn">{REASON_LABEL[r.reason]}</Badge>{' '}
+          <span className="muted small">denunciado por <PersonLink id={r.reporter.id} username={r.reporter.username} /> em {formatDateTime(r.createdAt)}</span>
         </div>
+        <p className="muted small">
+          Pessoa denunciada: <PersonLink id={target.id} username={target.username} /> {target.status === 'SUSPENDED' ? <Badge tone="bad">Suspensa</Badge> : null}
+        </p>
+        {r.details ? <p className="pre">“{r.details}”</p> : null}
+        <details open>
+          <summary>{r.kind === 'COMMENT' ? 'Comentário denunciado' : 'Nome e descrição no momento da denúncia'}</summary>
+          <pre className="evidence">{r.evidence || 'Nada anexado.'}</pre>
+        </details>
+        <Outcome r={r} />
+      </div>
+      <div className="report__actions">
+        <button type="button" className="btn btn--small btn--primary" onClick={() => setAnalyzing(true)}>
+          Analisar
+        </button>
+        {decisions}
+      </div>
+      {analyzing ? (
+        <AnalyzeModal r={r} onClose={() => setAnalyzing(false)} decisions={decisions}>
+          <UserContent r={r} />
+        </AnalyzeModal>
       ) : null}
     </article>
+  );
+}
+
+// ---------- Analisar: o conteúdo denunciado em tela cheia, com as decisões embaixo ----------
+
+type AnyReport = { reason: PostReportRow['reason']; details: string | null; createdAt: string; reporter: { id: string; username: string }; resolution: PostReportRow['resolution']; resolutionNote: string | null; resolvedAt: string | null };
+
+function AnalyzeModal({ r, onClose, decisions, children }: { r: AnyReport; onClose: () => void; decisions: ReactNode; children: ReactNode }) {
+  return (
+    <Modal title="Analisar denúncia" onClose={onClose} wide>
+      <div className="analyze">
+        <div>
+          <Badge tone="warn">{REASON_LABEL[r.reason]}</Badge> <span className="muted small">denunciado por <PersonLink id={r.reporter.id} username={r.reporter.username} /> em {formatDateTime(r.createdAt)}</span>
+        </div>
+        {r.details ? <p className="pre">O que a pessoa escreveu: “{r.details}”</p> : null}
+        <section className="analyze__content">{children}</section>
+        <Outcome r={r} />
+      </div>
+      <div className="modal__actions analyze__decisions">
+        <button type="button" className="btn" onClick={onClose}>
+          Fechar
+        </button>
+        {decisions}
+      </div>
+    </Modal>
+  );
+}
+
+function Gallery({ urls }: { urls: string[] }) {
+  if (urls.length === 0) return null;
+  return (
+    <div className="analyze__gallery">
+      {urls.map((u) => (
+        <a key={u} href={u} target="_blank" rel="noreferrer">
+          <img src={u} alt="" loading="lazy" />
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function PostContent({ r }: { r: PostReportRow }) {
+  const detail = useAsync(() => api.post(r.post.id), [r.post.id]);
+  return (
+    <Loadable state={detail} empty="O post já foi apagado." isEmpty={() => false}>
+      {(p) => (
+        <>
+          <h3 className="analyze__title">{p.eventTitle ? `Evento: ${p.eventTitle}` : 'Post'} de <PersonLink id={p.author.id} username={p.author.username} /></h3>
+          <Gallery urls={p.images.filter((i) => i.uploaded).map((i) => postImageUrl(i.id))} />
+          <p className="pre">{p.caption ?? <span className="muted">Sem legenda</span>}</p>
+          <p className="muted small">
+            {p.placeName ? `${p.placeName} · ` : ''}publicado em {formatDateTime(p.createdAt)} · {p.counts.reports} denúncia(s) · <RecordLink kind="post" id={p.id}>abrir a ficha completa</RecordLink>
+          </p>
+        </>
+      )}
+    </Loadable>
+  );
+}
+
+function FeedContent({ r }: { r: FeedReportRow }) {
+  const comments = useAsync(() => (r.kind === 'COMMENT' && r.post ? api.feedComments(r.post.id) : Promise.resolve(undefined)), [r.post?.id, r.kind]);
+  const reported = r.kind === 'COMMENT' ? comments.data?.items.find((c) => c.id === r.commentId) : undefined;
+  return (
+    <>
+      <h3 className="analyze__title">
+        {r.kind === 'COMMENT' ? 'Comentário' : 'Publicação'} de <PersonLink id={r.reported.id} username={r.reported.username} />
+      </h3>
+      {r.kind === 'COMMENT' ? (
+        <>
+          <div className="muted small">{reported ? 'Comentário como está agora:' : r.commentAlive ? 'Texto no momento da denúncia:' : 'O comentário já foi apagado. Texto no momento da denúncia:'}</div>
+          <pre className="evidence">{reported?.body ?? (r.evidence || 'Sem texto.')}</pre>
+          {reported?.gifUrl ? <img className="analyze__gif" src={reported.gifUrl} alt="GIF do comentário" /> : null}
+        </>
+      ) : (
+        <>
+          <div className="muted small">Texto no momento da denúncia:</div>
+          <pre className="evidence">{r.evidence || 'Sem texto.'}</pre>
+        </>
+      )}
+      {r.post ? (
+        <>
+          {r.kind === 'COMMENT' ? <div className="muted small">Na publicação:</div> : null}
+          <Gallery urls={r.post.imageIds.map(feedImageUrl)} />
+          <FeedPostSummary post={r.post} />
+        </>
+      ) : (
+        <p className="muted small">A publicação já foi apagada.</p>
+      )}
+    </>
+  );
+}
+
+function useMedia(load: () => Promise<{ url: string; mime: string }>, key: string) {
+  const [media, setMedia] = useState<{ url: string; mime: string } | undefined>();
+  const [problem, setProblem] = useState<string | undefined>();
+  useEffect(() => {
+    let gone = false;
+    let url: string | undefined;
+    load()
+      .then((m) => {
+        url = m.url;
+        if (gone) URL.revokeObjectURL(m.url);
+        else setMedia(m);
+      })
+      .catch(() => setProblem('Não foi possível abrir a mídia (o story pode ter sido apagado).'));
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (problem) return <p className="muted small">{problem}</p>;
+  if (!media) return <p className="muted small">Carregando a mídia…</p>;
+  return media.mime.startsWith('video/') ? <video className="analyze__media" src={media.url} controls playsInline autoPlay muted /> : <img className="analyze__media" src={media.url} alt="Story denunciado" />;
+}
+
+function StoryMedia({ id, venue }: { id: string; venue: boolean }) {
+  return useMedia(() => (venue ? api.venueStoryMedia(id) : api.storyMedia(id)), `${venue}:${id}`);
+}
+
+function StoryContent({ r }: { r: StoryReportRow }) {
+  return (
+    <>
+      <h3 className="analyze__title">
+        Story de <PersonLink id={r.story.author.id} username={r.story.author.username} />
+        {r.story.eventTitle ? ` no evento ${r.story.eventTitle}` : ''}
+      </h3>
+      <StoryMedia id={r.story.id} venue={false} />
+      {r.story.caption ? <p className="pre">Texto no story: “{r.story.caption}”</p> : null}
+      <p className="muted small">Publicado em {formatDateTime(r.story.createdAt)} · no ar até {formatDateTime(r.story.expiresAt)} · {r.story.reportsCount} denúncia(s)</p>
+    </>
+  );
+}
+
+function VenueContent({ r }: { r: VenueStoryReportRow }) {
+  return (
+    <>
+      <h3 className="analyze__title">
+        Story do local <RecordLink kind="venue" id={r.story.venueId}>{r.story.venueName ?? '—'}</RecordLink>
+      </h3>
+      <StoryMedia id={r.story.id} venue />
+      <p className="muted small">
+        {r.story.author ? <>Publicado por <PersonLink id={r.story.author.id} username={r.story.author.username} /> · </> : null}
+        {formatDateTime(r.story.createdAt)} · no ar até {formatDateTime(r.story.expiresAt)} · {r.venueOpenReporters} pessoa(s) com denúncia aberta contra o local
+      </p>
+    </>
+  );
+}
+
+function ConvContent({ r }: { r: ConversationReportRow }) {
+  return (
+    <>
+      <h3 className="analyze__title">{r.reported ? <>Conversa com <PersonLink id={r.reported.id} username={r.reported.username} /></> : 'Conversa em grupo'}</h3>
+      <div className="muted small">Trecho que quem denunciou enviou junto (a gestão não lê o resto da conversa):</div>
+      <pre className="evidence analyze__evidence">{r.evidence || 'Nada anexado.'}</pre>
+    </>
+  );
+}
+
+function UserContent({ r }: { r: UserReportRow }) {
+  return (
+    <>
+      <h3 className="analyze__title">
+        {r.kind === 'COMMENT' ? 'Comentário' : 'Perfil'} de <PersonLink id={r.reported.id} username={r.reported.username} /> {r.reported.status === 'SUSPENDED' ? <Badge tone="bad">Suspensa</Badge> : null}
+      </h3>
+      <div className="muted small">{r.kind === 'COMMENT' ? (r.commentExists === false ? 'O comentário já foi apagado. Texto no momento da denúncia:' : 'Comentário denunciado:') : 'Nome e descrição no momento da denúncia:'}</div>
+      <pre className="evidence analyze__evidence">{r.evidence || 'Nada anexado.'}</pre>
+      <p className="muted small">
+        <RecordLink kind="user" id={r.reported.id}>Abrir a ficha da pessoa</RecordLink> para ver o perfil atual, outras denúncias e o histórico.
+      </p>
+    </>
   );
 }
 
