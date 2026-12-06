@@ -514,6 +514,28 @@ it('localização: pede a permissão do aparelho quando ainda não tem', async (
   assert.equal(await has.ensure(), 'granted');
 });
 
+it('localização: diz se é exata ou aproximada e pede a exata só da localização', async () => {
+  const { createLocationBridge } = await import('./location-bridge.ts');
+  let state: { location: 'granted' | 'denied' | 'prompt'; coarseLocation: 'granted' | 'denied' | 'prompt' } = { location: 'denied', coarseLocation: 'granted' };
+  const asked: unknown[] = [];
+  const bridge = createLocationBridge({
+    checkPermissions: async () => state,
+    requestPermissions: async (o) => {
+      asked.push(o);
+      state = { location: 'granted', coarseLocation: 'granted' };
+      return state;
+    },
+  });
+  assert.equal(await bridge.precision(), 'approximate');
+  const { requestPrecise } = bridge;
+  assert.equal(await requestPrecise(), 'precise');
+  assert.deepEqual(asked, [{ permissions: ['location'] }]);
+  state = { location: 'denied', coarseLocation: 'denied' };
+  assert.equal(await bridge.precision(), 'off');
+  const broken = createLocationBridge({ checkPermissions: async () => Promise.reject(new Error('x')), requestPermissions: async () => Promise.reject(new Error('x')) });
+  assert.equal(await broken.requestPrecise(), 'off');
+});
+
 it('localização: as telas pedem a permissão antes de ler a posição, e o cancelamento funciona', async () => {
   const { guardGeolocation } = await import('./location-bridge.ts');
   const log: string[] = [];
@@ -628,6 +650,9 @@ describe('ponte de localização em segundo plano', () => {
     const stop = await bridge.start({ title: 'T', message: 'M', onFix: (f) => fixes.push(f.lat), onError: (c) => errors.push(c) });
     assert.equal(options['backgroundMessage'], 'M');
     assert.equal(options['backgroundTitle'], 'T');
+    // Parado também manda (sem filtro de distância) e, sem dizer, pede a permissão (iPhone).
+    assert.equal(options['distanceFilter'], 0);
+    assert.equal(options['requestPermissions'], true);
     cb?.({ latitude: -23.5, longitude: -46.6, accuracy: 9.6, time: 1 });
     cb?.(undefined, { code: 'NOT_AUTHORIZED' });
     assert.deepEqual(fixes, [-23.5]);
@@ -665,6 +690,20 @@ describe('ponte de localização em segundo plano', () => {
     const failing = createBackgroundLocationBridge({ plugin, http, progress: { update: async () => Promise.reject(new Error('x')) } });
     await failing.progress({ title: 't', text: '', progress: 0, arrived: false });
     await createBackgroundLocationBridge({ plugin, http }).progress({ title: 't', text: '', progress: 0, arrived: false });
+  });
+
+  it('Android: não pede a permissão pelo plugin e diz se a economia de bateria pode parar o app', async () => {
+    const { createBackgroundLocationBridge } = await import('./background-location-bridge.ts');
+    let options: Record<string, unknown> = {};
+    const plugin = { addWatcher: async (o: Record<string, unknown>) => ((options = o), 'x'), removeWatcher: async () => {}, openSettings: async () => {} };
+    const http = { request: async () => ({ status: 200 }) };
+    const update = async () => ({ shown: true });
+    const android = createBackgroundLocationBridge({ plugin, http, askPermission: false, progress: { update, battery: async () => ({ restricted: true }) } });
+    await android.start({ title: 'T', message: 'M', onFix: () => undefined });
+    assert.equal(options['requestPermissions'], false);
+    assert.equal(await android.batteryRestricted(), true);
+    assert.equal(await createBackgroundLocationBridge({ plugin, http, progress: { update } }).batteryRestricted(), false);
+    assert.equal(await createBackgroundLocationBridge({ plugin, http, progress: { update, battery: async () => Promise.reject(new Error('x')) } }).batteryRestricted(), false);
   });
 });
 

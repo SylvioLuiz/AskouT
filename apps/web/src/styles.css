@@ -8348,3 +8348,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .tagged__state--on {
   color: var(--brand);
 }
+
+/* NOW: por que a sua posição pode parar com o celular bloqueado (localização aproximada, permissão, bateria). */
+.bghint { display: grid; gap: 4px; margin-top: 8px; font-size: 0.8125rem; }
+.bghint p { margin: 0; }
+.bghint .linkbtn { justify-self: start; padding: 4px 0; font-size: 0.8125rem; }
+.bghint__act { display: flex; gap: 16px; }

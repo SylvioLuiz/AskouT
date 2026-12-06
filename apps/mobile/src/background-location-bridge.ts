@@ -29,13 +29,20 @@ export interface BackgroundPluginLike {
 /** Plugin do próprio app (ArrivalProgressPlugin.java, só Android): troca o aviso fixo por um com a barra de progresso. */
 export interface ArrivalProgressPluginLike {
   update(options: { title: string; text: string; progress: number; arrived: boolean }): Promise<{ shown: boolean }>;
+  /** Se o Android economiza bateria do app (pode parar a localização com a tela bloqueada). Falta em builds antigos. */
+  battery?(): Promise<{ restricted: boolean }>;
 }
 
 export interface NativeHttpLike {
   request(options: { method: string; url: string; headers: Record<string, string>; data?: unknown }): Promise<{ status: number }>;
 }
 
-export function createBackgroundLocationBridge(deps: { plugin: BackgroundPluginLike; http: NativeHttpLike; progress?: ArrivalProgressPluginLike | undefined }) {
+/**
+ * `askPermission`: no iPhone o plugin pede "durante o uso" ao começar. No Android fica false: o plugin exige a
+ * localização exata e, com a aproximada, mostraria o pedido do sistema sem explicação a cada vez que o vigia liga.
+ * Lá o app web explica e pede (AskouTLocation.requestPrecise) quando o vigia volta NOT_AUTHORIZED.
+ */
+export function createBackgroundLocationBridge(deps: { plugin: BackgroundPluginLike; http: NativeHttpLike; progress?: ArrivalProgressPluginLike | undefined; askPermission?: boolean }) {
   return {
     /**
      * Começa a acompanhar a posição. `onFix` recebe cada posição nova; `onError('NOT_AUTHORIZED')` quando a pessoa
@@ -43,7 +50,9 @@ export function createBackgroundLocationBridge(deps: { plugin: BackgroundPluginL
      */
     async start(options: { title: string; message: string; onFix: (fix: BackgroundFix) => void; onError?: (code: string) => void }): Promise<() => Promise<void>> {
       const id = await deps.plugin.addWatcher(
-        { backgroundTitle: options.title, backgroundMessage: options.message, requestPermissions: true, stale: false, distanceFilter: 25 },
+        // distanceFilter 0: parado, o Android também entrega posições (com 25 m quem já chegou não mandava nada e o
+        // amigo via "sem sinal"). O app web limita os envios (shouldSendFix).
+        { backgroundTitle: options.title, backgroundMessage: options.message, requestPermissions: deps.askPermission ?? true, stale: false, distanceFilter: 0 },
         (location, error) => {
           if (error) {
             options.onError?.(error.code ?? 'ERROR');
@@ -69,6 +78,15 @@ export function createBackgroundLocationBridge(deps: { plugin: BackgroundPluginL
       }
     },
     openSettings: () => deps.plugin.openSettings(),
+    /** true quando o Android pode parar o app para economizar bateria (só Android com o plugin do app). */
+    async batteryRestricted(): Promise<boolean> {
+      if (!deps.progress?.battery) return false;
+      try {
+        return (await deps.progress.battery()).restricted;
+      } catch {
+        return false;
+      }
+    },
     /**
      * Atualiza o aviso fixo com quanto falta (texto) e a barra (0–100). Só no Android com o plugin do app; no iPhone
      * (barra azul do sistema) e em versões antigas do app não faz nada.

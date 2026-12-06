@@ -64,7 +64,7 @@ if (Capacitor.isNativePlatform()) {
     .catch(() => undefined);
   const location = createLocationBridge({
     checkPermissions: () => Geolocation.checkPermissions(),
-    requestPermissions: () => Geolocation.requestPermissions(),
+    requestPermissions: (options) => Geolocation.requestPermissions(options),
   });
   w['AskouTLocation'] = location;
   // Chegada no NOW com o celular bloqueado (só liga quando a pessoa escolhe mostrar a chegada).
@@ -72,6 +72,7 @@ if (Capacitor.isNativePlatform()) {
   w['AskouTBackgroundLocation'] = createBackgroundLocationBridge({
     plugin: registerPlugin<BackgroundPluginLike>('BackgroundGeolocation'),
     http: CapacitorHttp,
+    askPermission: Capacitor.getPlatform() !== 'android',
     progress:
       Capacitor.getPlatform() === 'android' && Capacitor.isPluginAvailable('AskouTArrivalProgress')
         ? registerPlugin<ArrivalProgressPluginLike>('AskouTArrivalProgress')

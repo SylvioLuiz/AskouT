@@ -6,12 +6,23 @@
 type PermState = 'granted' | 'denied' | 'prompt' | 'prompt-with-rationale';
 export interface LocationBridgeDeps {
   checkPermissions: () => Promise<{ location: PermState; coarseLocation?: PermState }>;
-  requestPermissions: () => Promise<{ location: PermState; coarseLocation?: PermState }>;
+  requestPermissions: (options?: { permissions: ('location' | 'coarseLocation')[] }) => Promise<{ location: PermState; coarseLocation?: PermState }>;
 }
+
+/** 'precise': GPS liberado; 'approximate': só a localização aproximada (Android 12+); 'off': sem permissão. */
+export type LocationPrecision = 'precise' | 'approximate' | 'off';
 
 const ok = (p: { location: PermState; coarseLocation?: PermState }) => p.location === 'granted' || p.coarseLocation === 'granted';
 
 export function createLocationBridge(deps: LocationBridgeDeps) {
+  async function precision(): Promise<LocationPrecision> {
+    try {
+      const p = await deps.checkPermissions();
+      return p.location === 'granted' ? 'precise' : p.coarseLocation === 'granted' ? 'approximate' : 'off';
+    } catch {
+      return 'off';
+    }
+  }
   return {
     /** 'granted' quando dá para ler a posição; 'denied' quando a pessoa recusou (ou bloqueou nas configurações). */
     async ensure(): Promise<'granted' | 'denied'> {
@@ -24,6 +35,20 @@ export function createLocationBridge(deps: LocationBridgeDeps) {
         // Serviço de localização desligado no aparelho: deixa o navegador tentar e mostrar o erro dele.
         return 'granted';
       }
+    },
+    /** Que permissão a pessoa deu. No Android, "aproximada" impede o envio com o celular bloqueado. */
+    precision,
+    /**
+     * Pede a localização exata. No Android 12+ com a aproximada já dada, o sistema mostra "Mudar para localização
+     * exata"; depois de duas recusas ele não mostra mais nada e só os ajustes resolvem.
+     */
+    async requestPrecise(): Promise<LocationPrecision> {
+      try {
+        await deps.requestPermissions({ permissions: ['location'] });
+      } catch {
+        // Sem resposta do sistema: devolve o estado atual.
+      }
+      return precision();
     },
   };
 }

@@ -13,7 +13,7 @@ import { InviteSheet } from '../components/invite.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PageHeadSkeleton } from '../components/ui.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { api, apiBaseUrl, session } from '../client.ts';
-import { backgroundLocationBridge, ownArrivalStep, shouldSendFix } from '../lib/background-arrival.ts';
+import { backgroundLocationBridge, backgroundProblem, locationPermissionBridge, ownArrivalStep, shouldSendFix, type BackgroundProblem } from '../lib/background-arrival.ts';
 import { arrivalTag, reopenClosedArrivals } from '../lib/live-arrival.ts';
 import { nativePushBridge } from '../lib/push.ts';
 import { useAsync, usePolling, useTitle } from '../hooks.ts';
@@ -1402,6 +1402,7 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
         ) : null}
       </div>
       {view ? <ArrivalSwitch match={view} background={background} eta={eta} pill onChanged={onEnded} onFeedback={onFeedback} /> : null}
+      <BackgroundHint background={background} name={name} />
       {following && !ending ? <ShowArrivalButton inviteId={invite.id} other={invite.other} /> : null}
       {after && !ending ? (
         <button type="button" className="nowmatches__end" onClick={() => setEnding(true)} aria-label={t('Encerrar encontro com {name}', { name })}>
@@ -1493,14 +1494,17 @@ function useReopenLiveArrival(matches: readonly FlashMatch[] | undefined): void 
   }, [key]);
 }
 
-function useBackgroundArrival(match: FlashMatch | undefined, onEnded: () => void, sharing = false): { available: boolean; denied: boolean } {
+function useBackgroundArrival(match: FlashMatch | undefined, onEnded: () => void, sharing = false): BackgroundState {
   // Mostrando a chegada, ou só compartilhando a posição neste encontro: no app do celular a posição continua indo com a
   // tela bloqueada (como no Uber). Antes, só com a chegada ligada; compartilhando sem ela, o iPhone parava ao bloquear.
   const arrival = match?.meArrival === true;
   const active = arrival || (sharing && match !== undefined);
   const inviteId = match?.inviteId;
   const name = match?.other.username ?? '';
-  const [denied, setDenied] = useState(false);
+  const [problem, setProblem] = useState<BackgroundProblem>();
+  const [battery, setBattery] = useState(false);
+  // Muda para ligar o vigia de novo (deu a localização exata, ou voltou dos ajustes).
+  const [attempt, setAttempt] = useState(0);
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
   // Para onde vai (lugar escolhido, ou onde o amigo está): a barra do aviso fixo mede quanto falta até lá.
@@ -1513,7 +1517,7 @@ function useBackgroundArrival(match: FlashMatch | undefined, onEnded: () => void
   useEffect(() => {
     const bridge = backgroundLocationBridge();
     if (!active || !bridge || !inviteId) return undefined;
-    setDenied(false);
+    setProblem(undefined);
     let stop: (() => Promise<void>) | undefined;
     let cancelled = false;
     let last: { at: number; lat: number; lng: number } | undefined;
@@ -1560,23 +1564,169 @@ function useBackgroundArrival(match: FlashMatch | undefined, onEnded: () => void
           });
         },
         onError: (code) => {
-          if (code === 'NOT_AUTHORIZED') setDenied(true);
+          // No Android com a localização aproximada o serviço não roda: diz isso, em vez de só "sem permissão".
+          void backgroundProblem(code, locationPermissionBridge()).then((p) => {
+            if (!cancelled && p) setProblem(p);
+          });
         },
       })
       .then((s) => {
         if (cancelled) void s();
         else stop = s;
       })
-      .catch(() => setDenied(true));
+      .catch(() => {
+        if (!cancelled) setProblem('denied');
+      });
+    // Economia de bateria do Android: em vários aparelhos para o serviço com a tela bloqueada.
+    void bridge
+      .batteryRestricted?.()
+      .then((restricted) => {
+        if (!cancelled) setBattery(restricted);
+      })
+      .catch(() => undefined);
     return () => {
       cancelled = true;
       void stop?.();
     };
-  }, [active, arrival, inviteId, name]);
-  return { available: backgroundLocationBridge() !== undefined, denied };
+  }, [active, arrival, inviteId, name, attempt]);
+  // Voltou dos ajustes do celular: tenta de novo (a pessoa pode ter liberado a exata ou tirado a economia de bateria).
+  useEffect(() => {
+    if (!active || (!problem && !battery) || typeof document === 'undefined') return undefined;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      // Sem permissão: liga o vigia de novo. Só a bateria: basta perguntar de novo (o vigia segue ligado).
+      if (problem) setAttempt((n) => n + 1);
+      else
+        void backgroundLocationBridge()
+          ?.batteryRestricted?.()
+          .then(setBattery)
+          .catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [active, problem, battery]);
+  // A permissão veio depois de o vigia ligar (ex.: pedido do sistema na primeira vez): liga de novo quando a posição chega.
+  const problemRef = useRef(problem);
+  problemRef.current = problem;
+  useEffect(() => {
+    if (sharing && problemRef.current) setAttempt((n) => n + 1);
+  }, [sharing]);
+  return {
+    available: backgroundLocationBridge() !== undefined,
+    active: active && backgroundLocationBridge() !== undefined,
+    denied: problem !== undefined,
+    problem,
+    battery,
+    retry: () => setAttempt((n) => n + 1),
+  };
 }
 
-type BackgroundState = { available: boolean; denied: boolean };
+type BackgroundState = {
+  available: boolean;
+  /** O vigia em segundo plano deveria estar ligado (app do celular, compartilhando ou mostrando a chegada). */
+  active?: boolean;
+  denied: boolean;
+  problem?: BackgroundProblem;
+  /** Android pode parar o app para economizar bateria. */
+  battery?: boolean;
+  retry?: () => void;
+};
+
+const BATTERY_TIP_KEY = 'askout:now-battery-tip';
+
+/**
+ * Por que a sua posição pode parar com o celular bloqueado, e o que fazer: localização aproximada (Android), sem
+ * permissão, ou economia de bateria. Só no app do celular, enquanto a posição deveria seguir em segundo plano.
+ */
+function BackgroundHint({ background, name }: { background: BackgroundState; name: string }) {
+  const [busy, setBusy] = useState(false);
+  // Pediu a exata e o Android não deu (a pessoa recusou, ou ele não pergunta mais): só os ajustes resolvem.
+  const [stillApprox, setStillApprox] = useState(false);
+  const [batteryHidden, setBatteryHidden] = useState(() => safeStorage()?.getItem(BATTERY_TIP_KEY) === '1');
+  if (!background.active) return null;
+  const settings = () => void backgroundLocationBridge()?.openSettings();
+
+  async function askPrecise() {
+    const location = locationPermissionBridge();
+    if (!location) return settings();
+    setBusy(true);
+    try {
+      const result = await location.requestPrecise();
+      if (result === 'precise') {
+        setStillApprox(false);
+        background.retry?.();
+      } else setStillApprox(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (background.problem === 'approximate') {
+    return (
+      <div className="notice notice--info bghint" role="status">
+        <p>
+          {stillApprox
+            ? t('O celular continua com a localização aproximada. Em Ajustes, toque em Permissões > Localização e ative "Usar local exato".')
+            : t('Com a localização aproximada do celular, {name} deixa de ver você quando a tela bloqueia.', { name })}
+        </p>
+        {stillApprox ? (
+          <button type="button" className="linkbtn" onClick={settings}>
+            {t('Abrir ajustes')}
+          </button>
+        ) : (
+          <button type="button" className="linkbtn" disabled={busy} onClick={() => void askPrecise()}>
+            {t('Usar localização exata')}
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (background.problem === 'denied') {
+    // Pede pelo sistema (se ele ainda pergunta); sem resposta, só os ajustes resolvem.
+    const allow = async () => {
+      const location = locationPermissionBridge();
+      if (!location) return settings();
+      setBusy(true);
+      try {
+        if ((await location.requestPrecise()) === 'off') settings();
+        else background.retry?.();
+      } finally {
+        setBusy(false);
+      }
+    };
+    return (
+      <div className="notice notice--info bghint" role="status">
+        <p>{t('Sem permissão de localização, sua posição só atualiza com o AskouT aberto.')}</p>
+        <button type="button" className="linkbtn" disabled={busy} onClick={() => void allow()}>
+          {t('Permitir localização')}
+        </button>
+      </div>
+    );
+  }
+  if (background.battery && !batteryHidden) {
+    return (
+      <div className="notice notice--info bghint" role="status">
+        <p>{t('A economia de bateria pode parar sua localização com a tela bloqueada, e {name} vê "sem sinal". Em Ajustes > Bateria, escolha "Sem restrição".', { name })}</p>
+        <span className="bghint__act">
+          <button type="button" className="linkbtn" onClick={settings}>
+            {t('Abrir ajustes')}
+          </button>
+          <button
+            type="button"
+            className="linkbtn"
+            onClick={() => {
+              safeStorage()?.setItem(BATTERY_TIP_KEY, '1');
+              setBatteryHidden(true);
+            }}
+          >
+            {t('Agora não')}
+          </button>
+        </span>
+      </div>
+    );
+  }
+  return null;
+}
 
 /**
  * "Mostrar minha chegada": a outra pessoa acompanha, nas notificações do celular dela, quanto falta para você chegar
@@ -1605,9 +1755,7 @@ function ArrivalSwitch({ match, background, eta, pill = false, onChanged, onFeed
   const label = pill ? (on ? (eta ? t('{name} vê sua chegada · faltam {eta}', { name, eta }) : t('{name} vê sua chegada', { name })) : t('Mostrar minha chegada para {name}', { name })) : t('Sua chegada');
   const caption = blocked
     ? t('Precisa da localização exata')
-    : on && background.denied
-      ? t('Sem permissão de localização, só atualiza com o AskouT aberto.')
-      : on
+    : on
         ? pill
           ? null
           : eta
@@ -1624,11 +1772,6 @@ function ArrivalSwitch({ match, background, eta, pill = false, onChanged, onFeed
       <span className={pill ? 'arrivalpill__text' : 'seerow__text'}>
         <strong id={`chegada-${match.inviteId}${pill ? '-p' : ''}`}>{label}</strong>
         {caption ? <span className={pill ? '' : 'muted'}>{caption}</span> : null}
-        {on && background.denied ? (
-          <button type="button" className="linkbtn" onClick={() => void backgroundLocationBridge()?.openSettings()}>
-            {t('Abrir ajustes')}
-          </button>
-        ) : null}
       </span>
       <button
         type="button"
@@ -1741,6 +1884,7 @@ function WhatTheySee({
           danger
         />
       ) : null}
+      <BackgroundHint background={background} name={name} />
       <ArrivalSwitch match={match} background={background} onChanged={onChanged} onFeedback={onFeedback} />
       {match.themArrival ? (
         <div className="seerow">
@@ -1788,6 +1932,13 @@ type ShareState =
   | { phase: 'error'; message: string };
 
 const SEND_EVERY_MS = 10_000;
+/**
+ * Parado, o navegador (e às vezes o GPS) não dá posição nova, e o amigo passava a ver "sem sinal" (2 min sem envio,
+ * POSITION_STALE_SECONDS na API). Com a tela aberta, manda de novo a cada 30 s: a última posição, se é recente, ou
+ * uma lida na hora.
+ */
+const HEARTBEAT_MS = 30_000;
+const HEARTBEAT_FRESH_MS = 45_000;
 
 /** Acompanha a posição do aparelho e envia a cada encontro aceito. Só começa quando a pessoa toca no botão. */
 function useShareLocation(inviteIds: readonly string[], onEnded: () => void, auto = false) {
@@ -1795,6 +1946,7 @@ function useShareLocation(inviteIds: readonly string[], onEnded: () => void, aut
   const [mine, setMine] = useState<{ lat: number; lng: number } | undefined>();
   const watchId = useRef<number | undefined>(undefined);
   const lastSent = useRef(0);
+  const lastFix = useRef<{ lat: number; lng: number; accuracyM: number; at: number } | undefined>(undefined);
   const endedRef = useRef(onEnded);
   endedRef.current = onEnded;
   const idsRef = useRef(inviteIds);
@@ -1828,16 +1980,10 @@ function useShareLocation(inviteIds: readonly string[], onEnded: () => void, aut
         setMine({ lat: latitude, lng: longitude });
         rememberNowFix({ lat: latitude, lng: longitude, accuracyM: Math.round(accuracy) });
         const now = Date.now();
+        lastFix.current = { lat: latitude, lng: longitude, accuracyM: Math.round(accuracy), at: now };
         setState((current) => (current.phase === 'error' ? current : { phase: 'sharing', accuracyM: Math.round(accuracy), lastSentAt: current.phase === 'sharing' ? current.lastSentAt : undefined }));
         if (now - lastSent.current < SEND_EVERY_MS) return;
-        lastSent.current = now;
-        // Sem nenhum encontro aceito não há para quem enviar: o ponto aparece só para você.
-        Promise.allSettled(
-          idsRef.current.map((id) => api.flashShareLocation(id, { lat: latitude, lng: longitude, accuracyM: Math.round(accuracy) })),
-        ).then((results) => {
-          setState((current) => (current.phase === 'sharing' ? { ...current, lastSentAt: Date.now() } : current));
-          if (results.some((r) => r.status === 'rejected' && toApiError(r.reason).code === 'NOT_FOUND')) endedRef.current();
-        });
+        send();
       },
       (failure) => {
         if (watchId.current !== undefined) navigator.geolocation.clearWatch(watchId.current);
@@ -1852,6 +1998,46 @@ function useShareLocation(inviteIds: readonly string[], onEnded: () => void, aut
       { enableHighAccuracy: highAccuracy, maximumAge: highAccuracy ? 5_000 : 60_000, timeout: 20_000 },
     );
   }
+
+  function send() {
+    const fix = lastFix.current;
+    if (!fix) return;
+    lastSent.current = Date.now();
+    // Sem nenhum encontro aceito não há para quem enviar: o ponto aparece só para você.
+    Promise.allSettled(idsRef.current.map((id) => api.flashShareLocation(id, { lat: fix.lat, lng: fix.lng, accuracyM: fix.accuracyM }))).then((results) => {
+      setState((current) => (current.phase === 'sharing' ? { ...current, lastSentAt: Date.now() } : current));
+      if (results.some((r) => r.status === 'rejected' && toApiError(r.reason).code === 'NOT_FOUND')) endedRef.current();
+    });
+  }
+
+  // Parado sem posição nova: reenvia a última (recente) para o amigo não ver "sem sinal".
+  const sharingNow = state.phase === 'sharing';
+  useEffect(() => {
+    if (!sharingNow) return undefined;
+    let reading = false;
+    const timer = window.setInterval(() => {
+      const fix = lastFix.current;
+      const now = Date.now();
+      if (!fix || now - lastSent.current < HEARTBEAT_MS || reading) return;
+      if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
+      if (now - fix.at <= HEARTBEAT_FRESH_MS) return send();
+      reading = true;
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          reading = false;
+          const { latitude, longitude, accuracy } = position.coords;
+          lastFix.current = { lat: latitude, lng: longitude, accuracyM: Math.round(accuracy), at: Date.now() };
+          if (watchId.current !== undefined) send();
+        },
+        () => {
+          reading = false;
+        },
+        { enableHighAccuracy: false, maximumAge: HEARTBEAT_FRESH_MS, timeout: 15_000 },
+      );
+    }, 5_000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sharingNow]);
 
   // Começa sozinho (o navegador ainda pede a permissão do aparelho). Só é enviada para os encontros aceitos.
   useEffect(() => {

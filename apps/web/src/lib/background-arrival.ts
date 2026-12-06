@@ -19,6 +19,35 @@ export interface BackgroundLocationBridge {
   openSettings(): Promise<void>;
   /** Barra de progresso no aviso fixo (só Android com o plugin do app; pode faltar em versões antigas). */
   progress?(update: { title: string; text: string; progress: number; arrived: boolean }): Promise<void>;
+  /** true quando o Android pode parar o app para economizar bateria (só Android; pode faltar em versões antigas). */
+  batteryRestricted?(): Promise<boolean>;
+}
+
+/** 'precise': GPS liberado; 'approximate': só a aproximada (Android 12+); 'off': sem permissão. */
+export type LocationPrecision = 'precise' | 'approximate' | 'off';
+
+/** Ponte `window.AskouTLocation` do app do celular (apps/mobile/src/location-bridge.ts). */
+export interface LocationPermissionBridge {
+  precision(): Promise<LocationPrecision>;
+  requestPrecise(): Promise<LocationPrecision>;
+}
+
+/** Só no app do celular, em versões que já sabem dizer se a localização é exata. */
+export function locationPermissionBridge(host: unknown = typeof window === 'undefined' ? undefined : window): LocationPermissionBridge | undefined {
+  const b = (host as { AskouTLocation?: Partial<LocationPermissionBridge> } | undefined)?.AskouTLocation;
+  return b && typeof b.precision === 'function' && typeof b.requestPrecise === 'function' ? (b as LocationPermissionBridge) : undefined;
+}
+
+/**
+ * Por que a posição não vai com o celular bloqueado: 'approximate' (Android com a localização aproximada; o serviço
+ * em segundo plano só roda com a exata) ou 'denied' (sem permissão). undefined quando está tudo certo ou não se sabe.
+ */
+export type BackgroundProblem = 'approximate' | 'denied' | undefined;
+
+export async function backgroundProblem(code: string, location: LocationPermissionBridge | undefined): Promise<BackgroundProblem> {
+  if (code !== 'NOT_AUTHORIZED') return undefined;
+  if (!location) return 'denied';
+  return (await location.precision().catch(() => 'off' as const)) === 'approximate' ? 'approximate' : 'denied';
 }
 
 export function backgroundLocationBridge(host: unknown = typeof window === 'undefined' ? undefined : window): BackgroundLocationBridge | undefined {

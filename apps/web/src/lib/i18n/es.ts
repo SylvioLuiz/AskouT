@@ -4098,4 +4098,10 @@ export const ES: Readonly<Record<string, string>> = {
   "Mostrar de volta em Publicações marcadas": "Volver a mostrarlo en Publicaciones etiquetadas",
   "Você ocultou este evento do seu perfil.": "Ocultaste este evento de tu perfil.",
   "Este post está oculto do seu perfil. Mostre de volta em Configurações > Publicações marcadas.": "Esta publicación está oculta de tu perfil. Vuelve a mostrarla en Configuración > Publicaciones etiquetadas.",
+  "O celular continua com a localização aproximada. Em Ajustes, toque em Permissões > Localização e ative \"Usar local exato\".": "El celular sigue con la ubicación aproximada. En Ajustes, toca Permisos > Ubicación y activa \"Usar ubicación exacta\".",
+  "Com a localização aproximada do celular, {name} deixa de ver você quando a tela bloqueia.": "Con la ubicación aproximada del celular, {name} deja de verte cuando se bloquea la pantalla.",
+  "Usar localização exata": "Usar ubicación exacta",
+  "Sem permissão de localização, sua posição só atualiza com o AskouT aberto.": "Sin permiso de ubicación, tu posición solo se actualiza con AskouT abierto.",
+  "A economia de bateria pode parar sua localização com a tela bloqueada, e {name} vê \"sem sinal\". Em Ajustes > Bateria, escolha \"Sem restrição\".": "El ahorro de batería puede detener tu ubicación con la pantalla bloqueada, y {name} ve \"sin señal\". En Ajustes > Batería, elige \"Sin restricciones\".",
+  "Permitir localização": "Permitir ubicación",
 };

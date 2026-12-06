@@ -6,6 +6,7 @@ import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
+import android.os.PowerManager;
 import android.service.notification.StatusBarNotification;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -71,6 +72,23 @@ public class ArrivalProgressPlugin extends Plugin {
             // Sem permissão de notificações (Android 13+): o serviço segue, só sem aviso.
             result.put("shown", false);
         }
+        call.resolve(result);
+    }
+
+    /**
+     * Se o Android pode segurar o app para economizar bateria. Com "Otimizada" (o padrão), alguns aparelhos
+     * (Samsung, Xiaomi, Motorola) param o serviço de localização com a tela bloqueada e o amigo vê "sem sinal".
+     * A pessoa troca em Ajustes > Apps > AskouT > Bateria > "Sem restrição".
+     */
+    @PluginMethod
+    public void battery(PluginCall call) {
+        JSObject result = new JSObject();
+        boolean restricted = false;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PowerManager power = getContext().getSystemService(PowerManager.class);
+            restricted = power != null && !power.isIgnoringBatteryOptimizations(getContext().getPackageName());
+        }
+        result.put("restricted", restricted);
         call.resolve(result);
     }
 
