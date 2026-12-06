@@ -36,3 +36,4 @@ export { PrismaPostRepository } from './prisma-post.repository.ts';
 export { PrismaAdminRepository } from './prisma-admin.repository.ts';
 export { PrismaIdentityRepository } from './prisma-identity.repository.ts';
 export { PrismaPersonalCalendarRepository } from './prisma-personal-calendar.repository.ts';
+export { PrismaReportInboxRepository } from './prisma-report-inbox.repository.ts';

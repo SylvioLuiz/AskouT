@@ -5,6 +5,7 @@ import type { DwellEntry } from './dwell.ts';
 import type { BoostStatEntry } from './boost-stats.ts';
 import type { ActivityFilter, ActivityPage } from './activity-log.ts';
 import type { SuggestedPerson } from './suggested-people.ts';
+import type { MyReport } from './my-reports.ts';
 import type {
   LinkedAccounts,
   UsernameCheck,
@@ -308,6 +309,11 @@ export function createApi(deps: ApiDeps) {
     setPhone: (phone: string | null) => request<{ phone: string | null; verified?: boolean }>('PUT', '/profiles/me/phone', { body: { phone } }),
     phonePrompt: () => request<{ show: boolean }>('GET', '/profiles/me/phone/prompt'),
     markPhonePrompted: () => request<{ ok: true }>('POST', '/profiles/me/phone/prompt'),
+    /** Denúncias que você fez, com a situação e a resposta da equipe. */
+    myReports: () => request<{ items: MyReport[] }>('GET', '/profiles/me/reports'),
+    /** Respostas da equipe às suas denúncias que você ainda não viu. */
+    reportReplies: () => request<{ items: MyReport[] }>('GET', '/profiles/me/reports/replies'),
+    markReportRepliesSeen: (ids?: string[]) => request<{ ok: true }>('POST', '/profiles/me/reports/replies/seen', { body: ids ? { ids } : {} }),
     profileEvents: (username: string, page?: PageRequest) => request<PostedEventsPage>('GET', `/profiles/${id(username)}/events${pageQuery(page)}`),
     attendedEvents: (username: string, page?: PageRequest) => request<AttendedEventsPage>('GET', `/profiles/${id(username)}/attended${pageQuery(page)}`),
     shownGoingEvents: (username: string, page?: PageRequest) => request<AttendedEventsPage>('GET', `/profiles/${id(username)}/going${pageQuery(page)}`),

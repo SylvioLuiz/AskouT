@@ -3,6 +3,7 @@ import { conflict, forbidden, notFound, validationError } from './errors.ts';
 import type { InterestService } from './interest-service.ts';
 import { POST_VIDEO_MAX_BYTES, parseChatMedia } from './media.ts';
 import type { CoreDeps } from './ports.ts';
+import { ReportInboxService, replyText } from './report-inbox.ts';
 import type { Actor, EventKind, Page, PublicProfile, ReportResolution, VenueRecord } from './types.ts';
 import { POST_REPORT_REASONS, REPORT_RESOLUTIONS, toPublicProfile } from './types.ts';
 import type { PostReportReason } from './types.ts';
@@ -371,16 +372,20 @@ export class VenueStoryService {
   }
 
   /** Decide a denúncia. Decidida, ela deixa de contar para a suspensão do local. */
-  async adminResolve(actor: Actor, reportId: unknown, resolution: unknown, note: unknown): Promise<{ resolved: true }> {
+  async adminResolve(actor: Actor, reportId: unknown, resolution: unknown, note: unknown, reply?: unknown): Promise<{ resolved: true }> {
     this.assertAdmin(actor);
     if (typeof resolution !== 'string' || !(REPORT_RESOLUTIONS as readonly string[]).includes(resolution)) throw validationError('Decisão inválida', { resolution: 'Use DISMISSED ou ACTIONED' });
     const text = optionalText(note, 500, 'note', 'Nota');
+    const message = replyText(reply);
     const report: VenueStoryReportRecord | undefined = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.venueStories.findReport(reportId) : undefined;
     if (!report) throw notFound('Denúncia não encontrada');
     if (!(await this.deps.venueStories.resolveReport(report.id, actor.userId, resolution as ReportResolution, text, this.deps.clock.now()))) throw conflict('Esta denúncia já foi decidida');
     const story = await this.deps.venueStories.find(report.storyId);
     const venue = story ? await this.deps.places.findVenue(story.venueId) : undefined;
     await this.deps.admin.addAudit({ id: this.deps.ids.next(), adminId: actor.userId, actorKind: 'ADMIN', action: resolution === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', targetType: 'VENUE_STORY_REPORT', targetId: report.id, targetLabel: venue?.name ?? null, note: text, createdAt: this.deps.clock.now() });
+    if (message && (await new ReportInboxService(this.deps).reply('VENUE_STORY', report.id, resolution as ReportResolution, message))) {
+      await this.deps.admin.addAudit({ id: this.deps.ids.next(), adminId: actor.userId, actorKind: 'ADMIN', action: 'REPORT_REPLIED', targetType: 'VENUE_STORY_REPORT', targetId: report.id, targetLabel: venue?.name ?? null, note: message, createdAt: this.deps.clock.now() });
+    }
     return { resolved: true };
   }
 

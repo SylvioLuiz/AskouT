@@ -8362,6 +8362,85 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
   color: var(--brand);
 }
 
+/* ---------- Configurações > Suas denúncias ---------- */
+
+.myreports {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.myreports__item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.myreports__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.myreports__title {
+  font-weight: 650;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.myreports__status {
+  flex: none;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.myreports__status--actioned {
+  color: var(--brand);
+}
+
+.myreports__sub {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.myreports__reply {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.12));
+}
+
+.myreports__reply--new {
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
+.myreports__replyhead {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.myreports__replytext,
+.replyprompt__text {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.replyprompt__text {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.12));
+}
+
 /* NOW: por que a sua posição pode parar com o celular bloqueado (localização aproximada, permissão, bateria). */
 .bghint { display: grid; gap: 4px; margin-top: 8px; font-size: 0.8125rem; }
 .bghint p { margin: 0; }

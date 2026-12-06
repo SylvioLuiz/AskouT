@@ -169,12 +169,16 @@ export interface ActionSpec {
   /** Pede para escolher uma opção (ex.: o local que fica); a escolha chega como terceiro argumento de `run`. */
   choiceLabel?: string;
   choices?: { value: string; label: string }[];
-  run: (note: string, date: string, choice: string) => Promise<unknown>;
+  /** @usuário de quem denunciou: mostra o campo da resposta que vai para o app dessa pessoa (chega como quarto argumento de `run`). */
+  replyTo?: string;
+  run: (note: string, date: string, choice: string, reply: string) => Promise<unknown>;
 }
 
 /** Confirma uma ação da gestão, com motivo opcional ou obrigatório. Os motivos ficam na auditoria. */
 export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');
+  const [reply, setReply] = useState('');
+  const replyId = useId();
   const [date, setDate] = useState(spec.dateInitial ?? '');
   const [choice, setChoice] = useState('');
   const choiceId = useId();
@@ -189,7 +193,7 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onCl
     setBusy(true);
     setError(undefined);
     try {
-      await spec.run(note.trim(), date, choice);
+      await spec.run(note.trim(), date, choice, reply.trim());
       window.dispatchEvent(new Event(CHANGED_EVENT));
       onDone();
       onClose();
@@ -233,6 +237,13 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onCl
           </label>
           <textarea id={noteId} rows={3} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} autoFocus />
           <span className="muted small">{note.length}/300 · fica registrado na auditoria</span>
+        </div>
+      ) : null}
+      {spec.replyTo !== undefined ? (
+        <div className="field">
+          <label htmlFor={replyId}>Resposta para @{spec.replyTo} (opcional)</label>
+          <textarea id={replyId} rows={3} maxLength={1000} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Ex.: Obrigado por avisar! Analisamos e removemos o conteúdo." />
+          <span className="muted small">{reply.length}/1000 · aparece no app de quem denunciou (aviso e Suas denúncias). A nota acima continua interna.</span>
         </div>
       ) : null}
       {error ? (

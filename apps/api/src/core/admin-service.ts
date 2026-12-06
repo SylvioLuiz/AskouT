@@ -20,6 +20,8 @@ import { buildExperimentReport } from './reco-experiment.ts';
 import type { ExperimentReport, RecoExperiment, RecoExperimentState } from './reco-experiment.ts';
 import type { Actor, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
 import { ADMIN_SORTS, AUDIT_ACTOR_KINDS, AUDIT_TARGET_TYPES, REPORT_RESOLUTIONS } from './types.ts';
+import { ReportInboxService, replyText } from './report-inbox.ts';
+import type { ReportType } from './report-inbox.ts';
 
 export const ADMIN_PAGE_DEFAULT = 25;
 export const ADMIN_PAGE_MAX = 100;
@@ -326,10 +328,12 @@ export class AdminService {
   private readonly auth: AuthService;
   private readonly paymentsSwitch: PaymentsSwitch;
   private readonly recoExperiment: RecoExperiment;
+  private readonly inbox: ReportInboxService;
 
   constructor(deps: CoreDeps, venues: VenueService, auth: AuthService, paymentsSwitch: PaymentsSwitch, recoExperiment: RecoExperiment) {
     this.recoExperiment = recoExperiment;
     this.deps = deps;
+    this.inbox = new ReportInboxService(deps);
     this.venues = venues;
     this.auth = auth;
     this.paymentsSwitch = paymentsSwitch;
@@ -1491,14 +1495,16 @@ export class AdminService {
     return this.paged(query, (page) => this.deps.admin.listStoryReports(open, page), () => this.deps.admin.countList('STORY_REPORTS', { open }));
   }
 
-  async resolveStoryReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown): Promise<{ resolved: true }> {
+  async resolveStoryReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown, reply?: unknown): Promise<{ resolved: true }> {
     this.assertAdmin(actor);
     const res = this.parseResolution(resolution);
     const text = noteText(note, false);
+    const message = replyText(reply);
     const report = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.admin.findStoryReport(reportId) : undefined;
     if (!report) throw notFound('Denúncia não encontrada');
     if (!(await this.deps.admin.resolveStoryReport(report.id, actor.userId, res, text, this.deps.clock.now()))) throw conflict('Esta denúncia já foi decidida');
     await this.log(actor.userId, res === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', 'STORY_REPORT', report.id, text);
+    await this.replyToReporter(actor.userId, 'EVENT_STORY', 'STORY_REPORT', report.id, res, message);
     return { resolved: true };
   }
 
@@ -1529,38 +1535,50 @@ export class AdminService {
     return this.paged(query, (page) => this.deps.admin.listUserReports(open, page), () => this.deps.admin.countList('USER_REPORTS', { open }));
   }
 
-  async resolveUserReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown): Promise<{ resolved: true }> {
+  async resolveUserReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown, reply?: unknown): Promise<{ resolved: true }> {
     this.assertAdmin(actor);
     const res = this.parseResolution(resolution);
     const text = noteText(note, false);
+    const message = replyText(reply);
     const report = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.admin.findUserReport(reportId) : undefined;
     if (!report) throw notFound('Denúncia não encontrada');
     if (!(await this.deps.admin.resolveUserReport(report.id, actor.userId, res, text, this.deps.clock.now()))) throw conflict('Esta denúncia já foi decidida');
     await this.log(actor.userId, res === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', 'USER_REPORT', report.id, text, { targetLabel: await this.userLabel(report.reportedUserId) });
+    await this.replyToReporter(actor.userId, 'USER', 'USER_REPORT', report.id, res, message);
     return { resolved: true };
   }
 
   /** Encerra uma denúncia de post sem ou com providência. A providência em si (remover o post, suspender a conta) é outra chamada. */
-  async resolvePostReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown): Promise<{ resolved: true }> {
+  async resolvePostReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown, reply?: unknown): Promise<{ resolved: true }> {
     this.assertAdmin(actor);
     const res = this.parseResolution(resolution);
     const text = noteText(note, false);
+    const message = replyText(reply);
     const report = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.admin.findPostReport(reportId) : undefined;
     if (!report) throw notFound('Denúncia não encontrada');
     if (!(await this.deps.admin.resolvePostReport(report.id, actor.userId, res, text, this.deps.clock.now()))) throw conflict('Esta denúncia já foi decidida');
     await this.log(actor.userId, res === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', 'POST_REPORT', report.id, text);
+    await this.replyToReporter(actor.userId, 'POST', 'POST_REPORT', report.id, res, message);
     return { resolved: true };
   }
 
-  async resolveConversationReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown): Promise<{ resolved: true }> {
+  async resolveConversationReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown, reply?: unknown): Promise<{ resolved: true }> {
     this.assertAdmin(actor);
     const res = this.parseResolution(resolution);
     const text = noteText(note, false);
+    const message = replyText(reply);
     const report = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.admin.findConversationReport(reportId) : undefined;
     if (!report) throw notFound('Denúncia não encontrada');
     if (!(await this.deps.admin.resolveConversationReport(report.id, actor.userId, res, text, this.deps.clock.now()))) throw conflict('Esta denúncia já foi decidida');
     await this.log(actor.userId, res === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', 'CONVERSATION_REPORT', report.id, text, { targetLabel: report.reportedUserId ? await this.userLabel(report.reportedUserId) : null });
+    await this.replyToReporter(actor.userId, 'CONVERSATION', 'CONVERSATION_REPORT', report.id, res, message);
     return { resolved: true };
+  }
+
+  /** Resposta opcional para quem denunciou: aviso no app e registro na auditoria. */
+  private async replyToReporter(adminId: string, type: ReportType, targetType: AuditRecord['targetType'], reportId: string, resolution: ReportResolution, message: string | null): Promise<void> {
+    if (!message) return;
+    if (await this.inbox.reply(type, reportId, resolution, message)) await this.log(adminId, 'REPORT_REPLIED', targetType, reportId, message);
   }
 
   private parseResolution(value: unknown): ReportResolution {
@@ -1676,14 +1694,16 @@ export class AdminService {
     }, () => this.deps.feed.countReports(open));
   }
 
-  async resolveFeedReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown): Promise<{ resolved: true }> {
+  async resolveFeedReport(actor: Actor, reportId: unknown, resolution: unknown, note: unknown, reply?: unknown): Promise<{ resolved: true }> {
     this.assertAdmin(actor);
     const res = this.parseResolution(resolution);
     const text = noteText(note, false);
+    const message = replyText(reply);
     const report = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.feed.findReport(reportId) : undefined;
     if (!report) throw notFound('Denúncia não encontrada');
     if (!(await this.deps.feed.resolveReport(report.id, actor.userId, res, text, this.deps.clock.now()))) throw conflict('Esta denúncia já foi decidida');
     await this.log(actor.userId, res === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', 'FEED_REPORT', report.id, text, { targetLabel: await this.userLabel(report.reportedUserId) });
+    await this.replyToReporter(actor.userId, 'FEED', 'FEED_REPORT', report.id, res, message);
     return { resolved: true };
   }
 
