@@ -64,8 +64,7 @@ import type {
   IdentityRepository,
   IdentityVerifier,
   UserRepository,
-  EventSearchQuery,
-} from '../ports.ts';
+  EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository } from '../ports.ts';
 import { compareMatchesAt, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
@@ -2482,6 +2481,58 @@ export class InMemoryPushSubscriptionRepository implements PushSubscriptionRepos
 
   async listForUser(userId: string): Promise<PushSubscriptionRecord[]> {
     return [...this.rows.values()].filter((r) => r.userId === userId).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((r) => ({ ...r }));
+  }
+
+  async listByPrefixes(prefixes: string[], after: string | null, limit: number): Promise<PushSubscriptionRecord[]> {
+    return [...this.rows.values()]
+      .filter((r) => prefixes.some((p) => r.endpoint.startsWith(p)) && (after === null || r.endpoint > after))
+      .sort((a, b) => (a.endpoint < b.endpoint ? -1 : 1))
+      .slice(0, limit)
+      .map((r) => ({ ...r }));
+  }
+}
+
+export class InMemoryAdminPushRepository implements AdminPushRepository {
+  readonly rows = new Map<string, AdminPushRecord>();
+  readonly deliveries: AdminPushDeliveryRecord[] = [];
+
+  async create(record: AdminPushRecord): Promise<void> {
+    this.rows.set(record.id, { ...record });
+  }
+
+  async list(limit: number): Promise<AdminPushRecord[]> {
+    return [...this.rows.values()].sort((a, b) => b.sendAt.getTime() - a.sendAt.getTime()).slice(0, limit).map((r) => ({ ...r }));
+  }
+
+  async find(id: string): Promise<AdminPushRecord | undefined> {
+    const row = this.rows.get(id);
+    return row ? { ...row } : undefined;
+  }
+
+  async claimDue(now: Date, limit: number): Promise<AdminPushRecord[]> {
+    const due = [...this.rows.values()].filter((r) => r.status === 'SCHEDULED' && r.sendAt <= now).slice(0, limit);
+    for (const r of due) r.status = 'SENDING';
+    return due.map((r) => ({ ...r }));
+  }
+
+  async finish(id: string, sentAt: Date, counts: { total: number; delivered: number; failed: number }): Promise<void> {
+    const row = this.rows.get(id);
+    if (row) Object.assign(row, { status: 'SENT', sentAt, ...counts });
+  }
+
+  async cancel(id: string): Promise<boolean> {
+    const row = this.rows.get(id);
+    if (!row || row.status !== 'SCHEDULED') return false;
+    row.status = 'CANCELED';
+    return true;
+  }
+
+  async addDeliveries(rows: AdminPushDeliveryRecord[]): Promise<void> {
+    this.deliveries.push(...rows.map((r) => ({ ...r })));
+  }
+
+  async listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]> {
+    return this.deliveries.filter((d) => d.pushId === pushId).map((d) => ({ ...d }));
   }
 }
 

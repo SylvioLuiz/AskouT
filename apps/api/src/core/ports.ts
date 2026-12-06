@@ -1139,6 +1139,54 @@ export interface PushSubscriptionRepository {
   upsert(record: PushSubscriptionRecord): Promise<void>;
   remove(endpoint: string, userId?: string): Promise<void>;
   listForUser(userId: string): Promise<PushSubscriptionRecord[]>;
+  /** Aparelhos cujo endereço começa com um dos `prefixes` (`apns:`, `fcm:`), em ordem de endereço, depois de `after`. */
+  listByPrefixes?(prefixes: string[], after: string | null, limit: number): Promise<PushSubscriptionRecord[]>;
+}
+
+export type AdminPushPlatform = 'IOS' | 'ANDROID';
+export type AdminPushStatus = 'SCHEDULED' | 'SENDING' | 'SENT' | 'CANCELED';
+
+export interface AdminPushRecord {
+  id: string;
+  title: string;
+  body: string;
+  url: string;
+  audience: 'ALL' | 'USERS';
+  userIds: string[];
+  platforms: AdminPushPlatform[];
+  sendAt: Date;
+  status: AdminPushStatus;
+  createdById: string | null;
+  createdAt: Date;
+  sentAt: Date | null;
+  total: number;
+  delivered: number;
+  failed: number;
+}
+
+export interface AdminPushDeliveryRecord {
+  id: string;
+  pushId: string;
+  userId: string;
+  platform: AdminPushPlatform;
+  device: string | null;
+  tokenTail: string;
+  result: 'SENT' | 'GONE' | 'FAILED';
+  at: Date;
+}
+
+export interface AdminPushRepository {
+  create(record: AdminPushRecord): Promise<void>;
+  /** Mais recentes (pela hora de envio) primeiro. */
+  list(limit: number): Promise<AdminPushRecord[]>;
+  find(id: string): Promise<AdminPushRecord | undefined>;
+  /** Passa para SENDING as agendadas com hora vencida e devolve só as que esta chamada pegou (duas instâncias não mandam em dobro). */
+  claimDue(now: Date, limit: number): Promise<AdminPushRecord[]>;
+  finish(id: string, sentAt: Date, counts: { total: number; delivered: number; failed: number }): Promise<void>;
+  /** Cancela se ainda está agendada. */
+  cancel(id: string): Promise<boolean>;
+  addDeliveries(rows: AdminPushDeliveryRecord[]): Promise<void>;
+  listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]>;
 }
 
 export interface PushMessage {
@@ -1509,6 +1557,8 @@ export interface EventShoppingRepository {
 }
 
 export interface CoreDeps {
+  /** Notificações da gestão (agendador). Sem isto, o agendador fica indisponível. */
+  adminPushes?: AdminPushRepository;
   venueStories: VenueStoryRepository;
   eventShopping: EventShoppingRepository;
   albums: AlbumRepository;

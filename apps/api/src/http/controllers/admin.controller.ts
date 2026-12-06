@@ -134,6 +134,31 @@ export class AdminController {
   }
 
   /** Quem mais trouxe gente pelo convite (`?limit=`, até 50). */
+  /** Agendador de notificações: as últimas (agendadas, enviadas, canceladas). */
+  @Get('pushes')
+  pushes(@CurrentActor() actor: Actor) {
+    return this.core.adminPushes.list(actor);
+  }
+
+  /** `{title, body, url, audience: 'ALL'|'USERS', userIds?, platforms: ['IOS','ANDROID'], sendAt?}` (sem `sendAt`: já). */
+  @Post('pushes')
+  schedulePush(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.adminPushes.schedule(actor, { title: b.title, body: b.body, url: b.url, audience: b.audience, userIds: b.userIds, platforms: b.platforms, sendAt: b.sendAt });
+  }
+
+  /** Detalhe com a entrega: quem recebeu e em qual aparelho. */
+  @Get('pushes/:id')
+  pushDetail(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.adminPushes.detail(actor, id);
+  }
+
+  @Post('pushes/:id/cancel')
+  @HttpCode(200)
+  cancelPush(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.adminPushes.cancel(actor, id);
+  }
+
   @Get('referrals/top')
   topInviters(@CurrentActor() actor: Actor, @Query() q: { limit?: unknown }) {
     const n = Number(q.limit);

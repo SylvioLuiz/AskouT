@@ -100,7 +100,7 @@ export class NotificationsController {
   @HttpCode(200)
   subscribe(@CurrentActor() actor: Actor, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.notifications.subscribe(actor.userId, { endpoint: b.endpoint, keys: b.keys, reply: b.reply, sounds: b.sounds });
+    return this.core.notifications.subscribe(actor.userId, { endpoint: b.endpoint, keys: b.keys, reply: b.reply, sounds: b.sounds, device: b.device });
   }
 
   @Post('push/remove')

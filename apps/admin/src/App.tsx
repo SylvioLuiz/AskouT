@@ -16,6 +16,7 @@ import { EventExtrasPage } from './pages/event-extras.tsx';
 import { TastesPage } from './pages/tastes.tsx';
 import { RetentionPage } from './pages/retention.tsx';
 import { ReferralsPage } from './pages/referrals.tsx';
+import { PushesPage } from './pages/pushes.tsx';
 import { ReportsPage } from './pages/reports.tsx';
 import { UsersPage } from './pages/users.tsx';
 import { VenuesPage } from './pages/venues.tsx';
@@ -291,6 +292,8 @@ function Page({ route }: { route: RoutePath }) {
       return <RetentionPage />;
     case '/convites':
       return <ReferralsPage />;
+    case '/notificacoes':
+      return <PushesPage />;
     case '/pagamentos':
       return <PaymentsPage />;
     case '/hunter':

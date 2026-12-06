@@ -11,6 +11,7 @@ export const ROUTES = [
   { path: '/feed', label: 'Feed' },
   { path: '/retencao', label: 'Retenção' },
   { path: '/convites', label: 'Convites' },
+  { path: '/notificacoes', label: 'Notificações' },
   { path: '/pagamentos', label: 'Pagamentos' },
   { path: '/hunter', label: 'Hunter' },
   { path: '/auditoria', label: 'Auditoria' },

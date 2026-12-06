@@ -341,6 +341,8 @@ export interface PushSubscribeInput {
   reply?: unknown;
   /** O app do aparelho tem os sons do AskouT (só vale para `apns:`/`fcm:`). */
   sounds?: unknown;
+  /** Nome do aparelho, para o relatório de entrega das notificações da gestão. */
+  device?: unknown;
 }
 
 /** O que a lista usa para descobrir quem causou cada aviso (inclusive nos antigos, gravados sem `actorId`). */
@@ -560,7 +562,9 @@ export class NotificationService {
     }
     const replyable = input.reply === true && isNativeEndpoint(endpoint as string);
     const sounds = input.sounds === true && isNativeEndpoint(endpoint as string);
-    await pushSubscriptions.upsert({ userId, endpoint: endpoint as string, p256dh: p256dh as string, auth: auth as string, createdAt: clock.now(), replyable, sounds });
+    // Nome do aparelho ("iPhone", "Samsung SM-S918B"): só para a gestão ver em qual aparelho a notificação chegou.
+    const device = typeof input.device === 'string' && input.device.trim() !== '' ? input.device.trim().slice(0, 60) : null;
+    await pushSubscriptions.upsert({ userId, endpoint: endpoint as string, p256dh: p256dh as string, auth: auth as string, createdAt: clock.now(), replyable, sounds, device });
     return { ok: true };
   }
 

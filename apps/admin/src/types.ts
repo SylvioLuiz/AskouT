@@ -726,3 +726,33 @@ export interface TopInviter {
   brought: number;
   confirmed: number;
 }
+
+export type PushPlatform = 'IOS' | 'ANDROID';
+export interface AdminPushItem {
+  id: string;
+  title: string;
+  body: string;
+  url: string;
+  audience: 'ALL' | 'USERS';
+  users: { id: string; username: string; displayName: string }[];
+  platforms: PushPlatform[];
+  sendAt: string;
+  status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'CANCELED';
+  createdAt: string;
+  sentAt: string | null;
+  total: number;
+  delivered: number;
+  failed: number;
+}
+export interface AdminPushDetail extends AdminPushItem {
+  deliveries: { user: { id: string; username: string; displayName: string } | null; platform: PushPlatform; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED'; at: string }[];
+}
+export interface AdminPushInput {
+  title: string;
+  body: string;
+  url: string;
+  audience: 'ALL' | 'USERS';
+  userIds: string[];
+  platforms: PushPlatform[];
+  sendAt?: string;
+}

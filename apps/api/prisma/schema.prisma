@@ -833,10 +833,56 @@ model PushSubscription {
   replyable Boolean  @default(false)
   /// O app do aparelho tem os sons do AskouT (no Android, os canais de cada som). Sem isso, só o som padrão.
   sounds    Boolean  @default(false)
+  /// Nome do aparelho que o app manda ao se inscrever ("iPhone", "Samsung SM-S918B"), para a gestão ver onde chegou.
+  device    String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
+}
+
+/// Notificação criada pela gestão: vai na hora marcada para todos ou para pessoas escolhidas, no iPhone e/ou Android.
+model AdminPush {
+  id          String    @id @db.Uuid
+  title       String
+  body        String
+  url         String
+  /// ALL (todo mundo com o app) ou USERS (só `userIds`).
+  audience    String
+  userIds     String[]  @db.Uuid
+  /// IOS e/ou ANDROID.
+  platforms   String[]
+  sendAt      DateTime
+  /// SCHEDULED, SENDING, SENT ou CANCELED.
+  status      String    @default("SCHEDULED")
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  sentAt      DateTime?
+  total       Int       @default(0)
+  delivered   Int       @default(0)
+  failed      Int       @default(0)
+
+  deliveries AdminPushDelivery[]
+
+  @@index([status, sendAt])
+}
+
+/// Para quem e em qual aparelho a notificação da gestão foi (uma linha por aparelho).
+model AdminPushDelivery {
+  id        String   @id @db.Uuid
+  pushId    String   @db.Uuid
+  userId    String   @db.Uuid
+  platform  String
+  device    String?
+  /// Final do token do aparelho, para diferenciar dois aparelhos iguais da mesma pessoa.
+  tokenTail String
+  /// SENT, GONE (app desinstalado ou token vencido) ou FAILED.
+  result    String
+  at        DateTime @default(now())
+
+  push AdminPush @relation(fields: [pushId], references: [id], onDelete: Cascade)
+
+  @@index([pushId])
 }
 
 // Cadastro aguardando o código enviado por e-mail. A conta (User + Profile) só nasce na confirmação.

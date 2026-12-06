@@ -574,6 +574,8 @@ export interface PushSubscriptionRecord {
   replyable?: boolean;
   /** O app desse aparelho tem os sons do AskouT (no Android, os canais de cada som). Versões antigas: só o som padrão. */
   sounds?: boolean;
+  /** Nome do aparelho ("iPhone", "Samsung SM-S918B"), quando o app manda. */
+  device?: string | null;
 }
 
 /** Foto de perfil guardada no banco (já reduzida pelo app). */

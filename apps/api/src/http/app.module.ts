@@ -40,6 +40,7 @@ import { PlacesController } from './controllers/places.controller.ts';
 import { coreProvider, googleProvider, placePhotosProvider } from './core.provider.ts';
 import { FlashPurge } from './flash-purge.ts';
 import { EventReminders } from './event-reminders.ts';
+import { AdminPushJob } from './admin-push-job.ts';
 import { AlbumJobs } from './album-jobs.ts';
 import { AlbumsController } from './controllers/albums.controller.ts';
 import { VenueStoriesController } from './controllers/venue-stories.controller.ts';
@@ -67,6 +68,7 @@ import { CONFIG } from './tokens.ts';
     FlashPurge,
     PollDeadlines,
     EventReminders,
+    AdminPushJob,
     AlbumJobs,
     CalendarImportJob,
     CalendarSyncJob,

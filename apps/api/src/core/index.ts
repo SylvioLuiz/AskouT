@@ -1,3 +1,4 @@
+import { AdminPushService } from './admin-push-service.ts';
 import { ActivityService } from './activity-service.ts';
 import { AvailabilityService } from './availability-service.ts';
 import { AuthService } from './auth-service.ts';
@@ -118,6 +119,7 @@ export function createCore(input: CoreInput) {
     /** Lista de compras e divisão de gastos dos eventos criados por pessoas. */
     eventShopping: new EventShoppingService(deps, eventPages),
     eventReminders: new EventReminderService(deps, input.notifications),
+    adminPushes: new AdminPushService({ ...deps, pushSubscriptions: input.pushSubscriptions, push: input.push }),
     venues,
     calendarImport: new CalendarImportService(deps, venues),
     calendarSync: new CalendarSyncService(deps),

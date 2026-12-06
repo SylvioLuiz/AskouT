@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { NotificationFilter } from '../../core/notification-categories.ts';
-import type { EventReminderSettings, NotificationRepository, PushSubscriptionRepository } from '../../core/ports.ts';
+import type { EventReminderSettings, NotificationRepository, PushSubscriptionRepository, AdminPushDeliveryRecord, AdminPushPlatform, AdminPushRecord, AdminPushRepository, AdminPushStatus } from '../../core/ports.ts';
 import { decodeReminders, encodeReminders } from '../../core/event-reminders.ts';
 import { DEFAULT_SOUNDS, soundOrDefault } from '../../core/notification-sounds.ts';
 import type { NotificationSoundSettings } from '../../core/notification-sounds.ts';
@@ -122,8 +122,8 @@ export class PrismaPushSubscriptionRepository implements PushSubscriptionReposit
   async upsert(record: PushSubscriptionRecord): Promise<void> {
     await this.prisma.pushSubscription.upsert({
       where: { endpoint: record.endpoint },
-      create: { endpoint: record.endpoint, userId: record.userId, p256dh: record.p256dh, auth: record.auth, createdAt: record.createdAt, replyable: record.replyable === true, sounds: record.sounds === true },
-      update: { userId: record.userId, p256dh: record.p256dh, auth: record.auth, replyable: record.replyable === true, sounds: record.sounds === true },
+      create: { endpoint: record.endpoint, userId: record.userId, p256dh: record.p256dh, auth: record.auth, createdAt: record.createdAt, replyable: record.replyable === true, sounds: record.sounds === true, device: record.device ?? null },
+      update: { userId: record.userId, p256dh: record.p256dh, auth: record.auth, replyable: record.replyable === true, sounds: record.sounds === true, ...(record.device ? { device: record.device } : {}) },
     });
   }
 
@@ -134,6 +134,77 @@ export class PrismaPushSubscriptionRepository implements PushSubscriptionReposit
   async listForUser(userId: string): Promise<PushSubscriptionRecord[]> {
     if (!isUuid(userId)) return [];
     const rows = await this.prisma.pushSubscription.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } });
-    return rows.map((r) => ({ userId: r.userId, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.createdAt, replyable: r.replyable, sounds: r.sounds }));
+    return rows.map((r) => ({ userId: r.userId, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.createdAt, replyable: r.replyable, sounds: r.sounds, device: r.device }));
+  }
+
+  async listByPrefixes(prefixes: string[], after: string | null, limit: number): Promise<PushSubscriptionRecord[]> {
+    const rows = await this.prisma.pushSubscription.findMany({
+      where: { OR: prefixes.map((p) => ({ endpoint: { startsWith: p } })), ...(after !== null ? { endpoint: { gt: after } } : {}) },
+      orderBy: { endpoint: 'asc' },
+      take: limit,
+    });
+    return rows.map((r) => ({ userId: r.userId, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.createdAt, replyable: r.replyable, sounds: r.sounds, device: r.device }));
+  }
+}
+
+const toAdminPush = (r: { id: string; title: string; body: string; url: string; audience: string; userIds: string[]; platforms: string[]; sendAt: Date; status: string; createdById: string | null; createdAt: Date; sentAt: Date | null; total: number; delivered: number; failed: number }): AdminPushRecord => ({
+  ...r,
+  audience: r.audience === 'USERS' ? 'USERS' : 'ALL',
+  platforms: r.platforms.filter((p): p is AdminPushPlatform => p === 'IOS' || p === 'ANDROID'),
+  status: r.status as AdminPushStatus,
+});
+
+export class PrismaAdminPushRepository implements AdminPushRepository {
+  private readonly prisma: PrismaClient;
+
+  constructor(prisma: PrismaClient) {
+    this.prisma = prisma;
+  }
+
+  async create(record: AdminPushRecord): Promise<void> {
+    await this.prisma.adminPush.create({ data: { ...record } });
+  }
+
+  async list(limit: number): Promise<AdminPushRecord[]> {
+    return (await this.prisma.adminPush.findMany({ orderBy: { sendAt: 'desc' }, take: limit })).map(toAdminPush);
+  }
+
+  async find(id: string): Promise<AdminPushRecord | undefined> {
+    if (!isUuid(id)) return undefined;
+    const row = await this.prisma.adminPush.findUnique({ where: { id } });
+    return row ? toAdminPush(row) : undefined;
+  }
+
+  async claimDue(now: Date, limit: number): Promise<AdminPushRecord[]> {
+    const due = await this.prisma.adminPush.findMany({ where: { status: 'SCHEDULED', sendAt: { lte: now } }, orderBy: { sendAt: 'asc' }, take: limit, select: { id: true } });
+    const claimed: AdminPushRecord[] = [];
+    for (const { id } of due) {
+      // Só fica com a notificação quem conseguiu trocar SCHEDULED por SENDING (outra instância pode ter pegado antes).
+      const result = await this.prisma.adminPush.updateMany({ where: { id, status: 'SCHEDULED' }, data: { status: 'SENDING' } });
+      if (result.count === 0) continue;
+      const row = await this.prisma.adminPush.findUnique({ where: { id } });
+      if (row) claimed.push(toAdminPush(row));
+    }
+    return claimed;
+  }
+
+  async finish(id: string, sentAt: Date, counts: { total: number; delivered: number; failed: number }): Promise<void> {
+    await this.prisma.adminPush.update({ where: { id }, data: { status: 'SENT', sentAt, ...counts } });
+  }
+
+  async cancel(id: string): Promise<boolean> {
+    if (!isUuid(id)) return false;
+    return (await this.prisma.adminPush.updateMany({ where: { id, status: 'SCHEDULED' }, data: { status: 'CANCELED' } })).count > 0;
+  }
+
+  async addDeliveries(rows: AdminPushDeliveryRecord[]): Promise<void> {
+    if (rows.length === 0) return;
+    await this.prisma.adminPushDelivery.createMany({ data: rows });
+  }
+
+  async listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]> {
+    if (!isUuid(pushId)) return [];
+    const rows = await this.prisma.adminPushDelivery.findMany({ where: { pushId }, orderBy: { at: 'asc' } });
+    return rows.map((r) => ({ ...r, platform: r.platform === 'IOS' ? 'IOS' : 'ANDROID', result: r.result === 'SENT' ? 'SENT' : r.result === 'GONE' ? 'GONE' : 'FAILED' }));
   }
 }

@@ -996,7 +996,8 @@ export function createApi(deps: ApiDeps) {
     /** Manda um aviso de teste para os aparelhos da própria pessoa. */
     pushTest: () => request<PushTestResult>('POST', '/notifications/push/test'),
     pushKey: () => request<{ publicKey: string | null; native?: boolean }>('GET', '/notifications/push-key'),
-    pushSubscribe: (input: { endpoint: string; keys?: { p256dh: string; auth: string }; reply?: boolean; sounds?: boolean }) => request<{ ok: true }>('POST', '/notifications/push', { body: input }),
+    // Aparelho do app (iPhone/Android): manda junto o nome do aparelho, para a gestão ver onde cada notificação chegou.
+    pushSubscribe: (input: { endpoint: string; keys?: { p256dh: string; auth: string }; reply?: boolean; sounds?: boolean }) => request<{ ok: true }>('POST', '/notifications/push', { body: /^(apns|fcm):/.test(input.endpoint) ? { ...input, device: deviceLabel() } : input }),
     pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('POST', '/notifications/push/remove', { body: { endpoint } }),
 
     // Álbuns dos encontros
@@ -1027,3 +1028,15 @@ export function createApi(deps: ApiDeps) {
 }
 
 export type Api = ReturnType<typeof createApi>;
+
+/** "iPhone · iOS 18.1", "Android 14 · SM-S918B": o que o navegador do app diz do aparelho. */
+export function deviceLabel(ua: string = typeof navigator === 'undefined' ? '' : navigator.userAgent): string | undefined {
+  const apple = /(iPhone|iPad|iPod)[^)]*?OS (\d+)[_.](\d+)/.exec(ua);
+  if (apple) return `${apple[1]} · iOS ${apple[2]}.${apple[3]}`;
+  const android = /Android (\d+(?:\.\d+)?);\s*([^;)]+?)(?:\s+Build\/[^;)]*)?[;)]/.exec(ua);
+  if (android) {
+    const model = android[2]!.trim();
+    return model && model !== 'K' && model !== 'wv' ? `Android ${android[1]} · ${model}` : `Android ${android[1]}`;
+  }
+  return undefined;
+}

@@ -374,3 +374,13 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .gpick__input { width: 100%; }
 .gpick__linked { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--brand); border-radius: 8px; padding: 8px 12px; }
 .warntext { color: var(--warn); }
+
+/* Notificações (agendador) */
+.pushform fieldset { border: 0; padding: 0; }
+.pushform fieldset label { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.pushform legend { font-weight: 600; margin-bottom: 6px; }
+.pushpick { display: grid; gap: 8px; margin-top: 6px; }
+.pushpick__chips, .pushpick__hits { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.pushpick__chips li { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border-radius: 999px; background: color-mix(in srgb, var(--brand) 18%, transparent); }
+tr.clickable { cursor: pointer; }
+tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparent); }
