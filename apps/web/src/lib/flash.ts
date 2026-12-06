@@ -1,4 +1,4 @@
-import type { ApproxTrip, SuggestionItem } from './types.ts';
+import type { ApproxTrip, SuggestionCard, SuggestionItem } from './types.ts';
 import { decimal, t } from '../lib/i18n/index.ts';
 // Contas do Flash que não dependem de tela: distância, tempo restante e rótulos.
 
@@ -180,4 +180,59 @@ export type MeetupStep = 'PLAN' | 'GOING' | 'TOGETHER';
 export function meetupStep(match: { me: Point | null; them: Point | null; destination: Point | null }): MeetupStep {
   if (match.me && match.them && distanceMeters(match.me, match.them) < 150) return 'TOGETHER';
   return match.destination ? 'GOING' : 'PLAN';
+}
+
+/** Sugestão de lugar ainda sem resposta no chat do encontro. */
+export interface OpenSuggestion {
+  card: SuggestionCard;
+  mine: boolean;
+}
+
+/** Mesmo lugar: a mesma chave da busca ou o mesmo nome a menos de ~50 m (a chave pode mudar entre buscas). */
+function sameSpot(card: SuggestionCard, item: SuggestionItem): boolean {
+  if (card.externalId === item.key) return true;
+  return card.venueName.trim().toLowerCase() === item.venueName.trim().toLowerCase() && Math.abs(card.lat - item.lat) < 0.0005 && Math.abs(card.lng - item.lng) < 0.0005;
+}
+
+/**
+ * "Lugares entre vocês" com os já sugeridos no topo (o mais recente primeiro). Um lugar sugerido que não está na
+ * lista (achado pela busca, por exemplo) entra mesmo assim. Devolve as chaves das suas sugestões e das do amigo.
+ */
+export function suggestedFirst(
+  items: readonly SuggestionItem[],
+  open: readonly OpenSuggestion[],
+  me: Point | undefined,
+  them: Point | undefined,
+): { items: SuggestionItem[]; mine: Set<string>; theirs: Set<string> } {
+  const top: SuggestionItem[] = [];
+  const mine = new Set<string>();
+  const theirs = new Set<string>();
+  for (const s of open) {
+    const found = items.find((i) => sameSpot(s.card, i));
+    if (found && top.includes(found)) continue;
+    const item: SuggestionItem = found ?? {
+      key: s.card.externalId,
+      source: s.card.source,
+      title: s.card.title,
+      venueName: s.card.venueName,
+      category: null,
+      startsAt: s.card.startsAt,
+      endsAt: s.card.endsAt,
+      sample: s.card.sample,
+      lat: s.card.lat,
+      lng: s.card.lng,
+      rating: null,
+      ratingCount: null,
+      photoPath: null,
+      photoAuthor: null,
+      mapsUri: null,
+      distanceFromMeM: me ? distanceMeters(me, s.card) : Number.NaN,
+      distanceFromThemM: them ? distanceMeters(them, s.card) : Number.NaN,
+      distanceFromMidM: me && them ? distanceMeters({ lat: (me.lat + them.lat) / 2, lng: (me.lng + them.lng) / 2 }, s.card) : Number.NaN,
+    };
+    if (top.some((i) => i.key === item.key)) continue;
+    top.push(item);
+    (s.mine ? mine : theirs).add(item.key);
+  }
+  return { items: [...top, ...items.filter((i) => !top.includes(i))], mine, theirs };
 }

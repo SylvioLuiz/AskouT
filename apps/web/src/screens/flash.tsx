@@ -43,7 +43,7 @@ import { MatchDestination, MatchPlaces } from '../components/match-destination.t
 import { placeCard, RadiusChips, ReplaceConfirm, useMorePlaces } from '../components/suggestions.tsx';
 import { LiveBadge, MeetupSteps } from '../components/meetup-status.tsx';
 import { MatchPlaceSearch } from '../components/match-place-search.tsx';
-import { MAX_PLACES_ON_MAP, formatTravel, meetupStep, placeName, sortByFairness } from '../lib/flash.ts';
+import { MAX_PLACES_ON_MAP, formatTravel, meetupStep, placeName, sortByFairness, suggestedFirst, type OpenSuggestion } from '../lib/flash.ts';
 import { toCard } from '../lib/chat.ts';
 import type { AvailableFriend, AvailableOrder, ExplorePlace, FlashInvite, FlashMatch, PublicProfile, SuggestionCard } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
@@ -1969,7 +1969,10 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const conversationId = match.data?.conversationId;
   const chat = useAsync(() => (conversationId ? api.messages(conversationId, { limit: 100, before: new Date(Date.now() + 86_400_000).toISOString() }) : Promise.resolve(undefined)), [conversationId]);
   usePolling(chat.reload, 15_000, conversationId !== undefined);
-  const openKeys = new Set((chat.data?.messages ?? []).flatMap((m) => (m.kind === 'SUGGESTION' && m.mine && !m.deleted && m.response === null && m.suggestion ? [m.suggestion.externalId] : [])));
+  // Sugestões sem resposta (suas e do amigo), da mais recente para a mais antiga: vão para o topo dos lugares entre vocês.
+  const openSuggestions: OpenSuggestion[] = (chat.data?.messages ?? [])
+    .flatMap((m) => (m.kind === 'SUGGESTION' && !m.deleted && m.response === null && m.suggestion ? [{ card: m.suggestion, mine: m.mine, at: m.createdAt }] : []))
+    .sort((a, b) => b.at.localeCompare(a.at));
 
   const baseKeys = sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP).map((p) => p.key);
   const more = useMorePlaces(inviteId, suggestions.data?.radiusM, baseKeys);
@@ -2050,7 +2053,8 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const sentMessage = sentSuggestion ? chat.data?.messages.find((m) => m.id === sentSuggestion.id) : undefined;
   const sentLocked = sentSuggestion !== undefined && (sentMessage === undefined || (sentMessage.response === null && !sentMessage.deleted));
   const showList = (!dest || choosing) && !sentLocked;
-  const places = [...sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP), ...more.items];
+  const ranked = suggestedFirst([...sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP), ...more.items], openSuggestions, share.mine ?? (data.me ? { lat: data.me.lat, lng: data.me.lng } : undefined), data.them ? { lat: data.them.lat, lng: data.them.lng } : undefined);
+  const places = ranked.items;
   const placePins: PlacePin[] = searching ? found.map((p) => ({ key: p.key, name: p.name, lat: p.lat, lng: p.lng })) : places.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }));
   const left = minutesLeft(data.expiresAt, Date.parse(data.now));
   // "Encerrar" só aparece depois que o NOW acabou (antes disso ele termina sozinho no horário).
@@ -2179,7 +2183,8 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
           busy={destBusy}
           onSelect={setPickedKey}
           onChoose={(item) => suggestInChat(toCard(item))}
-          openKeys={openKeys}
+          openKeys={ranked.mine}
+          theirKeys={ranked.theirs}
           more={suggestions.data && suggestions.data.items.length > 0 ? more : undefined}
           searching={searching}
           search={

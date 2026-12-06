@@ -19,6 +19,8 @@ interface PlacesProps {
   onChoose: (item: SuggestionItem) => void;
   /** Lugares que você já sugeriu no chat e ainda esperam resposta. */
   openKeys?: ReadonlySet<string>;
+  /** Lugares que o amigo sugeriu e você ainda não respondeu no chat. */
+  theirKeys?: ReadonlySet<string>;
   /** "Ver mais" no fim da lista. */
   more?: MorePlaces | undefined;
   /** A busca pelo nome, no topo. */
@@ -35,7 +37,7 @@ interface PlacesProps {
  * "Lugares entre vocês" na página do encontro: a busca pelo nome no topo, o raio e os cartões com rolagem horizontal,
  * numerados como os pins do mapa. "Mandar para {name}" manda o cartão para a conversa.
  */
-export function MatchPlaces({ bothShared, loading, error, suggestions, places, otherName, selectedKey, busy, onSelect, onChoose, openKeys, more, search, searching = false, radius, footer }: PlacesProps) {
+export function MatchPlaces({ bothShared, loading, error, suggestions, places, otherName, selectedKey, busy, onSelect, onChoose, openKeys, theirKeys, more, search, searching = false, radius, footer }: PlacesProps) {
   return (
     <section className="matchplaces" aria-labelledby="lugares-entre-voces">
       <h2 id="lugares-entre-voces" className="matchplaces__h">
@@ -61,6 +63,10 @@ export function MatchPlaces({ bothShared, loading, error, suggestions, places, o
               openKeys?.has(item.key) ? (
                 <span className="tag tag--open" role="status">
                   {t('Aguardando {name}', { name: otherName })}
+                </span>
+              ) : theirKeys?.has(item.key) ? (
+                <span className="tag tag--open" role="status">
+                  {t('{name} sugeriu · responda no chat', { name: otherName })}
                 </span>
               ) : (
                 <Button small loading={busy && item.key === selectedKey} disabled={busy} onClick={() => onChoose(item)}>
