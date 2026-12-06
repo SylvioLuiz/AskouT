@@ -315,6 +315,39 @@ export class AdminController {
     return this.core.admin.userActivity(actor, id, q);
   }
 
+  /** Proteção judicial da pessoa: retenção legal, registros de acesso guardados e cópias preservadas. */
+  @Get('users/:id/judicial')
+  @Header('Cache-Control', 'private, no-store')
+  judicial(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.judicial.overview(actor, id);
+  }
+
+  /** `{on: boolean, reason}`: liga ou desliga a retenção legal (a pessoa não é avisada). */
+  @Put('users/:id/legal-hold')
+  setLegalHold(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.judicial.setLegalHold(actor, id, { on: b.on, reason: b.reason });
+  }
+
+  /**
+   * `{caseNumber, court, authority?, documentRef?, legalBasis?, reason, from, to (AAAA-MM-DD), scopes[]}`: gera o pacote para
+   * a ordem judicial. Devolve o .zip em base64 com o SHA-256 (que também vai para a auditoria).
+   */
+  @Post('users/:id/judicial-export')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  async judicialExport(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const pkg = await this.core.judicial.exportPackage(actor, id, asBody(body));
+    return { filename: pkg.filename, sha256: pkg.sha256, bytes: pkg.zip.length, files: pkg.files.map((f) => ({ name: f.name, sha256: f.sha256, bytes: f.data.length })), zipBase64: Buffer.from(pkg.zip).toString('base64') };
+  }
+
+  /** Contas apagadas pela própria pessoa que ficaram guardadas pela retenção legal. */
+  @Get('judicial/preserved')
+  @Header('Cache-Control', 'private, no-store')
+  preservedAccounts(@CurrentActor() actor: Actor) {
+    return this.core.judicial.preservedAccounts(actor);
+  }
+
   @Get('venues')
   venues(@CurrentActor() actor: Actor, @Query() q: { q?: unknown; limit?: unknown; offset?: unknown; sort?: unknown; dir?: unknown }) {
     return this.core.admin.searchVenues(actor, q);

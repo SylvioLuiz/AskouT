@@ -2424,3 +2424,47 @@ model ContentAlert {
   @@index([createdAt])
   @@index([authorId])
 }
+
+/// Retenção legal (legal hold) por ordem ou pedido da Justiça. Sem chave estrangeira: continua valendo se a conta for apagada.
+model LegalHold {
+  userId String   @id @db.Uuid
+  /// @usuário no momento em que foi ligada.
+  label  String?
+  reason String
+  since  DateTime
+  /// Admin que ligou.
+  by     String?  @db.Uuid
+}
+
+/// Registro de acesso à aplicação (Marco Civil, art. 15): data e hora (UTC) de uso a partir de um IP. Guardado por 6 meses no mínimo.
+/// Sem chave estrangeira: sobrevive à exclusão da conta até expirar (ou enquanto houver retenção legal).
+model AccessLog {
+  id        String   @id @db.Uuid
+  userId    String   @db.Uuid
+  ip        String
+  /// Porta lógica de origem, quando a infraestrutura informa.
+  port      Int?
+  userAgent String?
+  /// APP ou ADMIN.
+  surface   String
+  at        DateTime
+
+  @@index([userId, at])
+  @@index([at])
+}
+
+/// Cópia guardada por causa de uma retenção legal: conta apagada (dados completos), mensagem apagada (texto original) ou
+/// mensagens de quem apagou a conta e conversava com alguém sob retenção.
+model LegalHoldPreservation {
+  id        String   @id @db.Uuid
+  /// Pessoa sob retenção a quem a cópia serve.
+  userId    String   @db.Uuid
+  /// ACCOUNT_DELETED, MESSAGE_DELETED ou COUNTERPART_DELETED.
+  kind      String
+  refId     String?
+  data      Json
+  createdAt DateTime
+
+  @@index([userId])
+  @@index([kind, createdAt])
+}
