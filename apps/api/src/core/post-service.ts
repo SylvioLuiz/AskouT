@@ -14,6 +14,7 @@ import type { ProfileService } from './profile-service.ts';
 import type { PollRecord, PostCommentRecord, PostPatch, PostReportReason, PostKindFilter, PostImageRecord, PostRecord, PostTagStatus, PostWithImages, PublicProfile } from './types.ts';
 import type { EventKind } from './types.ts';
 import { parseReportInput } from './report-input.ts';
+import { contentWatchFor } from './content-watch.ts';
 import { buildEventCards } from './event-card.ts';
 import type { EventCardView } from './event-card.ts';
 import { EVENT_KINDS, POST_REPORT_REASONS, toPublicProfile } from './types.ts';
@@ -292,7 +293,10 @@ export class PostService {
     });
     if (placePhotos > 1) throw validationError('Fotos inválidas', { images: 'Use só uma foto do local por post' });
     const tagIds = await this.validTags(actorId, input.tagUserIds);
+    const watch = contentWatchFor(this.deps);
+    const screening = await watch.screen(actorId, 'POST', [event?.title, caption], 'caption');
     await posts.create({ id: postId, authorId: actorId, caption, placeName, placeAddress, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventPrivate, eventExtras, archivedAt: null, editedAt: null, createdAt: clock.now(), venueId: venue?.id ?? null, placeVenueId: placeVenue?.id ?? null, linkedEventId: linkedEvent?.id ?? null, originGroupId: community?.id ?? null }, images);
+    await watch.record(screening, { contentId: postId, postId });
     if (tagIds.length > 0) {
       await posts.createTags(postId, tagIds, clock.now());
       // Marcar alguém no evento já é convidar: aparece como convidado e abre o evento (mesmo privado).
@@ -404,8 +408,11 @@ export class PostService {
       const venue = await this.deps.places.findVenue(post.venueId);
       if (venue && (await canManageVenue(this.deps.places, viewerId, venue))) asVenue = venue.id;
     }
+    const watch = contentWatchFor(this.deps);
+    const screening = await watch.screen(viewerId, 'POST_COMMENT', [text], 'body');
     const record: PostCommentRecord = { id: this.deps.ids.next(), postId: post.id, authorId: viewerId, body: text, createdAt: this.deps.clock.now(), venueId: asVenue, gifId: gif?.id ?? null, gifUrl: gif?.url ?? null, parentId: replied ? (replied.parentId ?? replied.id) : null };
     await this.deps.posts.addComment(record);
+    await watch.record(screening, { contentId: record.id, postId: post.id });
     const me = await this.deps.users.findProfileById(viewerId);
     const mentioned = await this.notifyMentions(viewerId, me?.username ?? 'Alguém', post, record.id, text);
     if (replied && replied.authorId !== viewerId && !mentioned.has(replied.authorId)) {
@@ -559,6 +566,10 @@ export class PostService {
     const eventPrivate = event === null ? false : rawPrivate === undefined || asAdmin ? undefined : this.parsePrivate(input.event);
     // Convidados novos: conferidos antes de salvar, para um erro não deixar a edição pela metade.
     const inviteIds = event === null ? [] : await this.validTags(actorId, input.inviteUserIds, 'inviteUserIds');
+    // Filtro de palavras: só o texto que mudou (legenda ou nome do evento).
+    const watch = contentWatchFor(this.deps);
+    const changedTitle = event !== null && event.title !== post.eventTitle ? event.title : null;
+    const screening = await watch.screen(actorId, 'POST', [changedTitle, caption !== post.caption ? caption : null], 'caption');
     const patch: PostPatch = { caption, placeName, placeAddress, placeVenueId, linkedEventId, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventExtras, ...(eventPrivate === undefined ? {} : { eventPrivate }), editedAt: this.deps.clock.now() };
     // Data de um evento que já tinha data: `event.postponed` diz se a mudança é um adiamento (ver event-changes.ts).
     let change: EventChange | null = null;
@@ -573,6 +584,7 @@ export class PostService {
       Object.assign(patch, { eventPostponedAt: null, eventPostponedFrom: null });
     }
     if (!(await this.deps.posts.update(post.id, post.authorId, patch))) throw notFound('Post não encontrado');
+    await watch.record(screening, { contentId: post.id, postId: post.id });
     if (event) {
       if (change) await notifyEventChange(this.deps, { ref: { source: 'USER', id: post.id }, title: event.title, ownerId: post.authorId, actorId, change });
       await this.syncPollTitle(post.id, event.title);

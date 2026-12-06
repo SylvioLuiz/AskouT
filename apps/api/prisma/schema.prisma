@@ -268,6 +268,7 @@ model User {
   feedReportsMade      FeedReport[]          @relation("FeedReportsMade")
   feedReportsReceived  FeedReport[]          @relation("FeedReportsReceived")
   reportReplies        ReportReply[]         @relation("ReportReplies")
+  contentAlerts        ContentAlert[]        @relation("ContentAlertAuthor")
   postTags          PostTag[]
   eventInvitesReceived EventInvite[] @relation("EventInvitesReceived")
   eventInvitesSent     EventInvite[] @relation("EventInvitesSent")
@@ -2397,4 +2398,29 @@ model ReportReply {
 
   @@unique([reportType, reportId])
   @@index([reporterId, seenAt])
+}
+
+/// Alerta automático do filtro de palavras da gestão: texto de post, comentário ou feed com uma palavra da lista.
+/// Guarda um retrato do texto (o conteúdo pode ter sido bloqueado ou apagado depois).
+model ContentAlert {
+  id           String    @id @default(uuid()) @db.Uuid
+  /// POST | POST_COMMENT | FEED_POST | FEED_COMMENT
+  kind         String
+  /// O conteúdo publicado. Nulo quando foi bloqueado.
+  contentId    String?   @db.Uuid
+  /// Post do comentário (ou o próprio post).
+  postId       String?   @db.Uuid
+  authorId     String    @db.Uuid
+  text         String
+  terms        String[]
+  blocked      Boolean   @default(false)
+  createdAt    DateTime  @default(now())
+  reviewedAt   DateTime?
+  reviewedById String?   @db.Uuid
+
+  author User @relation("ContentAlertAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([reviewedAt, createdAt])
+  @@index([createdAt])
+  @@index([authorId])
 }

@@ -2,6 +2,7 @@ export const ROUTES = [
   { path: '/', label: 'Painel' },
   { path: '/pedidos', label: 'Pedidos de donos' },
   { path: '/denuncias', label: 'Denúncias' },
+  { path: '/filtro-palavras', label: 'Filtro de palavras' },
   { path: '/pessoas', label: 'Pessoas' },
   { path: '/locais', label: 'Locais' },
   { path: '/eventos', label: 'Eventos' },
@@ -32,7 +33,7 @@ export const MENU_TOP: readonly RoutePath[] = ['/'];
 
 export const MENU_GROUPS: readonly { id: string; label: string; items: readonly RoutePath[] }[] = [
   { id: 'pessoas', label: 'Pessoas', items: ['/pessoas', '/convites'] },
-  { id: 'moderacao', label: 'Moderação', items: ['/denuncias'] },
+  { id: 'moderacao', label: 'Moderação', items: ['/denuncias', '/filtro-palavras'] },
   { id: 'conteudo', label: 'Conteúdo', items: ['/posts', '/feed', '/gostos'] },
   { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/pedidos', '/eventos', '/config-eventos', '/hunter'] },
   { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes'] },
