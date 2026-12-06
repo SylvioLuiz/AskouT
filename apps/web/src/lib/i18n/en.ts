@@ -4047,6 +4047,7 @@ export const EN: Readonly<Record<string, string>> = {
   "{name} recebe um aviso e responde no chat. Quando aceitar, o lugar vira o ponto de encontro de vocês.": "{name} gets a notification and replies in the chat. Once accepted, it becomes your meeting point.",
   "Voltar ao chat": "Back to chat",
   "Mandar outro": "Send another",
+  "Mandar outra sugestão": "Send another suggestion",
   "Escolha um lugar e mande para {name}. {name} aceita ou sugere outro no chat.": "Pick a place and send it to {name}. {name} accepts or suggests another in the chat.",
   "Já tem um lugar em mente?": "Already have a place in mind?",
   "Nome do bar, restaurante, parque…": "Name of the bar, restaurant, park…",
