@@ -286,7 +286,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Conferi os primeiros {CONTACTS_MAX} contatos.": "Revisé los primeros {CONTACTS_MAX} contactos.",
   "Configuração": "Configuración",
   "Confira a conexão e tente de novo. Os locais e eventos continuam na lista do Explorar.": "Revisa tu conexión e inténtalo de nuevo. Los lugares y eventos siguen en la lista de Explorar.",
-  "Confira o que digitou ou aumente o raio. Locais de fora só aparecem com a sua localização liberada.": "Revisa lo que escribiste o aumenta el radio. Los lugares externos solo aparecen con tu ubicación permitida.",
+  "Confira o que digitou ou aumente o raio.": "Revisa lo que escribiste o aumenta el radio.",
   "Confirmar e entrar": "Confirmar y entrar",
   "Confirmar presença": "Confirmar asistencia",
   "Confirmar presença mesmo assim": "Confirmar asistencia de todos modos",

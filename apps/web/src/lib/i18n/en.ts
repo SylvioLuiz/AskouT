@@ -309,7 +309,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Conferi os primeiros {CONTACTS_MAX} contatos.": "Checked the first {CONTACTS_MAX} contacts.",
   "Configuração": "Setup",
   "Confira a conexão e tente de novo. Os locais e eventos continuam na lista do Explorar.": "Check your connection and try again. Places and events are still in the Explore list.",
-  "Confira o que digitou ou aumente o raio. Locais de fora só aparecem com a sua localização liberada.": "Check what you typed or increase the radius. Outside places only appear with your location allowed.",
+  "Confira o que digitou ou aumente o raio.": "Check what you typed or increase the radius.",
   "Confirmado": "Confirmed",
   "Confirmados": "Confirmed",
   "Confirmando {proposedDate}": "Confirming {proposedDate}",

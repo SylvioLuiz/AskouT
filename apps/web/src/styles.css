@@ -3409,6 +3409,19 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
   border-radius: var(--radius-panel);
 }
 
+/* O cartão inteiro abre a página do local (os botões de dentro seguem com a ação deles). */
+.placerow--tap { cursor: pointer; }
+.placerow--tap:active { background: var(--surface-2, var(--surface)); }
+.placerow__open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
 .placerow__name {
   margin: 8px 0 2px;
   font-family: var(--font-display);

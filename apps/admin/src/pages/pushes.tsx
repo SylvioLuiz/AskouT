@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { formatDateTime } from '../labels.ts';
 import { PersonLink } from '../record.tsx';
-import type { AdminPushItem, PushPlatform, UserRow } from '../types.ts';
+import type { AdminPushItem, GeocodeHit, PushArea, PushAudience, PushPlatform, PushPreview, UserRow } from '../types.ts';
 import { Badge, Loadable, Modal, PageHead, RecordCount } from '../ui.tsx';
 
 const TITLE_MAX = 80;
@@ -156,14 +156,238 @@ function Choice<T extends string>({ label, options, value, onChange }: { label: 
   );
 }
 
+const areaKey = (a: PushArea) => (a.kind === 'RADIUS' ? `R:${a.lat},${a.lng},${a.radiusKm}` : `${a.kind}:${a.code}`);
+
+/** Escolher áreas: cidades e estados pelo nome, ou um raio em volta de um endereço. Junta tudo em chips. */
+function AreaPicker({ value, onChange }: { value: PushArea[]; onChange: (next: PushArea[]) => void }) {
+  const [mode, setMode] = useState<'PLACE' | 'RADIUS'>('PLACE');
+  const [q, setQ] = useState('');
+  const [hits, setHits] = useState<Extract<PushArea, { kind: 'CITY' | 'STATE' }>[]>([]);
+  const [address, setAddress] = useState('');
+  const [centers, setCenters] = useState<GeocodeHit[]>();
+  const [center, setCenter] = useState<GeocodeHit>();
+  const [radiusKm, setRadiusKm] = useState('5');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  useEffect(() => {
+    const term = q.trim();
+    if (term.length < 2) {
+      setHits([]);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      api.pushAreas(term).then((r) => setHits(r.items), () => setHits([]));
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+  const chosen = new Set(value.map(areaKey));
+  const add = (a: PushArea) => {
+    if (!chosen.has(areaKey(a))) onChange([...value, a]);
+  };
+  const findCenter = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    setCenters(undefined);
+    setCenter(undefined);
+    try {
+      const typed = /^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/.exec(address);
+      if (typed) {
+        const hit: GeocodeHit = { name: address.trim(), address: null, lat: Number(typed[1]), lng: Number(typed[2]), source: 'FREE' };
+        setCenters([hit]);
+        setCenter(hit);
+        return;
+      }
+      const { items, googlePaused } = await api.geocode(address.trim());
+      setCenters(items);
+      if (items.length === 1) setCenter(items[0]);
+      if (items.length === 0) setProblem(googlePaused ? 'Não achamos esse endereço no mapa gratuito, e a busca do Google atingiu o limite de hoje. Tente outro texto ou digite "latitude, longitude".' : 'Não achamos esse endereço. Tente outro texto ou digite "latitude, longitude".');
+    } catch (e) {
+      setProblem(e instanceof Error ? e.message : 'Não foi possível buscar agora.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  const km = Number(radiusKm.replace(',', '.'));
+  const kmOk = Number.isFinite(km) && km >= 0.5 && km <= 300;
+  return (
+    <div className="pushpick">
+      {value.length > 0 ? (
+        <ul className="pushpick__chips">
+          {value.map((a) => (
+            <li key={areaKey(a)}>
+              <span>{a.kind === 'RADIUS' ? `${String(a.radiusKm).replace('.', ',')} km de ${a.label}` : a.label}</span>
+              <button type="button" className="btn btn--small" aria-label={`Tirar ${a.label}`} onClick={() => onChange(value.filter((x) => areaKey(x) !== areaKey(a)))}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <Choice label="Tipo de área" value={mode} onChange={setMode} options={[{ value: 'PLACE', label: 'Cidade ou estado' }, { value: 'RADIUS', label: 'Raio em volta de um ponto' }] as const} />
+      {mode === 'PLACE' ? (
+        <>
+          <input className="search" type="search" placeholder="Ex.: Campinas, Santos, São Paulo (estado)" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar cidade ou estado" />
+          {hits.length > 0 ? (
+            <ul className="pushpick__list">
+              {hits.map((h) => (
+                <li key={areaKey(h)}>
+                  <button type="button" disabled={chosen.has(areaKey(h))} onClick={() => add(h)}>
+                    <strong>
+                      {chosen.has(areaKey(h)) ? '✓ ' : '+ '}
+                      {h.label}
+                    </strong>
+                    <span className="muted small">{h.kind === 'STATE' ? 'Estado inteiro' : 'Município'}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </>
+      ) : (
+        <>
+          <div className="pushradius">
+            <input
+              className="search"
+              type="search"
+              placeholder="Endereço, bairro, local ou latitude, longitude"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  if (address.trim().length >= 3) void findCenter();
+                }
+              }}
+              aria-label="Centro do raio"
+            />
+            <button type="button" className="btn btn--small" onClick={() => void findCenter()} disabled={busy || address.trim().length < 3} aria-busy={busy || undefined}>
+              <span>Buscar</span>
+            </button>
+          </div>
+          {centers && centers.length > 1 ? (
+            <ul className="pushpick__list" aria-label="Pontos encontrados">
+              {centers.map((h) => (
+                <li key={`${h.lat},${h.lng}`}>
+                  <button type="button" aria-pressed={center === h} onClick={() => setCenter(h)}>
+                    <strong>
+                      {center === h ? '✓ ' : ''}
+                      {h.name}
+                    </strong>
+                    {h.address ? <span className="muted small">{h.address}</span> : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {problem ? <span className="small alert" role="alert">{problem}</span> : null}
+          {center ? (
+            <div className="pushradius">
+              <span className="small">
+                Centro: <strong>{center.name}</strong>{' '}
+                <a href={`https://www.google.com/maps?q=${center.lat},${center.lng}`} target="_blank" rel="noopener noreferrer">
+                  ver no mapa
+                </a>
+              </span>
+              <label className="small">
+                Raio{' '}
+                <input className="pushform__input pushradius__km" inputMode="decimal" value={radiusKm} onChange={(e) => setRadiusKm(e.target.value)} aria-label="Raio em km" /> km
+              </label>
+              <button
+                type="button"
+                className="btn btn--small btn--primary"
+                disabled={!kmOk}
+                onClick={() => {
+                  add({ kind: 'RADIUS', lat: center.lat, lng: center.lng, radiusKm: km, label: center.name });
+                  setCenter(undefined);
+                  setCenters(undefined);
+                  setAddress('');
+                }}
+              >
+                Adicionar raio
+              </button>
+            </div>
+          ) : null}
+          {!kmOk && center ? <span className="muted small">O raio vai de 0,5 a 300 km.</span> : null}
+        </>
+      )}
+      <p className="muted small">Entra quem salvou “Minha região” no app (posição aproximada, de cerca de 1 km). Quem não salvou não aparece aqui.</p>
+    </div>
+  );
+}
+
+/** Para quem vai, antes de mandar: contagem e lista. Confirmar manda (ou agenda). */
+function PushReview({ preview, audience, when, busy, error, onBack, onConfirm }: { preview: PushPreview; audience: PushAudience; when: 'now' | 'later'; busy: boolean; error: string | undefined; onBack: () => void; onConfirm: () => void }) {
+  const nobody = preview.withApp === 0;
+  const plural = (n: number, one: string, many: string) => `${n.toLocaleString('pt-BR')} ${n === 1 ? one : many}`;
+  return (
+    <Modal title="Quem vai receber" onClose={onBack} wide>
+      <div className="pushreview__totals">
+        <div>
+          <strong>{preview.withApp.toLocaleString('pt-BR')}</strong>
+          <span className="muted small">{preview.withApp === 1 ? 'pessoa recebe' : 'pessoas recebem'}</span>
+        </div>
+        <div>
+          <strong>{preview.devices.toLocaleString('pt-BR')}</strong>
+          <span className="muted small">{preview.devices === 1 ? 'aparelho' : 'aparelhos'}</span>
+        </div>
+        {audience !== 'ALL' ? (
+          <div>
+            <strong>{(preview.people - preview.withApp).toLocaleString('pt-BR')}</strong>
+            <span className="muted small">sem o app nesses sistemas (não recebem)</span>
+          </div>
+        ) : null}
+      </div>
+      {preview.truncated ? <p className="notice notice--warn">Área muito grande: lemos as primeiras 50 mil regiões salvas, então pode ter mais gente do que o número acima.</p> : null}
+      {nobody ? <p className="notice notice--bad">Ninguém nesse público tem o app nos aparelhos escolhidos. Ajuste para quem vai ou os aparelhos.</p> : null}
+      {preview.items.length > 0 ? (
+        <div className="pushreview__list">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Pessoa</th>
+                {audience === 'AREA' ? <th>Região</th> : null}
+                <th>Aparelhos</th>
+              </tr>
+            </thead>
+            <tbody>
+              {preview.items.map((p) => (
+                <tr key={p.id}>
+                  <td>
+                    <PersonLink id={p.id} username={p.username} /> <span className="muted small">{p.displayName}</span>
+                  </td>
+                  {audience === 'AREA' ? <td>{p.place ?? <span className="muted">—</span>}</td> : null}
+                  <td>{p.platforms.length > 0 ? p.platforms.map((x) => PLATFORM[x]).join(' e ') : <span className="muted">sem o app</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {preview.items.length < preview.people ? <p className="muted small">Mostrando {plural(preview.items.length, 'pessoa', 'pessoas')} de {preview.people.toLocaleString('pt-BR')}, primeiro quem tem o app.</p> : null}
+      {audience === 'AREA' && when === 'later' ? <p className="muted small">A lista fica guardada agora: quem salvar a região na área depois de agendar não entra.</p> : null}
+      {error ? <p className="notice notice--bad">{error}</p> : null}
+      <div className="pushreview__actions">
+        <button type="button" className="btn" onClick={onBack} disabled={busy}>
+          Voltar e ajustar
+        </button>
+        <button type="button" className="btn btn--primary" onClick={onConfirm} disabled={busy || nobody} aria-busy={busy}>
+          <span>{when === 'now' ? `Confirmar e enviar para ${plural(preview.withApp, 'pessoa', 'pessoas')}` : `Confirmar agendamento (${plural(preview.withApp, 'pessoa', 'pessoas')})`}</span>
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 function NewPush({ onDone }: { onDone: () => void }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [dest, setDest] = useState<DestKey>('HOME');
   const [picked, setPicked] = useState<Picked | undefined>();
   const [otherUrl, setOtherUrl] = useState('/');
-  const [audience, setAudience] = useState<'ALL' | 'USERS'>('USERS');
+  const [audience, setAudience] = useState<PushAudience>('USERS');
   const [people, setPeople] = useState<Person[]>([]);
+  const [areas, setAreas] = useState<PushArea[]>([]);
+  const [review, setReview] = useState<PushPreview | undefined>();
   const [platforms, setPlatforms] = useState<PushPlatform[]>(['IOS', 'ANDROID']);
   const [when, setWhen] = useState<'now' | 'later'>('now');
   const [sendAt, setSendAt] = useState('');
@@ -181,22 +405,52 @@ function NewPush({ onDone }: { onDone: () => void }) {
     body.trim() === '' ? 'Escreva o texto.' :
     url === '' ? (dest === 'EVENT' ? 'Escolha o evento que a notificação abre.' : dest === 'VENUE' ? 'Escolha o local que a notificação abre.' : 'Escreva o caminho que a notificação abre.') :
     audience === 'USERS' && people.length === 0 ? 'Escolha pelo menos uma pessoa.' :
+    audience === 'AREA' && areas.length === 0 ? 'Escolha pelo menos uma cidade, estado ou raio.' :
     platforms.length === 0 ? 'Escolha iPhone, Android ou os dois.' :
     when === 'later' && sendAt === '' ? 'Escolha a data e a hora do envio.' :
     undefined;
+
+  const target = {
+    audience,
+    userIds: audience === 'USERS' ? people.map((p) => p.id) : [],
+    areas: audience === 'AREA' ? areas.map((a) => (a.kind === 'RADIUS' ? a : { kind: a.kind, code: a.code, label: a.label })) : [],
+    platforms,
+  };
+
+  const failed = (failure: unknown, fallback: string) => {
+    if (failure instanceof ApiError) {
+      setError(failure.message);
+      setProblems(failure.fields ?? {});
+    } else setError(fallback);
+  };
+
+  const closeReview = useCallback(() => {
+    setReview(undefined);
+    setError(undefined);
+  }, []);
+
+  async function showPreview() {
+    setBusy(true);
+    setError(undefined);
+    setProblems({});
+    try {
+      setReview(await api.previewPush(target));
+    } catch (failure) {
+      failed(failure, 'Não foi possível montar a prévia.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   async function submit() {
     setBusy(true);
     setError(undefined);
     setProblems({});
     try {
-      await api.schedulePush({ title, body, url, audience, userIds: audience === 'USERS' ? people.map((p) => p.id) : [], platforms, ...(when === 'later' && sendAt ? { sendAt: new Date(sendAt).toISOString() } : {}) });
+      await api.schedulePush({ title, body, url, ...target, ...(when === 'later' && sendAt ? { sendAt: new Date(sendAt).toISOString() } : {}) });
       onDone();
     } catch (failure) {
-      if (failure instanceof ApiError) {
-        setError(failure.message);
-        setProblems(failure.fields ?? {});
-      } else setError('Não foi possível agendar.');
+      failed(failure, 'Não foi possível agendar.');
     } finally {
       setBusy(false);
     }
@@ -207,9 +461,8 @@ function NewPush({ onDone }: { onDone: () => void }) {
       className="pushform"
       onSubmit={(e) => {
         e.preventDefault();
-        if (missing) return;
-        if (everyone && !window.confirm('Mandar para todo mundo que tem o app nos aparelhos escolhidos?')) return;
-        void submit();
+        if (missing || busy) return;
+        void showPreview();
       }}
     >
       <div className="pushform__main">
@@ -256,9 +509,9 @@ function NewPush({ onDone }: { onDone: () => void }) {
 
         <section className="pushform__step">
           <h3>3. Para quem</h3>
-          <Choice label="Para quem" value={audience} onChange={setAudience} options={[{ value: 'USERS', label: 'Pessoas escolhidas' }, { value: 'ALL', label: 'Todo mundo com o app' }] as const} />
-          {audience === 'USERS' ? <PeoplePicker value={people} onChange={setPeople} /> : <p className="muted small">Vai para todas as pessoas com o app instalado e avisos ligados.</p>}
-          {problems.userIds || problems.audience ? <span className="muted small">{problems.userIds ?? problems.audience}</span> : null}
+          <Choice label="Para quem" value={audience} onChange={setAudience} options={[{ value: 'USERS', label: 'Pessoas escolhidas' }, { value: 'AREA', label: 'Por localização' }, { value: 'ALL', label: 'Todo mundo com o app' }] as const} />
+          {audience === 'USERS' ? <PeoplePicker value={people} onChange={setPeople} /> : audience === 'AREA' ? <AreaPicker value={areas} onChange={setAreas} /> : <p className="muted small">Vai para todas as pessoas com o app instalado e avisos ligados.</p>}
+          {problems.userIds || problems.areas || problems.audience ? <span className="muted small">{problems.userIds ?? problems.areas ?? problems.audience}</span> : null}
           <span className="pushform__label">Aparelhos</span>
           <div className="seg" role="group" aria-label="Aparelhos">
             {(['IOS', 'ANDROID'] as const).map((p) => (
@@ -288,16 +541,41 @@ function NewPush({ onDone }: { onDone: () => void }) {
         </div>
         <ul className="pushform__summary">
           <li>Abre: {dest === 'EVENT' || dest === 'VENUE' ? (picked?.label ?? '—') : dest === 'OTHER' ? url || '—' : destLabel}</li>
-          <li>Para: {everyone ? 'todo mundo' : people.length === 0 ? '—' : people.length === 1 ? `@${people[0]!.username}` : `${people.length} pessoas`}</li>
+          <li>
+            Para:{' '}
+            {everyone
+              ? 'todo mundo'
+              : audience === 'AREA'
+                ? areas.length === 0
+                  ? '—'
+                  : areas.map((a) => (a.kind === 'RADIUS' ? `${String(a.radiusKm).replace('.', ',')} km de ${a.label}` : a.label)).join(' · ')
+                : people.length === 0
+                  ? '—'
+                  : people.length === 1
+                    ? `@${people[0]!.username}`
+                    : `${people.length} pessoas`}
+          </li>
           <li>Aparelhos: {platforms.length === 0 ? '—' : platforms.map((p) => PLATFORM[p]).join(' e ')}</li>
           <li>Quando: {when === 'now' ? 'agora' : sendAt ? formatDateTime(new Date(sendAt).toISOString()) : '—'}</li>
         </ul>
-        {error ? <p className="notice notice--bad">{error}</p> : null}
+        {error && !review ? <p className="notice notice--bad">{error}</p> : null}
         {missing ? <p className="muted small">{missing}</p> : null}
-        <button type="submit" className="btn btn--primary pushform__send" aria-busy={busy} disabled={busy || missing !== undefined}>
-          <span>{when === 'now' ? 'Enviar agora' : 'Agendar'}</span>
+        <button type="submit" className="btn btn--primary pushform__send" aria-busy={busy && !review} disabled={busy || missing !== undefined}>
+          <span>Ver quem vai receber</span>
         </button>
+        <span className="muted small">Antes de {when === 'now' ? 'enviar' : 'agendar'}, mostramos a lista de quem recebe para você confirmar.</span>
       </aside>
+      {review ? (
+        <PushReview
+          preview={review}
+          audience={audience}
+          when={when}
+          busy={busy}
+          error={error}
+          onBack={closeReview}
+          onConfirm={() => void submit()}
+        />
+      ) : null}
     </form>
   );
 }
@@ -321,7 +599,8 @@ function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
         {(d) => (
           <>
             <p>
-              <Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge> {d.platforms.map((p) => PLATFORM[p]).join(' e ')} · {d.audience === 'ALL' ? 'todo mundo' : `${d.users.length} ${d.users.length === 1 ? 'pessoa' : 'pessoas'}`}
+              <Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge> {d.platforms.map((p) => PLATFORM[p]).join(' e ')} · {d.audience === 'ALL' ? 'todo mundo' : `${d.recipients ?? d.users.length} ${(d.recipients ?? d.users.length) === 1 ? 'pessoa' : 'pessoas'}`}
+              {d.audience === 'AREA' && d.areaLabel ? ` em ${d.areaLabel}` : ''}
             </p>
             <h3>{d.title}</h3>
             <p>{d.body}</p>
@@ -376,7 +655,7 @@ function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
   );
 }
 
-/** Agendador de notificações: criar (agora ou numa hora marcada), para todos ou para pessoas, e ver a entrega por aparelho. */
+/** Agendador de notificações: criar (agora ou numa hora marcada), para todos, para pessoas ou por localização, conferir a prévia de quem recebe, e ver a entrega por aparelho. */
 export function PushesPage() {
   const list = useAsync(() => api.pushes(), []);
   const [creating, setCreating] = useState(false);
@@ -390,7 +669,7 @@ export function PushesPage() {
   }, [pending, list.reload]);
   return (
     <>
-      <PageHead title="Notificações" hint="Manda um aviso no celular (iPhone e/ou Android) para uma pessoa, várias ou todo mundo, agora ou numa hora marcada. Depois do envio, veja para quem e em qual aparelho chegou.">
+      <PageHead title="Notificações" hint="Manda um aviso no celular (iPhone e/ou Android) para uma pessoa, várias, por cidade, estado ou raio, ou todo mundo, agora ou numa hora marcada. Antes de mandar, mostra a lista de quem recebe. Depois do envio, veja para quem e em qual aparelho chegou.">
         <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
           Nova notificação
         </button>
@@ -416,7 +695,7 @@ export function PushesPage() {
                     <div className="muted small">{p.body}</div>
                   </td>
                   <td>
-                    {p.audience === 'ALL' ? 'Todo mundo' : p.users.map((u) => `@${u.username}`).join(', ')}
+                    {p.audience === 'ALL' ? 'Todo mundo' : p.audience === 'AREA' ? `${p.areaLabel ?? 'Por localização'} (${p.recipients ?? 0} ${p.recipients === 1 ? 'pessoa' : 'pessoas'} na área)` : p.users.map((u) => `@${u.username}`).join(', ')}
                     <div className="muted small">{p.platforms.map((x) => PLATFORM[x]).join(' e ')}</div>
                   </td>
                   <td>

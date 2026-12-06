@@ -850,9 +850,11 @@ model AdminPush {
   title       String
   body        String
   url         String
-  /// ALL (todo mundo com o app) ou USERS (só `userIds`).
+  /// ALL (todo mundo com o app), USERS (só `userIds`) ou AREA (quem salvou a região nas áreas; `userIds` congelado ao agendar).
   audience    String
   userIds     String[]  @db.Uuid
+  /// Só em AREA: as áreas escolhidas, em texto.
+  areaLabel   String?
   /// IOS e/ou ANDROID.
   platforms   String[]
   sendAt      DateTime

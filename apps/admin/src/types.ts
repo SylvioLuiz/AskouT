@@ -728,13 +728,28 @@ export interface TopInviter {
 }
 
 export type PushPlatform = 'IOS' | 'ANDROID';
+export type PushAudience = 'ALL' | 'USERS' | 'AREA';
+/** Área da notificação por localização: município ou estado (IBGE), ou um círculo em volta de um ponto. */
+export type PushArea = { kind: 'CITY' | 'STATE'; code: string; label: string } | { kind: 'RADIUS'; lat: number; lng: number; radiusKm: number; label: string };
+export interface PushPreview {
+  audience: PushAudience;
+  people: number;
+  withApp: number;
+  devices: number;
+  truncated: boolean;
+  items: { id: string; username: string; displayName: string; platforms: PushPlatform[]; place: string | null }[];
+}
 export interface AdminPushItem {
   id: string;
   title: string;
   body: string;
   url: string;
-  audience: 'ALL' | 'USERS';
+  audience: PushAudience;
+  /** Só em USERS. */
   users: { id: string; username: string; displayName: string }[];
+  /** Quantas pessoas na lista (USERS e AREA); null em ALL. */
+  recipients: number | null;
+  areaLabel: string | null;
   platforms: PushPlatform[];
   sendAt: string;
   status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'CANCELED';
@@ -751,8 +766,9 @@ export interface AdminPushInput {
   title: string;
   body: string;
   url: string;
-  audience: 'ALL' | 'USERS';
+  audience: PushAudience;
   userIds: string[];
+  areas: PushArea[];
   platforms: PushPlatform[];
   sendAt?: string;
 }
