@@ -1,4 +1,5 @@
 import type { PostponedState } from './event-changes.ts';
+import type { LoginEventRepository } from './login-log.ts';
 import type { ReportInboxRepository } from './report-inbox.ts';
 import type { ContentAlertNotifier, ContentAlertRepository } from './content-watch.ts';
 import type { JudicialRepository } from './judicial.ts';
@@ -1203,6 +1204,55 @@ export interface AdminPushRepository {
   listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]>;
 }
 
+/** Aparelho que recebeu (ou não) uma notificação automática. */
+export type AutoPushPlatform = 'IOS' | 'ANDROID' | 'WEB';
+export interface AutoPushDelivery {
+  platform: AutoPushPlatform;
+  device: string | null;
+  /** Final do token do aparelho, para diferenciar dois aparelhos iguais da mesma pessoa. */
+  tokenTail: string;
+  result: PushResult;
+}
+
+/**
+ * SENT: chegou a todos os aparelhos; PARTIAL: a parte deles; FAILED: a nenhum; NO_DEVICE: a pessoa não tem aparelho
+ * com o aviso ligado (ou o envio não está configurado); MUTED: ela silenciou esse tipo (fica só no sino).
+ */
+export type AutoPushStatus = 'SENT' | 'PARTIAL' | 'FAILED' | 'NO_DEVICE' | 'MUTED';
+export const AUTO_PUSH_STATUSES: readonly AutoPushStatus[] = ['SENT', 'PARTIAL', 'FAILED', 'NO_DEVICE', 'MUTED'];
+
+/** Registro de uma notificação que o próprio sistema mandou (não a da gestão): para quem, o quê e em quais aparelhos. */
+export interface AutoPushRecord {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  url: string;
+  status: AutoPushStatus;
+  deliveries: AutoPushDelivery[];
+  createdAt: Date;
+}
+
+export interface AutoPushFilter {
+  userId?: string;
+  /** Trecho do título ou do texto (sem diferenciar maiúsculas). */
+  text?: string;
+  type?: string;
+  status?: AutoPushStatus;
+  from?: Date;
+  to?: Date;
+}
+
+export interface AutoPushRepository {
+  add(record: AutoPushRecord): Promise<void>;
+  /** Mais recentes primeiro. */
+  list(filter: AutoPushFilter, offset: number, limit: number): Promise<AutoPushRecord[]>;
+  count(filter: AutoPushFilter): Promise<number>;
+  /** Apaga os registros anteriores à data. Devolve quantos saíram. */
+  purgeBefore(at: Date): Promise<number>;
+}
+
 export interface PushMessage {
   title: string;
   body: string;
@@ -1610,6 +1660,10 @@ export interface CoreDeps {
   judicial?: JudicialRepository;
   /** Notificações da gestão (agendador). Sem isto, o agendador fica indisponível. */
   adminPushes?: AdminPushRepository;
+  /** Registro das notificações automáticas (as que o sistema manda sozinho). Sem isto, nada é registrado. */
+  autoPushes?: AutoPushRepository;
+  /** Registro de logins (último login, quantos e o aparelho, em Pessoas na gestão). Sem isto, nada é registrado. */
+  logins?: LoginEventRepository;
   /** Municípios e estados (IBGE) para a notificação por localização. Sem isto, só dá para usar raio. */
   areas?: AreaCatalog;
   /** Reels do perfil dos locais. Sem isto, o local não tem reels próprios (só os dos álbuns). */

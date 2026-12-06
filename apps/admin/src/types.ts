@@ -76,6 +76,49 @@ export interface UserRow {
   birthDate: string | null;
   /** Contas Google/Apple ligadas; vazio = só e-mail e senha. */
   loginProviders: ('GOOGLE' | 'APPLE')[];
+  /** Logins registrados: quantos, o último e o aparelho dele. */
+  logins?: UserLogins;
+}
+
+export interface UserLogins {
+  count: number;
+  lastAt: string | null;
+  lastDevice: string | null;
+  lastMethod: string | null;
+  lastSurface: 'APP' | 'ADMIN' | null;
+}
+
+export interface UserLoginItem {
+  at: string;
+  method: string;
+  surface: 'APP' | 'ADMIN';
+  device: string;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export type AutoPushStatus = 'SENT' | 'PARTIAL' | 'FAILED' | 'NO_DEVICE' | 'MUTED';
+
+/** Notificação que o próprio sistema mandou: para quem, a situação e os aparelhos. */
+export interface AutoPushRow {
+  id: string;
+  user: { id: string; username: string; displayName: string } | null;
+  type: string;
+  title: string;
+  body: string;
+  url: string;
+  status: AutoPushStatus;
+  deliveries: { platform: 'IOS' | 'ANDROID' | 'WEB'; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED' }[];
+  createdAt: string;
+}
+
+export interface AutoPushFilter {
+  q?: string;
+  userId?: string;
+  type?: string;
+  status?: AutoPushStatus;
+  from?: string;
+  to?: string;
 }
 
 /** Números de uma pessoa para moderar e gerenciar (datas em ISO). Nada do conteúdo das mensagens. */
@@ -144,6 +187,8 @@ export interface UserDetail {
   createdAt: string;
   birthDate: string | null;
   extra: UserExtras | null;
+  /** Ausente em servidor antigo. */
+  logins?: UserLogins & { recent: UserLoginItem[] };
 }
 
 export interface UserExtras {

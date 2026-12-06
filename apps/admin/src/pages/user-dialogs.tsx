@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiError, api, avatarSrc } from '../api.ts';
 import { useAsync, useDebounced, useMeId } from '../hooks.ts';
 import type { ReactNode } from 'react';
-import { CLAIM_LABEL, STATUS_LABEL, formatBirthDate, formatCents, formatDate, formatDateTime, plural } from '../labels.ts';
+import { CLAIM_LABEL, LOGIN_METHOD_LABEL, STATUS_LABEL, formatBirthDate, formatCents, formatDate, formatDateTime, plural } from '../labels.ts';
 import type { PersonRef, UserActivityItem, UserDetail as UserDetailData, UserRow, UserStats as UserStatsData } from '../types.ts';
 import { Badge, Modal } from '../ui.tsx';
 import type { ActionSpec } from '../ui.tsx';
@@ -179,6 +179,42 @@ function UserRecord({ u, onClose, reload }: { u: UserDetailData; onClose: () => 
         { label: 'Atualizada em', value: x ? formatDateTime(x.updatedAt) : null },
         { label: 'ID', value: <Mono>{u.id}</Mono> },
       ],
+    },
+    {
+      title: 'Logins',
+      count: u.logins?.count ?? 0,
+      hidden: !u.logins,
+      fields: [
+        { label: 'Último login', value: u.logins?.lastAt ? formatDateTime(u.logins.lastAt) : 'Nenhum registrado' },
+        { label: 'Aparelho do último login', value: u.logins?.lastDevice ?? null },
+        { label: 'Como entrou', value: u.logins?.lastMethod ? `${LOGIN_METHOD_LABEL[u.logins.lastMethod] ?? u.logins.lastMethod}${u.logins.lastSurface === 'ADMIN' ? ' · na gestão' : ''}` : null },
+        { label: 'Total de logins', value: u.logins?.count ?? 0, hint: 'Contados desde que o registro de logins começou.' },
+      ],
+      children:
+        u.logins && u.logins.recent.length > 0 ? (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Quando</th>
+                <th>Aparelho</th>
+                <th>Como</th>
+                <th>Onde</th>
+                <th>IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {u.logins.recent.map((l, i) => (
+                <tr key={i}>
+                  <td>{formatDateTime(l.at)}</td>
+                  <td title={l.userAgent ?? undefined}>{l.device}</td>
+                  <td>{LOGIN_METHOD_LABEL[l.method] ?? l.method}</td>
+                  <td>{l.surface === 'ADMIN' ? 'Gestão' : 'App'}</td>
+                  <td>{l.ip ? <Mono>{l.ip}</Mono> : <span className="muted">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null,
     },
     {
       title: 'Configurações',

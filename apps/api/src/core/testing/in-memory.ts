@@ -65,7 +65,8 @@ import type {
   IdentityRepository,
   IdentityVerifier,
   UserRepository,
-  EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository } from '../ports.ts';
+  EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository, AutoPushFilter, AutoPushRecord, AutoPushRepository } from '../ports.ts';
+import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
 import { compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
@@ -4599,5 +4600,59 @@ export class InMemoryEventShoppingRepository implements EventShoppingRepository 
     const data = this.files.get(id);
     if (!e || !data || e.mime === null || e.fileName === null) return undefined;
     return { mime: e.mime, name: e.fileName, data: new Uint8Array(data) };
+  }
+}
+
+export class InMemoryAutoPushRepository implements AutoPushRepository {
+  readonly rows: AutoPushRecord[] = [];
+
+  async add(record: AutoPushRecord): Promise<void> {
+    this.rows.push({ ...record, deliveries: record.deliveries.map((d) => ({ ...d })) });
+  }
+
+  private matching(f: AutoPushFilter): AutoPushRecord[] {
+    const text = f.text?.toLowerCase();
+    return this.rows
+      .filter((r) => (!f.userId || r.userId === f.userId) && (!f.type || r.type === f.type) && (!f.status || r.status === f.status))
+      .filter((r) => (!f.from || r.createdAt >= f.from) && (!f.to || r.createdAt < f.to))
+      .filter((r) => !text || r.title.toLowerCase().includes(text) || r.body.toLowerCase().includes(text))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+  }
+
+  async list(filter: AutoPushFilter, offset: number, limit: number): Promise<AutoPushRecord[]> {
+    return this.matching(filter).slice(offset, offset + limit);
+  }
+
+  async count(filter: AutoPushFilter): Promise<number> {
+    return this.matching(filter).length;
+  }
+
+  async purgeBefore(at: Date): Promise<number> {
+    const before = this.rows.length;
+    for (let i = this.rows.length - 1; i >= 0; i--) if (this.rows[i]!.createdAt < at) this.rows.splice(i, 1);
+    return before - this.rows.length;
+  }
+}
+
+export class InMemoryLoginEventRepository implements LoginEventRepository {
+  readonly rows: LoginEventRecord[] = [];
+
+  async add(record: LoginEventRecord): Promise<void> {
+    this.rows.push({ ...record });
+  }
+
+  async summaries(userIds: string[]): Promise<Map<string, LoginSummary>> {
+    const out = new Map<string, LoginSummary>();
+    for (const id of new Set(userIds)) {
+      const mine = this.rows.filter((r) => r.userId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
+      if (mine.length === 0) continue;
+      const l = mine[0]!;
+      out.set(id, { count: mine.length, lastAt: l.at, lastDevice: l.device, lastMethod: l.method, lastSurface: l.surface });
+    }
+    return out;
+  }
+
+  async recent(userId: string, limit: number): Promise<LoginEventRecord[]> {
+    return this.rows.filter((r) => r.userId === userId).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
   }
 }

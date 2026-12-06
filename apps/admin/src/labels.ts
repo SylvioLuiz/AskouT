@@ -242,3 +242,49 @@ export function formatCents(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) return '—';
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
+
+/** Tipo da notificação automática, como aparece na gestão. */
+export const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
+  MESSAGE: 'Mensagem',
+  MEETUP_INVITE: 'Convite para encontro',
+  MEETUP_ACCEPTED: 'Encontro aceito',
+  MEETUP_CANCELLED: 'Encontro cancelado',
+  GROUP_REMOVED: 'Saiu do grupo',
+  FOLLOW_REQUEST: 'Pedido para seguir',
+  FOLLOW_ACCEPTED: 'Pedido aceito',
+  FOLLOW_NEW: 'Novo seguidor',
+  FLASH_INVITE: 'NOW',
+  POST_TAG: 'Marcação em post',
+  POST_LIKE: 'Curtida',
+  POST_COMMENT: 'Comentário',
+  VENUE_CLAIM: 'Pedido de dono',
+  EVENT_REMINDER: 'Lembrete de evento',
+  VENUE_CALENDAR: 'Agenda do local',
+  VENUE_EVENT: 'Evento de local seguido',
+  FEED_PENDING: 'Feed: aguardando aprovação',
+  FEED_APPROVED: 'Feed: aprovado',
+  FEED_REJECTED: 'Feed: recusado',
+  FEED_COMMENT: 'Feed: comentário',
+  FEED_MENTION: 'Feed: menção',
+  FEED_REACTION: 'Feed: reação',
+  FEED_NOTICE: 'Feed: aviso',
+  FEED_NEW_POST: 'Feed: post novo',
+  VENUE_TEAM: 'Equipe do local',
+  ALBUM_SUMMARY: 'Álbum',
+  GUEST_LIST: 'Lista de convidados',
+  EVENT_ADMIN: 'Admin do evento',
+  EVENT_UPDATE: 'Evento alterado',
+  REPORT_REPLY: 'Resposta de denúncia',
+};
+
+/** Como a pessoa entrou. */
+export const LOGIN_METHOD_LABEL: Record<string, string> = {
+  PASSWORD: 'Senha',
+  GOOGLE: 'Google',
+  APPLE: 'Apple',
+  SOCIAL: 'Conta externa',
+  SMS: 'Código por SMS',
+  MFA: 'Senha + duas etapas',
+  SIGNUP: 'Cadastro',
+  PASSWORD_RESET: 'Nova senha',
+};

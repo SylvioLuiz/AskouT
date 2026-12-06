@@ -246,6 +246,8 @@ model User {
   storyHiddenFrom     StoryHidden[]   @relation("StoryHiddenOther")
   notifications Notification[]
   pushSubscriptions PushSubscription[]
+  autoPushes        AutoPush[]
+  loginEvents       LoginEvent[]
   postedEvents      PostedEvent[]
   postedUserEvents  PostedUserEvent[] @relation("UserPostedUserEvents")
   photo             ProfilePhoto?
@@ -890,6 +892,47 @@ model AdminPushDelivery {
   push AdminPush @relation(fields: [pushId], references: [id], onDelete: Cascade)
 
   @@index([pushId])
+}
+
+/// Notificação que o próprio sistema mandou (mensagem, convite, lembrete…): para quem, a situação e os aparelhos.
+/// Para a gestão (Notificações automáticas). Apagada depois de 90 dias (AutoPushPurge).
+model AutoPush {
+  id         String   @id @db.Uuid
+  userId     String   @db.Uuid
+  type       String
+  title      String
+  body       String
+  url        String
+  /// SENT, PARTIAL, FAILED, NO_DEVICE ou MUTED.
+  status     String
+  /// Um item por aparelho: `{platform: IOS|ANDROID|WEB, device, tokenTail, result: SENT|GONE|FAILED}`.
+  deliveries Json     @default("[]")
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+/// Um login que deu certo (app ou gestão), com o aparelho. A gestão mostra o último, quantos e o aparelho em Pessoas.
+model LoginEvent {
+  id        String   @id @db.Uuid
+  userId    String   @db.Uuid
+  at        DateTime @default(now())
+  /// PASSWORD, GOOGLE, APPLE, SOCIAL, SMS, MFA, SIGNUP ou PASSWORD_RESET.
+  method    String
+  /// APP ou ADMIN.
+  surface   String
+  ip        String?
+  userAgent String?
+  /// Aparelho em texto, tirado do user agent ("App · Android 14 · SM-S918B").
+  device    String
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, at])
 }
 
 // Cadastro aguardando o código enviado por e-mail. A conta (User + Profile) só nasce na confirmação.

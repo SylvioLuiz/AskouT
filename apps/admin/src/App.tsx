@@ -18,6 +18,7 @@ import { WordFilterPage } from './pages/word-filter.tsx';
 import { RetentionPage } from './pages/retention.tsx';
 import { ReferralsPage } from './pages/referrals.tsx';
 import { PushesPage } from './pages/pushes.tsx';
+import { AutoPushesPage } from './pages/auto-pushes.tsx';
 import { ReportsPage } from './pages/reports.tsx';
 import { UsersPage } from './pages/users.tsx';
 import { VenuesPage } from './pages/venues.tsx';
@@ -297,6 +298,8 @@ function Page({ route }: { route: RoutePath }) {
       return <ReferralsPage />;
     case '/notificacoes':
       return <PushesPage />;
+    case '/notificacoes-automaticas':
+      return <AutoPushesPage />;
     case '/pagamentos':
       return <PaymentsPage />;
     case '/hunter':

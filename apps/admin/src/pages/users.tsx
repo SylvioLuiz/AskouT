@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.ts';
 import { useAsync, useDebounced } from '../hooks.ts';
-import { STATUS_LABEL, formatBirthDate, formatDate } from '../labels.ts';
+import { STATUS_LABEL, formatBirthDate, formatDate, formatDateTime } from '../labels.ts';
 import type { UserRow, UserStatus } from '../types.ts';
 import { ActionDialog, Badge, Loadable, PageHead, Pager, SearchBox, SortTh } from '../ui.tsx';
 import { useSort } from '../sort.ts';
@@ -9,6 +9,10 @@ import type { ActionSpec } from '../ui.tsx';
 import { UserActivityDialog, reactivateAction, suspendAction } from './user-dialogs.tsx';
 import { useOpenRecord, useReloadOnChange } from '../record.tsx';
 import { PreservedAccountsDialog } from './judicial.tsx';
+
+/** "06/12/26 18:14": cabe na coluna sem quebrar. */
+const shortDateTime = (iso: string) =>
+  new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 
 type UserSort = 'username' | 'email' | 'status' | 'posts' | 'birthDate' | 'createdAt';
 
@@ -77,6 +81,7 @@ export function UsersPage() {
                   <SortTh label="E-mail" column="email" sort={sort} onSort={onSort} />
                   <SortTh label="Situação" column="status" sort={sort} onSort={onSort} />
                   <th>Login</th>
+                  <th>Último login</th>
                   <SortTh label="Posts" column="posts" sort={sort} onSort={onSort} first="desc" className="num" />
                   <th className="num">Denúncias</th>
                   <SortTh label="Nascimento" column="birthDate" sort={sort} onSort={onSort} first="desc" />
@@ -106,6 +111,17 @@ export function UsersPage() {
                             <Badge tone="info">{p === 'APPLE' ? 'Apple' : 'Google'}</Badge>{' '}
                           </span>
                         ))
+                      )}
+                    </td>
+                    <td>
+                      {u.logins?.lastAt ? (
+                        <>
+                          <div className="nowrap" title={formatDateTime(u.logins.lastAt)}>{shortDateTime(u.logins.lastAt)}</div>
+                          <div className="muted small nowrap">{u.logins.lastDevice}</div>
+                          <div className="muted small">{u.logins.count === 1 ? '1 login' : `${u.logins.count} logins`}</div>
+                        </>
+                      ) : (
+                        <span className="muted">—</span>
                       )}
                     </td>
                     <td className="num">{u.postsCount}</td>

@@ -213,6 +213,15 @@ export class AdminController {
     return this.core.adminPushes.cancel(actor, id);
   }
 
+  /**
+   * Notificações automáticas (as que o sistema manda sozinho): para quem, situação do envio e aparelhos.
+   * `?q=` (texto ou @usuário), `userId`, `type`, `status` (SENT, PARTIAL, FAILED, NO_DEVICE, MUTED), `from`/`to` (AAAA-MM-DD).
+   */
+  @Get('auto-pushes')
+  autoPushes(@CurrentActor() actor: Actor, @Query() q: { limit?: unknown; offset?: unknown; q?: unknown; userId?: unknown; type?: unknown; status?: unknown; from?: unknown; to?: unknown }) {
+    return this.core.autoPushes.list(actor, q);
+  }
+
   @Get('referrals/top')
   topInviters(@CurrentActor() actor: Actor, @Query() q: { limit?: unknown }) {
     const n = Number(q.limit);

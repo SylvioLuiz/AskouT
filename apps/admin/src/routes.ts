@@ -13,6 +13,7 @@ export const ROUTES = [
   { path: '/retencao', label: 'Retenção' },
   { path: '/convites', label: 'Convites' },
   { path: '/notificacoes', label: 'Notificações' },
+  { path: '/notificacoes-automaticas', label: 'Notificações automáticas' },
   { path: '/pagamentos', label: 'Pagamentos' },
   { path: '/hunter', label: 'Hunter' },
   { path: '/auditoria', label: 'Auditoria' },
@@ -36,7 +37,7 @@ export const MENU_GROUPS: readonly { id: string; label: string; items: readonly 
   { id: 'moderacao', label: 'Moderação', items: ['/denuncias', '/filtro-palavras'] },
   { id: 'conteudo', label: 'Conteúdo', items: ['/posts', '/feed', '/gostos'] },
   { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/pedidos', '/eventos', '/config-eventos', '/hunter'] },
-  { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes'] },
+  { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes', '/notificacoes-automaticas'] },
   { id: 'relatorios', label: 'Relatórios', items: ['/retencao', '/pagamentos'] },
   { id: 'sistema', label: 'Sistema', items: ['/auditoria'] },
 ];

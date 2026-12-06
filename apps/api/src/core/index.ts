@@ -1,4 +1,6 @@
 import { AdminPushService } from './admin-push-service.ts';
+import { AutoPushService } from './auto-push-service.ts';
+import { LoginLogService } from './login-log.ts';
 import { ActivityService } from './activity-service.ts';
 import { AvailabilityService } from './availability-service.ts';
 import { AuthService } from './auth-service.ts';
@@ -70,6 +72,7 @@ export function createCore(input: CoreInput) {
   const notifier = new StoredNotifier(input);
   const notifications = new NotificationService(input, notifier);
   const deps: CoreDeps = { ...input, notifier };
+  const logins = new LoginLogService(deps);
   const flash = new FlashService(deps);
   const referrals = new ReferralService(deps);
   const badges = new BadgeService(deps, referrals);
@@ -123,6 +126,10 @@ export function createCore(input: CoreInput) {
     eventShopping: new EventShoppingService(deps, eventPages),
     eventReminders: new EventReminderService(deps, input.notifications),
     adminPushes: new AdminPushService({ ...deps, pushSubscriptions: input.pushSubscriptions, push: input.push }),
+    /** Notificações automáticas (as que o sistema manda sozinho): para quem, situação e aparelhos. */
+    autoPushes: new AutoPushService(deps),
+    /** Logins de cada pessoa (último, quantos e o aparelho). */
+    logins,
     venues,
     calendarImport: new CalendarImportService(deps, venues),
     calendarSync: new CalendarSyncService(deps),
