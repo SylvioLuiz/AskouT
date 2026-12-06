@@ -78,6 +78,11 @@ export class PrismaPlaceRepository implements PlaceRepository {
     return r ? toVenue(r) : undefined;
   }
 
+  async setVenueExternalKey(venueId: string, key: string): Promise<boolean> {
+    if (!isUuid(venueId)) return false;
+    return (await this.prisma.venue.updateMany({ where: { id: venueId }, data: { externalKey: key } })).count > 0;
+  }
+
   async followVenue(userId: string, venueId: string, at: Date): Promise<void> {
     if (!isUuid(userId) || !isUuid(venueId)) return;
     try {

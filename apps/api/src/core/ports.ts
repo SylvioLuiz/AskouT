@@ -749,6 +749,8 @@ export interface PlaceRepository {
   findVenueLogo(venueId: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
   /** Local que entrou de uma fonte externa ("google:ID"). */
   findVenueByExternalKey(key: string): Promise<VenueRecord | undefined>;
+  /** Vincula o local a uma fonte externa ("google:ID"). false se o local não existe. */
+  setVenueExternalKey?(venueId: string, key: string): Promise<boolean>;
   followVenue(userId: string, venueId: string, at: Date): Promise<void>;
   unfollowVenue(userId: string, venueId: string): Promise<void>;
   isFollowingVenue(userId: string, venueId: string): Promise<boolean>;

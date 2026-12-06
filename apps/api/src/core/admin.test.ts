@@ -716,8 +716,16 @@ test('Hunter: busca locais no Google, marca os que já estão no AskouT e grava 
   const again = await w.core.admin.googleSearchVenues(A, { text: 'pinheiros' });
   assert.deepEqual(again.items.map((i) => i.status), ['LINKED', 'LINKED', 'DUPLICATE']);
 
+  // Local já cadastrado: busca ele no Google e vincula (o Hunter acha os eventos dele por esse vínculo).
+  const mine = await w.core.admin.googleSearchVenues(A, { venueId: old.id });
+  assert.equal(mine.venue?.id, old.id);
+  const linked = await w.core.admin.googleLinkVenue(A, { venueId: old.id, placeId: 'ChIJvelho' });
+  assert.equal(linked.venue.id, old.id);
+  assert.equal((await w.core.admin.venueDetail(A, old.id)).extra?.externalKey, 'google:ChIJvelho');
+  await rejectsWith(w.core.admin.googleLinkVenue(A, { venueId: old.id, placeId: 'ChIJnovo2' }), 'CONFLICT');
+
   w.placeSource.premiumSearch = false;
-  assert.deepEqual(await w.core.admin.googleSearchVenues(A, { text: 'pinheiros' }), { available: false, items: [] });
+  assert.deepEqual(await w.core.admin.googleSearchVenues(A, { text: 'pinheiros' }), { available: false, reason: 'NO_KEY', items: [] });
 });
 
 test('painel do Hunter: busca no Google e cria o local sem duplicar (auditoria como sistema)', async () => {

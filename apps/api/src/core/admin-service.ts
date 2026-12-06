@@ -27,6 +27,9 @@ export const ADMIN_NOTE_MAX = 300;
 export const ADMIN_QUERY_MAX = 80;
 
 /** Detalhe de um local na gestão: o cadastro, de onde veio, quem responde por ele e os eventos. */
+/** Por que a busca do Google não rodou: sem chave no servidor, cota do dia acabou, ou o Google falhou agora. */
+export type GoogleUnavailableReason = 'NO_KEY' | 'LIMIT' | 'ERROR';
+
 export interface AdminVenueDetail {
   id: string;
   name: string;
@@ -1004,9 +1007,36 @@ export class AdminService {
    * lugares, cada um marcado como novo, já vinculado a um local do AskouT ou com o mesmo nome a menos de 250 m. Usa a
    * busca por texto do Google (a mesma cota diária do app); `available: false` sem chave ou com o teto do dia atingido.
    */
-  async googleSearchVenues(actor: Actor, input: { text?: unknown }): Promise<{ available: boolean; items: GoogleVenueHit[] }> {
+  async googleSearchVenues(actor: Actor, input: { text?: unknown; venueId?: unknown }): Promise<{ available: boolean; reason?: GoogleUnavailableReason; items: GoogleVenueHit[]; venue?: { id: string; name: string; address: string | null } }> {
     this.assertAdmin(actor);
+    // Local já cadastrado: busca ele mesmo no Google (nome e endereço, perto da posição dele) para vincular.
+    if (typeof input.venueId === 'string' && input.venueId !== '') {
+      const venue = await this.deps.places.findVenue(input.venueId);
+      if (!venue) throw notFound('Local não encontrado');
+      const text = [venue.name, venue.address?.split(',').slice(0, 2).join(',')].filter(Boolean).join(' ');
+      const found = await this.searchGoogleVenues(text.length >= 3 ? text : `${venue.name}   `, { lat: venue.lat, lng: venue.lng });
+      return { ...found, venue: { id: venue.id, name: venue.name, address: venue.address ?? null } };
+    }
     return this.searchGoogleVenues(input.text, undefined);
+  }
+
+  /**
+   * Vincula um local já cadastrado a um lugar do Google (o Hunter passa a achar os eventos dele por esse vínculo).
+   * Recusa se o lugar do Google já está vinculado a outro local.
+   */
+  async googleLinkVenue(actor: Actor, input: { venueId?: unknown; placeId?: unknown }): Promise<{ venue: { id: string; name: string }; placeId: string }> {
+    this.assertAdmin(actor);
+    if (typeof input.placeId !== 'string' || !GOOGLE_PLACE_ID_RE.test(input.placeId)) throw validationError('Dados inválidos', { placeId: 'Lugar do Google inválido' });
+    const venue = typeof input.venueId === 'string' && input.venueId !== '' ? await this.deps.places.findVenue(input.venueId) : undefined;
+    if (!venue) throw notFound('Local não encontrado');
+    const key = `google:${input.placeId}`;
+    const other = await this.deps.places.findVenueByExternalKey(key);
+    if (other && other.id !== venue.id) throw conflict(`Esse lugar do Google já está vinculado a “${other.name}”`);
+    if (!this.deps.places.setVenueExternalKey) throw conflict('Vincular não está disponível neste servidor');
+    const before = venue.externalKey ?? null;
+    await this.deps.places.setVenueExternalKey(venue.id, key);
+    await this.log(actor.userId, 'VENUE_EDITED', 'VENUE', venue.id, null, { targetLabel: venue.name, changes: [{ field: 'Google', before: before ?? '—', after: key }] });
+    return { venue: { id: venue.id, name: venue.name }, placeId: input.placeId };
   }
 
   /**
@@ -1082,15 +1112,25 @@ export class AdminService {
     return { applied: true };
   }
 
-  private async searchGoogleVenues(text: unknown, center: { lat: number; lng: number } | undefined): Promise<{ available: boolean; items: GoogleVenueHit[] }> {
+  private async searchGoogleVenues(text: unknown, center: { lat: number; lng: number } | undefined): Promise<{ available: boolean; reason?: GoogleUnavailableReason; items: GoogleVenueHit[] }> {
     if (typeof text !== 'string' || text.trim().length < 3) throw validationError('Dados inválidos', { text: 'Escreva pelo menos 3 letras para buscar' });
     const source = this.deps.placeSource;
-    if (!source.search || source.premiumSearch !== true) return { available: false, items: [] };
-    const found = await source.search(text.trim().replace(/\s+/g, ' ').slice(0, 120), center, 20, { premium: true }).catch(() => ({ available: false, places: [] }));
+    // Qual dos casos: sem chave do Google no servidor, cota do dia acabou (ou o Google respondeu 429), ou o Google falhou agora.
+    if (!source.search || (source.premiumSearch !== true && source.premiumPaused !== true)) return { available: false, reason: 'NO_KEY', items: [] };
+    if (source.premiumPaused === true) return { available: false, reason: 'LIMIT', items: [] };
+    const pausedNow = () => (source as { premiumPaused?: boolean }).premiumPaused === true;
+    let failed = false;
+    const found = await source.search(text.trim().replace(/\s+/g, ' ').slice(0, 120), center, 20, { premium: true }).catch(() => {
+      failed = true;
+      return { available: false, places: [] };
+    });
     // Se o Google falhar, a fonte cai no mapa gratuito: aqui só interessam lugares do Google.
     const places = found.places.filter((p) => p.source === 'GOOGLE' && GOOGLE_PLACE_ID_RE.test(p.externalId));
     // Resultado só do mapa gratuito (ou nenhum) quer dizer que o Google não respondeu ou bateu no teto do dia.
-    if (places.length === 0) return { available: found.available && found.places.length === 0, items: [] };
+    if (places.length === 0) {
+      const ok = !failed && found.available && found.places.length === 0;
+      return ok ? { available: true, items: [] } : { available: false, reason: pausedNow() ? 'LIMIT' : 'ERROR', items: [] };
+    }
     const items: GoogleVenueHit[] = [];
     for (const p of places) {
       const linked = await this.deps.places.findVenueByExternalKey(`google:${p.externalId}`);

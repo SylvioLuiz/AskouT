@@ -1817,6 +1817,13 @@ export class InMemoryPlaceRepository implements PlaceRepository {
     return undefined;
   }
 
+  async setVenueExternalKey(venueId: string, key: string) {
+    const v = this.venues.get(venueId);
+    if (!v) return false;
+    this.venues.set(venueId, { ...v, externalKey: key });
+    return true;
+  }
+
   async followVenue(userId: string, venueId: string, at: Date) {
     if (!this.venues.has(venueId)) return;
     const key = `${userId}|${venueId}`;

@@ -4,8 +4,15 @@ import { api } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { formatDateTime } from '../labels.ts';
 import { RecordLink } from '../record.tsx';
-import type { GoogleVenueHit, GoogleVenueSaveResult, HunterLogState } from '../types.ts';
+import type { GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, VenueRow } from '../types.ts';
 import { Badge, Loadable } from '../ui.tsx';
+
+/** Por que a busca do Google não rodou, com o que fazer. */
+const UNAVAILABLE: Record<'NO_KEY' | 'LIMIT' | 'ERROR', string> = {
+  NO_KEY: 'Busca do Google indisponível: o servidor está sem a chave do Google Places (GOOGLE_PLACES_API_KEY). Configure a chave no servidor.',
+  LIMIT: 'Busca do Google indisponível: a cota do dia acabou (teto diário da busca ou o Google pediu para esperar). Volta amanhã.',
+  ERROR: 'Busca do Google indisponível: o Google não respondeu agora. Tente de novo em alguns minutos.',
+};
 
 const STATUS_BADGE = {
   NEW: { tone: 'ok', text: 'Novo' },
@@ -24,6 +31,57 @@ export function GoogleVenueSearch({ onChange }: { onChange: () => void }) {
   const [busy, setBusy] = useState<'search' | 'save'>();
   const [problem, setProblem] = useState<string>();
   const [saved, setSaved] = useState<GoogleVenueSaveResult>();
+  // Local já cadastrado: escolhe o local, busca ele no Google e vincula (o Hunter acha os eventos dele por esse vínculo).
+  const [mode, setMode] = useState<'google' | 'venue'>('google');
+  const [venueQ, setVenueQ] = useState('');
+  const [venueHits, setVenueHits] = useState<VenueRow[]>([]);
+  const [target, setTarget] = useState<{ id: string; name: string; address: string | null }>();
+  const [linkedMsg, setLinkedMsg] = useState<string>();
+
+  async function findVenues(e: FormEvent) {
+    e.preventDefault();
+    if (venueQ.trim().length < 2) return;
+    setProblem(undefined);
+    try {
+      setVenueHits((await api.venues({ q: venueQ.trim(), offset: 0 })).items.slice(0, 10));
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : 'Não foi possível buscar os locais.');
+    }
+  }
+
+  async function searchFor(venue: VenueRow) {
+    setBusy('search');
+    setProblem(undefined);
+    setSaved(undefined);
+    setLinkedMsg(undefined);
+    try {
+      const r = await api.hunterGoogleSearch('', venue.id);
+      if (!r.available) setProblem(UNAVAILABLE[r.reason ?? 'ERROR']);
+      setTarget(r.venue ?? { id: venue.id, name: venue.name, address: venue.address });
+      setItems(r.items);
+      setPicked(new Set());
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : 'Não foi possível buscar no Google agora.');
+    } finally {
+      setBusy(undefined);
+      onChange();
+    }
+  }
+
+  async function link(venueId: string, venueName: string, hit: GoogleVenueHit) {
+    setBusy('save');
+    setProblem(undefined);
+    try {
+      await api.hunterGoogleLink(venueId, hit.placeId);
+      setLinkedMsg(`${venueName} vinculado a “${hit.name}” no Google. O Hunter passa a buscar os eventos dele.`);
+      setItems((cur) => cur?.map((i) => (i.placeId === hit.placeId ? { ...i, status: 'LINKED', existing: { id: venueId, name: venueName } } : i)));
+    } catch (err) {
+      setProblem(err instanceof Error ? err.message : 'Não foi possível vincular.');
+    } finally {
+      setBusy(undefined);
+      onChange();
+    }
+  }
 
   async function search(e: FormEvent) {
     e.preventDefault();
@@ -37,7 +95,9 @@ export function GoogleVenueSearch({ onChange }: { onChange: () => void }) {
     setSaved(undefined);
     try {
       const r = await api.hunterGoogleSearch(q);
-      if (!r.available) setProblem('A busca do Google está indisponível agora (sem chave do Google Places no servidor ou limite do dia atingido). Tente amanhã.');
+      if (!r.available) setProblem(UNAVAILABLE[r.reason ?? 'ERROR']);
+      setTarget(undefined);
+      setLinkedMsg(undefined);
       setItems(r.items);
       setPicked(new Set(r.items.filter((i) => i.status === 'NEW').map((i) => i.placeId)));
     } catch (err) {
@@ -81,10 +141,37 @@ export function GoogleVenueSearch({ onChange }: { onChange: () => void }) {
     <div className="card" style={{ marginTop: 12 }}>
       <span className="card__label">Buscar locais no Google</span>
       <p className="muted">Procure lugares no Google e grave os novos como locais do AskouT (sem responsável), para o Hunter achar onde publicar. Os que já estão cadastrados aparecem marcados e não são gravados de novo.</p>
-      <form onSubmit={(e) => void search(e)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <input className="search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: bares em Pinheiros, baladas em Santos" aria-label="Buscar locais no Google" maxLength={120} disabled={!!busy} style={{ flex: '1 1 260px' }} />
-        <button type="submit" className="btn btn--primary" disabled={!!busy}>{busy === 'search' ? 'Buscando…' : 'Buscar no Google'}</button>
-      </form>
+      <div className="tabs" role="tablist" style={{ marginBottom: 8 }}>
+        <button type="button" role="tab" aria-selected={mode === 'google'} className={mode === 'google' ? 'tab tab--on' : 'tab'} onClick={() => setMode('google')}>Lugares novos</button>
+        <button type="button" role="tab" aria-selected={mode === 'venue'} className={mode === 'venue' ? 'tab tab--on' : 'tab'} onClick={() => setMode('venue')}>Local já cadastrado</button>
+      </div>
+      {mode === 'google' ? (
+        <form onSubmit={(e) => void search(e)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <input className="search" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Ex.: bares em Pinheiros, baladas em Santos" aria-label="Buscar locais no Google" maxLength={120} disabled={!!busy} style={{ flex: '1 1 260px' }} />
+          <button type="submit" className="btn btn--primary" disabled={!!busy}>{busy === 'search' ? 'Buscando…' : 'Buscar no Google'}</button>
+        </form>
+      ) : (
+        <>
+          <p className="muted small">Escolha um local que já está no AskouT: buscamos ele no Google e você vincula ao lugar certo. Com o vínculo, o Hunter acha os eventos dele.</p>
+          <form onSubmit={(e) => void findVenues(e)} style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <input className="search" type="search" value={venueQ} onChange={(e) => setVenueQ(e.target.value)} placeholder="Nome do local no AskouT" aria-label="Buscar local cadastrado" maxLength={80} disabled={!!busy} style={{ flex: '1 1 260px' }} />
+            <button type="submit" className="btn" disabled={!!busy}>Buscar local</button>
+          </form>
+          {venueHits.length > 0 ? (
+            <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+              {venueHits.map((v) => (
+                <li key={v.id}>
+                  <button type="button" className={target?.id === v.id ? 'btn btn--small btn--primary' : 'btn btn--small'} disabled={!!busy} onClick={() => void searchFor(v)}>
+                    {v.name} <span className="muted">{v.address?.split(',')[0] ?? ''}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {target ? <p className="small">Resultados do Google para <strong>{target.name}</strong>{target.address ? ` · ${target.address}` : ''}:</p> : null}
+        </>
+      )}
+      {linkedMsg ? <p className="notice" role="status">{linkedMsg}</p> : null}
       <p className="muted small">Cada busca traz até 20 lugares e usa a cota diária da busca do Google (a mesma do app). Só nome, endereço, tipo e posição; capa, logo e Instagram você completa no local.</p>
       {problem ? <p className="notice notice--warn" role="alert">{problem}</p> : null}
       {saved ? (
@@ -129,6 +216,12 @@ export function GoogleVenueSearch({ onChange }: { onChange: () => void }) {
                       <div className="small">
                         <RecordLink kind="venue" id={i.existing.id}>{i.existing.name}</RecordLink>
                       </div>
+                    ) : null}
+                    {/* Vincular: o local escolhido (modo "já cadastrado") ou o local com o mesmo nome ao lado. */}
+                    {target && i.status !== 'LINKED' ? (
+                      <button type="button" className="btn btn--small" disabled={!!busy} onClick={() => void link(target.id, target.name, i)}>Vincular a {target.name}</button>
+                    ) : !target && i.status === 'DUPLICATE' && i.existing ? (
+                      <button type="button" className="btn btn--small" disabled={!!busy} onClick={() => void link(i.existing!.id, i.existing!.name, i)}>Vincular</button>
                     ) : null}
                   </td>
                 </tr>

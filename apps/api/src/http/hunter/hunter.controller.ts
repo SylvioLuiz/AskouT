@@ -214,14 +214,26 @@ export class HunterAdminController {
   @Post('google/search')
   @HttpCode(200)
   async googleSearch(@CurrentActor() actor: Actor, @Body() body: unknown) {
-    const text = asBody(body).text;
-    const r = await this.core.admin.googleSearchVenues(actor, { text });
+    const b = asBody(body);
+    const text = b.text;
+    const r = await this.core.admin.googleSearchVenues(actor, { text, venueId: b.venueId });
     const fresh = r.items.filter((i) => i.status === 'NEW').length;
+    const why = r.reason === 'NO_KEY' ? 'sem chave do Google Places no servidor' : r.reason === 'LIMIT' ? 'cota do dia da busca do Google acabou' : 'o Google não respondeu';
     await this.runLog.append({
       at: new Date().toISOString(), kind: 'GOOGLE_SEARCH', trigger: 'MANUAL',
-      summary: `Busca “${String(text).trim().slice(0, 80)}”: ${r.items.length} lugar(es), ${fresh} novo(s)`,
-      ...(r.available ? {} : { error: 'Busca do Google indisponível (sem chave ou limite do dia atingido)' }),
+      summary: `Busca “${(r.venue ? r.venue.name : String(text)).trim().slice(0, 80)}”: ${r.items.length} lugar(es), ${fresh} novo(s)`,
+      ...(r.available ? {} : { error: `Busca do Google indisponível: ${why}` }),
     });
+    return r;
+  }
+
+  /** Vincula um local já cadastrado a um lugar do Google (`{venueId, placeId}`), para o Hunter achar os eventos dele. */
+  @Post('google/link')
+  @HttpCode(200)
+  async googleLink(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    const r = await this.core.admin.googleLinkVenue(actor, { venueId: b.venueId, placeId: b.placeId });
+    await this.runLog.append({ at: new Date().toISOString(), kind: 'GOOGLE_SAVE', trigger: 'MANUAL', summary: `${r.venue.name} vinculado ao Google` });
     return r;
   }
 
