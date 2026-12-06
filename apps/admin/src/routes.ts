@@ -23,3 +23,28 @@ export function matchRoute(pathname: string): RoutePath {
   const clean = pathname.replace(/\/+$/, '') || '/';
   return ROUTES.find((r) => r.path === clean)?.path ?? '/';
 }
+
+/**
+ * Menu lateral da gestão: o Painel fica solto no topo e o resto vai em grupos por área.
+ * Toda rota nova precisa entrar em um grupo (o teste de rotas confere).
+ */
+export const MENU_TOP: readonly RoutePath[] = ['/'];
+
+export const MENU_GROUPS: readonly { id: string; label: string; items: readonly RoutePath[] }[] = [
+  { id: 'pessoas', label: 'Pessoas', items: ['/pessoas', '/convites'] },
+  { id: 'moderacao', label: 'Moderação', items: ['/denuncias'] },
+  { id: 'conteudo', label: 'Conteúdo', items: ['/posts', '/feed', '/gostos'] },
+  { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/pedidos', '/eventos', '/config-eventos', '/hunter'] },
+  { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes'] },
+  { id: 'relatorios', label: 'Relatórios', items: ['/retencao', '/pagamentos'] },
+  { id: 'sistema', label: 'Sistema', items: ['/auditoria'] },
+];
+
+export function routeLabel(path: RoutePath): string {
+  return ROUTES.find((r) => r.path === path)?.label ?? path;
+}
+
+/** Grupo do menu que contém a rota (undefined para as rotas soltas no topo). */
+export function groupOf(path: RoutePath): string | undefined {
+  return MENU_GROUPS.find((g) => g.items.includes(path))?.id;
+}
