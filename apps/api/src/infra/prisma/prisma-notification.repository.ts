@@ -137,6 +137,13 @@ export class PrismaPushSubscriptionRepository implements PushSubscriptionReposit
     return rows.map((r) => ({ userId: r.userId, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.createdAt, replyable: r.replyable, sounds: r.sounds, device: r.device }));
   }
 
+  async listForUsers(userIds: string[]): Promise<PushSubscriptionRecord[]> {
+    const ids = userIds.filter(isUuid);
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.pushSubscription.findMany({ where: { userId: { in: ids } }, orderBy: { createdAt: 'asc' } });
+    return rows.map((r) => ({ userId: r.userId, endpoint: r.endpoint, p256dh: r.p256dh, auth: r.auth, createdAt: r.createdAt, replyable: r.replyable, sounds: r.sounds, device: r.device }));
+  }
+
   async listByPrefixes(prefixes: string[], after: string | null, limit: number): Promise<PushSubscriptionRecord[]> {
     const rows = await this.prisma.pushSubscription.findMany({
       where: { OR: prefixes.map((p) => ({ endpoint: { startsWith: p } })), ...(after !== null ? { endpoint: { gt: after } } : {}) },
@@ -147,9 +154,9 @@ export class PrismaPushSubscriptionRepository implements PushSubscriptionReposit
   }
 }
 
-const toAdminPush = (r: { id: string; title: string; body: string; url: string; audience: string; userIds: string[]; platforms: string[]; sendAt: Date; status: string; createdById: string | null; createdAt: Date; sentAt: Date | null; total: number; delivered: number; failed: number }): AdminPushRecord => ({
+const toAdminPush = (r: { id: string; title: string; body: string; url: string; audience: string; userIds: string[]; areaLabel: string | null; platforms: string[]; sendAt: Date; status: string; createdById: string | null; createdAt: Date; sentAt: Date | null; total: number; delivered: number; failed: number }): AdminPushRecord => ({
   ...r,
-  audience: r.audience === 'USERS' ? 'USERS' : 'ALL',
+  audience: r.audience === 'USERS' ? 'USERS' : r.audience === 'AREA' ? 'AREA' : 'ALL',
   platforms: r.platforms.filter((p): p is AdminPushPlatform => p === 'IOS' || p === 'ANDROID'),
   status: r.status as AdminPushStatus,
 });

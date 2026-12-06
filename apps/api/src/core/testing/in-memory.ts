@@ -2491,6 +2491,11 @@ export class InMemoryPushSubscriptionRepository implements PushSubscriptionRepos
     return [...this.rows.values()].filter((r) => r.userId === userId).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((r) => ({ ...r }));
   }
 
+  async listForUsers(userIds: string[]): Promise<PushSubscriptionRecord[]> {
+    const wanted = new Set(userIds);
+    return [...this.rows.values()].filter((r) => wanted.has(r.userId)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((r) => ({ ...r }));
+  }
+
   async listByPrefixes(prefixes: string[], after: string | null, limit: number): Promise<PushSubscriptionRecord[]> {
     return [...this.rows.values()]
       .filter((r) => prefixes.some((p) => r.endpoint.startsWith(p)) && (after === null || r.endpoint > after))
