@@ -846,6 +846,14 @@ export interface AdminPushInput {
   sendAt?: string;
 }
 
+/** Quem decidiu a denúncia e a resposta enviada a quem denunciou (vem da auditoria). */
+export interface ReportDecision {
+  reportId: string;
+  decidedBy: { id: string; username: string } | null;
+  decidedAt: string | null;
+  reply: { message: string; at: string; by: { id: string; username: string } | null } | null;
+}
+
 // ---------- Proteção judicial ----------
 
 export type JudicialScope = 'PROFILE' | 'MESSAGES' | 'CONTENT' | 'ACCESS_LOGS';

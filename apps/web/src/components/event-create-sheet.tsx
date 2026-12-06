@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarIcon, ChevronDownIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, XIcon } from './icons.tsx';
+import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, XIcon } from './icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
@@ -8,7 +8,8 @@ import { Sheet } from './agenda.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
-import { resizePostPhoto } from '../lib/image.ts';
+import { cropPostPhoto, looksLikeImage } from '../lib/image.ts';
+import { CoverCropper } from './avatar-cropper.tsx';
 import { extrasFromDraft } from '../lib/event-extras.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
@@ -34,8 +35,9 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
   const [place, setPlace] = useState<LinkedPlace | null>(null);
   const [extras, setExtras] = useState<EventExtrasDraft>({});
   const extraOptions = useAsync(() => api.eventExtras().then((r) => r.items), []);
-  const [cover, setCover] = useState<{ dataUrl: string } | undefined>();
-  const [readingCover, setReadingCover] = useState(false);
+  // Foto escolhida (para poder ajustar de novo) e a capa já enquadrada que vai na criação.
+  const [cover, setCover] = useState<{ dataUrl: string; file: File } | undefined>();
+  const [adjusting, setAdjusting] = useState<File | undefined>();
   const coverInput = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState<SheetName | undefined>();
   const [moreOpen, setMoreOpen] = useState(false);
@@ -60,7 +62,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !sheet) close();
+      if (e.key === 'Escape' && !sheet && !adjusting) close();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -72,16 +74,14 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
   const kindLabel = KINDS.find((k) => k.id === kind)?.label ?? t('Outros');
   const answered = extrasFromDraft(extras, extraOptions.data ?? []).length;
 
-  async function pickCover(file: File) {
-    setReadingCover(true);
+  // A foto abre na tela de ajuste (pinça para zoom, arrasta para enquadrar) antes de virar capa.
+  function pickCover(file: File) {
     setMessage(undefined);
-    try {
-      setCover({ dataUrl: await resizePostPhoto(file) });
-    } catch (failure) {
-      setMessage(failure instanceof Error && failure.message ? failure.message : t('Não foi possível usar esta foto.'));
-    } finally {
-      setReadingCover(false);
+    if (!looksLikeImage(file)) {
+      setMessage(t('Escolha um arquivo de imagem'));
+      return;
     }
+    setAdjusting(file);
   }
 
   async function create() {
@@ -126,15 +126,31 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
           onChange={(ev) => {
             const file = ev.target.files?.[0];
             ev.target.value = '';
-            if (file) void pickCover(file);
+            if (file) pickCover(file);
           }}
         />
+        {adjusting ? (
+          <CoverCropper
+            source={adjusting}
+            crop={cropPostPhoto}
+            onCancel={() => setAdjusting(undefined)}
+            onDone={(dataUrl) => {
+              setCover({ dataUrl, file: adjusting });
+              setAdjusting(undefined);
+            }}
+          />
+        ) : null}
         {cover ? (
           <div className="evcover">
             <img src={cover.dataUrl} alt={t('Capa do evento')} />
-            <button type="button" className="evcover__change" onClick={() => coverInput.current?.click()} disabled={busy || readingCover}>
-              <PhotoIcon /> {t('Trocar capa')}
-            </button>
+            <span className="evcover__tools">
+              <button type="button" className="evcover__change" onClick={() => setAdjusting(cover.file)} disabled={busy}>
+                <CropIcon /> {t('Ajustar')}
+              </button>
+              <button type="button" className="evcover__change" onClick={() => coverInput.current?.click()} disabled={busy}>
+                <PhotoIcon /> {t('Trocar capa')}
+              </button>
+            </span>
             <span className="evcover__kind evcover__kind--icon" aria-hidden="true">
               <EventKindIcon kind={kind} />
             </span>
@@ -142,9 +158,9 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
           </div>
         ) : (
           <div className="evcover evcover--empty">
-            <p>{readingCover ? t('Preparando as fotos…') : t('Adicione uma capa (opcional)')}</p>
+            <p>{t('Adicione uma capa (opcional)')}</p>
             <div className="evcover__actions">
-              <Button small variant="secondary" loading={readingCover} onClick={() => coverInput.current?.click()} disabled={busy}>
+              <Button small variant="secondary" onClick={() => coverInput.current?.click()} disabled={busy}>
                 <PhotoIcon /> {t('Galeria')}
               </Button>
             </div>
@@ -213,7 +229,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
         ) : null}
 
         <div className="compose__footer">
-          <Button full loading={busy} disabled={missing.length > 0 || captionLength > POST_CAPTION_MAX || readingCover} onClick={() => create()}>
+          <Button full loading={busy} disabled={missing.length > 0 || captionLength > POST_CAPTION_MAX} onClick={() => create()}>
             {t('Criar e vincular ao post')}
           </Button>
           {missing.length > 0 ? <p className="evmissing">{t('Falta: {what}', { what: missing.join(` ${t('e')} `) })}</p> : null}

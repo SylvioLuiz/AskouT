@@ -500,6 +500,12 @@ export class AdminController {
     return new StreamableFile(media.data, { type: media.mime });
   }
 
+  /** `?ids=a,b,c`: quem decidiu cada denúncia e a resposta enviada a quem denunciou. */
+  @Get('reports/decisions')
+  reportDecisions(@CurrentActor() actor: Actor, @Query('ids') ids: unknown) {
+    return this.core.admin.reportDecisions(actor, ids);
+  }
+
   @Get('reports/conversations')
   conversationReports(@CurrentActor() actor: Actor, @Query() q: { status?: unknown; limit?: unknown; offset?: unknown }) {
     return this.core.admin.conversationReports(actor, q);

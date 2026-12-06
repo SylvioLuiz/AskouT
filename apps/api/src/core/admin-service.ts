@@ -342,6 +342,13 @@ const EXTRA_FIELDS = { label: 'nome', icon: 'ícone', type: 'tipo' };
 const ALERT_WORD_MODE_LABEL = { BLOCK: 'Bloquear', ALERT: 'Só alertar' } as const;
 const TASTE_FIELDS = { label: 'nome', icon: 'ícone', hint: 'dica', keywords: 'palavras-chave', kinds: 'tipos de evento' };
 
+export interface ReportDecisionView {
+  reportId: string;
+  decidedBy: { id: string; username: string } | null;
+  decidedAt: Date | null;
+  reply: { message: string; at: Date; by: { id: string; username: string } | null } | null;
+}
+
 export class AdminService {
   private readonly deps: CoreDeps;
   private readonly venues: VenueService;
@@ -1651,6 +1658,32 @@ export class AdminService {
     await this.log(actor.userId, res === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', 'CONVERSATION_REPORT', report.id, text, { targetLabel: report.reportedUserId ? await this.userLabel(report.reportedUserId) : null });
     await this.replyToReporter(actor.userId, 'CONVERSATION', 'CONVERSATION_REPORT', report.id, res, message);
     return { resolved: true };
+  }
+
+  /**
+   * Quem decidiu cada denúncia e a resposta enviada a quem denunciou (vem da auditoria, então vale também para as decididas antes).
+   * `ids`: ids das denúncias separados por vírgula (até 100).
+   */
+  async reportDecisions(actor: Actor, ids: unknown): Promise<{ items: ReportDecisionView[] }> {
+    this.assertAdmin(actor);
+    const list = typeof ids === 'string' ? [...new Set(ids.split(',').map((x) => x.trim()).filter((x) => x.length > 0 && x.length <= 64))].slice(0, 100) : [];
+    const records = await this.deps.admin.auditByTargets(list, ['REPORT_DISMISSED', 'REPORT_ACTIONED', 'REPORT_REPLIED']);
+    const names = await this.usernames(records.flatMap((r) => (r.adminId ? [r.adminId] : [])));
+    const who = (id: string | null) => (id ? { id, username: names.get(id) ?? '(removido)' } : null);
+    return {
+      items: list.flatMap((reportId) => {
+        const mine = records.filter((r) => r.targetId === reportId);
+        if (mine.length === 0) return [];
+        const decision = mine.find((r) => r.action !== 'REPORT_REPLIED');
+        const reply = mine.filter((r) => r.action === 'REPORT_REPLIED').at(-1);
+        return [{
+          reportId,
+          decidedBy: decision ? who(decision.adminId) : null,
+          decidedAt: decision?.createdAt ?? null,
+          reply: reply?.note ? { message: reply.note, at: reply.createdAt, by: who(reply.adminId) } : null,
+        }];
+      }),
+    };
   }
 
   /** Resposta opcional para quem denunciou: aviso no app e registro na auditoria. */

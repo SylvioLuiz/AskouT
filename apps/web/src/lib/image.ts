@@ -147,8 +147,8 @@ export async function readPostSource(file: File): Promise<string> {
   return canvas.toDataURL('image/jpeg', 0.92);
 }
 
-/** Recorta a cópia de trabalho e reduz para o limite do post (720 px, 95 KB). */
-export async function cropPostPhoto(source: string, rect: CropRect): Promise<string> {
+/** Recorta `source` (qualquer URL que um <img> abra) e reduz para o lado e os bytes pedidos. */
+async function cropWithin(source: string, rect: CropRect, options: ResizeOptions): Promise<string> {
   const img = new Image();
   img.src = source;
   try {
@@ -157,9 +157,12 @@ export async function cropPostPhoto(source: string, rect: CropRect): Promise<str
     throw new Error(t('Não foi possível abrir a foto para recortar.'));
   }
   const region = cropToPixels(rect, img.naturalWidth, img.naturalHeight);
-  const size = fitWithin(region.sw, region.sh, POST_PHOTO_SIDE);
-  return jpegWithin(paint(img, region, size), POST_PHOTO_MAX_BYTES);
+  const size = fitWithin(region.sw, region.sh, options.side);
+  return jpegWithin(paint(img, region, size), options.maxBytes);
 }
+
+/** Recorta a cópia de trabalho e reduz para o limite do post (720 px, 95 KB). */
+export const cropPostPhoto = (source: string, rect: CropRect) => cropWithin(source, rect, { side: POST_PHOTO_SIDE, maxBytes: POST_PHOTO_MAX_BYTES });
 
 /**
  * Foto de perfil já enquadrada no círculo: recorta o quadrado escolhido e reduz para 384 px / 56 KB.
@@ -182,6 +185,8 @@ export async function cropProfilePhoto(source: string, rect: CropRect): Promise<
 export const EVENT_COVER_SIDE = 1280;
 export const EVENT_COVER_MAX_BYTES = 240 * 1024;
 export const resizeEventCover = (file: File) => resizePhoto(file, { side: EVENT_COVER_SIDE, maxBytes: EVENT_COVER_MAX_BYTES });
+/** Capa de evento já enquadrada (zoom e arraste na tela de ajuste). */
+export const cropEventCover = (source: string, rect: CropRect) => cropWithin(source, rect, { side: EVENT_COVER_SIDE, maxBytes: EVENT_COVER_MAX_BYTES });
 
 // Logo do estabelecimento: quadrada, até 384 px e 120 KB (a API aceita até 128 KB)
 export const VENUE_LOGO_SIDE = 384;
