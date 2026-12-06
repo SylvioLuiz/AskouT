@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useUser } from '../auth.tsx';
 import { api } from '../client.ts';
-import { PUSH_EVENT, useAsync, useHiddenPolling, useLiveRefresh, usePolling } from '../hooks.ts';
+import { PUSH_EVENT, useAsync, useHiddenPolling, useLiveRefresh } from '../hooks.ts';
 import { setTabBadge } from '../lib/tab-badge.ts';
 import { loadIncomingShare, setIncomingShare, shareInBridge } from '../lib/share-in.ts';
 import { CHATS_CHANGED_EVENT } from '../lib/chat.ts';
@@ -16,6 +16,7 @@ import { clearTrayFor } from '../lib/tray.ts';
 import { Avatar } from './ui.tsx';
 import { CreateChooser } from './create-chooser.tsx';
 import { NowInviteToast } from './now-invite.tsx';
+import { InAppNotices } from './in-app-notice.tsx';
 import { t } from '../lib/i18n/index.ts';
 
 interface NavItem {
@@ -177,7 +178,8 @@ function MainShell({ children }: { children: ReactNode }) {
   const pending = useAsync(() => api.followRequests({ limit: 1 }), [pathname]);
   // As bolinhas (avisos, NOW, conversas) não pedem de novo a cada troca de tela: já atualizam por polling e por eventos.
   const unreadNews = useAsync(() => api.unreadNotifications(), []);
-  usePolling(unreadNews.reload, 20_000);
+  // Também na hora em que chega um push com o app aberto: o aviso desce do topo (InAppNotices).
+  useLiveRefresh(unreadNews.reload, 20_000);
   // O sino só mostra bolinha para o que chegou depois da última vez que Atividades foi aberta.
   const [, setSeenTick] = useState(0);
   // O + pergunta antes: postagem ou evento.
@@ -264,6 +266,7 @@ function MainShell({ children }: { children: ReactNode }) {
       </a>
 
       <NowInviteToast received={flashInvites.data?.received ?? []} enabled={!pathname.startsWith('/now')} />
+      <InAppNotices pathname={pathname} chats={convs.data?.items} latestUnreadAt={unreadNews.data?.latestUnreadAt} />
 
       <aside className="rail">
         <Link to="/" className="wordmark" aria-label={t('AskouT, ir para a Home')}>

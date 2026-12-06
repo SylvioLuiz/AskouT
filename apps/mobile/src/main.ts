@@ -195,7 +195,7 @@ if (Capacitor.isNativePlatform()) {
   // No iPhone, o token da Live Activity da chegada ao vivo (build antigo sem o plugin: segue só com o aviso comum).
   const liveActivity =
     Capacitor.getPlatform() === 'ios' && Capacitor.isPluginAvailable('AskouTLiveActivity') ? registerPlugin<LiveActivityPluginLike>('AskouTLiveActivity') : undefined;
-  w['AskouTPush'] = createPushBridge({ push: PushNotifications as never, open: (path) => openInApp(path, window), liveActivity });
+  w['AskouTPush'] = createPushBridge({ push: PushNotifications as never, open: (path) => openInApp(path, window), liveActivity, received: (url) => window.dispatchEvent(new CustomEvent('askout:push', { detail: { url } })) });
   if (Capacitor.getPlatform() === 'android') {
     // Canal "notificacoes" com importância alta: o Android mostra o aviso no topo da tela, com o título e o texto (a prévia).
     // Sem ele, o aviso cai no canal genérico, de importância normal, e só aparece como ícone na barra.

@@ -12,6 +12,7 @@ export interface PushPluginLike {
   addListener(event: 'registration', cb: (t: { value: string }) => void): Promise<{ remove(): Promise<void> }>;
   addListener(event: 'registrationError', cb: (e: { error: string }) => void): Promise<{ remove(): Promise<void> }>;
   addListener(event: 'pushNotificationActionPerformed', cb: (a: { notification: { data?: Record<string, unknown> } }) => void): Promise<{ remove(): Promise<void> }>;
+  addListener(event: 'pushNotificationReceived', cb: (n: { data?: Record<string, unknown> }) => void): Promise<{ remove(): Promise<void> }>;
   getDeliveredNotifications?(): Promise<{ notifications: DeliveredLike[] }>;
   removeDeliveredNotifications?(o: { notifications: DeliveredLike[] }): Promise<void>;
 }
@@ -64,7 +65,7 @@ export interface LiveActivityPluginLike {
   isShowing?(options: { tag: string }): Promise<{ showing?: boolean }>;
 }
 
-export function createPushBridge(deps: { push: PushPluginLike; open: (path: string) => void; timeoutMs?: number; liveActivity?: LiveActivityPluginLike | undefined }) {
+export function createPushBridge(deps: { push: PushPluginLike; open: (path: string) => void; timeoutMs?: number; liveActivity?: LiveActivityPluginLike | undefined; received?: (url: string) => void }) {
   const timeoutMs = deps.timeoutMs ?? 15_000;
   let listening = false;
   /** Só abre caminhos DENTRO do app (começam com uma barra, sem `//`): o conteúdo do aviso não é de confiança. */
@@ -79,6 +80,16 @@ export function createPushBridge(deps: { push: PushPluginLike; open: (path: stri
       .catch(() => {
         listening = false;
       });
+    // Aviso chegando com o app aberto: o app web busca na hora e mostra o aviso que desce do topo (em qualquer tela).
+    if (deps.received) {
+      const received = deps.received;
+      void deps.push
+        .addListener('pushNotificationReceived', (n) => {
+          const url = n.data?.['url'];
+          received(typeof url === 'string' && /^\/(?!\/)/.test(url) ? url : '/');
+        })
+        .catch(() => undefined);
+    }
   };
   listen();
   return {
