@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { EndGlow } from '../components/end-glow.tsx';
 import { CameraIcon, ChevronDownIcon, LockIcon, MoreIcon, ShareIcon } from '../components/icons.tsx';
 import { ProfileBadges } from '../components/profile-badges.tsx';
 import { StoryViewer } from '../components/event-story.tsx';
@@ -416,6 +417,7 @@ export function ConnectionsScreen({ username, direction }: { username: string; d
 
   return (
     <>
+      <EndGlow />
       <PageHead title={title} back={back} subtitle={`@${username}`} />
       {error ? (
         error.code === 'FORBIDDEN' || error.code === 'NOT_FOUND' ? (

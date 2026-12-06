@@ -4118,6 +4118,15 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .post__event { font-size: 0.9375rem; margin: 0; }
 .post__eventbadge, .postgrid__event { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-size: 0.75rem; font-weight: 700; }
 .postgrid__event { position: absolute; left: 6px; bottom: 6px; }
+/* Nome do evento na foto (aba "Dos eventos" do local): uma linha só, cortada no fim. */
+.postgrid__event--title { max-width: calc(100% - 12px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Abas "Do local" e "Dos eventos" dentro de Fotos do local. */
+.vphotos__tabs { margin: 4px 0 12px; }
+/* Privado ou público, ao publicar fotos de evento (feed e álbum). */
+.photoprivacy { display: flex; flex-direction: column; gap: 6px; }
+.photoprivacy .segmented__tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.photoprivacy .segmented__tab .icon { width: 16px; height: 16px; }
+.photoprivacy__hint { margin: 0; font-size: 0.8125rem; }
 
 /* Recorte */
 .cropper { display: flex; flex-direction: column; gap: 10px; align-items: stretch; }

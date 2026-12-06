@@ -1,7 +1,7 @@
 import type { PostponedState } from './event-changes.ts';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord } from './album.ts';
+import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto } from './album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from './venue-story.ts';
-import type { EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
+import type { EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
 
 /**
  * Portas (interfaces) que a lógica de negócio precisa. As implementações reais
@@ -1302,6 +1302,10 @@ export interface FeedRepository {
   approvePost(id: string, at: Date): Promise<boolean>;
   deletePost(id: string): Promise<boolean>;
   findImage(id: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
+  /** Liga ou desliga "pública" numa publicação. false se ela não existe. */
+  setPostPublic(id: string, isPublic: boolean): Promise<boolean>;
+  /** Fotos das publicações públicas e publicadas nesses eventos de local, da mais nova à mais antiga. */
+  listPublicEventPhotos(placeEventIds: string[], limit: number): Promise<PublicFeedPhoto[]>;
   /** Uma reação por pessoa: reagir de novo troca o emoji. */
   setReaction(postId: string, userId: string, emoji: string, at: Date): Promise<void>;
   removeReaction(postId: string, userId: string): Promise<void>;
@@ -1410,6 +1414,12 @@ export interface AlbumRepository {
   findPhoto(albumId: string, photoId: string): Promise<AlbumPhotoRecord | undefined>;
   /** Só apaga se `authorId` é o autor. */
   deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean>;
+  /** Só muda se `authorId` é o autor. */
+  setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean>;
+  /** Fotos públicas dos álbuns de evento com esses `refId`, da mais nova à mais antiga. */
+  listPublicPhotos(refIds: string[], limit: number): Promise<PublicAlbumPhoto[]>;
+  /** Uma foto pública pelo id (com os bytes), para mostrar nas fotos do local. */
+  findPublicPhoto(photoId: string): Promise<AlbumPhotoRecord | undefined>;
   /** Marca que o aviso do dia seguinte já foi mandado a esta pessoa. Devolve false se já tinha sido (nunca avisa duas vezes). */
   markSummarized(albumId: string, userId: string, at: Date): Promise<boolean>;
   /** Muda o início do álbum (o evento mudou de data ou foi adiado). */

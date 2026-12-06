@@ -101,6 +101,10 @@ test('busca por endereço (Photon): rua vem marcada como rua; número sem nome v
     features: [
       { geometry: { coordinates: [-46.66, -23.556] }, properties: { osm_type: 'W', osm_id: 42, osm_key: 'highway', osm_value: 'primary', type: 'street', name: 'Rua Augusta', district: 'Consolação', city: 'São Paulo', state: 'SP' } },
       { geometry: { coordinates: [-46.6612, -23.5581] }, properties: { osm_type: 'N', osm_id: 77, osm_key: 'place', osm_value: 'house', type: 'house', street: 'Rua Augusta', housenumber: '1500', city: 'São Paulo', state: 'SP' } },
+      // Fora do Brasil e área (vilarejo, área de proteção): ficam de fora.
+      { geometry: { coordinates: [-8.6, 41.15] }, properties: { osm_type: 'N', osm_id: 90, osm_key: 'shop', osm_value: 'confectionery', countrycode: 'PT', name: 'Bico Doce', city: 'Porto' } },
+      { geometry: { coordinates: [-48.1, -20.38] }, properties: { osm_type: 'N', osm_id: 91, osm_key: 'place', osm_value: 'hamlet', countrycode: 'BR', name: 'Bico Doce', city: 'Ipuã' } },
+      { geometry: { coordinates: [-43.57, -22.74] }, properties: { osm_type: 'R', osm_id: 92, osm_key: 'boundary', osm_value: 'protected_area', countrycode: 'BR', name: 'Monumento Natural do Bico-doce' } },
     ],
   };
   const src = new OverpassPlaceSource({ fetchImpl: fake(() => Response.json(photon)).fetchImpl, contact: 'a@b.com' });

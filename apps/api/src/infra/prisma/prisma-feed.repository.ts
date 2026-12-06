@@ -1,6 +1,6 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import type { FeedRepository } from '../../core/ports.ts';
-import type { FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, Page, PostReportReason, ReportResolution } from '../../core/types.ts';
+import type { FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, Page, PostReportReason, PublicFeedPhoto, ReportResolution } from '../../core/types.ts';
 import { isUuid, onlyUuids } from './helpers.ts';
 
 const postSelect = {
@@ -13,6 +13,7 @@ const postSelect = {
   body: true,
   status: true,
   asVenue: true,
+  isPublic: true,
   createdAt: true,
   reviewedAt: true,
   images: { select: { id: true }, orderBy: { position: 'asc' } },
@@ -37,7 +38,7 @@ export class PrismaFeedRepository implements FeedRepository {
   private static toRecord(r: PostRow): FeedPostWithImages {
     const target: FeedTarget = r.placeEventId ? { type: 'PLACE_EVENT', id: r.placeEventId } : r.userEventId ? { type: 'USER_EVENT', id: r.userEventId } : { type: 'VENUE', id: r.venueId ?? '' };
     return {
-      post: { id: r.id, target, authorId: r.authorId, kind: r.kind, body: r.body, status: r.status, asVenue: r.asVenue, createdAt: r.createdAt, reviewedAt: r.reviewedAt },
+      post: { id: r.id, target, authorId: r.authorId, kind: r.kind, body: r.body, status: r.status, asVenue: r.asVenue, isPublic: r.isPublic, createdAt: r.createdAt, reviewedAt: r.reviewedAt },
       imageIds: r.images.map((i) => i.id),
     };
   }
@@ -78,11 +79,29 @@ export class PrismaFeedRepository implements FeedRepository {
         body: post.body,
         status: post.status,
         asVenue: post.asVenue,
+        isPublic: post.isPublic === true,
         createdAt: post.createdAt,
         reviewedAt: post.reviewedAt,
         images: { create: images.map((img, position) => ({ id: img.id, position, mime: img.mime, data: Buffer.from(img.data) })) },
       },
     });
+  }
+
+  async setPostPublic(id: string, isPublic: boolean): Promise<boolean> {
+    if (!isUuid(id)) return false;
+    return (await this.prisma.feedPost.updateMany({ where: { id }, data: { isPublic } })).count > 0;
+  }
+
+  async listPublicEventPhotos(placeEventIds: string[], limit: number): Promise<PublicFeedPhoto[]> {
+    const ids = onlyUuids(placeEventIds);
+    if (ids.length === 0 || limit <= 0) return [];
+    const rows = await this.prisma.feedPostImage.findMany({
+      where: { post: { placeEventId: { in: ids }, isPublic: true, status: 'PUBLISHED' } },
+      select: { id: true, position: true, post: { select: { id: true, authorId: true, placeEventId: true, createdAt: true } } },
+      orderBy: [{ post: { createdAt: 'desc' } }, { postId: 'desc' }, { position: 'asc' }],
+      take: limit,
+    });
+    return rows.map((r) => ({ imageId: r.id, postId: r.post.id, authorId: r.post.authorId, placeEventId: r.post.placeEventId ?? '', createdAt: r.post.createdAt }));
   }
 
   async findPost(id: string): Promise<FeedPostWithImages | undefined> {

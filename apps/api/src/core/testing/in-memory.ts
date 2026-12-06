@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord } from '../album.ts';
+import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -77,7 +77,7 @@ import type {
   ConsentEventRecord,
   CloakroomSettingRecord,
   CloakroomTicketRecord,
-  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
+  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
 } from '../types.ts';
 import type { RegionRecord, BoostPlacement, BoostRecord, BoostStatKind, BoostStatRow, BoostStatus, EventStoryMeta, EventStoryRecord, NotificationMuteSettings, EventStoryReportRecord, ExternalProvider, IdentityClaims } from '../types.ts';
 import { DELETED_BODY } from '../types.ts';
@@ -3071,6 +3071,25 @@ export class InMemoryFeedRepository implements FeedRepository {
     return { post: { ...post, target: { ...post.target } }, imageIds };
   }
 
+  async setPostPublic(id: string, isPublic: boolean): Promise<boolean> {
+    const post = this.posts.get(id);
+    if (!post) return false;
+    post.isPublic = isPublic;
+    return true;
+  }
+
+  async listPublicEventPhotos(placeEventIds: string[], limit: number): Promise<PublicFeedPhoto[]> {
+    const wanted = new Set(placeEventIds);
+    const posts = [...this.posts.values()]
+      .filter((p) => p.isPublic === true && p.status === 'PUBLISHED' && p.target.type === 'PLACE_EVENT' && wanted.has(p.target.id) && this.exists(p.target))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+    const out: PublicFeedPhoto[] = [];
+    for (const post of posts) {
+      for (const imageId of this.withImages(post).imageIds) out.push({ imageId, postId: post.id, authorId: post.authorId, placeEventId: post.target.id, createdAt: post.createdAt });
+    }
+    return out.slice(0, Math.max(0, limit));
+  }
+
   async findPost(id: string): Promise<FeedPostWithImages | undefined> {
     const post = this.posts.get(id);
     return post && this.exists(post.target) ? this.withImages(post) : undefined;
@@ -4097,7 +4116,30 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .filter((p) => p.albumId === albumId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, createdAt: p.createdAt }));
+      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, createdAt: p.createdAt }));
+  }
+
+  async setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean> {
+    const p = this.photos.get(photoId);
+    if (!p || p.albumId !== albumId || p.authorId !== authorId) return false;
+    p.isPublic = isPublic;
+    return true;
+  }
+
+  async listPublicPhotos(refIds: string[], limit: number): Promise<PublicAlbumPhoto[]> {
+    const wanted = new Set(refIds);
+    return [...this.photos.values()]
+      .flatMap((p) => {
+        const album = this.albums.get(p.albumId);
+        return p.isPublic === true && album && album.kind === 'EVENT' && wanted.has(album.refId) ? [{ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: true, createdAt: p.createdAt, refId: album.refId }] : [];
+      })
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(0, Math.max(0, limit));
+  }
+
+  async findPublicPhoto(photoId: string): Promise<AlbumPhotoRecord | undefined> {
+    const p = this.photos.get(photoId);
+    return p && p.isPublic === true ? { ...p, data: new Uint8Array(p.data) } : undefined;
   }
 
   async countPhotos(albumId: string, authorId?: string): Promise<number> {

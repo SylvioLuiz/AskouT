@@ -492,10 +492,10 @@ export const MoonIcon = () => (
     <path d="M19 14.500A7.500 7.500 0 0 1 9.500 5 7.500 7.500 0 1 0 19 14.500Z" />
   </Svg>
 );
+/** Calendário com um + no canto de baixo: "adicionar à agenda". O canto fica aberto para o + não encostar no desenho. */
 export const CalendarPlusIcon = () => (
   <Svg>
-    <rect x="4" y="5.500" width="16" height="14.500" rx="2" />
-    <path d="M4 10h16M8.500 3.500v4M15.500 3.500v4M12 12.500v5M9.500 15h5" />
+    <path d="M18 11.500V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h7M3 10h15M7.500 3v4M13.500 3v4M18.500 14.500v7M15 18h7" />
   </Svg>
 );
 export const ArrowRightIcon = () => (

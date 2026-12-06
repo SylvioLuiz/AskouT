@@ -728,8 +728,19 @@ export interface FeedPostRecord {
   status: FeedPostStatus;
   /** Publicado pelo dono do rolê, em nome do rolê. */
   asVenue: boolean;
+  /** Foto num evento de local que aparece também nas fotos do local. Sem o campo: privada. */
+  isPublic?: boolean;
   createdAt: Date;
   reviewedAt: Date | null;
+}
+
+/** Foto pública de uma publicação num evento de local (para as fotos do local). */
+export interface PublicFeedPhoto {
+  imageId: string;
+  postId: string;
+  authorId: string;
+  placeEventId: string;
+  createdAt: Date;
 }
 
 /** A publicação com os ids das fotos, em ordem (sem os bytes). */

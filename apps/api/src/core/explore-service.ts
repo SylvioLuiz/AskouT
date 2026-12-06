@@ -539,7 +539,10 @@ export class ExploreService {
     }
     const seen = new Set(placeItems.map((p) => fold(p.name)));
     const known = new Set(venues.flatMap(({ venue }) => (venue.externalKey ? [venue.externalKey] : [])));
-    for (const p of ext.places) {
+    // Com a posição, o mais perto vem primeiro (e é ele que fica quando dois lugares têm o mesmo nome): o "Bico Doce"
+    // de Santos antes do homônimo do interior.
+    const ordered = center ? [...ext.places].sort((a, b) => distanceMeters(center, a) - distanceMeters(center, b)) : ext.places;
+    for (const p of ordered) {
       const key = `${p.source.toLowerCase()}:${p.externalId}`;
       const name = fold(p.name);
       if (known.has(key) || seen.has(name)) continue;

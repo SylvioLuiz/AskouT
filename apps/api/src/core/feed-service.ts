@@ -52,6 +52,8 @@ export interface FeedPostView {
   /** Publicado pelo dono do rolê: a tela mostra o rolê (logo e nome) no lugar da pessoa. */
   venue: FeedVenueView | null;
   imageIds: string[];
+  /** Fotos públicas: aparecem também nas fotos do local. Privada (padrão) fica só aqui, como lembrança. */
+  isPublic: boolean;
   mine: boolean;
   /** Quem escreveu e quem modera apagam. */
   canDelete: boolean;
@@ -95,6 +97,8 @@ export interface FeedSettingsView {
   pendingCount: number;
   /** Sininho do evento ligado: aviso a cada publicação nova de outra pessoa. Nulo no feed de rolê (lá o sininho é o de eventos novos). */
   bell: boolean | null;
+  /** Feed de evento de local: as fotos podem ir também para as fotos do local (públicas). */
+  photosCanBePublic: boolean;
 }
 
 export interface FeedPageView extends FeedSettingsView {
@@ -114,6 +118,8 @@ export interface FeedPostInput {
   body?: unknown;
   /** Data URLs das fotos, já reduzidas pelo app. */
   images?: unknown;
+  /** `true`: as fotos aparecem também nas fotos do local (só em evento de local). Sem isso, ficam só no evento. */
+  public?: unknown;
 }
 
 /** O alvo resolvido para quem vê: quem modera, o local (para publicar como o rolê) e o caminho da página. */
@@ -235,6 +241,7 @@ export class FeedService {
       needsApproval: canPost && !isModerator && policy === 'MODERATED',
       pendingCount: isModerator ? await this.deps.feed.countPosts(ctx.target, 'PENDING') : 0,
       bell: ctx.target.type === 'VENUE' ? null : await this.deps.feed.hasBell(ctx.target, viewerId),
+      photosCanBePublic: ctx.target.type === 'PLACE_EVENT',
     };
   }
 
@@ -324,6 +331,7 @@ export class FeedService {
           author,
           venue: post.asVenue ? ctx.venue : null,
           imageIds,
+          isPublic: post.isPublic === true,
           mine,
           canDelete: mine || isModerator,
           canModerate: isModerator && post.status === 'PENDING',
@@ -374,7 +382,9 @@ export class FeedService {
     if (kind === 'NOTICE' && !body) throw validationError('Aviso vazio', { body: 'Escreva o aviso' });
     const now = this.deps.clock.now();
     const asVenue = settings.isModerator && ctx.venue !== null && ctx.target.type !== 'USER_EVENT';
-    const record: FeedPostRecord = { id: this.deps.ids.next(), target: ctx.target, authorId: viewerId, kind, body, status: settings.needsApproval ? 'PENDING' : 'PUBLISHED', asVenue, createdAt: now, reviewedAt: null };
+    // Privada é o padrão: a foto é uma lembrança de quem foi, não uma vitrine do local.
+    const isPublic = input.public === true && ctx.target.type === 'PLACE_EVENT' && images.length > 0;
+    const record: FeedPostRecord = { id: this.deps.ids.next(), target: ctx.target, authorId: viewerId, kind, body, status: settings.needsApproval ? 'PENDING' : 'PUBLISHED', asVenue, isPublic, createdAt: now, reviewedAt: null };
     await this.deps.feed.createPost(record, images);
     const me = await this.deps.users.findProfileById(viewerId);
     const name = me?.username ?? 'Alguém';
@@ -474,6 +484,16 @@ export class FeedService {
     await this.deps.feed.deletePost(found.post.id);
     await this.deps.notifier.notify({ userId: found.post.authorId, type: 'FEED_REJECTED', title: `Sua publicação em ${ctx.title} não foi aprovada`, body: snippet(found.post.body, 'Quem organiza preferiu não publicar'), url: ctx.url, dedupeKey: `feed-rejected:${found.post.id}` });
     return { rejected: true };
+  }
+
+  /** Quem publicou muda se as fotos aparecem também nas fotos do local (só em evento de local). */
+  async setPublic(viewerId: string, postId: unknown, value: unknown): Promise<FeedPostView> {
+    const { found, ctx } = await this.postFor(viewerId, postId);
+    if (found.post.authorId !== viewerId) throw forbidden('Só quem publicou muda isso');
+    if (typeof value !== 'boolean') throw validationError('Dados inválidos', { public: 'Use true ou false' });
+    if (value && (ctx.target.type !== 'PLACE_EVENT' || found.imageIds.length === 0)) throw validationError('Dados inválidos', { public: 'Só fotos de evento de um local podem ficar públicas' });
+    await this.deps.feed.setPostPublic(found.post.id, value);
+    return (await this.views(viewerId, ctx, [{ post: { ...found.post, isPublic: value }, imageIds: found.imageIds }]))[0]!;
   }
 
   async remove(viewerId: string, postId: unknown): Promise<{ deleted: true }> {

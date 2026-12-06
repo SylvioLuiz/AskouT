@@ -352,3 +352,25 @@ test('sininho do evento do local: aviso de quem organiza chega uma vez só para 
   assert.equal(toCaio.length, 1);
   assert.match(toCaio[0]!.title, /Bar do Edu postou um aviso em Samba/);
 });
+
+test('evento de local: fotos privadas por padrão; quem publicou pode deixar públicas (vão para as fotos do local)', async () => {
+  const { w, ana, bia, edu, ev } = await setup();
+  const settings = await w.core.feed.list(edu, 'event', 'e1');
+  assert.equal(settings.photosCanBePublic, true);
+  assert.equal((await w.core.feed.list(ana, 'event', ev.id)).photosCanBePublic, false, 'evento de pessoa não tem fotos do local');
+
+  const privada = await w.core.feed.create(edu, 'event', 'e1', { images: [JPEG()] });
+  assert.equal(privada.isPublic, false);
+  const publica = await w.core.feed.create(edu, 'event', 'e1', { images: [JPEG()], public: true });
+  assert.equal(publica.isPublic, true);
+  const semFoto = await w.core.feed.create(edu, 'event', 'e1', { body: 'Começa 22h', public: true });
+  assert.equal(semFoto.isPublic, false, 'só foto fica pública');
+  assert.deepEqual((await w.core.venueEventPhotos.list(bia, 'v1')).items.map((i) => i.id), [`feed:${publica.imageIds[0]}`]);
+
+  await rejectsWith(w.core.feed.setPublic(bia, privada.id, true), 'FORBIDDEN');
+  assert.equal((await w.core.feed.setPublic(edu, privada.id, true)).isPublic, true);
+  assert.equal((await w.core.venueEventPhotos.list(bia, 'v1')).items.length, 2);
+  const daPessoa = await w.core.feed.create(ana, 'event', ev.id, { images: [JPEG()], public: true });
+  assert.equal(daPessoa.isPublic, false, 'evento de pessoa: fica no evento');
+  await rejectsWith(w.core.feed.setPublic(ana, daPessoa.id, true), 'VALIDATION');
+});

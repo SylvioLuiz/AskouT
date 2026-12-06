@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { EndGlow } from '../components/end-glow.tsx';
 import { PushCard } from '../components/notifications.tsx';
 import { listTimeLabel } from '../lib/chat.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
@@ -322,6 +323,7 @@ export function ActivityScreen() {
   const now = new Date();
   return (
     <>
+      <EndGlow />
       <PageHead title={t('Notificações')} />
       <PushCard hideInstallHint />
       <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Notificações')}>

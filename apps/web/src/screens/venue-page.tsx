@@ -10,6 +10,7 @@ import { BellIcon, BellOffIcon, CalendarIcon, ChatIcon, ChevronDownIcon, Chevron
 import { ShareLinkSheet } from '../components/post-actions.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api, session } from '../client.ts';
+import { VenueEventPhotos } from '../components/venue-event-photos.tsx';
 import { useIsVisitor } from '../auth.tsx';
 import { askLogin } from '../components/visitor.tsx';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -468,6 +469,7 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   useTitle(v?.name ?? t('Local'));
   // Visitante: só Eventos e Sobre (publicações, ranking e fotos têm gente).
   const [tab, setTab] = useState<Tab>(visitor ? 'events' : 'feed');
+  const [photoTab, setPhotoTab] = useState<'venue' | 'events'>('venue');
   const [feedSettings, setFeedSettings] = useState<FeedSettings | undefined>();
   const search = useSearch();
   const [followBusy, setFollowBusy] = useState(false);
@@ -761,7 +763,24 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
         )
       ) : null}
 
-      {tab === 'posts' && !visitor ? <PostList load={(offset) => api.venuePosts(v.id, { limit: 6, offset })} emptyTitle={t('Ainda não há posts')} emptyHint={v.canManage ? t('Abra Administrar e toque em Novo post para publicar fotos do local.') : t('Os posts do local aparecem aqui e no seu feed se você seguir.')} reloadKey={String(postsKey)} /> : null}
+      {tab === 'posts' && !visitor ? (
+        <>
+          {/* Fotos do próprio local e as que quem foi aos eventos daqui deixou públicas. */}
+          <div className="segtabs segtabs--fill vphotos__tabs" role="tablist" aria-label={t('Fotos do local')}>
+            <button type="button" role="tab" aria-selected={photoTab === 'venue'} className="segtabs__tab" onClick={() => setPhotoTab('venue')}>
+              {t('Do local')}
+            </button>
+            <button type="button" role="tab" aria-selected={photoTab === 'events'} className="segtabs__tab" onClick={() => setPhotoTab('events')}>
+              {t('Dos eventos')}
+            </button>
+          </div>
+          {photoTab === 'venue' ? (
+            <PostList load={(offset) => api.venuePosts(v.id, { limit: 6, offset })} emptyTitle={t('Ainda não há posts')} emptyHint={v.canManage ? t('Abra Administrar e toque em Novo post para publicar fotos do local.') : t('Os posts do local aparecem aqui e no seu feed se você seguir.')} reloadKey={String(postsKey)} />
+          ) : (
+            <VenueEventPhotos venueId={v.id} />
+          )}
+        </>
+      ) : null}
 
       </div>
       </div>

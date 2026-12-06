@@ -52,7 +52,11 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, o
           setError(undefined);
         })
         .catch((failure: unknown) => {
-          if (!cancelled) setError(toApiError(failure).message);
+          if (cancelled) return;
+          // A lista anterior era de outro texto: com erro, fica só a mensagem.
+          setResults(undefined);
+          setData(undefined);
+          setError(toApiError(failure).message);
         })
         .finally(() => {
           if (!cancelled) setLoading(false);
@@ -96,7 +100,7 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, o
       />
       {error ? <Notice tone="error">{error}</Notice> : null}
       {loading ? <p className="muted">{t('Buscando…')}</p> : null}
-      {!loading && results && results.length === 0 ? <p className="muted">{t('Nada encontrado com esse nome por aqui.')}</p> : null}
+      {!loading && !error && results && results.length === 0 ? <p className="muted">{t('Nada encontrado com esse nome por aqui.')}</p> : null}
       {results && results.length > 0 ? (
         <ul className="placesearch__list">
           {results.map((p) => (

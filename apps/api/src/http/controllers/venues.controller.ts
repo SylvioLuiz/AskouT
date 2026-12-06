@@ -167,6 +167,23 @@ export class VenuesController {
   }
 
   /** Posts feitos em nome do local. */
+  /** Aba "Dos eventos" das fotos do local: as fotos públicas do feed e dos álbuns dos eventos dele. `?limit=&offset=` */
+  @Get('venues/:id/event-photos')
+  eventPhotos(@CurrentActor() actor: Actor, @Param('id') id: string, @Query() query: { limit?: string; offset?: string }) {
+    return this.core.venueEventPhotos.list(actor.userId, id, query);
+  }
+
+  /** Foto pública de álbum de evento, para o <img> (que não manda o token). Só sai se quem enviou deixou pública. */
+  @Public()
+  @Get('venues/event-photos/:photoId')
+  @Header('Cache-Control', 'public, max-age=3600')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async eventPhoto(@Param('photoId') photoId: string) {
+    const media = await this.core.albums.publicPhotoMedia(photoId);
+    if (!media) throw new NotFoundException();
+    return new StreamableFile(media.data, { type: media.mime });
+  }
+
   @Get('venues/:id/posts')
   async posts(@CurrentActor() actor: Actor, @Param('id') id: string, @Query() query: { limit?: string; offset?: string }) {
     return this.presentPage(await this.core.posts.listByVenue(actor.userId, id, query));
