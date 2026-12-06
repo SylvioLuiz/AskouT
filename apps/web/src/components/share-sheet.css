@@ -180,3 +180,6 @@
 @media (prefers-reduced-motion: reduce) {
   .sharesheet__face, .sharesheet__bubble { transition: none; }
 }
+/* Convidar pessoas: convite que será cancelado ao concluir, e quem já aceitou (não dá para desmarcar aqui). */
+.sharesheet__sent--cancel { color: var(--danger, #d33); font-weight: 600; }
+.sharesheet__person--locked { cursor: default; }
