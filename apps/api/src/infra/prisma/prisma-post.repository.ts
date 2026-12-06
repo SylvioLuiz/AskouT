@@ -261,6 +261,18 @@ export class PrismaPostRepository implements PostRepository {
     return rows.map(PrismaPostRepository.toView);
   }
 
+  async listAnsweredTags(userId: string, page: Page): Promise<PostWithImages[]> {
+    if (!isUuid(userId)) return [];
+    const rows = await this.prisma.post.findMany({
+      where: { tags: { some: { userId, status: { in: ['ACCEPTED', 'DECLINED'] } } }, archivedAt: null },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip: page.offset,
+      take: page.limit,
+      include: PrismaPostRepository.include,
+    });
+    return rows.map(PrismaPostRepository.toView);
+  }
+
   async delete(postId: string, authorId: string): Promise<boolean> {
     if (!isUuid(postId) || !isUuid(authorId)) return false;
     const result = await this.prisma.post.deleteMany({ where: { id: postId, authorId } });

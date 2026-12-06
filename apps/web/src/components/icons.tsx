@@ -453,6 +453,13 @@ export const ShieldIcon = () => (
     <path d="m9 12 2.2 2.200L15.200 10" />
   </Svg>
 );
+/** Etiqueta: publicações em que marcaram você. */
+export const TagIcon = () => (
+  <Svg>
+    <path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.700l8.300 8.300a1.400 1.400 0 0 1 0 2l-6.200 6.200a1.400 1.400 0 0 1-2 0Z" />
+    <circle cx="8" cy="8" r="1.500" />
+  </Svg>
+);
 export const RefreshIcon = () => (
   <Svg>
     <path d="M19 8a7.500 7.500 0 0 0-13.200-1.500M5 4v3h3" />

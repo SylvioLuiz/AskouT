@@ -31,7 +31,7 @@ import { INTERACTIONS_TABS, interactionsPath, tabFromSlug, type InteractionsTab 
 import { PhotoPickerSheet } from '../components/photo-picker.tsx';
 import { AvatarCropper } from '../components/avatar-cropper.tsx';
 import { AvatarViewer } from '../components/photo-viewer.tsx';
-import { BellIcon, BlockIcon, BoltIcon, HeartIcon, ChevronLeftIcon, ChevronRightIcon, DocIcon, GlobeIcon, HelpIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MoonIcon, ShieldIcon, SunIcon, UserIcon, UsersIcon } from '../components/icons.tsx';
+import { BellIcon, BlockIcon, BoltIcon, HeartIcon, ChevronLeftIcon, ChevronRightIcon, DocIcon, GlobeIcon, HelpIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MoonIcon, ShieldIcon, SunIcon, TagIcon, UserIcon, UsersIcon } from '../components/icons.tsx';
 import { formatPhone, normalizePhone } from '../lib/phone.ts';
 import { supportMailto } from '../lib/help-mailto.ts';
 import { downloadJson } from '../lib/account.ts';
@@ -288,6 +288,7 @@ export function SettingsScreen() {
       <h2 className="settingshub__group">{t('Quem pode ver seu conteúdo')}</h2>
       <ul className="menulist">
         <SettingsRow to="/privacidade" icon={<ShieldIcon />} label={t('Privacidade da conta')} value={user.profile.isPrivate ? t('Privada') : t('Pública')} />
+        <SettingsRow to="/configuracao/publicacoes-marcadas" icon={<TagIcon />} label={t('Publicações marcadas')} />
         <SettingsRow to="/amigos" icon={<UsersIcon />} label={t('Amigos')} />
         <SettingsRow to="/bloqueados" icon={<BlockIcon />} label={t('Pessoas bloqueadas')} />
       </ul>

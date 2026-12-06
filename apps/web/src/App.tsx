@@ -73,6 +73,7 @@ const HelpScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => (
 const InteractionsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.InteractionsScreen })));
 const NotificationSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NotificationSettingsScreen })));
 const NowSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NowSettingsScreen })));
+const TaggedPostsScreen = lazyWithReload(() => import('./screens/tagged-posts.tsx').then((m) => ({ default: m.TaggedPostsScreen })));
 const TastesSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.TastesSettingsScreen })));
 const PrivacyScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.PrivacyScreen })));
 const SettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.SettingsScreen })));
@@ -191,6 +192,7 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/configuracao/conta', render: () => <AccountInfoScreen /> },
   { path: '/configuracao/notificacoes', render: () => <NotificationSettingsScreen /> },
   { path: '/configuracao/now', render: () => <NowSettingsScreen /> },
+  { path: '/configuracao/publicacoes-marcadas', render: () => <TaggedPostsScreen /> },
   { path: '/configuracao/gostos', render: () => <TastesSettingsScreen /> },
   { path: '/configuracao/agenda', render: () => <Redirect to="/agenda" /> },
   { path: '/privacidade', render: () => <PrivacyScreen /> },

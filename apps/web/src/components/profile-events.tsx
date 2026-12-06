@@ -75,8 +75,8 @@ function PostTile({ post, username, mine, onRemove, onHide, busy }: { post: Post
         <TileMenu
           title={event.title}
           actions={post.author.username === username
-            // Evento de outra pessoa em que você foi marcada: não dá para apagá-lo; tirar do perfil desfaz a marcação (a presença fica no Participou).
-            ? [{ label: t('Tirar do perfil'), busy, run: onHide }]
+            // Evento de outra pessoa em que marcaram você: não dá para apagá-lo; ocultar some do perfil (inclusive para você).
+            ? [{ label: t('Ocultar do perfil'), busy, run: onHide }]
             : [
                 { label: t('Deixar só no Participou'), busy, run: onHide },
                 { label: t('Apagar evento'), busy, danger: true, run: () => setAsking(true) },
@@ -163,10 +163,10 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
   async function hidePost(post: PostView) {
     setBusyId(post.id);
     try {
-      // Evento de outra pessoa que aparece por causa da marcação: sem desfazer a marcação ele volta ao atualizar.
+      // Evento de outra pessoa que aparece por causa da marcação: oculta a marcação (a presença sai do perfil junto).
+      // Para mostrar de volta: Configurações > Publicações marcadas.
       if (post.author.username !== username) {
         await api.respondTag(post.id, 'decline');
-        await api.setGoingOnProfile(post.id, false).catch(() => undefined); // sem presença confirmada, não há o que mudar
       } else {
         await api.setGoingOnProfile(post.id, false);
       }
@@ -220,7 +220,7 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
     ...page.items.map((event) => <Tile key={event.id} event={event} mine={mine} busy={busyId === event.id} onRemove={() => void remove(event)} />),
     // Presenças mostradas no perfil, sem repetir o que já está postado. Tirar daqui leva o evento para a aba Participou.
     ...going
-      .filter((event) => !page.items.some((x) => x.id === event.id))
+      .filter((event) => !page.items.some((x) => x.id === event.id) && !eventPosts.some((x) => x.id === event.id))
       .map((event) => (
         <GoingTile
           key={`g-${event.id}`}

@@ -8269,3 +8269,82 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .placesfold > span { display: grid; flex: 1; }
 .placesfold .muted { font-size: 0.8125rem; }
 .placesfold > svg { width: 18px; height: 18px; color: var(--muted); }
+
+/* ---------- Configurações > Publicações marcadas ---------- */
+
+.tagged {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+
+.tagged__item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tagged__link {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: inherit;
+  text-decoration: none;
+}
+
+.tagged__thumb {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: 12px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  color: #fff;
+  text-align: center;
+  background: var(--line-strong);
+}
+
+.tagged__thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tagged__text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tagged__title {
+  font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagged__sub {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tagged__state {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tagged__state--on {
+  color: var(--brand);
+}

@@ -605,7 +605,14 @@ export class EventPageService {
   private async goingPage(viewerId: string, ownerId: string, onProfile: boolean, query: { limit?: unknown; offset?: unknown }): Promise<AttendedEventsPage> {
     const page = parsePage(query);
     const isSelf = viewerId === ownerId;
-    const rows = (await this.deps.eventRoom.listGoingByUser(ownerId, ATTENDED_SCAN_LIMIT)).filter((r) => r.onProfile === onProfile);
+    const going = (await this.deps.eventRoom.listGoingByUser(ownerId, ATTENDED_SCAN_LIMIT)).filter((r) => r.onProfile === onProfile);
+    // Evento em que a pessoa foi marcada: aceita, ele já vem como post na aba Eventos (sem repetir); oculta, não aparece
+    // no perfil (nem no Participou). As marcações se mostram ou ocultam em Configurações > Publicações marcadas.
+    const tags = new Map((await this.deps.posts.tagsFor(going.filter((r) => r.ref.source === 'USER').map((r) => r.ref.id))).filter((t) => t.userId === ownerId).map((t) => [t.postId, t.status]));
+    const rows = going.filter((r) => {
+      const tag = r.ref.source === 'USER' ? tags.get(r.ref.id) : undefined;
+      return tag !== 'DECLINED' && !(onProfile && tag === 'ACCEPTED');
+    });
     const cards = await buildEventCards(this.deps, rows.map((r) => r.ref.id));
     const hidden = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     const checked = await Promise.all(
@@ -641,7 +648,19 @@ export class EventPageService {
       // O dono não tem presença gravada até escolher isso; a contagem de confirmados já ignora o dono na lista.
       if (!(await this.deps.eventRoom.addGoing(ref, viewerId, this.deps.clock.now(), onProfile))) await this.deps.eventRoom.setGoingOnProfile(ref, viewerId, onProfile);
     } else if (!(await this.deps.eventRoom.setGoingOnProfile(ref, viewerId, onProfile))) throw conflict('Confirme presença com Eu vou antes');
+    if (ref.source === 'USER') await this.syncTag(ref.id, viewerId, onProfile);
     return this.get(viewerId, ref.id);
+  }
+
+  /**
+   * Evento em que a pessoa foi marcada: a marcação aceita já põe o evento no perfil. Tirar do perfil (ou mostrar de novo)
+   * acompanha na marcação, senão ele continuaria aparecendo (ou não voltaria). Marcação pendente fica como está.
+   */
+  private async syncTag(postId: string, userId: string, onProfile: boolean): Promise<void> {
+    const tag = (await this.deps.posts.tagsFor([postId])).find((t) => t.userId === userId);
+    if (!tag || tag.status === 'PENDING') return;
+    const status = onProfile ? 'ACCEPTED' : 'DECLINED';
+    if (tag.status !== status) await this.deps.posts.respondTag(postId, userId, status);
   }
 
   /**
@@ -650,8 +669,12 @@ export class EventPageService {
    */
   async hideGoingQuietly(viewerId: string, rawId: unknown): Promise<boolean> {
     const id = parseId(rawId);
-    for (const source of ['PLACE', 'USER'] as const) if (await this.deps.eventRoom.setGoingOnProfile({ source, id }, viewerId, false)) return true;
-    return false;
+    if (await this.deps.eventRoom.setGoingOnProfile({ source: 'PLACE', id }, viewerId, false)) return true;
+    const going = await this.deps.eventRoom.setGoingOnProfile({ source: 'USER', id }, viewerId, false);
+    // Sem acesso ao evento, a marcação (se houver) também sai do perfil, ou ele continuaria aparecendo.
+    const tag = (await this.deps.posts.tagsFor([id])).find((t) => t.userId === viewerId);
+    if (tag && tag.status === 'ACCEPTED') await this.deps.posts.respondTag(id, viewerId, 'DECLINED');
+    return going || tag !== undefined;
   }
 
   /** "Eu vou". O dono já conta como confirmado: confirmar de novo não muda nada. */
