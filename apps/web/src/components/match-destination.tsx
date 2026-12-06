@@ -21,6 +21,8 @@ interface PlacesProps {
   openKeys?: ReadonlySet<string>;
   /** Lugares que o amigo sugeriu e você ainda não respondeu no chat. */
   theirKeys?: ReadonlySet<string>;
+  /** Local já combinado: mandar outro lugar é uma mudança de local. */
+  changing?: string | undefined;
   /** "Ver mais" no fim da lista. */
   more?: MorePlaces | undefined;
   /** A busca pelo nome, no topo. */
@@ -37,13 +39,17 @@ interface PlacesProps {
  * "Lugares entre vocês" na página do encontro: a busca pelo nome no topo, o raio e os cartões com rolagem horizontal,
  * numerados como os pins do mapa. "Mandar para {name}" manda o cartão para a conversa.
  */
-export function MatchPlaces({ bothShared, loading, error, suggestions, places, otherName, selectedKey, busy, onSelect, onChoose, openKeys, theirKeys, more, search, searching = false, radius, footer }: PlacesProps) {
+export function MatchPlaces({ bothShared, loading, error, suggestions, places, otherName, selectedKey, busy, onSelect, onChoose, openKeys, theirKeys, changing, more, search, searching = false, radius, footer }: PlacesProps) {
   return (
     <section className="matchplaces" aria-labelledby="lugares-entre-voces">
       <h2 id="lugares-entre-voces" className="matchplaces__h">
-        {t('Lugares entre vocês')}
+        {changing ? t('Mudar o local') : t('Lugares entre vocês')}
       </h2>
-      <p className="muted">{t('Mande um para {name}. Quando {name} aceitar, ele vira o ponto de encontro.', { name: otherName })}</p>
+      <p className="muted">
+        {changing
+          ? t('O encontro está marcado em {place}. Proponha outro lugar para {name}: se {name} aceitar, o encontro muda para lá.', { place: changing, name: otherName })
+          : t('Mande um para {name}. Quando {name} aceitar, ele vira o ponto de encontro.', { name: otherName })}
+      </p>
       {search}
       {searching ? null : !bothShared ? (
         <p className="muted">{t('Quando os dois compartilharem a localização, os bares e eventos no meio do caminho aparecem aqui e no mapa.')}</p>
@@ -70,7 +76,7 @@ export function MatchPlaces({ bothShared, loading, error, suggestions, places, o
                 </span>
               ) : (
                 <Button small loading={busy && item.key === selectedKey} disabled={busy} onClick={() => onChoose(item)}>
-                  {t('Mandar para {name}', { name: otherName })}
+                  {changing ? t('Propor mudança') : t('Mandar para {name}', { name: otherName })}
                 </Button>
               )
             }

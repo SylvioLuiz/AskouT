@@ -101,9 +101,11 @@ export function SuggestionBubble({ message, otherName, nowIso, conversationId, o
         </Suspense>
       </button>
       <div className="sugcard__tags">
+        {replaces && message.response === null ? <span className="tag tag--open">{t('Mudança de local')}</span> : null}
         <SourceTag source={card.source} />
         {card.sample ? <SampleBadge /> : null}
       </div>
+      {replaces && message.response === null ? <p className="sugcard__venue">{t('Troca {place} por:', { place: replaces.name })}</p> : null}
       <p className="sugcard__title">{card.title}</p>
       {card.venueName !== card.title ? <p className="sugcard__venue">{card.venueName}</p> : null}
       <p className="sugcard__when">{formatWhen(card.startsAt, card.endsAt, new Date(nowIso))}</p>
@@ -375,7 +377,7 @@ export function SuggestionsSheet({ inviteId, conversationId, otherName, title, a
         </section>
       )}
       {pending && agreedName ? (
-        <Sheet title={t('Sugerir outro local?')} onClose={() => setPending(undefined)}>
+        <Sheet title={t('Mudar o local?')} onClose={() => setPending(undefined)}>
           <ReplaceConfirm place={agreedName} next={pending.card.venueName} otherName={otherName} onCancel={() => setPending(undefined)} onConfirm={() => void deliver(pending.key, pending.card)} />
         </Sheet>
       ) : null}
@@ -562,8 +564,8 @@ export function useMorePlaces(inviteId: string, baseRadiusM: number | undefined,
 export function ReplaceConfirm({ place, next, otherName, busy, onConfirm, onCancel }: { place: string; next: string; otherName: string; busy?: boolean; onConfirm: () => void; onCancel: () => void }) {
   return (
     <Confirm
-      question={t('Vocês já combinaram {place}. Se {name} aceitar {next}, o aceite de {place} é cancelado.', { place, next, name: otherName })}
-      confirmLabel={t('Sugerir mesmo assim')}
+      question={t('Vocês já combinaram {place}. Se {name} aceitar a mudança, o encontro passa de {place} para {next}.', { place, next, name: otherName })}
+      confirmLabel={t('Propor mudança')}
       busy={busy ?? false}
       onConfirm={onConfirm}
       onCancel={onCancel}
