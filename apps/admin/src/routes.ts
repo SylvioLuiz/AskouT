@@ -2,6 +2,7 @@ export const ROUTES = [
   { path: '/', label: 'Painel' },
   { path: '/pedidos', label: 'Pedidos de donos' },
   { path: '/denuncias', label: 'Denúncias' },
+  { path: '/filtro-palavras', label: 'Filtro de palavras' },
   { path: '/pessoas', label: 'Pessoas' },
   { path: '/locais', label: 'Locais' },
   { path: '/eventos', label: 'Eventos' },

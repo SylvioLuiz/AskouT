@@ -1,4 +1,5 @@
 import { isEmoji } from './conversation-service.ts';
+import { contentWatchFor } from './content-watch.ts';
 import { DomainError, forbidden, notFound, validationError } from './errors.ts';
 import type { EventPageService } from './event-page-service.ts';
 import { decodeImageDataUrl } from './image.ts';
@@ -384,8 +385,11 @@ export class FeedService {
     const asVenue = settings.isModerator && ctx.venue !== null && ctx.target.type !== 'USER_EVENT';
     // Privada é o padrão: a foto é uma lembrança de quem foi, não uma vitrine do local.
     const isPublic = input.public === true && ctx.target.type === 'PLACE_EVENT' && images.length > 0;
+    const watch = contentWatchFor(this.deps);
+    const screening = await watch.screen(viewerId, 'FEED_POST', [body], 'body');
     const record: FeedPostRecord = { id: this.deps.ids.next(), target: ctx.target, authorId: viewerId, kind, body, status: settings.needsApproval ? 'PENDING' : 'PUBLISHED', asVenue, isPublic, createdAt: now, reviewedAt: null };
     await this.deps.feed.createPost(record, images);
+    await watch.record(screening, { contentId: record.id, postId: record.id });
     const me = await this.deps.users.findProfileById(viewerId);
     const name = me?.username ?? 'Alguém';
     if (record.status === 'PENDING') {
@@ -582,8 +586,11 @@ export class FeedService {
       replied = (await this.commentFor(viewerId, replyTo)).comment;
       if (replied.postId !== found.post.id) throw notFound('Comentário não encontrado');
     }
+    const watch = contentWatchFor(this.deps);
+    const screening = await watch.screen(viewerId, 'FEED_COMMENT', [body], 'body');
     const record: FeedCommentRecord = { id: this.deps.ids.next(), postId: found.post.id, authorId: viewerId, body, createdAt: this.deps.clock.now(), gifId: gif?.id ?? null, gifUrl: gif?.url ?? null, parentId: replied ? (replied.parentId ?? replied.id) : null };
     await this.deps.feed.addComment(record);
+    await watch.record(screening, { contentId: record.id, postId: found.post.id });
     const me = await this.deps.users.findProfileById(viewerId);
     const name = me?.username ?? 'Alguém';
     const url = `${ctx.url}?post=${found.post.id}`;

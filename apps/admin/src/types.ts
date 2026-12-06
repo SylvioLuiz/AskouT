@@ -720,6 +720,34 @@ export interface TasteInput {
   kinds: string[];
 }
 
+/** Palavra do filtro: bloqueia a publicação ou só avisa a equipe. */
+export type AlertWordMode = 'BLOCK' | 'ALERT';
+export interface AlertWord {
+  id: string;
+  term: string;
+  mode: AlertWordMode;
+  createdAt: string;
+}
+
+export type ContentAlertKind = 'POST' | 'POST_COMMENT' | 'FEED_POST' | 'FEED_COMMENT';
+/** Post ou comentário que caiu no filtro de palavras. */
+export interface ContentAlert {
+  id: string;
+  kind: ContentAlertKind;
+  contentId: string | null;
+  postId: string | null;
+  authorId: string;
+  authorUsername: string | null;
+  text: string;
+  terms: string[];
+  blocked: boolean;
+  contentExists: boolean;
+  createdAt: string;
+  reviewedAt: string | null;
+  reviewedById: string | null;
+  reviewedByUsername: string | null;
+}
+
 /** Quem mais trouxe gente pelo convite (entraram = todos; confirmados = voltaram ao app em outro dia). */
 export interface TopInviter {
   profile: { userId: string; username: string; displayName: string; avatarUrl: string | null };

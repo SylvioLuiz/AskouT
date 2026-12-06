@@ -154,6 +154,26 @@ export class ResendEmailSender implements EmailSender {
     );
   }
 
+  /** Aviso interno do filtro de palavras da gestão: texto com palavra da lista (publicado ou bloqueado). */
+  sendContentAlert(input: { to: string; what: string; author: string; text: string; terms: string[]; blocked: boolean; link: string }): Promise<void> {
+    const excerpt = input.text.length > 500 ? `${input.text.slice(0, 500)}…` : input.text;
+    const status = input.blocked ? 'foi bloqueado e não chegou a ser publicado' : 'foi publicado e está no ar';
+    return this.deliver(
+      input.to,
+      noticeMessage(this.brand, {
+        subject: `${input.blocked ? 'Bloqueio' : 'Alerta'} no AskouT: ${input.what} com palavra da lista`,
+        title: input.blocked ? 'Publicação bloqueada pelo filtro de palavras' : 'Publicação com palavra de alerta',
+        paragraphs: [
+          `@${input.author} escreveu um ${input.what} com: ${input.terms.join(', ')}. O texto ${status}.`,
+          `"${excerpt}"`,
+          input.blocked ? 'Confira na gestão se é caso de advertir ou suspender a conta.' : 'Abra a gestão para ver o conteúdo e remover se for o caso.',
+        ],
+        action: { label: 'Ver na gestão', href: input.link },
+        footer: 'Aviso automático do AskouT (Gestão > Filtro de palavras).',
+      }),
+    );
+  }
+
   private async deliver(to: string, message: Message): Promise<void> {
     let res;
     try {

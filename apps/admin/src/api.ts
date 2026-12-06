@@ -4,7 +4,7 @@ import { query } from './labels.ts';
 import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, Taste, TasteInput, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, PushArea, PushPreview } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, PushArea, PushPreview } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -231,6 +231,13 @@ export const api = {
   updateTaste: (id: string, input: TasteInput) => request<{ items: Taste[] }>('PUT', `/admin/tastes/${encodeURIComponent(id)}`, input),
   moveTaste: (id: string, direction: 'up' | 'down') => request<{ items: Taste[] }>('POST', `/admin/tastes/${encodeURIComponent(id)}/move`, { direction }),
   deleteTaste: (id: string) => request<{ items: Taste[] }>('DELETE', `/admin/tastes/${encodeURIComponent(id)}`),
+  alertWords: () => request<{ items: AlertWord[] }>('GET', '/admin/alert-words'),
+  createAlertWord: (term: string, mode: AlertWordMode) => request<{ items: AlertWord[] }>('POST', '/admin/alert-words', { term, mode }),
+  updateAlertWord: (id: string, term: string, mode: AlertWordMode) => request<{ items: AlertWord[] }>('PUT', `/admin/alert-words/${encodeURIComponent(id)}`, { term, mode }),
+  deleteAlertWord: (id: string) => request<{ items: AlertWord[] }>('DELETE', `/admin/alert-words/${encodeURIComponent(id)}`),
+  contentAlerts: (status: 'open' | 'reviewed' | 'all', limit: number, offset: number) =>
+    request<{ items: ContentAlert[]; total: number; limit: number; offset: number; open: number }>('GET', `/admin/content-alerts?status=${status}&limit=${limit}&offset=${offset}`),
+  reviewContentAlert: (id: string, reviewed: boolean) => request<unknown>('POST', `/admin/content-alerts/${encodeURIComponent(id)}/review`, { reviewed }),
   deleteEventExtra: (id: string) => request<{ items: EventExtra[] }>('DELETE', `/admin/event-extras/${encodeURIComponent(id)}`),
 
   audit: (offset: number, sort?: Sort, filter: AuditFilter = {}, limit = getPageSize()) =>

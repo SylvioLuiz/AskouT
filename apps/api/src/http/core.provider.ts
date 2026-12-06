@@ -28,6 +28,7 @@ import {
   PrismaCalendarRepository,
   PrismaAdminRepository,
   PrismaReportInboxRepository,
+  PrismaContentAlertRepository,
   PrismaFlashRepository,
   PrismaFollowRepository,
   PrismaPasswordResetRepository,
@@ -58,6 +59,7 @@ import { ConsoleEmailSender } from './console-email-sender.ts';
 import { ConsoleSmsSender } from '../infra/sms/console-sms-sender.ts';
 import { TwilioSmsSender } from '../infra/sms/twilio-sms-sender.ts';
 import { ResendEmailSender } from '../infra/email/resend-email-sender.ts';
+import { moderationRecipients } from './support/moderation-recipients.ts';
 import { HttpCalendarFetcher } from '../infra/calendar/http-calendar-fetcher.ts';
 import { HttpGoogleCalendarClient } from '../infra/google/google-calendar-client.ts';
 import { GraphMicrosoftCalendarClient } from '../infra/microsoft/microsoft-calendar-client.ts';
@@ -79,6 +81,20 @@ export const placePhotosProvider = {
   inject: [CONFIG, 'GOOGLE_SOURCE'],
   useFactory: (config: AppConfig, google: GooglePlaceSource | undefined) => ({ google, signer: new PhotoSigner(config.codeSecret) }),
 };
+
+/** Endereço do portal de gestão (link dos e-mails de alerta). */
+const ADMIN_WEB_URL = (process.env['ADMIN_WEB_URL']?.trim() || 'https://gestao.askout.com.br').replace(/\/+$/, '');
+
+function contentAlertMailer(config: AppConfig, prisma: PrismaClient) {
+  const sender = new ResendEmailSender({ ...config.resend!, siteUrl: config.webBaseUrl });
+  const recipients = moderationRecipients(prisma, config.moderationEmail);
+  return {
+    notify: async (a: { alertId: string; what: string; author: string; text: string; terms: string[]; blocked: boolean }) => {
+      const link = `${ADMIN_WEB_URL}/filtro-palavras?alerta=${a.alertId}`;
+      for (const to of await recipients()) await sender.sendContentAlert({ to, what: a.what, author: a.author, text: a.text, terms: a.terms, blocked: a.blocked, link }).catch(() => undefined);
+    },
+  };
+}
 
 /** Monta o núcleo com os adaptadores reais (Postgres via Prisma, scrypt, JWT, relógio e UUID do sistema). */
 export const coreProvider = {
@@ -118,6 +134,9 @@ export const coreProvider = {
       oauthStates: new HmacOAuthStateTokens({ secret: config.codeSecret }),
       admin: new PrismaAdminRepository(prisma),
       reportInbox: new PrismaReportInboxRepository(prisma),
+      contentAlerts: new PrismaContentAlertRepository(prisma),
+      // Filtro de palavras: e-mail para os mesmos destinatários das denúncias (admins ativos; reserva MODERATION_EMAIL).
+      ...(config.resend ? { contentAlertNotifier: contentAlertMailer(config, prisma) } : {}),
       placeSource: google ? new FallbackPlaceSource(google, new OverpassPlaceSource({ contact: config.osmContact })) : new OverpassPlaceSource({ contact: config.osmContact }),
       ...(google ? { googlePicker: google } : {}),
       ...(config.giphyApiKey ? { gifs: new GiphyGifSource({ apiKey: config.giphyApiKey }) } : {}),
