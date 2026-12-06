@@ -485,10 +485,38 @@ export function Sheet({ title, hideTitle, onClose, children }: SheetProps) {
     // Só roda ao abrir e ao fechar: não pode devolver o foco à folha a cada nova renderização.
   }, []);
 
+  // Teclado aberto (iPhone): a tela fixa continua do tamanho de antes e o teclado cobre o pé da folha, onde fica a
+  // caixa de texto (mensagem ao compartilhar, recado do NOW). A folha passa a ocupar só a parte visível, logo acima do teclado.
+  const backdropRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const root = backdropRef.current;
+    if (!vv || !root) return;
+    let frame = 0;
+    const update = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const top = Math.max(0, vv.offsetTop);
+        const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+        root.style.setProperty('--sheet-vv-top', `${Math.round(top)}px`);
+        root.style.setProperty('--sheet-kb', `${Math.round(kb)}px`);
+        root.classList.toggle('sheet--kb', kb > 80);
+      });
+    };
+    vv.addEventListener('resize', update);
+    vv.addEventListener('scroll', update);
+    update();
+    return () => {
+      cancelAnimationFrame(frame);
+      vv.removeEventListener('resize', update);
+      vv.removeEventListener('scroll', update);
+    };
+  }, []);
+
   // Vai direto no <body>: dentro de uma coluna com camada própria (a lista de conversas no computador é `sticky`),
   // a folha ficava presa nela e a conversa aberta ao lado aparecia por cima.
   return createPortal(
-    <div className="sheet" onMouseDown={(event) => event.target === event.currentTarget && closeRef.current()}>
+    <div className="sheet" ref={backdropRef} onMouseDown={(event) => event.target === event.currentTarget && closeRef.current()}>
       <div className="sheet__panel" role="dialog" aria-modal="true" aria-label={title} tabIndex={-1} ref={panelRef}>
         <div className="sheet__drag" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}>
           <div className="sheet__grab" aria-hidden="true" />

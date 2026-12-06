@@ -139,8 +139,12 @@ export class StoredNotifier implements Notifier {
       const repeated = input.dedupeKey !== undefined && (await notifications.hasUnread(input.userId, input.dedupeKey));
       // O sino guarda um aviso por chave. Mensagem é a exceção do celular: cada mensagem nova chega como push,
       // mesmo com o aviso anterior da conversa ainda não lido (o sino não repete).
-      if (repeated && input.type !== 'MESSAGE') return;
-      if (!repeated) await notifications.create({
+      // NOW (ligou, perguntou, convidou): cada vez é um acontecimento novo. O aviso antigo ainda não lido não pode
+      // segurar o push (antes, quem não abria o sino nunca mais recebia "Fulano ligou o NOW"); troca o antigo pelo novo.
+      const renew = repeated && input.dedupeKey !== undefined && input.dedupeKey.startsWith('flash-');
+      if (repeated && input.type !== 'MESSAGE' && !renew) return;
+      if (renew && input.dedupeKey) await notifications.deleteByKey(input.userId, input.dedupeKey);
+      if (!repeated || renew) await notifications.create({
         id: ids.next(),
         userId: input.userId,
         type: input.type,

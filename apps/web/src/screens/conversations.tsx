@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EndGlow } from '../components/end-glow.tsx';
 import { createPortal } from 'react-dom';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import type { ChangeEvent, ClipboardEvent as ReactClipboardEvent, FormEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { ChatHead } from '../components/chat-head.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, GroupAvatar, Loading, Notice, PageHead } from '../components/ui.tsx';
@@ -21,6 +21,8 @@ import { MatchPin } from '../components/match-pin.tsx';
 import { CHAT_FILE_ACCEPT, documentType, fileProblem } from '../lib/chat-file.ts';
 import { MessagePopup, ReactionSummary, ReactionsSheet, hasActions } from '../components/message-actions.tsx';
 import { Sheet } from '../components/agenda.tsx';
+import { ChatPeek } from '../components/chat-peek.tsx';
+import { useLongPress } from '../components/tile-press.tsx';
 import { SwipeRow, useTimeReveal } from '../components/swipe-reply.tsx';
 import { useChatBackground } from '../lib/chat-bg.ts';
 import { chatColorStyle } from '../lib/chat-color.ts';
@@ -226,7 +228,7 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
             <ul className="list convlist">
               {shown.map((c) => (
                 <li key={c.id} className="convitem">
-                  <Link to={`/conversas/${c.id}`} className={`convrow${c.unread > 0 ? ' convrow--unread' : ''}${c.id === activeId ? ' convrow--active' : ''}`} aria-current={c.id === activeId ? 'page' : undefined}>
+                  <PeekLink item={c} to={`/conversas/${c.id}`} className={`convrow${c.unread > 0 ? ' convrow--unread' : ''}${c.id === activeId ? ' convrow--active' : ''}`} aria-current={c.id === activeId ? 'page' : undefined}>
                     {c.venue?.role === 'CUSTOMER' ? <GroupAvatar name={c.venue.name} size={48} imageUrl={safeImage(c.venue.logoUrl)} /> : c.other ? <Avatar profile={c.other} size={48} /> : <GroupAvatar name={c.name ?? t('Grupo')} size={48} imageUrl={c.imageUrl} />}
                     <span className="convrow__body">
                       <span className="convrow__top">
@@ -255,7 +257,7 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
                         {c.unread > 9 ? '9+' : c.unread}
                       </span>
                     ) : null}
-                  </Link>
+                  </PeekLink>
                   <button type="button" className="iconbtn convitem__more" aria-label={t('Opções de {name}', { name: c.other ? c.other.displayName : (c.name ?? t('Grupo')) })} onClick={() => setPrefsFor(c)}>
                     <MoreIcon />
                   </button>
@@ -1976,5 +1978,19 @@ function AttachMenu({ disabled, onFile, onGallery }: { disabled?: boolean; onFil
         </span>
       ) : null}
     </span>
+  );
+}
+
+/** Linha da lista de conversas: tocar abre; segurar mostra a prévia (sem marcar como lida), como no WhatsApp. */
+function PeekLink({ item, to, className, children, ...rest }: { item: ConversationItem; to: string; className: string; children: ReactNode; 'aria-current'?: 'page' | undefined }) {
+  const [peek, setPeek] = useState(false);
+  const press = useLongPress(() => setPeek(true), true);
+  return (
+    <>
+      <Link {...press} {...rest} to={to} className={`${className} convrow--press`}>
+        {children}
+      </Link>
+      {peek ? <ChatPeek item={item} onClose={() => setPeek(false)} /> : null}
+    </>
   );
 }

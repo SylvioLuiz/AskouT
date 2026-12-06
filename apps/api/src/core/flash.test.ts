@@ -643,6 +643,24 @@ test('ligar o NOW avisa os amigos que conseguem ver o NOW, e não repete quem li
   assert.equal((await onAvisos(bia!)).length, 2, 'depois de 2 h avisa de novo');
 });
 
+test('ligou o NOW de novo: o aviso antigo não lido não segura o push (iPhone sem abrir o sino)', async () => {
+  const w = makeWorld();
+  const { ana, bia } = await w.signUpMany('ana', 'bia');
+  await befriend(w, ana!, bia!);
+  await w.pushSubscriptions.upsert({ userId: bia!, endpoint: 'apns:' + 'ab'.repeat(32), p256dh: '', auth: '', createdAt: w.clock.now() });
+  const pushes = () => w.push.sent.filter((s) => s.subscription.userId === bia && s.message.title === 'ana ligou o NOW').length;
+  await w.core.flash.turnOn(ana!, { hours: 1 });
+  await w.core.flushNotifications();
+  const first = pushes();
+  assert.ok(first >= 1, 'primeiro push sai');
+  await w.core.flash.turnOff(ana!);
+  w.clock.tick(3 * 60 * 60 * 1000);
+  await w.core.flash.turnOn(ana!, { hours: 1 });
+  await w.core.flushNotifications();
+  assert.ok(pushes() > first, 'segundo push sai mesmo com o primeiro aviso ainda não lido');
+  assert.equal((await w.core.notifications.list(bia!)).items.filter((n) => n.title === 'ana ligou o NOW').length, 1, 'no sino continua um só');
+});
+
 test('quem perguntou "está livre?" recebe só o aviso da pergunta, não dois', async () => {
   const w = makeWorld();
   const { ana, bia } = await w.signUpMany('ana', 'bia');

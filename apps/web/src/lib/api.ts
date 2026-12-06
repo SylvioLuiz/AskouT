@@ -840,8 +840,9 @@ export function createApi(deps: ApiDeps) {
     setMessageSettings: (openDms: boolean) => request<{ openDms: boolean; isPrivate: boolean }>('PUT', '/conversations/settings', { body: { openDms } }),
     createGroup: (name: string, memberIds: string[]) => request<{ id: string }>('POST', '/conversations/groups', { body: { name, memberIds } }),
     openConversation: (userId: string) => request<{ id: string; request?: MessageRequestRole }>('POST', '/conversations', { body: { userId } }),
-    messages: (conversationId: string, options: { before?: string; limit?: number } = {}) => {
+    messages: (conversationId: string, options: { before?: string; limit?: number; peek?: boolean } = {}) => {
       const params: string[] = [];
+      if (options.peek) params.push('peek=1');
       if (options.before !== undefined) params.push(`before=${id(options.before)}`);
       if (options.limit !== undefined) params.push(`limit=${options.limit}`);
       return request<ChatView>('GET', `/conversations/${id(conversationId)}/messages${params.length > 0 ? `?${params.join('&')}` : ''}`);

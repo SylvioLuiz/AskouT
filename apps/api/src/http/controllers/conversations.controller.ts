@@ -76,8 +76,9 @@ export class ConversationsController {
     @Param('id', new ParseUUIDPipe()) id: string,
     @Query('limit') limit?: string,
     @Query('before') before?: string,
+    @Query('peek') peek?: string,
   ) {
-    return this.core.conversations.messages(actor.userId, id, { limit, before });
+    return this.core.conversations.messages(actor.userId, id, { limit, before, peek: peek === '1' });
   }
 
   @Post(':id/messages')

@@ -793,8 +793,11 @@ export class ConversationService {
       .map(({ item }) => item);
   }
 
-  /** Mensagens da conversa. A primeira página (sem `before`) também marca a conversa como lida. */
-  async messages(actorId: string, conversationId: string, query: { limit?: unknown; before?: unknown } = {}): Promise<ConversationView> {
+  /**
+   * Mensagens da conversa. A primeira página (sem `before`) também marca a conversa como lida, menos com `peek`
+   * (prévia ao segurar a conversa na lista, como no WhatsApp: espiar não conta como ler).
+   */
+  async messages(actorId: string, conversationId: string, query: { limit?: unknown; before?: unknown; peek?: unknown } = {}): Promise<ConversationView> {
     const { conversations, clock } = this.deps;
     const { conversation, memberIds, otherId, other, leftAt } = await this.readAccess(actorId, conversationId);
     const limit = this.parseLimit(query.limit);
@@ -816,7 +819,7 @@ export class ConversationService {
     const hasMore = page.length > limit;
     const items = hasMore ? page.slice(page.length - limit) : page;
     const myReadAt = firstPage ? ((await conversations.listReads(conversationId)).find((r) => r.userId === actorId)?.lastReadAt ?? null) : null;
-    if (firstPage && !leftAt) await conversations.markRead(conversationId, actorId, now);
+    if (firstPage && !leftAt && query.peek !== true) await conversations.markRead(conversationId, actorId, now);
     const isGroup = conversation.type === 'GROUP';
     const request = requestRole(conversation, actorId);
     const canSend = isGroup ? !leftAt : otherId !== null && (await this.directCanSend(actorId, conversation, otherId));
