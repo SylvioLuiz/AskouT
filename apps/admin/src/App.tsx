@@ -36,7 +36,7 @@ const RECORD_RENDERERS = {
   post: (id: string, close: () => void) => <PostDetail id={id} onClose={close} />,
 };
 import { go, useRoute } from './router.ts';
-import { ROUTES } from './routes.ts';
+import { MENU_GROUPS, MENU_TOP, groupOf, routeLabel } from './routes.ts';
 import type { RoutePath } from './routes.ts';
 import type { SessionUser } from './types.ts';
 
@@ -308,6 +308,82 @@ function Page({ route }: { route: RoutePath }) {
   }
 }
 
+const OPEN_GROUPS_KEY = 'askout.admin.menu.open';
+
+function readOpenGroups(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? '[]') as unknown;
+    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Menu lateral em grupos recolhíveis. O grupo da página atual fica sempre aberto; os outros lembram o último estado. */
+function SideNav({ route, badge }: { route: RoutePath; badge: (path: RoutePath) => number }) {
+  const [open, setOpen] = useState<string[]>(readOpenGroups);
+  const current = groupOf(route);
+
+  const toggle = (id: string) =>
+    setOpen((prev) => {
+      const next = prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id];
+      try {
+        localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next));
+      } catch {
+        // sem localStorage o menu só não lembra o estado
+      }
+      return next;
+    });
+
+  const link = (path: RoutePath, sub: boolean) => (
+    <a
+      key={path}
+      href={path}
+      className={'nav' + (sub ? ' nav--sub' : '') + (path === route ? ' nav--on' : '')}
+      aria-current={path === route ? 'page' : undefined}
+      onClick={(e) => {
+        e.preventDefault();
+        go(path);
+      }}
+    >
+      <span>{routeLabel(path)}</span>
+      {badge(path) > 0 ? <span className="nav__count">{badge(path)}</span> : null}
+    </a>
+  );
+
+  return (
+    <nav aria-label="Seções">
+      {MENU_TOP.map((path) => link(path, false))}
+      {MENU_GROUPS.map((g) => {
+        const isOpen = g.id === current || open.includes(g.id);
+        const total = g.items.reduce((n, path) => n + badge(path), 0);
+        const listId = `menu-${g.id}`;
+        return (
+          <div key={g.id} className={'navgroup' + (g.id === current ? ' navgroup--on' : '')}>
+            <button
+              type="button"
+              className="navgroup__head"
+              aria-expanded={isOpen}
+              aria-controls={listId}
+              disabled={g.id === current}
+              onClick={() => toggle(g.id)}
+            >
+              <span className="navgroup__chev" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
+              <span className="navgroup__label">{g.label}</span>
+              {!isOpen && total > 0 ? <span className="nav__count">{total}</span> : null}
+            </button>
+            {isOpen ? (
+              <div id={listId} className="navgroup__items">
+                {g.items.map((path) => link(path, true))}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
 function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
   const route = useRoute();
   const [pending, setPending] = useState<{ claims: number; reports: number }>({ claims: 0, reports: 0 });
@@ -352,23 +428,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
           <img src="/logo.png" alt="" width="28" height="28" />
           AskouT Gestão
         </div>
-        <nav aria-label="Seções">
-          {ROUTES.map((r) => (
-            <a
-              key={r.path}
-              href={r.path}
-              className={r.path === route ? 'nav nav--on' : 'nav'}
-              aria-current={r.path === route ? 'page' : undefined}
-              onClick={(e) => {
-                e.preventDefault();
-                go(r.path);
-              }}
-            >
-              <span>{r.label}</span>
-              {badge(r.path) > 0 ? <span className="nav__count">{badge(r.path)}</span> : null}
-            </a>
-          ))}
-        </nav>
+        <SideNav route={route} badge={badge} />
         <div className="side__me">
           <div>
             <strong>{admin.profile.displayName}</strong>
