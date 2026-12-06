@@ -16,6 +16,8 @@ import { EVENT_EXTRA_ICONS, EventExtrasCatalog } from './event-extras.ts';
 import type { EventExtraInput, EventExtraOption } from './event-extras.ts';
 import { TastesCatalog } from './tastes.ts';
 import type { TasteInput, TasteOption } from './tastes.ts';
+import { contentWatchFor } from './content-watch.ts';
+import type { AlertWord, AlertWordInput, ContentAlertView } from './content-watch.ts';
 import { buildExperimentReport } from './reco-experiment.ts';
 import type { ExperimentReport, RecoExperiment, RecoExperimentState } from './reco-experiment.ts';
 import type { Actor, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
@@ -320,6 +322,7 @@ export const RETENTION_MAX_ROWS = 200_000;
 
 const STATUS_LABEL: Record<UserStatus, string> = { ACTIVE: 'ativa', SUSPENDED: 'suspensa', DELETION_REQUESTED: 'exclusão pedida' };
 const EXTRA_FIELDS = { label: 'nome', icon: 'ícone', type: 'tipo' };
+const ALERT_WORD_MODE_LABEL = { BLOCK: 'Bloquear', ALERT: 'Só alertar' } as const;
 const TASTE_FIELDS = { label: 'nome', icon: 'ícone', hint: 'dica', keywords: 'palavras-chave', kinds: 'tipos de evento' };
 
 export class AdminService {
@@ -777,6 +780,56 @@ export class AdminService {
     const { taste, items } = await this.tastesCatalog.remove(id, actor.userId);
     await this.log(actor.userId, 'TASTE_REMOVED', 'SETTING', taste.id, taste.label, { targetLabel: taste.label, changes: diffOf(TASTE_FIELDS, { ...taste }, {}) });
     return { items };
+  }
+
+  // ---------- Filtro de palavras (bloquear ou só alertar) ----------
+
+  async alertWords(actor: Actor): Promise<{ items: AlertWord[] }> {
+    this.assertAdmin(actor);
+    return { items: await contentWatchFor(this.deps).list() };
+  }
+
+  async createAlertWord(actor: Actor, input: AlertWordInput): Promise<{ items: AlertWord[] }> {
+    this.assertAdmin(actor);
+    const { word, items } = await contentWatchFor(this.deps).create(input, actor.userId);
+    await this.log(actor.userId, 'ALERT_WORD_CREATED', 'SETTING', word.id, `${word.term} (${ALERT_WORD_MODE_LABEL[word.mode]})`, {
+      targetLabel: word.term, changes: [{ field: 'palavra', before: null, after: word.term }, { field: 'ação', before: null, after: ALERT_WORD_MODE_LABEL[word.mode] }],
+    });
+    return { items };
+  }
+
+  async updateAlertWord(actor: Actor, id: unknown, input: AlertWordInput): Promise<{ items: AlertWord[] }> {
+    this.assertAdmin(actor);
+    const { before, word, items } = await contentWatchFor(this.deps).update(id, input, actor.userId);
+    const changes = [
+      ...(before.term !== word.term ? [{ field: 'palavra', before: before.term, after: word.term }] : []),
+      ...(before.mode !== word.mode ? [{ field: 'ação', before: ALERT_WORD_MODE_LABEL[before.mode], after: ALERT_WORD_MODE_LABEL[word.mode] }] : []),
+    ];
+    if (changes.length > 0) await this.log(actor.userId, 'ALERT_WORD_UPDATED', 'SETTING', word.id, word.term, { targetLabel: word.term, changes });
+    return { items };
+  }
+
+  async deleteAlertWord(actor: Actor, id: unknown): Promise<{ items: AlertWord[] }> {
+    this.assertAdmin(actor);
+    const { word, items } = await contentWatchFor(this.deps).remove(id, actor.userId);
+    await this.log(actor.userId, 'ALERT_WORD_REMOVED', 'SETTING', word.id, word.term, {
+      targetLabel: word.term, changes: [{ field: 'palavra', before: word.term, after: null }, { field: 'ação', before: ALERT_WORD_MODE_LABEL[word.mode], after: null }],
+    });
+    return { items };
+  }
+
+  /** Aba "Alertas automáticos": posts e comentários que caíram no filtro. `?status=open|reviewed|all`. */
+  async contentAlerts(actor: Actor, query: { status?: unknown; limit?: unknown; offset?: unknown }): Promise<{ items: ContentAlertView[]; total: number; limit: number; offset: number; open: number }> {
+    this.assertAdmin(actor);
+    const [page, open] = await Promise.all([contentWatchFor(this.deps).alerts(query), this.deps.contentAlerts.countOpen()]);
+    return { ...page, open };
+  }
+
+  /** `{reviewed: boolean}`: marca o alerta como revisto (ou reabre). */
+  async reviewContentAlert(actor: Actor, id: unknown, reviewed: unknown): Promise<{ id: string; reviewedAt: Date | null }> {
+    this.assertAdmin(actor);
+    const alert = await contentWatchFor(this.deps).review(id, actor.userId, reviewed !== false);
+    return { id: alert.id, reviewedAt: alert.reviewedAt };
   }
 
   // ---------- Teste A/B do bloco "Para você" ----------

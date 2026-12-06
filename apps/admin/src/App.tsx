@@ -14,6 +14,7 @@ import { HunterPage } from './pages/hunter.tsx';
 import { PaymentsPage } from './pages/payments.tsx';
 import { EventExtrasPage } from './pages/event-extras.tsx';
 import { TastesPage } from './pages/tastes.tsx';
+import { WordFilterPage } from './pages/word-filter.tsx';
 import { RetentionPage } from './pages/retention.tsx';
 import { ReferralsPage } from './pages/referrals.tsx';
 import { PushesPage } from './pages/pushes.tsx';
@@ -274,6 +275,8 @@ function Page({ route }: { route: RoutePath }) {
       return <ClaimsPage />;
     case '/denuncias':
       return <ReportsPage />;
+    case '/filtro-palavras':
+      return <WordFilterPage />;
     case '/pessoas':
       return <UsersPage />;
     case '/locais':

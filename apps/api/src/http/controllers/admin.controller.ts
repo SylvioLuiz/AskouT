@@ -133,6 +133,43 @@ export class AdminController {
     return this.core.admin.deleteTaste(actor, id);
   }
 
+  /** Filtro de palavras: cada uma bloqueia a publicação (`BLOCK`) ou só avisa a equipe (`ALERT`). */
+  @Get('alert-words')
+  alertWords(@CurrentActor() actor: Actor) {
+    return this.core.admin.alertWords(actor);
+  }
+
+  /** `{term, mode: 'BLOCK' | 'ALERT'}` */
+  @Post('alert-words')
+  createAlertWord(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.admin.createAlertWord(actor, { term: b.term, mode: b.mode });
+  }
+
+  @Put('alert-words/:id')
+  updateAlertWord(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.admin.updateAlertWord(actor, id, { term: b.term, mode: b.mode });
+  }
+
+  @Delete('alert-words/:id')
+  deleteAlertWord(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.admin.deleteAlertWord(actor, id);
+  }
+
+  /** Posts e comentários que caíram no filtro. `?status=open|reviewed|all` */
+  @Get('content-alerts')
+  contentAlerts(@CurrentActor() actor: Actor, @Query() q: { status?: unknown; limit?: unknown; offset?: unknown }) {
+    return this.core.admin.contentAlerts(actor, q);
+  }
+
+  /** `{reviewed: boolean}` */
+  @Post('content-alerts/:id/review')
+  @HttpCode(200)
+  reviewContentAlert(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.admin.reviewContentAlert(actor, id, asBody(body).reviewed);
+  }
+
   /** Quem mais trouxe gente pelo convite (`?limit=`, até 50). */
   /** Agendador de notificações: as últimas (agendadas, enviadas, canceladas). */
   @Get('pushes')
