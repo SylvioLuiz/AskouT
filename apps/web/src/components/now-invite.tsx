@@ -224,6 +224,17 @@ function InviteConflicts({ invite }: { invite: FlashInvite }) {
 }
 
 /** Cartão do convite em foco na tela do NOW. O resto da tela fica esmaecido até responder ou tocar fora. */
+/** Lugar que veio no convite: ao aceitar, ele chega sugerido na conversa. */
+function InvitePlace({ invite }: { invite: FlashInvite }) {
+  if (!invite.place) return null;
+  return (
+    <p className="nowinv__place">
+      {t('Para: {place}', { place: invite.place.venueName })}
+      <span>{t('Ao aceitar, o lugar chega sugerido na conversa.')}</span>
+    </p>
+  );
+}
+
 export function InviteFocusCard({ invite, friend, onDone }: InviteProps) {
   const [approx, setApprox] = useState(false);
   const [clock, setClock] = useState(false);
@@ -244,6 +255,7 @@ export function InviteFocusCard({ invite, friend, onDone }: InviteProps) {
           <span>{distance}</span>
         </div>
       </div>
+      <InvitePlace invite={invite} />
       <InviteConflicts invite={invite} />
       {error ? <p className="nowinv__error" role="alert">{error}</p> : null}
       <div className="nowinv__act">
@@ -277,6 +289,7 @@ function InviteSheetBody({ invite, friend, onDone }: InviteProps) {
         {friend?.approx ? `${formatApprox(friend.approx, true)} · ` : ''}
         {t('responda em {left} min', { left })}
       </p>
+      <InvitePlace invite={invite} />
       <InviteConflicts invite={invite} />
       {error ? <p className="nowinv__error" role="alert">{error}</p> : null}
       <div className="nowinv__act">

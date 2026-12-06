@@ -679,6 +679,8 @@ model FlashInvite {
   destinationLng      Float?
   destinationChosenBy String?   @db.Uuid
   destinationChosenAt DateTime?
+  // Lugar que quem convidou já sugeriu no convite (cartão de sugestão): vira sugestão na conversa quando o outro aceita.
+  place               Json?
   // Cada um escolhe ao convidar/aceitar: true = o outro só vê a posição arredondada (~1 km).
   fromApprox Boolean @default(false)
   toApprox   Boolean @default(false)

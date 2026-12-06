@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { conflict } from '../../core/errors.ts';
 import type { FlashRepository } from '../../core/ports.ts';
-import type { FlashHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord } from '../../core/types.ts';
+import type { FlashHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, SuggestionCard } from '../../core/types.ts';
 import { isUuid, onlyUuids } from './helpers.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -22,6 +22,7 @@ type InviteRow = {
   destinationLng: number | null;
   destinationChosenBy: string | null;
   destinationChosenAt: Date | null;
+  place?: Prisma.JsonValue | null;
   fromApprox?: boolean;
   toApprox?: boolean;
   fromArrival?: boolean;
@@ -51,6 +52,7 @@ const toInvite = (r: InviteRow): FlashInviteRecord => ({
     r.destinationName !== null && r.destinationLat !== null && r.destinationLng !== null && r.destinationChosenBy !== null && r.destinationChosenAt !== null
       ? { name: r.destinationName, lat: r.destinationLat, lng: r.destinationLng, chosenById: r.destinationChosenBy, chosenAt: r.destinationChosenAt }
       : null,
+  place: r.place ? (r.place as unknown as SuggestionCard) : null,
   fromApprox: r.fromApprox === true,
   toApprox: r.toApprox === true,
   fromArrival: r.fromArrival === true,
@@ -184,6 +186,7 @@ export class PrismaFlashRepository implements FlashRepository {
               expiresAt: invite.expiresAt,
               respondedAt: invite.respondedAt,
               endedAt: invite.endedAt,
+              ...(invite.place ? { place: invite.place as unknown as Prisma.InputJsonValue } : {}),
               fromApprox: invite.fromApprox === true,
               toApprox: invite.toApprox === true,
               fromArrival: invite.fromArrival === true,

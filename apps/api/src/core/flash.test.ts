@@ -714,3 +714,32 @@ test('posição junto do convite: quem aceita já vê quem convidou no mapa; rec
   await w2.core.flash.respond(b2, declined.id, 'decline');
   assert.equal(w2.flash.positions.size, 0, 'recusou: a posição de quem convidou é apagada');
 });
+
+test('invite com lugar: o convite mostra o lugar e, ao aceitar, ele vira sugestão na conversa e destino ao ser aceito lá', async () => {
+  const { w, ana, bia } = await pair();
+  const place = { source: 'PLACE', title: 'Bar do Zé', venueName: 'Bar do Zé', lat: -23.56, lng: -46.65, startsAt: null, endsAt: null, sample: false, externalId: 'v1' };
+  await rejectsWith(w.core.flash.invite(ana, bia, { place: { ...place, lat: 200 } }), 'VALIDATION');
+  const invite = await w.core.flash.invite(ana, bia, { place });
+  assert.equal(invite.place?.venueName, 'Bar do Zé');
+  assert.equal((await w.core.flash.listInvites(bia)).received[0]!.place?.venueName, 'Bar do Zé');
+  await w.core.flushNotifications();
+  const notes = await w.core.notifications.list(bia);
+  assert.ok(notes.items.some((n: { title: string }) => n.title.includes('Bar do Zé')));
+
+  const { conversationId } = await w.core.flash.respond(bia, invite.id, 'accept');
+  const chat = await w.core.conversations.messages(bia, conversationId!);
+  const card = chat.messages.find((m: { kind: string }) => m.kind === 'SUGGESTION')!;
+  assert.ok(card);
+  assert.equal(card.senderId, ana);
+  await w.core.conversations.respond(bia, conversationId!, card.id, 'accept');
+  assert.equal((await w.core.flash.getMatch(ana, invite.id)).destination?.name, 'Bar do Zé');
+});
+
+test('invite sem lugar: nada de sugestão na conversa', async () => {
+  const { w, ana, bia } = await pair();
+  const invite = await w.core.flash.invite(ana, bia);
+  assert.equal(invite.place, undefined);
+  const { conversationId } = await w.core.flash.respond(bia, invite.id, 'accept');
+  const chat = await w.core.conversations.messages(bia, conversationId!);
+  assert.ok(!chat.messages.some((m: { kind: string }) => m.kind === 'SUGGESTION'));
+});

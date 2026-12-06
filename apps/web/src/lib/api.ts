@@ -484,7 +484,8 @@ export function createApi(deps: ApiDeps) {
     /** "Perguntar se está livre": cada amigo recebe um aviso que abre o NOW dele. */
     flashAsk: (userIds: string[]) => request<{ asked: string[]; skipped: string[] }>('POST', '/flash/ask', { body: { userIds } }),
     /** `fix`: sua posição agora; quem aceitar já vê você no mapa (ninguém vê antes do aceite). */
-    flashInvite: (userId: string, approx = false, fix?: { lat: number; lng: number; accuracyM: number }) => request<FlashInvite>('POST', '/flash/invites', { body: { userId, approx, ...(fix ?? {}) } }),
+    flashInvite: (userId: string, approx = false, fix?: { lat: number; lng: number; accuracyM: number }, place?: SuggestionCard) =>
+      request<FlashInvite>('POST', '/flash/invites', { body: { userId, approx, ...(fix ?? {}), ...(place ? { place } : {}) } }),
     flashRespond: (inviteId: string, action: 'accept' | 'decline', approx = false, fix?: { lat: number; lng: number; accuracyM: number }) =>
       request<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null }>('POST', `/flash/invites/${id(inviteId)}/respond`, { body: action === 'accept' ? { action, approx, ...(fix ?? {}) } : { action } }),
     flashSetPrecision: (inviteId: string, approx: boolean) => request<{ approx: boolean }>('PUT', `/flash/matches/${id(inviteId)}/precision`, { body: { approx } }),

@@ -5,6 +5,8 @@ import { distanceMeters, midpoint } from './geo.ts';
 import { ArrivalTracker, estimateArrival, formatArrivalDistance, type ArrivalEstimate } from './arrival.ts';
 import type { FlashHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, PublicProfile } from './types.ts';
 import { toPublicProfile } from './types.ts';
+import type { SuggestionCard } from './types.ts';
+import { parseSuggestion } from './conversation-service.ts';
 import { decay, directCloseness } from './recommendation-service.ts';
 
 /** Ordem da lista "Livres agora": quem está mais perto ou com quem você mais interage. */
@@ -152,6 +154,8 @@ export interface InviteView {
   expiresAt: string;
   /** Só nos convites recebidos: compromissos já aceitos no mesmo horário (lista vazia quando não há). */
   conflicts?: InviteConflict[];
+  /** Lugar que quem convidou já sugeriu: entra na conversa como sugestão quando o convite é aceito. */
+  place?: SuggestionCard;
 }
 
 /** Sem NOW ligado, o "agora" de um convite vale por estas horas para procurar choque de horário. */
@@ -548,9 +552,11 @@ export class FlashService {
   }
 
   /** Convida um amigo que está com o Flash ligado. O convite vale 15 minutos (ou até um dos Flash acabar). */
-  async invite(actorId: string, targetId: string, options: { approx?: unknown; lat?: unknown; lng?: unknown; accuracyM?: unknown } = {}): Promise<InviteView> {
+  async invite(actorId: string, targetId: string, options: { approx?: unknown; lat?: unknown; lng?: unknown; accuracyM?: unknown; place?: unknown } = {}): Promise<InviteView> {
     const { flash, follows, users, clock, ids } = this.deps;
     if (actorId === targetId) throw validationError('Você não pode convidar a si mesmo');
+    // Opcional: já convidar para um lugar. Sem ele, o lugar pode ser sugerido depois na conversa, como sempre.
+    const place = options.place === undefined || options.place === null ? null : parseSuggestion(options.place);
     const now = clock.now();
     const mine = await this.requireActive(actorId, now);
 
@@ -575,6 +581,7 @@ export class FlashService {
       endedAt: null,
       fromApprox: options.approx === true,
       toApprox: false,
+      place,
     };
     await flash.createInvite(invite, now);
     // Quem convida já deixa a posição no encontro: quem aceitar vê no mapa na hora. Até o aceite ninguém vê
@@ -582,7 +589,7 @@ export class FlashService {
     const fix = optionalFix(options);
     if (fix) await flash.upsertPosition(fuzzIfApprox({ inviteId: invite.id, userId: actorId, ...fix, updatedAt: now }, invite.fromApprox === true));
     const inviter = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
-    await this.deps.notifier.notify({ userId: targetId, type: 'FLASH_INVITE', title: `${inviter} convidou você para o NOW`, body: 'Vale por poucos minutos', url: '/now', dedupeKey: `flash-invite:${actorId}`, actorId });
+    await this.deps.notifier.notify({ userId: targetId, type: 'FLASH_INVITE', title: place ? `${inviter} convidou você para ir em ${place.venueName}` : `${inviter} convidou você para o NOW`, body: 'Vale por poucos minutos', url: '/now', dedupeKey: `flash-invite:${actorId}`, actorId });
     return this.inviteView(invite, actorId, profile);
   }
 
@@ -626,6 +633,10 @@ export class FlashService {
     await openFlashAlbum(this.deps, invite, now);
     const conversation = await this.deps.conversations.getOrCreateDirect(invite.fromUserId, invite.toUserId, this.deps.ids.next(), now);
     await this.deps.conversations.addMessage({ id: this.deps.ids.next(), conversationId: conversation.id, senderId: actorId, kind: 'SYSTEM', body: FLASH_MATCH_MESSAGE, suggestion: null, response: null, respondedAt: null, meetupId: null, createdAt: now });
+    // O lugar do convite chega na conversa como sugestão de quem convidou: aceitar lá vira o destino do encontro.
+    if (invite.place) {
+      await this.deps.conversations.addMessage({ id: this.deps.ids.next(), conversationId: conversation.id, senderId: invite.fromUserId, kind: 'SUGGESTION', body: `${invite.place.title} — ${invite.place.venueName}`, suggestion: invite.place, response: null, respondedAt: null, meetupId: null, createdAt: new Date(now.getTime() + 1) });
+    }
     const accepter = (await this.deps.users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
     await this.deps.notifier.notify({ userId: invite.fromUserId, type: 'FLASH_INVITE', title: `${accepter} aceitou seu convite do NOW`, body: 'Vocês podem se encontrar agora', url: `/conversas/${conversation.id}`, dedupeKey: `flash-accepted:${actorId}`, actorId });
     return { status: 'ACCEPTED', conversationId: conversation.id };
@@ -1119,6 +1130,7 @@ export class FlashService {
       other: toPublicProfile({ ...other, bio: null }),
       createdAt: invite.createdAt.toISOString(),
       expiresAt: invite.expiresAt.toISOString(),
+      ...(invite.place ? { place: invite.place } : {}),
     };
   }
 }

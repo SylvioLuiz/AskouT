@@ -40,10 +40,11 @@ import { toApiError } from '../lib/errors.ts';
 import { FLASH_PRIVACY_POINTS, flashNoticeSeen, markFlashNoticeSeen, safeStorage } from '../lib/hints.ts';
 import type { PlacePin, RouteLine } from '../components/match-map.tsx';
 import { MatchDestination, MatchPlaces } from '../components/match-destination.tsx';
-import { ReplaceConfirm, useMorePlaces } from '../components/suggestions.tsx';
+import { placeCard, ReplaceConfirm, useMorePlaces } from '../components/suggestions.tsx';
+import { MatchPlaceSearch } from '../components/match-place-search.tsx';
 import { MAX_PLACES_ON_MAP, placeName, sortByFairness } from '../lib/flash.ts';
 import { toCard } from '../lib/chat.ts';
-import type { AvailableFriend, AvailableOrder, FlashInvite, FlashMatch, PublicProfile, SuggestionItem } from '../lib/types.ts';
+import type { AvailableFriend, AvailableOrder, FlashInvite, FlashMatch, PublicProfile, SuggestionCard, SuggestionItem } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 import { NowSkeleton } from '../components/skeletons.tsx';
@@ -1002,14 +1003,22 @@ function FriendsMapSheet({
 function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose }: { friend: AvailableFriend; exact: boolean; distance: string; onChanged: () => void; onFeedback: (f: Feedback) => void; onClose: () => void }) {
   const [approx, setApprox] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Opcional: já convidar para um lugar. Sem ele, dá para sugerir depois na conversa.
+  const [place, setPlace] = useState<SuggestionCard | undefined>();
+  const [picking, setPicking] = useState(false);
   const { profile, invite } = friend;
   const left = minutesLeft(friend.expiresAt, Date.now());
 
   async function sendInvite() {
     setBusy(true);
     try {
-      await api.flashInvite(profile.userId, approx, recentNowFix());
-      onFeedback({ tone: 'ok', text: t('Convite enviado para {username}. Vale por 15 minutos. Se aceitar, o encontro aparece no topo da tela do NOW.', { username: profile.username }) });
+      await api.flashInvite(profile.userId, approx, recentNowFix(), place);
+      onFeedback({
+        tone: 'ok',
+        text: place
+          ? t('Convite para {place} enviado para {username}. Vale por 15 minutos. Se aceitar, o lugar já chega sugerido na conversa.', { place: place.venueName, username: profile.username })
+          : t('Convite enviado para {username}. Vale por 15 minutos. Se aceitar, o encontro aparece no topo da tela do NOW.', { username: profile.username }),
+      });
       onChanged();
     } catch (failure) {
       onFeedback({ tone: 'error', text: toApiError(failure).message });
@@ -1054,6 +1063,38 @@ function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose
             {t('Aproximada')}
           </button>
         </div>
+      ) : null}
+      {invite === null ? (
+        place ? (
+          <p className="nowfcard__place">
+            <LocationIcon />
+            <span>{t('Para: {place}', { place: place.venueName })}</span>
+            <button type="button" className="linkbtn" onClick={() => setPlace(undefined)}>
+              {t('Tirar')}
+            </button>
+          </p>
+        ) : (
+          <button type="button" className="linkbtn nowfcard__pick" onClick={() => setPicking(true)}>
+            <LocationIcon /> {t('Já escolher um lugar (opcional)')}
+          </button>
+        )
+      ) : null}
+      {picking ? (
+        <Sheet title={t('Convidar para um lugar')} onClose={() => setPicking(false)}>
+          <MatchPlaceSearch
+            center={recentNowFix()}
+            otherName={profile.username}
+            busy={false}
+            startOpen
+            title={t('Convidar para um lugar')}
+            hint={t('Escolha onde vocês vão. Se {name} aceitar, o lugar já chega sugerido na conversa. Se preferir, sugira depois.', { name: profile.username })}
+            actionLabel={t('Escolher')}
+            onSuggest={(p) => {
+              setPlace(placeCard(p));
+              setPicking(false);
+            }}
+          />
+        </Sheet>
       ) : null}
       <div className="nowfcard__act">
         {invite?.direction === 'MATCHED' ? (

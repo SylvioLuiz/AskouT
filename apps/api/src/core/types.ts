@@ -239,6 +239,8 @@ export interface FlashInviteRecord {
   endedAt: Date | null;
   /** Lugar que um dos dois escolheu para se encontrarem. Some junto com o encontro. */
   destination?: FlashDestination | null;
+  /** Lugar sugerido já no convite: ao aceitar, entra na conversa como sugestão de quem convidou. */
+  place?: SuggestionCard | null;
   /** Quem convidou escolheu mostrar só a posição aproximada (~1 km). */
   fromApprox?: boolean;
   /** Quem foi convidado escolheu mostrar só a posição aproximada (~1 km). */

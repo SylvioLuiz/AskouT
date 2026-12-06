@@ -214,7 +214,7 @@ function samePlace(card: Pick<SuggestionCard, 'externalId' | 'venueName' | 'lat'
 }
 
 /** Lugar achado na busca "Sugerir outro lugar" vira um cartão de sugestão. */
-function placeCard(p: ExplorePlace): SuggestionCard {
+export function placeCard(p: ExplorePlace): SuggestionCard {
   return { source: p.source === 'ASKOUT' ? 'PLACE' : p.source, title: p.name, venueName: p.name, lat: p.lat, lng: p.lng, startsAt: null, endsAt: null, sample: p.sample, externalId: p.key };
 }
 

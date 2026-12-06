@@ -319,6 +319,8 @@ export interface FlashInvite {
   expiresAt: string;
   /** Só nos recebidos: compromissos já aceitos no mesmo horário. */
   conflicts?: FlashInviteConflict[];
+  /** Lugar que quem convidou já sugeriu: vira sugestão na conversa quando o convite é aceito. */
+  place?: SuggestionCard;
 }
 
 /** Ordem de "Livres agora": quem está mais perto ou com quem você mais interage. */

@@ -83,7 +83,7 @@ export class FlashController {
   @Post('flash/invites')
   invite(@CurrentActor() actor: Actor, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.flash.invite(actor.userId, typeof b.userId === 'string' ? b.userId : '', { approx: b.approx, lat: b.lat, lng: b.lng, accuracyM: b.accuracyM });
+    return this.core.flash.invite(actor.userId, typeof b.userId === 'string' ? b.userId : '', { approx: b.approx, lat: b.lat, lng: b.lng, accuracyM: b.accuracyM, place: b.place });
   }
 
   @Post('flash/invites/:inviteId/respond')
