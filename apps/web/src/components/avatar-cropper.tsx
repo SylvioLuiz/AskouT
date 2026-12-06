@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { XIcon } from './icons.tsx';
 import { AVATAR_ZOOM_MAX, clampView, initialAvatarView, panView, shownSize, viewToCrop, zoomView } from '../lib/avatar-crop.ts';
 import type { AvatarView } from '../lib/avatar-crop.ts';
-import { cropProfilePhoto } from '../lib/image.ts';
+import type { CropRect } from '../lib/crop.ts';
+import { cropEventCover, cropProfilePhoto } from '../lib/image.ts';
 import { rememberScroll } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 
@@ -15,10 +16,28 @@ import { t } from '../lib/i18n/index.ts';
  * Entrega a foto já recortada (data URL JPEG quadrada, no limite da API).
  */
 export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: (image: string) => void | Promise<void>; onCancel: () => void }) {
-  const [url] = useState(() => URL.createObjectURL(file));
+  return <FrameCropper source={file} label={t('Ajustar foto de perfil')} crop={cropProfilePhoto} onDone={onDone} onCancel={onCancel} />;
+}
+
+/** Proporção da capa do evento (largura ÷ altura): a mesma da prévia na criação e dos cards. */
+export const EVENT_COVER_RATIO = 4 / 3;
+
+/**
+ * Capa do evento: a mesma tela, com um retângulo no lugar do círculo. Pinça com dois dedos para dar zoom e
+ * arrasta para escolher o pedaço da foto que aparece. `crop` troca o tamanho final (padrão: capa do evento, 1280 px).
+ */
+export function CoverCropper({ source, onDone, onCancel, crop = cropEventCover }: { source: File | string; onDone: (image: string) => void | Promise<void>; onCancel: () => void; crop?: (source: string, rect: CropRect) => Promise<string> }) {
+  return <FrameCropper source={source} ratio={EVENT_COVER_RATIO} label={t('Ajustar capa do evento')} crop={crop} onDone={onDone} onCancel={onCancel} />;
+}
+
+/** `ratio` ausente = círculo (foto de perfil); com `ratio`, um retângulo largura ÷ altura. */
+function FrameCropper({ source, ratio, label, crop, onDone, onCancel }: { source: File | string; ratio?: number; label: string; crop: (source: string, rect: CropRect) => Promise<string>; onDone: (image: string) => void | Promise<void>; onCancel: () => void }) {
+  const [url] = useState(() => (typeof source === 'string' ? source : URL.createObjectURL(source)));
   const [natural, setNatural] = useState<{ w: number; h: number }>();
   const [failed, setFailed] = useState<string>();
   const [frame, setFrame] = useState(0);
+  // Quadro na tela: largura `frame`, altura pela proporção (o círculo é quadrado).
+  const frameBox = { w: frame, h: ratio ? Math.round(frame / ratio) : frame };
   const [view, setView] = useState<AvatarView>(initialAvatarView);
   const [moving, setMoving] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -30,7 +49,7 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
 
-  useEffect(() => () => URL.revokeObjectURL(url), [url]);
+  useEffect(() => () => { if (typeof source !== 'string') URL.revokeObjectURL(url); }, [url, source]);
 
   // Lê o tamanho real da foto (já com a rotação do EXIF que o navegador aplica).
   useEffect(() => {
@@ -50,11 +69,11 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
     };
   }, [url]);
 
-  // O quadro é o maior quadrado que cabe na área livre (com respiro nas bordas).
+  // O quadro é o maior quadrado (ou retângulo na proporção) que cabe na área livre, com respiro nas bordas.
   useLayoutEffect(() => {
     const el = stage.current;
     if (!el) return;
-    const measure = () => setFrame(Math.max(120, Math.floor(Math.min(el.clientWidth - 32, el.clientHeight - 32, 520))));
+    const measure = () => setFrame(Math.max(120, Math.floor(ratio ? Math.min(el.clientWidth - 32, (el.clientHeight - 32) * ratio, 720) : Math.min(el.clientWidth - 32, el.clientHeight - 32, 520))));
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(el);
@@ -69,7 +88,7 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
     lastFrame.current = frame;
     if (prev > 0 && prev !== frame) {
       const k = frame / prev;
-      setView((v) => clampView({ zoom: v.zoom, x: v.x * k, y: v.y * k }, frame, natural.w, natural.h));
+      setView((v) => clampView({ zoom: v.zoom, x: v.x * k, y: v.y * k }, frameBox, natural.w, natural.h));
     }
   }, [frame, natural]);
 
@@ -114,7 +133,7 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
       const px = event.clientX - rect.left - rect.width / 2;
       const py = event.clientY - rect.top - rect.height / 2;
       const v = viewRef.current;
-      setView(zoomView(v, v.zoom * Math.exp(-event.deltaY * 0.002), frame, natural.w, natural.h, px, py));
+      setView(zoomView(v, v.zoom * Math.exp(-event.deltaY * 0.002), frameBox, natural.w, natural.h, px, py));
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
@@ -149,11 +168,11 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
       const { cx, cy } = center(event.currentTarget);
       const mid = { x: (a!.x + b!.x) / 2 - cx, y: (a!.y + b!.y) / 2 - cy };
       // Pinça dá zoom no meio dos dedos; mover os dois dedos juntos também arrasta.
-      const zoomed = zoomView(viewRef.current, pinch.current.zoom * (dist / Math.max(1, pinch.current.dist)), frame, natural.w, natural.h, mid.x, mid.y);
-      setView(panView(zoomed, (next.x - prev.x) / 2, (next.y - prev.y) / 2, frame, natural.w, natural.h));
+      const zoomed = zoomView(viewRef.current, pinch.current.zoom * (dist / Math.max(1, pinch.current.dist)), frameBox, natural.w, natural.h, mid.x, mid.y);
+      setView(panView(zoomed, (next.x - prev.x) / 2, (next.y - prev.y) / 2, frameBox, natural.w, natural.h));
       return;
     }
-    setView(panView(viewRef.current, next.x - prev.x, next.y - prev.y, frame, natural.w, natural.h));
+    setView(panView(viewRef.current, next.x - prev.x, next.y - prev.y, frameBox, natural.w, natural.h));
   }
 
   function up(event: ReactPointerEvent<HTMLDivElement>) {
@@ -164,7 +183,7 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
 
   function setZoom(zoom: number) {
     if (!natural) return;
-    setView(zoomView(viewRef.current, zoom, frame, natural.w, natural.h));
+    setView(zoomView(viewRef.current, zoom, frameBox, natural.w, natural.h));
   }
 
   async function save() {
@@ -172,7 +191,7 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
     setBusy(true);
     setFailed(undefined);
     try {
-      const image = await cropProfilePhoto(url, viewToCrop(viewRef.current, frame, natural.w, natural.h));
+      const image = await crop(url, viewToCrop(viewRef.current, frameBox, natural.w, natural.h));
       await onDone(image);
     } catch (failure) {
       setFailed(failure instanceof Error ? failure.message : t('Não foi possível recortar a foto.'));
@@ -180,10 +199,10 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
     }
   }
 
-  const size = ready ? shownSize(view, frame, natural.w, natural.h) : { w: 0, h: 0 };
+  const size = ready ? shownSize(view, frameBox, natural.w, natural.h) : { w: 0, h: 0 };
 
   return createPortal(
-    <div className="avatarcrop" role="dialog" aria-modal="true" aria-label={t('Ajustar foto de perfil')}>
+    <div className="avatarcrop" role="dialog" aria-modal="true" aria-label={label}>
       <header className="avatarcrop__head">
         <button type="button" className="avatarcrop__cancel" onClick={onCancel} disabled={busy} aria-label={t('Cancelar')}>
           <XIcon />
@@ -204,7 +223,7 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
           if (!natural) return;
           const { cx, cy } = center(event.currentTarget);
           const v = viewRef.current;
-          setView(zoomView(v, v.zoom > 1.5 ? 1 : 2.5, frame, natural.w, natural.h, event.clientX - cx, event.clientY - cy));
+          setView(zoomView(v, v.zoom > 1.5 ? 1 : 2.5, frameBox, natural.w, natural.h, event.clientX - cx, event.clientY - cy));
         }}
       >
         {ready ? (
@@ -216,7 +235,7 @@ export function AvatarCropper({ file, onDone, onCancel }: { file: File; onDone: 
               draggable={false}
               style={{ width: size.w, height: size.h, transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px)` }}
             />
-            <div className="avatarcrop__mask" style={{ width: frame, height: frame }} aria-hidden="true">
+            <div className={`avatarcrop__mask${ratio ? ' avatarcrop__mask--rect' : ''}`} style={{ width: frameBox.w, height: frameBox.h }} aria-hidden="true">
               <span className="avatarcrop__grid" />
             </div>
           </>

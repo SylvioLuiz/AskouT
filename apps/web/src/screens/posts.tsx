@@ -6,6 +6,7 @@ import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from '..
 import { FriendPicker } from '../components/meetup.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { CropEditor } from '../components/crop.tsx';
+import { CoverCropper } from '../components/avatar-cropper.tsx';
 import { EventDates } from '../components/event-dates.tsx';
 import { EventKindPicker } from '../components/event-kind-picker.tsx';
 import { EventExtrasFields } from '../components/event-extras.tsx';
@@ -178,6 +179,8 @@ export function CreatePostScreen() {
   const [tagging, setTagging] = useState(false);
   const [cropKey, setCropKey] = useState<string | undefined>();
   const [cropBusy, setCropBusy] = useState(false);
+  // Capa do evento aberta na tela de ajuste (pinça para zoom, arrasta para enquadrar).
+  const [coverAdjustKey, setCoverAdjustKey] = useState<string | undefined>();
   // Vindo de uma votação de data fechada: já abre como evento, com nome, horário e a conversa marcada.
   const fromPoll = prefill.get('votacao') !== null;
   // `?tipo=evento` (ou vindo de uma votação) já abre como evento.
@@ -250,6 +253,9 @@ export function CreatePostScreen() {
     }
     setItems((current) => addImages(current, added));
     if (added[0]) setFocusKey(added[0].key);
+    // Primeira foto do evento vira a capa: já abre para ajustar o enquadramento.
+    const first = added[0];
+    if (kind === 'EVENT' && step === 'details' && items.length === 0 && first?.kind === 'UPLOAD' && first.source && !first.video) setCoverAdjustKey(first.key);
     const extra = files.length - Math.max(room, 0);
     if (extra > 0) skipped.push(t('Só cabem {POST_IMAGES_MAX} itens: {extra} ficou de fora.', { POST_IMAGES_MAX, extra }));
     if (skipped.length > 0) setMessage({ tone: 'error', text: skipped.join(' ') });
@@ -288,6 +294,12 @@ export function CreatePostScreen() {
     } finally {
       setCropBusy(false);
     }
+  }
+
+  function applyCoverAdjust(key: string, dataUrl: string) {
+    setItems((current) => current.map((i) => (i.key === key && i.kind === 'UPLOAD' ? { ...i, dataUrl, preview: dataUrl, crop: undefined } : i)));
+    setCoverAdjustKey(undefined);
+    setMessage(undefined);
   }
 
   function remove(key: string) {
@@ -510,6 +522,8 @@ export function CreatePostScreen() {
     const missingText = missing.length > 0 ? t('Falta: {what}', { what: missing.length > 1 ? `${missing.slice(0, -1).join(', ')} ${t('e')} ${missing[missing.length - 1]}` : missing[0]! }) : null;
     const when = eventDateByPoll ? t('Por votação') : whenLabel(eventStart, eventEnd, new Date());
     const kindLabel = KINDS.find((k) => k.id === eventKind)?.label ?? t('Outros');
+    const adjustTarget = items.find((i) => i.key === coverAdjustKey);
+    const coverAdjust = adjustTarget?.kind === 'UPLOAD' && adjustTarget.source ? { key: adjustTarget.key, source: adjustTarget.source } : undefined;
     const linkedPhoto = linked?.photo && !(placePhoto && placePhoto.placeName === linked.name) ? linked.photo : null;
     const extrasAnswered = extrasFromDraft(extras, extraOptions.data ?? []).length;
     const moreParts = [tagged.length > 0 ? tagged.map((f) => `@${f.username}`).join(', ') : null, extrasAnswered > 0 ? (extrasAnswered === 1 ? t('1 informação') : t('{count} informações', { count: extrasAnswered })) : null].filter(Boolean);
@@ -529,13 +543,23 @@ export function CreatePostScreen() {
         {fileInput}
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
         {progressBars}
+        {coverAdjust ? (
+          <CoverCropper source={coverAdjust.source} crop={cropPostPhoto} onCancel={() => setCoverAdjustKey(undefined)} onDone={(dataUrl) => applyCoverAdjust(coverAdjust.key, dataUrl)} />
+        ) : null}
 
         {cover ? (
           <div className="evcover evcover--compose">
             <img src={cover.preview} alt={t('Capa do evento')} referrerPolicy="no-referrer" />
-            <button type="button" className="evcover__change" onClick={() => setStep('photos')} disabled={busy}>
-              <PhotoIcon /> {items.length > 1 ? t('Capa e fotos ({count})', { count: items.length }) : t('Trocar capa')}
-            </button>
+            <span className="evcover__tools">
+              {cover.kind === 'UPLOAD' && cover.source && !cover.video ? (
+                <button type="button" className="evcover__change" onClick={() => setCoverAdjustKey(cover.key)} disabled={busy}>
+                  <CropIcon /> {t('Ajustar')}
+                </button>
+              ) : null}
+              <button type="button" className="evcover__change" onClick={() => setStep('photos')} disabled={busy}>
+                <PhotoIcon /> {items.length > 1 ? t('Capa e fotos ({count})', { count: items.length }) : t('Trocar capa')}
+              </button>
+            </span>
             {cover.kind === 'UPLOAD' && cover.video ? <span className="evcover__video" aria-hidden="true">▶</span> : null}
             <span className="evcover__kind evcover__kind--icon" aria-hidden="true">
               <EventKindIcon kind={eventKind} />

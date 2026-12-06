@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarIcon, ChevronDownIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, UsersIcon, XIcon } from './icons.tsx';
+import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, UsersIcon, XIcon } from './icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { EventInviteSheet } from './event-invite-picker.tsx';
@@ -9,7 +9,8 @@ import { Button, Notice } from './ui.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
-import { resizePostPhoto } from '../lib/image.ts';
+import { cropPostPhoto, looksLikeImage } from '../lib/image.ts';
+import { CoverCropper } from './avatar-cropper.tsx';
 import { extrasDraftFrom, extrasFromDraft } from '../lib/event-extras.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
@@ -52,9 +53,10 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   // Capa nova escolhida da galeria: vai junto ao salvar (a foto do lugar ou o vídeo que era a capa sai; as outras fotos ficam).
-  const [newCover, setNewCover] = useState<{ file: File; preview: string } | undefined>();
+  // Antes de virar capa, a foto passa pela tela de ajuste (pinça para zoom, arrasta para enquadrar).
+  const [newCover, setNewCover] = useState<{ file: File; dataUrl: string } | undefined>();
+  const [adjusting, setAdjusting] = useState<File | undefined>();
   const coverInput = useRef<HTMLInputElement>(null);
-  useEffect(() => () => { if (newCover) URL.revokeObjectURL(newCover.preview); }, [newCover]);
 
   // A página de trás não rola junto enquanto a edição está aberta.
   useEffect(() => {
@@ -67,11 +69,11 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !sheet && !busy) onClose();
+      if (e.key === 'Escape' && !sheet && !busy && !adjusting) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [sheet, busy, onClose]);
+  }, [sheet, busy, adjusting, onClose]);
 
   const captionLength = Array.from(caption).length;
   const dateByPoll = byPoll && !starts;
@@ -81,6 +83,19 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const kindLabel = KINDS.find((k) => k.id === kind)?.label ?? t('Outros');
   const cover = post.images.find((i) => i.path);
   const answered = extrasFromDraft(extras, extraOptions.data ?? []).length;
+
+  // Ajustar a capa que já está no evento: baixa a foto e abre na tela de ajuste.
+  async function adjustCurrent() {
+    if (!cover?.path) return;
+    try {
+      const response = await fetch(api.assetUrl(cover.path));
+      if (!response.ok) throw new Error('fetch');
+      const blob = await response.blob();
+      setAdjusting(new File([blob], 'capa.jpg', { type: blob.type || 'image/jpeg' }));
+    } catch {
+      setMessage(t('Não foi possível abrir a capa para ajustar. Escolha a foto de novo em Trocar capa.'));
+    }
+  }
 
   async function save() {
     setMessage(undefined);
@@ -115,7 +130,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
         },
         ...(invitees.length > 0 ? { inviteUserIds: invitees } : {}),
       });
-      onSaved(newCover ? await api.setPostCover(post.id, await resizePostPhoto(newCover.file)) : updated);
+      onSaved(newCover ? await api.setPostCover(post.id, newCover.dataUrl) : updated);
     } catch (failure) {
       setMessage(toApiError(failure).message);
       setBusy(false);
@@ -145,15 +160,37 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           onChange={(ev) => {
             const file = ev.target.files?.[0];
             ev.target.value = '';
-            if (file) setNewCover({ file, preview: URL.createObjectURL(file) });
+            if (!file) return;
+            if (!looksLikeImage(file)) {
+              setMessage(t('Escolha um arquivo de imagem'));
+              return;
+            }
+            setMessage(undefined);
+            setAdjusting(file);
           }}
         />
+        {adjusting ? (
+          <CoverCropper
+            source={adjusting}
+            crop={cropPostPhoto}
+            onCancel={() => setAdjusting(undefined)}
+            onDone={(dataUrl) => {
+              setNewCover({ file: adjusting, dataUrl });
+              setAdjusting(undefined);
+            }}
+          />
+        ) : null}
         {newCover || cover?.path ? (
           <div className="evcover evcover--compose">
-            <img src={newCover ? newCover.preview : api.assetUrl(cover!.path!)} alt={t('Capa do evento')} referrerPolicy="no-referrer" />
-            <button type="button" className="evcover__change" onClick={() => coverInput.current?.click()} disabled={busy}>
-              <PhotoIcon /> {t('Trocar capa')}
-            </button>
+            <img src={newCover ? newCover.dataUrl : api.assetUrl(cover!.path!)} alt={t('Capa do evento')} referrerPolicy="no-referrer" />
+            <span className="evcover__tools">
+              <button type="button" className="evcover__change" onClick={() => (newCover ? setAdjusting(newCover.file) : void adjustCurrent())} disabled={busy}>
+                <CropIcon /> {t('Ajustar')}
+              </button>
+              <button type="button" className="evcover__change" onClick={() => coverInput.current?.click()} disabled={busy}>
+                <PhotoIcon /> {t('Trocar capa')}
+              </button>
+            </span>
             <span className="evcover__kind evcover__kind--icon" aria-hidden="true">
               <EventKindIcon kind={kind} />
             </span>

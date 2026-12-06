@@ -4142,4 +4142,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Você já tem o app: avisos, NOW e conversas chegam na hora.": "You already have the app: alerts, NOW and chats arrive instantly.",
   "Avisos dos rolês, NOW e conversas na hora. É grátis.": "Plan alerts, NOW and chats in real time. It's free.",
   "Baixar": "Download",
+  "Ajustar capa do evento": "Adjust event cover",
+  "Ajustar": "Adjust",
+  "Não foi possível abrir a capa para ajustar. Escolha a foto de novo em Trocar capa.": "Couldn't open the cover to adjust it. Pick the photo again in Change cover.",
 };
