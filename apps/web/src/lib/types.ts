@@ -1181,6 +1181,19 @@ export interface ExploreResult {
   googlePaused?: boolean;
 }
 
+/** Local para seguir ("Para você" da Home). */
+export interface SuggestedVenue {
+  id: string;
+  name: string;
+  category: string | null;
+  address: string | null;
+  logoUrl: string | null;
+  coverUrl: string | null;
+  distanceM: number | null;
+  followerCount: number;
+  next: { title: string; startsAt: string } | null;
+}
+
 export interface ExploreParams {
   q?: string;
   lat?: number;

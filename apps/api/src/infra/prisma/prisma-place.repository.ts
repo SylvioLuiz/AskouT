@@ -333,7 +333,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
       },
       include: { venue: true },
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
-      take: PREFILTER_CAP,
+      take: q.prefilterCap ?? PREFILTER_CAP,
     });
     const out: EventMatch[] = [];
     for (const r of rows) {

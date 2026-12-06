@@ -25,6 +25,18 @@ export class ExploreController {
     return this.core.explore.followedEvents(actor.userId);
   }
 
+  /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro (`lat`, `lng`, `offset`). */
+  @Get('explore/discover')
+  discover(@CurrentActor() actor: Actor, @Query() query: Record<string, unknown>) {
+    return this.core.explore.discover(actor.userId, query);
+  }
+
+  /** "Para você" da Home: locais para seguir perto da pessoa (`lat`, `lng`). */
+  @Get('explore/suggested-venues')
+  suggestedVenues(@CurrentActor() actor: Actor, @Query() query: Record<string, unknown>) {
+    return this.core.explore.suggestedVenues(actor.userId, query);
+  }
+
   /** Anúncios da Home (eventos impulsionados). Sempre marcados como patrocinados. */
   @Get('explore/sponsored')
   sponsored(@CurrentActor() actor: Actor) {

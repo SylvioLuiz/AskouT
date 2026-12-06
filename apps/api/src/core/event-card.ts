@@ -70,7 +70,7 @@ export async function buildEventCards(deps: CoreDeps, ids: string[]): Promise<Ma
       title: event.title,
       kind: event.kind,
       isFree: event.isFree,
-      imageUrl: event.imageUrl,
+      imageUrl: event.imageUrl ?? venue.coverUrl ?? null,
       venueId: venue.id,
       venueName: venue.name,
       startsAt: event.startsAt.toISOString(),
