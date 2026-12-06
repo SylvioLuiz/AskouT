@@ -42,7 +42,9 @@ const DAY_MS = 86_400_000;
 /** "Veja mais" na Home: quantos eventos por página, e até onde olhar para a frente (sem limite prático de data). */
 export const DISCOVER_PAGE = 15;
 export const DISCOVER_SPAN_DAYS = 365 * 5;
-const DISCOVER_POOL = 500;
+/** Teto de segurança (não um corte do conteúdo): o Veja mais olha todos os eventos que ainda não acabaram. */
+const DISCOVER_POOL = 50_000;
+const DISCOVER_MAX_OFFSET = 50_000;
 /** "Para você" de locais: quantos locais para seguir a Home mostra. */
 export const SUGGESTED_VENUES_LIMIT = 12;
 /** Raios (m) tentados em ordem até achar locais suficientes perto da pessoa; o último é "qualquer distância". */
@@ -207,7 +209,8 @@ function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanceM: num
     ...(daily ? { daily: { from: event.startsAt.toISOString(), until: event.endsAt.toISOString() } } : {}),
     kind: event.kind,
     isFree: event.isFree,
-    imageUrl: event.imageUrl,
+    // Evento sem imagem usa a capa do estabelecimento.
+    imageUrl: event.imageUrl ?? venue.coverUrl ?? null,
     tags: [...event.tags],
     sample: event.isSample || venue.isSample,
     venue: { id: venue.id, name: venue.name, address: venue.address, category: venue.category, lat: venue.lat, lng: venue.lng, logoUrl: venue.logoUrl ?? null },
@@ -242,7 +245,7 @@ export class ExploreService {
   /**
    * "Veja mais" na Home: eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data (locais e pessoas
    * com perfil público). Com a posição da pessoa, os mais perto vêm primeiro e os mais longe depois; sem ela, os que começam antes.
-   * Os dos locais que a pessoa segue já aparecem em outra seção da Home e ficam de fora.
+   * A contagem das datas começa de hoje: não continua de onde a seção dos locais seguidos parou, então os eventos desses locais também entram.
    */
   async discover(actorId: string, input: { lat?: unknown; lng?: unknown; offset?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
     const lat = parseNumber(input.lat, 'lat');
@@ -251,15 +254,14 @@ export class ExploreService {
     if (lat !== undefined && lng !== undefined && (Math.abs(lat) > 90 || Math.abs(lng) > 180)) throw validationError('Posição inválida', { lat: 'Coordenadas fora do intervalo' });
     const center = lat !== undefined && lng !== undefined ? { lat, lng } : undefined;
     const offset = parseNumber(input.offset, 'offset') ?? 0;
-    if (!Number.isInteger(offset) || offset < 0 || offset > EXPLORE_MAX_OFFSET) throw validationError('Posição da lista inválida', { offset: `Entre 0 e ${EXPLORE_MAX_OFFSET}` });
+    if (!Number.isInteger(offset) || offset < 0 || offset > DISCOVER_MAX_OFFSET) throw validationError('Posição da lista inválida', { offset: `Entre 0 e ${DISCOVER_MAX_OFFSET}` });
     const from = this.deps.clock.now();
     const to = new Date(from.getTime() + DISCOVER_SPAN_DAYS * DAY_MS);
-    const followed = new Set(await this.deps.places.listFollowedVenueIds(actorId));
     const [found, people] = await Promise.all([
-      this.deps.places.searchEvents({ ...(center ? { center } : {}), from, to, limit: DISCOVER_POOL }),
-      this.peopleEvents(actorId, { center, radiusM: 40_000_000, from, to, kind: undefined, freeOnly: false }),
+      this.deps.places.searchEvents({ ...(center ? { center } : {}), from, to, limit: DISCOVER_POOL, prefilterCap: DISCOVER_POOL }),
+      this.peopleEvents(actorId, { center, radiusM: 40_000_000, from, to, kind: undefined, freeOnly: false, limit: 2000, rows: 5000 }),
     ]);
-    const items = [...found.filter((r) => !followed.has(r.venue.id)).map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people.filter((p) => !followed.has(p.venue.id))];
+    const items = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people];
     const ordered = items
       .map((item) => ({ item, band: center ? distanceBand(item.distanceM) : 0 }))
       .sort((a, b) => a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
@@ -292,7 +294,9 @@ export class ExploreService {
         return { venue, distanceM, followerCount: await places.countVenueFollowers(venue.id), upcoming };
       }),
     );
-    ranked.sort((a, b) => distanceBand(a.distanceM) - distanceBand(b.distanceM) || Number(Boolean(b.upcoming)) - Number(Boolean(a.upcoming)) || b.followerCount - a.followerCount || (a.distanceM ?? 0) - (b.distanceM ?? 0));
+    // Preferência: perto e com capa. Perto sem capa ainda vem antes de longe com capa (faixa de distância pesa 2, a falta de capa pesa 1).
+    const score = (r: { venue: VenueRecord; distanceM: number | null }): number => distanceBand(r.distanceM) * 2 + (r.venue.coverUrl ? 0 : 1);
+    ranked.sort((a, b) => score(a) - score(b) || Number(Boolean(b.upcoming)) - Number(Boolean(a.upcoming)) || b.followerCount - a.followerCount || (a.distanceM ?? 0) - (b.distanceM ?? 0));
     return {
       located: Boolean(center),
       venues: ranked.slice(0, SUGGESTED_VENUES_LIMIT).map(({ venue, distanceM, followerCount, upcoming }) => ({
@@ -470,15 +474,15 @@ export class ExploreService {
    */
   private async peopleEvents(
     actorId: string,
-    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string },
+    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; limit?: number; rows?: number },
   ): Promise<ExploreEventItem[]> {
     if (opts.freeOnly) return [];
     const { posts, places, users, blocks, follows } = this.deps;
     // Começou até 1 dia antes do período e ainda não acabou também vale (evento em andamento).
-    const rows = await posts.listEventsStartingBetween(new Date(opts.from.getTime() - DAY_MS), opts.to, 200);
+    const rows = await posts.listEventsStartingBetween(new Date(opts.from.getTime() - DAY_MS), opts.to, opts.rows ?? 200);
     const out: ExploreEventItem[] = [];
     for (const { post } of rows) {
-      if (out.length >= PEOPLE_EVENT_LIMIT) break;
+      if (out.length >= (opts.limit ?? PEOPLE_EVENT_LIMIT)) break;
       if (post.eventTitle === null || !post.eventStartsAt || !post.eventEndsAt || post.eventPrivate || post.archivedAt !== null) continue;
       if (post.eventEndsAt.getTime() <= opts.from.getTime() || post.eventStartsAt.getTime() >= opts.to.getTime()) continue;
       if (opts.kind && post.eventKind !== opts.kind) continue;
@@ -502,7 +506,7 @@ export class ExploreService {
         endsAt: post.eventEndsAt.toISOString(),
         kind: post.eventKind,
         isFree: false,
-        imageUrl: null,
+        imageUrl: venue?.coverUrl ?? null,
         tags: [],
         sample: venue?.isSample ?? false,
         venue: venue

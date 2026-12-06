@@ -139,6 +139,22 @@ export function DiscoverSection({ reloadKey, now }: { reloadKey?: string; now: D
     void load(0, true);
   }, [load, reloadKey]);
 
+  // Chegou perto do fim da lista: carrega a próxima página sozinho (o botão fica como reserva).
+  const sentinel = useRef<HTMLDivElement | null>(null);
+  const count = events.length;
+  useEffect(() => {
+    const el = sentinel.current;
+    if (!el || !hasMore || loading || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) void load(count, false);
+      },
+      { rootMargin: '600px 0px' },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [hasMore, loading, count, load]);
+
   const venuesAt = Math.min(events.length, VENUES_AFTER_EVENTS);
   // Com 15 eventos ou mais, os locais entram depois do 15º; com menos (e sem mais páginas), no fim da lista.
   const venuesInline = events.length >= VENUES_AFTER_EVENTS;
@@ -166,7 +182,7 @@ export function DiscoverSection({ reloadKey, now }: { reloadKey?: string; now: D
             ))}
           </ul>
           {hasMore ? (
-            <div className="explore__more" aria-live="polite">
+            <div ref={sentinel} className="explore__more" aria-live="polite">
               {loading ? <span className="muted">{t('Carregando mais…')}</span> : <Button small variant="secondary" onClick={() => void load(events.length, false)}>{t('Ver mais eventos')}</Button>}
             </div>
           ) : null}
