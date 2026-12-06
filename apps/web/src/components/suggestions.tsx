@@ -7,6 +7,7 @@ import { useAsync } from '../hooks.ts';
 import { formatDistances, formatRating, formatWhen, ratingLabel, sourceLabel, starPercent, toCard } from '../lib/chat.ts';
 import { toApiError } from '../lib/errors.ts';
 import type { ChatMessage, ExplorePlace, SuggestionCard, SuggestionItem } from '../lib/types.ts';
+import { CheckIcon } from './icons.tsx';
 import { MAX_PLACES_ON_MAP, formatDistance, placeName, sortByFairness } from '../lib/flash.ts';
 import { NOW_RADIUS_CHOICES_KM, nextRadiusKm, nowRadiusKm, setNowRadiusKm } from '../lib/now-radius.ts';
 import { initials } from '../lib/avatar.ts';
@@ -219,8 +220,9 @@ export function placeCard(p: ExplorePlace): SuggestionCard {
 }
 
 /**
- * Mapa dentro do chat: vocês dois e os locais entre vocês, com a lista em rolagem horizontal logo abaixo.
- * Tocar um pin leva ao cartão; tocar um cartão destaca o pin. Daqui também se pesquisa qualquer outro lugar.
+ * "Onde vocês vão se ver?": no topo, a busca pelo nome (quem já tem um lugar em mente); embaixo, os lugares entre vocês
+ * no mapa e na lista em rolagem horizontal. Tocar um pin leva ao cartão; tocar um cartão destaca o pin. Depois de
+ * mandar, a folha confirma para quem foi e o que acontece em seguida.
  */
 export function SuggestionsSheet({ inviteId, conversationId, otherName, title, agreedName, searchOpen = false, messages = [], since, onClose, onSent }: SheetProps) {
   const match = useAsync(() => api.flashMatch(inviteId), [inviteId]);
@@ -231,6 +233,10 @@ export function SuggestionsSheet({ inviteId, conversationId, otherName, title, a
   const [error, setError] = useState<string | undefined>();
   const [picked, setPicked] = useState<string | undefined>();
   const [mapFailed, setMapFailed] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [found, setFound] = useState<readonly ExplorePlace[]>([]);
+  /** O lugar que acabou de ir para a conversa: a folha mostra a confirmação. */
+  const [delivered, setDelivered] = useState<string | undefined>();
 
   const [pending, setPending] = useState<{ key: string; card: SuggestionCard } | undefined>();
   // Sugestões deste encontro ainda sem resposta: o local aparece marcado na lista e não é sugerido de novo.
@@ -250,13 +256,13 @@ export function SuggestionsSheet({ inviteId, conversationId, otherName, title, a
       const message = await api.sendSuggestion(conversationId, card);
       setSent((current) => new Set(current).add(key));
       onSent(message);
+      setDelivered(card.venueName);
     } catch (failure) {
       setError(toApiError(failure).message);
     } finally {
       setSending(undefined);
     }
   }
-
 
   const data = result.data;
   const baseItems = sortByFairness(data?.items ?? []).slice(0, MAX_PLACES_ON_MAP);
@@ -266,80 +272,139 @@ export function SuggestionsSheet({ inviteId, conversationId, otherName, title, a
   const hasGoogle = items.some((i) => i.source === 'GOOGLE');
   const m = match.data;
   const me = m?.me ? { lat: m.me.lat, lng: m.me.lng } : undefined;
+  const themPoint = m?.them ? { lat: m.them.lat, lng: m.them.lng } : undefined;
   const them = m?.them ? [{ id: inviteId, lat: m.them.lat, lng: m.them.lng, stale: m.them.stale, initials: initials(otherName), photoUrl: m.other.avatarUrl }] : [];
   const mePhoto = useUser().profile.avatarUrl;
-  const pins: PlacePin[] = items.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }));
+  const pins: PlacePin[] = searching ? found.map((p) => ({ key: p.key, name: p.name, lat: p.lat, lng: p.lng })) : items.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }));
   const dest = m?.destination ? { lat: m.destination.lat, lng: m.destination.lng, name: m.destination.name } : undefined;
+
+  if (delivered) {
+    return (
+      <Sheet title={title} onClose={onClose}>
+        <div className="sentplace" role="status">
+          <span className="sentplace__icon" aria-hidden="true">
+            <CheckIcon />
+          </span>
+          <p className="sentplace__title">{t('{place} foi para {name}', { place: delivered, name: otherName })}</p>
+          <p className="muted">{t('{name} recebe um aviso e responde no chat. Quando aceitar, o lugar vira o ponto de encontro de vocês.', { name: otherName })}</p>
+        </div>
+        <div className="stack">
+          <Button full onClick={onClose}>
+            {t('Voltar ao chat')}
+          </Button>
+          <Button full variant="secondary" onClick={() => setDelivered(undefined)}>
+            {t('Mandar outro')}
+          </Button>
+        </div>
+      </Sheet>
+    );
+  }
+
+  const map =
+    !mapFailed && (me || them.length > 0) ? (
+      <Suspense fallback={<div className="matchmap matchmap--chat matchmap--loading"><RingLoader size={56} label={t('Carregando o mapa')} /></div>}>
+        <div className="chatmap">
+          <MatchMap me={me} mePhoto={mePhoto} others={them} places={pins} selectedKey={picked} onPick={setPicked} destination={dest} onFail={() => setMapFailed(true)} />
+        </div>
+      </Suspense>
+    ) : null;
 
   return (
     <Sheet title={title} onClose={onClose}>
-      <p className="muted sheet__lead">{t('Perto do ponto médio entre você e {otherName}, até {km} km.', { otherName, km: data ? Math.round(data.radiusM / 1000) : 3 })}</p>
-      <div className="radiuschips" role="group" aria-label={t('Área de busca')}>
-        {[null, ...NOW_RADIUS_CHOICES_KM].map((km) => (
-          <button
-            key={km ?? 'auto'}
-            type="button"
-            className={`chip${radiusKm === km ? ' chip--on' : ''}`}
-            aria-pressed={radiusKm === km}
-            onClick={() => {
-              setRadiusKm(km);
-              setNowRadiusKm(km);
-            }}
-          >
-            {km === null ? t('Automático') : `${km} km`}
-          </button>
-        ))}
-      </div>
+      <p className="muted sheet__lead">{t('Escolha um lugar e mande para {name}. {name} aceita ou sugere outro no chat.', { name: otherName })}</p>
       {open.length > 0 ? <p className="muted sheet__lead">{open.length === 1 ? t('1 sugestão ainda sem resposta no chat.') : t('{count} sugestões ainda sem resposta no chat.', { count: open.length })}</p> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
-      {!mapFailed && (me || them.length > 0) ? (
-        <Suspense fallback={<div className="matchmap matchmap--chat matchmap--loading"><RingLoader size={56} label={t('Carregando o mapa')} /></div>}>
-          <div className="chatmap">
-            <MatchMap me={me} mePhoto={mePhoto} others={them} places={pins} selectedKey={picked} onPick={setPicked} destination={dest} onFail={() => setMapFailed(true)} />
-          </div>
-        </Suspense>
-      ) : null}
-      {result.loading && !data ? <Loading shape="carousel" label={t('Buscando locais')} /> : null}
-      {result.error && !data ? (
-        result.error.code === 'CONFLICT' ? (
-          <Notice>{t('Os dois precisam compartilhar a localização no encontro para ver sugestões perto de vocês.')}</Notice>
-        ) : (
-          <Notice tone="error">{result.error.message}</Notice>
-        )
-      ) : null}
-      {data && data.reason === null && items.length === 0 ? <Notice>{t('Nenhum evento ou local encontrado por perto agora.')}</Notice> : null}
-      <PlaceCarousel
-        items={items}
-        otherName={otherName}
-        picked={picked}
-        onPick={setPicked}
-        more={data && data.items.length > 0 ? more : undefined}
-        action={(item) => {
-          const already = openFor(item);
-          if (already) {
-            return (
-              <span className="tag tag--open" role="status">
-                {already.mine ? t('Sugestão aberta · aguardando {name}', { name: otherName }) : t('{name} sugeriu · responda no chat', { name: otherName })}
-              </span>
-            );
-          }
-          return (
-            <Button small loading={sending === item.key} disabled={sent.has(item.key) || sending !== undefined} onClick={() => send(item.key, toCard(item))}>
-              {sent.has(item.key) ? t('Enviado') : t('Sugerir')}
-            </Button>
-          );
-        }}
-      />
-      {data && !data.placesAvailable ? <p className="muted sheet__foot">{t('Não foi possível buscar locais agora. Mostrando só eventos do AskouT.')}</p> : null}
-      {hasGoogle ? <p className="muted sheet__foot">{t('Notas, fotos e lugares: Google.')}</p> : null}
-      {hasOsm ? <p className="muted sheet__foot">{t('Lugares: © colaboradores do OpenStreetMap.')}</p> : null}
+      <section className="placestep" aria-label={t('Já tem um lugar em mente?')}>
+        <h3 className="placestep__h">{t('Já tem um lugar em mente?')}</h3>
+        <MatchPlaceSearch
+          inline
+          autoFocus={searchOpen}
+          center={me ?? themPoint}
+          me={me}
+          them={themPoint}
+          otherName={otherName}
+          busy={sending !== undefined}
+          placeholder={t('Nome do bar, restaurante, parque…')}
+          actionLabel={t('Mandar')}
+          onSearching={setSearching}
+          onResults={setFound}
+          aboveResults={map}
+          onSuggest={(place) => send(place.key, placeCard(place))}
+        />
+      </section>
+      {searching ? null : (
+        <section className="placestep" aria-label={t('Lugares entre vocês')}>
+          <h3 className="placestep__h">{t('Ou escolha um entre vocês')}</h3>
+          <p className="muted placestep__sub">{t('Perto do meio do caminho entre você e {otherName}, até {km} km.', { otherName, km: data ? Math.round(data.radiusM / 1000) : 3 })}</p>
+          <RadiusChips value={radiusKm} radiusM={data?.radiusM} onChange={setRadiusKm} />
+          {map}
+          {result.loading && !data ? <Loading shape="carousel" label={t('Buscando locais')} /> : null}
+          {result.error && !data ? (
+            result.error.code === 'CONFLICT' ? (
+              <Notice>{t('Os dois precisam compartilhar a localização no encontro para ver sugestões perto de vocês.')}</Notice>
+            ) : (
+              <Notice tone="error">{result.error.message}</Notice>
+            )
+          ) : null}
+          {data && data.reason === null && items.length === 0 ? <Notice>{t('Nenhum evento ou local encontrado por perto agora.')}</Notice> : null}
+          <PlaceCarousel
+            items={items}
+            otherName={otherName}
+            picked={picked}
+            onPick={setPicked}
+            more={data && data.items.length > 0 ? more : undefined}
+            action={(item) => {
+              const already = openFor(item);
+              if (already) {
+                return (
+                  <span className="tag tag--open" role="status">
+                    {already.mine ? t('Aguardando {name}', { name: otherName }) : t('{name} sugeriu · responda no chat', { name: otherName })}
+                  </span>
+                );
+              }
+              return (
+                <Button small loading={sending === item.key} disabled={sent.has(item.key) || sending !== undefined} onClick={() => send(item.key, toCard(item))}>
+                  {sent.has(item.key) ? t('Enviado') : t('Mandar para {name}', { name: otherName })}
+                </Button>
+              );
+            }}
+          />
+          {data && !data.placesAvailable ? <p className="muted sheet__foot">{t('Não foi possível buscar locais agora. Mostrando só eventos do AskouT.')}</p> : null}
+          {hasGoogle ? <p className="muted sheet__foot">{t('Notas, fotos e lugares: Google.')}</p> : null}
+          {hasOsm ? <p className="muted sheet__foot">{t('Lugares: © colaboradores do OpenStreetMap.')}</p> : null}
+        </section>
+      )}
       {pending && agreedName ? (
         <Sheet title={t('Sugerir outro local?')} onClose={() => setPending(undefined)}>
           <ReplaceConfirm place={agreedName} next={pending.card.venueName} otherName={otherName} onCancel={() => setPending(undefined)} onConfirm={() => void deliver(pending.key, pending.card)} />
         </Sheet>
       ) : null}
-      <MatchPlaceSearch center={me ?? (them[0] ? { lat: them[0].lat, lng: them[0].lng } : undefined)} otherName={otherName} busy={sending !== undefined} startOpen={searchOpen} onSuggest={(place) => void send(place.key, placeCard(place))} />
     </Sheet>
+  );
+}
+
+/**
+ * Até onde buscar os lugares entre vocês: automático (cresce com a distância entre os dois) ou um raio fixo. A escolha
+ * fica guardada no aparelho (a mesma da Configuração do NOW).
+ */
+export function RadiusChips({ value, radiusM, onChange }: { value: number | null; radiusM: number | undefined; onChange: (km: number | null) => void }) {
+  return (
+    <div className="radiuschips" role="group" aria-label={t('Área de busca')}>
+      {[null, ...NOW_RADIUS_CHOICES_KM.slice(0, 4)].map((km) => (
+        <button
+          key={km ?? 'auto'}
+          type="button"
+          className={`chip chip--small${value === km ? ' chip--on' : ''}`}
+          aria-pressed={value === km}
+          onClick={() => {
+            onChange(km);
+            setNowRadiusKm(km);
+          }}
+        >
+          {km === null ? (value === null && radiusM ? t('Automático · {km} km', { km: Math.round(radiusM / 100) / 10 }) : t('Automático')) : `${km} km`}
+        </button>
+      ))}
+    </div>
   );
 }
 

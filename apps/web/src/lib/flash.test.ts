@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { distanceMeters, flashNoteProblem, flashRemainingShare, formatClock, formatCountdown, formatAge, formatApprox, formatDistance, formatKm, formatRemaining, formatTravel, placeName, sortByFairness, geolocationMessage, minutesLeft } from './flash.ts';
+import { distanceMeters, flashNoteProblem, flashRemainingShare, formatClock, formatCountdown, formatAge, formatApprox, formatDistance, formatKm, formatRemaining, formatTravel, placeName, placeFit, meetupStep, sortByFairness, geolocationMessage, minutesLeft } from './flash.ts';
 
 describe('distanceMeters', () => {
   it('é zero para o mesmo ponto', () => {
@@ -133,5 +133,31 @@ describe('formatClock', () => {
     assert.equal(formatClock(5400_000), '1:30:00');
     assert.equal(formatClock(59_500), '1:00');
     assert.equal(formatClock(0), '0:00');
+  });
+});
+
+describe('placeFit', () => {
+  const me = { lat: -23.5503, lng: -46.6339 }; // Sé
+  const them = { lat: -23.5614, lng: -46.6559 }; // MASP
+  it('lugar entre os dois fica "no caminho"', () => {
+    assert.equal(placeFit(me, them, { lat: -23.556, lng: -46.645 }).fit, 'ON_WAY');
+  });
+  it('lugar do lado de quem está longe diz para quem fica mais longe', () => {
+    const r = placeFit(me, them, { lat: -23.52, lng: -46.6 }); // perto de mim, longe dela
+    assert.equal(r.fit, 'FAR_THEM');
+    assert.ok(r.themM > r.meM);
+    assert.equal(placeFit(me, them, { lat: -23.6, lng: -46.7 }).fit, 'FAR_ME');
+  });
+});
+
+describe('meetupStep', () => {
+  const a = { lat: -23.5503, lng: -46.6339 };
+  const b = { lat: -23.5614, lng: -46.6559 };
+  it('sem lugar combinado é combinar; com lugar, a caminho', () => {
+    assert.equal(meetupStep({ me: a, them: b, destination: null }), 'PLAN');
+    assert.equal(meetupStep({ me: a, them: null, destination: b }), 'GOING');
+  });
+  it('os dois a menos de 150 m: juntos', () => {
+    assert.equal(meetupStep({ me: a, them: { lat: a.lat + 0.0005, lng: a.lng }, destination: b }), 'TOGETHER');
   });
 });

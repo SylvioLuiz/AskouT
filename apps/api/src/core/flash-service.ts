@@ -452,7 +452,11 @@ export class FlashService {
     const skip = new Set(unseenBy(actorId, await flash.listHidden(actorId)));
     const friendIds = (await follows.listFriendIds(actorId)).filter((id) => !skip.has(id));
     const [sessions, invites] = await Promise.all([flash.listActiveSessions(friendIds, now), flash.listOpenInvitesFor(actorId, now)]);
-    const profiles = new Map((await users.findProfilesByIds(sessions.map((s) => s.userId))).map((p) => [p.userId, p] as const));
+    // Quem aceitou sair com você continua na lista enquanto o encontro durar, mesmo depois que o NOW dele acabou.
+    const friendSet = new Set(friendIds);
+    const withSession = new Set(sessions.map((s) => s.userId));
+    const meetups = invites.filter((i) => i.status === 'ACCEPTED').map((i) => ({ invite: i, userId: i.fromUserId === actorId ? i.toUserId : i.fromUserId })).filter((m) => friendSet.has(m.userId) && !withSession.has(m.userId));
+    const profiles = new Map((await users.findProfilesByIds([...sessions.map((s) => s.userId), ...meetups.map((m) => m.userId)])).map((p) => [p.userId, p] as const));
 
     const items: AvailableFriendView[] = [];
     for (const s of sessions) {
@@ -467,6 +471,12 @@ export class FlashService {
         approx: myArea && s.area ? approxTrip(distanceMeters(myArea, s.area)) : null,
         point: mine && s.area ? { lat: Math.round(s.area.lat * APPROX_GRID) / APPROX_GRID, lng: Math.round(s.area.lng * APPROX_GRID) / APPROX_GRID } : null,
       });
+    }
+    for (const m of meetups) {
+      const profile = profiles.get(m.userId);
+      if (!profile || items.some((i) => i.profile.userId === m.userId)) continue;
+      // Sem NOW ligado não há área do NOW: a posição de quem está no encontro fica só na página do encontro.
+      items.push({ profile: toPublicProfile(profile), note: null, expiresAt: m.invite.expiresAt.toISOString(), invite: { id: m.invite.id, direction: 'MATCHED' }, approx: null, point: null });
     }
     const areas = new Map(sessions.map((s) => [s.userId, s.area ?? null] as const));
     const interaction = await this.interactionScores(actorId, items.map((i) => i.profile.userId), now);

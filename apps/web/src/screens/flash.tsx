@@ -1,6 +1,6 @@
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
-import { BoltIcon, ChatIcon, CheckIcon, ChevronRightIcon, ClockIcon, HelpIcon, LocationIcon, LockIcon, MapIcon, PlusIcon, RefreshIcon, UserPlusIcon, UsersIcon, XIcon } from '../components/icons.tsx';
+import { BellIcon, BoltIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, HelpIcon, InfoIcon, LocationIcon, LockIcon, MapIcon, PlusIcon, RefreshIcon, RouteIcon, UserPlusIcon, UsersIcon, XIcon } from '../components/icons.tsx';
 import { InviteFocusCard, NowFace, useTick } from '../components/now-invite.tsx';
 import type { NowPin } from '../components/now-map.tsx';
 import { useUser } from '../auth.tsx';
@@ -40,14 +40,17 @@ import { toApiError } from '../lib/errors.ts';
 import { FLASH_PRIVACY_POINTS, flashNoticeSeen, markFlashNoticeSeen, safeStorage } from '../lib/hints.ts';
 import type { PlacePin, RouteLine } from '../components/match-map.tsx';
 import { MatchDestination, MatchPlaces } from '../components/match-destination.tsx';
-import { placeCard, ReplaceConfirm, useMorePlaces } from '../components/suggestions.tsx';
+import { placeCard, RadiusChips, ReplaceConfirm, useMorePlaces } from '../components/suggestions.tsx';
+import { LiveBadge, MeetupSteps } from '../components/meetup-status.tsx';
 import { MatchPlaceSearch } from '../components/match-place-search.tsx';
-import { MAX_PLACES_ON_MAP, placeName, sortByFairness } from '../lib/flash.ts';
+import { MAX_PLACES_ON_MAP, formatTravel, meetupStep, placeName, sortByFairness } from '../lib/flash.ts';
 import { toCard } from '../lib/chat.ts';
-import type { AvailableFriend, AvailableOrder, FlashInvite, FlashMatch, PublicProfile, SuggestionCard, SuggestionItem } from '../lib/types.ts';
+import type { AvailableFriend, AvailableOrder, ExplorePlace, FlashInvite, FlashMatch, PublicProfile, SuggestionCard } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 import { NowSkeleton } from '../components/skeletons.tsx';
+import { OpenInMaps } from '../components/open-in-maps.tsx';
+import { useOnline } from '../components/online-presence.tsx';
 
 const POLL_MS = 10_000;
 /** Durações oferecidas ao ligar o Flash (a API aceita de 5 min a 3 h). */
@@ -63,6 +66,7 @@ const MatchMap = lazyWithReload(() => import('../components/match-map.tsx'));
 const NowMap = lazyWithReload(() => import('../components/now-map.tsx'));
 
 const ORDER_KEY = 'askout.now.order';
+const NOW_CARD_KEY = 'askout.now.card-open';
 
 /** Posição do aparelho para ordenar "mais perto". Se a pessoa negar ou demorar, o NOW liga sem ela. */
 function approxPosition(): Promise<{ lat: number; lng: number } | undefined> {
@@ -166,6 +170,17 @@ function FlashContent() {
   const [inviting, setInviting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
+  // Com encontro em andamento, o seu NOW vira uma barra fina embaixo dele; quem quiser abre o cartão (e a escolha fica).
+  const [nowCardOpen, setNowCardOpen] = useState(() => safeStorage()?.getItem(NOW_CARD_KEY) === '1');
+  function toggleNowCard() {
+    const next = !nowCardOpen;
+    setNowCardOpen(next);
+    try {
+      safeStorage()?.setItem(NOW_CARD_KEY, next ? '1' : '0');
+    } catch {
+      // sem armazenamento: vale só nesta visita
+    }
+  }
   // Convites em foco: o resto da tela fica esmaecido até responder ou tocar fora.
   const [unfocused, setUnfocused] = useState<string>('');
   // Quando o foco começa (convite novo, ou o mapa fechou com convite esperando), a tela rola até o convite:
@@ -356,7 +371,7 @@ function FlashContent() {
       <section className="nowoff" aria-label={t('Ligar o NOW')}>
         {feedbackLine}
         <OfferBanner />
-        <MatchList matches={invites.data?.matches ?? []} after following={following} onEnded={reloadAll} />
+        <MatchList matches={invites.data?.matches ?? []} views={matchViews.data} after following={following} sharing={share.state.phase === 'sharing'} onEnded={reloadAll} onFeedback={setFeedback} />
         {(invites.data?.matches.length ?? 0) > 0 ? (
           <div className="nowloc-row">
             {share.state.phase === 'sharing' ? (
@@ -400,7 +415,7 @@ function FlashContent() {
                     <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
                     <NowFace profile={f.profile} size={52} />
                     <span className="nowfriend__name">{f.profile.username}</span>
-                    <span className="nowfriend__detail">{t('até {time}', { time: new Date(f.expiresAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) })}</span>
+                    <span className="nowfriend__detail">{f.invite?.direction === 'MATCHED' ? t('Encontro') : t('até {time}', { time: new Date(f.expiresAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) })}</span>
                   </div>
                 </li>
               ))}
@@ -573,9 +588,17 @@ function FlashContent() {
         </>
       ) : null}
 
-      <MatchList matches={matches} following={following} onEnded={reloadAll} />
+      <MatchList matches={matches} views={matchViews.data} following={following} sharing={share.state.phase === 'sharing'} onEnded={reloadAll} onFeedback={setFeedback} />
 
-      <section className="nowcard" aria-label={t('Seu NOW')}>
+      {matches.length > 0 ? (
+        <button type="button" className={`nowfold${nowCardOpen ? ' nowfold--open' : ''}`} aria-expanded={nowCardOpen} aria-controls="seu-now" onClick={toggleNowCard}>
+          <BoltIcon filled />
+          <span>{nowCardOpen ? t('Seu NOW') : t('Seu NOW · {left}', { left: formatRemaining(left) })}</span>
+          <ChevronDownIcon />
+        </button>
+      ) : null}
+      {matches.length > 0 && !nowCardOpen ? null : (
+      <section className={`nowcard${matches.length > 0 ? ' nowcard--folded' : ''}`} id="seu-now" aria-label={t('Seu NOW')}>
         <button type="button" className="nowcard__plus" aria-haspopup="menu" aria-expanded={plusOpen} aria-label={t('Estender o NOW')} disabled={left >= 179} onClick={() => setPlusOpen((o) => !o)}>
           <PlusIcon />
         </button>
@@ -630,6 +653,7 @@ function FlashContent() {
         </div>
         {expiresAt ? <NowBar startsAt={status.data?.startsAt ?? null} expiresAt={expiresAt} /> : null}
       </section>
+      )}
       {editingNote ? (
         <Sheet title={status.data?.note ? t('Editar recado') : t('Adicionar recado')} onClose={() => setEditingNote(false)}>
           <form
@@ -1186,20 +1210,57 @@ function PrecisionPicker({ approx, onChange, text, disabled }: { approx: boolean
 }
 
 /**
- * Encontros aceitos. `after`: o NOW já acabou, mas o encontro continua (com a localização) até terminar.
- * Cada um tem o "Encerrar" à mão: com o NOW desligado, é por aqui que a localização para.
+ * Encontros aceitos, em destaque no topo da tela do NOW ("Rolando agora"): é o que está acontecendo, mais importante
+ * que o seu NOW ligado. `after`: o NOW já acabou, mas o encontro continua (com a localização) até terminar; aí o
+ * "Encerrar" fica à mão, porque é por aqui que a localização para.
  */
-function MatchList({ matches, after, following, onEnded }: { matches: readonly FlashInvite[]; after?: boolean; following?: ReadonlySet<string>; onEnded: () => void }) {
-  const [ending, setEnding] = useState<string | undefined>();
+function MatchList({ matches, views, after, following, sharing = false, onEnded, onFeedback }: { matches: readonly FlashInvite[]; views: readonly FlashMatch[] | undefined; after?: boolean; following?: ReadonlySet<string>; sharing?: boolean; onEnded: () => void; onFeedback: (f: Feedback) => void }) {
+  if (matches.length === 0) return null;
+  return (
+    <ul className="nowmatches" aria-label={t('Encontros em andamento')}>
+      {matches.map((invite) => (
+        <MeetupHero
+          key={invite.id}
+          invite={invite}
+          view={views?.find((v) => v.inviteId === invite.id)}
+          after={after === true}
+          following={following?.has(invite.id) === true}
+          sharing={sharing}
+          compact={matches.length > 1}
+          onEnded={onEnded}
+          onFeedback={onFeedback}
+        />
+      ))}
+    </ul>
+  );
+}
+
+const HERO_PLACES = 3;
+
+/** Um encontro em andamento: vocês dois, as etapas, os lugares entre vocês (ou a rota até o lugar combinado) e a chegada. */
+function MeetupHero({ invite, view, after, following, sharing, compact, onEnded, onFeedback }: { invite: FlashInvite; view: FlashMatch | undefined; after: boolean; following: boolean; sharing: boolean; compact: boolean; onEnded: () => void; onFeedback: (f: Feedback) => void }) {
+  const viewer = useUser();
+  const name = invite.other.username;
+  const online = useOnline(invite.other.userId);
+  const background = useBackgroundArrival(view, onEnded, sharing);
+  const [ending, setEnding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
-  if (matches.length === 0) return null;
-  async function end(id: string) {
+  const [mapFailed, setMapFailed] = useState(false);
+
+  const dest = view?.destination ?? null;
+  const bothShared = Boolean(view?.me && view?.them);
+  const suggestions = useAsync(() => (bothShared && !dest && !compact ? api.flashSuggestions(invite.id, nowRadiusKm()) : Promise.resolve(undefined)), [invite.id, bothShared, dest === null, compact]);
+  usePolling(suggestions.reload, 120_000, bothShared && !dest && !compact);
+  const routes = useAsync(() => (dest ? api.flashRoutes(invite.id, 'foot') : Promise.resolve(undefined)), [invite.id, dest?.lat, dest?.lng]);
+  usePolling(routes.reload, 30_000, dest !== null);
+
+  async function end() {
     setBusy(true);
     setProblem(undefined);
     try {
-      await api.flashEnd(id);
-      setEnding(undefined);
+      await api.flashEnd(invite.id);
+      setEnding(false);
       announceFlashChange();
       onEnded();
     } catch (failure) {
@@ -1208,35 +1269,152 @@ function MatchList({ matches, after, following, onEnded }: { matches: readonly F
       setBusy(false);
     }
   }
+
+  const me = view?.me ? { lat: view.me.lat, lng: view.me.lng } : undefined;
+  const them = view?.them ? { lat: view.them.lat, lng: view.them.lng } : undefined;
+  const distance = me && them ? distanceMeters(me, them) : undefined;
+  const step = meetupStep({ me: me ?? null, them: them ?? null, destination: dest });
+  const left = minutesLeft(view?.expiresAt ?? invite.expiresAt, Date.now());
+  const places = sortByFairness(suggestions.data?.items ?? []).slice(0, HERO_PLACES);
+  const myLeg = routes.data?.me ?? null;
+  const theirLeg = routes.data?.them ?? null;
+  const eta = myLeg ? formatTravel(myLeg.durationS) : undefined;
+
+  const title = dest
+    ? t('Você e {name} vão a {place}', { name, place: dest.name })
+    : after
+      ? t('Encontro com {name} em andamento', { name })
+      : t('{name} aceitou sair com você', { name });
+  const where = !view?.them
+    ? t('Ainda sem localização')
+    : view.them.stale
+      ? t('Sem sinal agora')
+      : distance === undefined
+        ? t('Localização recebida')
+        : view.themApprox
+          ? t('a uns {km} km', { km: Math.max(3, Math.round(distance / 1000)) })
+          : t('a {distance}', { distance: formatDistance(distance) });
+  const subtitle = online ? t('Online · {where}', { where }) : where;
+
   return (
-    <ul className="nowmatches" aria-label={t('Encontros em andamento')}>
-      {matches.map((invite) => (
-        <li key={invite.id} className="nowmatches__item">
-          <div className="nowmatches__row">
-            <Link to={`/now/encontro/${invite.id}`} className="nowmatch">
-              <NowFace profile={invite.other} size={36} />
-              <span>
-                <strong>{after ? t('Encontro com {name} em andamento', { name: invite.other.username }) : t('{name} aceitou sair com você', { name: invite.other.username })}</strong>
-                <span>{after ? t('Sua localização continua até o encontro acabar') : t('Combinar o lugar e ver no mapa')}</span>
-              </span>
-              <ChevronRightIcon />
-            </Link>
-            {after && ending !== invite.id ? (
-              <button type="button" className="nowmatches__end" onClick={() => setEnding(invite.id)} aria-label={t('Encerrar encontro com {name}', { name: invite.other.username })}>
-                {t('Encerrar')}
-              </button>
-            ) : null}
-          </div>
-          {following?.has(invite.id) && ending !== invite.id ? <ShowArrivalButton inviteId={invite.id} other={invite.other} /> : null}
-          {ending === invite.id ? (
-            <>
-              {problem ? <Notice tone="error">{problem}</Notice> : null}
-              <Confirm question={t('Encerrar o encontro com {name}? A localização dos dois deixa de ser compartilhada.', { name: invite.other.username })} confirmLabel={t('Encerrar')} onConfirm={() => void end(invite.id)} onCancel={() => setEnding(undefined)} busy={busy} danger />
-            </>
+    <li className="herocard">
+      <div className="herocard__top">
+        <LiveBadge />
+        <span className="herocard__left">{t('acaba em {left}', { left: formatRemaining(left) })}</span>
+      </div>
+      <Link to={`/now/encontro/${invite.id}`} className="herocard__who">
+        <span className="herocard__faces">
+          <NowFace profile={viewer.profile} size={40} />
+          <NowFace profile={invite.other} size={40} online />
+        </span>
+        <span className="herocard__text">
+          <strong>{title}</strong>
+          <span>{subtitle}</span>
+        </span>
+        <ChevronRightIcon />
+      </Link>
+      <MeetupSteps step={step} />
+
+      {!compact && dest ? (
+        <>
+          {!mapFailed && (me || them) ? (
+            <Suspense fallback={<div className="matchmap matchmap--loading" />}>
+              <div className="herocard__map">
+                <MatchMap
+                  me={me}
+                  mePhoto={viewer.profile.avatarUrl}
+                  others={them && view ? [{ id: invite.id, lat: them.lat, lng: them.lng, stale: view.them?.stale ?? false, initials: initials(name), photoUrl: invite.other.avatarUrl }] : []}
+                  destination={{ lat: dest.lat, lng: dest.lng, name: dest.name }}
+                  routes={{
+                    ...(me && myLeg ? { me: { from: me, line: myLeg.line } } : {}),
+                    ...(them && theirLeg ? { them: { from: them, line: theirLeg.line } } : {}),
+                  }}
+                  onFail={() => setMapFailed(true)}
+                />
+              </div>
+            </Suspense>
           ) : null}
-        </li>
-      ))}
-    </ul>
+          {myLeg || theirLeg ? (
+            <ul className="herocard__legs">
+              <li>
+                <span>{t('Você')}</span>
+                <strong>{myLeg ? formatTravel(myLeg.durationS) : '—'}</strong>
+              </li>
+              <li>
+                <span>{name}</span>
+                <strong>{theirLeg ? formatTravel(theirLeg.durationS) : '—'}</strong>
+              </li>
+              <li className="herocard__mode">{t('a pé')}</li>
+            </ul>
+          ) : null}
+        </>
+      ) : null}
+
+      {!compact && !dest && places.length > 0 ? (
+        <div className="herocard__places">
+          <p className="herocard__h">{t('Lugares entre vocês')}</p>
+          {!mapFailed ? (
+            <Suspense fallback={<div className="matchmap matchmap--loading" />}>
+              <div className="herocard__map">
+                <MatchMap
+                  me={me}
+                  mePhoto={viewer.profile.avatarUrl}
+                  others={them && view ? [{ id: invite.id, lat: them.lat, lng: them.lng, stale: view.them?.stale ?? false, initials: initials(name), photoUrl: invite.other.avatarUrl }] : []}
+                  places={places.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }))}
+                  onPick={() => navigate(`/now/encontro/${invite.id}`)}
+                  onFail={() => setMapFailed(true)}
+                />
+              </div>
+            </Suspense>
+          ) : null}
+          <ol className="herocard__list">
+            {places.map((p, i) => (
+              <li key={p.key}>
+                <Link to={`/now/encontro/${invite.id}`} className="herocard__place">
+                  <span className="sugcard__num" aria-hidden="true">
+                    {i + 1}
+                  </span>
+                  <span>
+                    <strong>{placeName(p)}</strong>
+                    <span>{t('Você a {me} · {name} a {them}', { me: formatDistance(p.distanceFromMeM), name, them: formatDistance(p.distanceFromThemM) })}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ol>
+        </div>
+      ) : null}
+
+      <div className="herocard__act">
+        {dest ? (
+          <OpenInMaps className="btn btn--primary btn--small herocard__main" mode="route" lat={dest.lat} lng={dest.lng} label={dest.name} travel="walking">
+            {t('Abrir minha rota')}
+          </OpenInMaps>
+        ) : (
+          <Link to={`/now/encontro/${invite.id}`} className="btn btn--primary btn--small herocard__main">
+            {t('Ver lugares e combinar')}
+          </Link>
+        )}
+        {view ? (
+          <Link to={`/conversas/${view.conversationId}`} className="btn btn--secondary btn--small herocard__chat" aria-label={t('Conversar com {name}', { name })}>
+            <ChatIcon />
+          </Link>
+        ) : null}
+      </div>
+      {view ? <ArrivalSwitch match={view} background={background} eta={eta} pill onChanged={onEnded} onFeedback={onFeedback} /> : null}
+      {following && !ending ? <ShowArrivalButton inviteId={invite.id} other={invite.other} /> : null}
+      {after && !ending ? (
+        <button type="button" className="nowmatches__end" onClick={() => setEnding(true)} aria-label={t('Encerrar encontro com {name}', { name })}>
+          {t('Encerrar encontro')}
+        </button>
+      ) : null}
+      {ending ? (
+        <>
+          {problem ? <Notice tone="error">{problem}</Notice> : null}
+          <Confirm question={t('Encerrar o encontro com {name}? A localização dos dois deixa de ser compartilhada.', { name })} confirmLabel={t('Encerrar')} onConfirm={() => void end()} onCancel={() => setEnding(false)} busy={busy} danger />
+        </>
+      ) : null}
+    </li>
   );
 }
 
@@ -1244,7 +1422,7 @@ function MatchList({ matches, after, following, onEnded }: { matches: readonly F
  * "Mostrar a chegada de {name}": o amigo deixou você acompanhar a chegada dele e você fechou o aviso (ou a Live
  * Activity no iPhone). Manda de novo para a bandeja / tela bloqueada, em silêncio, com o progresso de agora.
  */
-function ShowArrivalButton({ inviteId, other }: { inviteId: string; other: { userId: string; username: string } }) {
+function ShowArrivalButton({ inviteId, other, compact = false }: { inviteId: string; other: { userId: string; username: string }; compact?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<Feedback>();
   async function show() {
@@ -1274,8 +1452,8 @@ function ShowArrivalButton({ inviteId, other }: { inviteId: string; other: { use
   }
   return (
     <>
-      <Button variant="secondary" full loading={busy} onClick={() => void show()}>
-        {t('Mostrar a chegada de {name} na notificação', { name: other.username })}
+      <Button variant="secondary" full={!compact} small={compact} loading={busy} onClick={() => void show()}>
+        {compact ? t('Acompanhar') : t('Mostrar a chegada de {name} na notificação', { name: other.username })}
       </Button>
       {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
     </>
@@ -1283,8 +1461,6 @@ function ShowArrivalButton({ inviteId, other }: { inviteId: string; other: { use
 }
 
 // ---------- Encontro ----------
-
-const arrivalAskKey = (inviteId: string) => `askout.now.arrival-asked.${inviteId}`;
 
 /**
  * Com a chegada ligada, o app do celular continua mandando a posição com a tela bloqueada (ponte nativa, HTTP
@@ -1400,22 +1576,23 @@ function useBackgroundArrival(match: FlashMatch | undefined, onEnded: () => void
   return { available: backgroundLocationBridge() !== undefined, denied };
 }
 
+type BackgroundState = { available: boolean; denied: boolean };
+
 /**
- * "Mostrar sua chegada": pergunta se a outra pessoa pode acompanhar, nas notificações do celular dela, quanto falta
- * para você chegar (como o carro chegando no Uber). Nada é mostrado sem você liberar; dá para parar a qualquer hora.
+ * "Mostrar minha chegada": a outra pessoa acompanha, nas notificações do celular dela, quanto falta para você chegar
+ * (como o carro chegando no Uber). Um interruptor só, no cartão do encontro da tela do NOW e no painel da página do
+ * encontro. Precisa da localização exata; dá para desligar a qualquer hora.
  */
-function ArrivalShare({ match, background, onChanged, onFeedback }: { match: FlashMatch; background: { available: boolean; denied: boolean }; onChanged: () => void; onFeedback: (f: Feedback) => void }) {
-  const storage = safeStorage();
-  const [dismissed, setDismissed] = useState(() => storage?.getItem(arrivalAskKey(match.inviteId)) === '1');
+function ArrivalSwitch({ match, background, eta, pill = false, onChanged, onFeedback }: { match: FlashMatch; background: BackgroundState; eta?: string | undefined; pill?: boolean; onChanged: () => void; onFeedback: (f: Feedback) => void }) {
   const [busy, setBusy] = useState(false);
   const name = match.other.username;
+  const on = match.meArrival === true;
+  const blocked = match.meApprox === true && !on;
 
   async function set(share: boolean) {
     setBusy(true);
     try {
       await api.flashSetArrival(match.inviteId, share);
-      storage?.setItem(arrivalAskKey(match.inviteId), '1');
-      setDismissed(true);
       onChanged();
       onFeedback({ tone: 'ok', text: share ? t('{name} vai acompanhar sua chegada pelas notificações.', { name }) : t('{name} não acompanha mais a sua chegada.', { name }) });
     } catch (failure) {
@@ -1425,71 +1602,181 @@ function ArrivalShare({ match, background, onChanged, onFeedback }: { match: Fla
     }
   }
 
-  function notNow() {
-    storage?.setItem(arrivalAskKey(match.inviteId), '1');
-    setDismissed(true);
-  }
+  const label = pill ? (on ? (eta ? t('{name} vê sua chegada · faltam {eta}', { name, eta }) : t('{name} vê sua chegada', { name })) : t('Mostrar minha chegada para {name}', { name })) : t('Sua chegada');
+  const caption = blocked
+    ? t('Precisa da localização exata')
+    : on && background.denied
+      ? t('Sem permissão de localização, só atualiza com o AskouT aberto.')
+      : on
+        ? pill
+          ? null
+          : eta
+            ? t('{name} vê nas notificações: faltam {eta}', { name, eta })
+            : t('{name} vê nas notificações quanto falta', { name })
+        : pill
+          ? null
+          : t('Quanto falta, nas notificações de {name}', { name });
+  return (
+    <div className={pill ? `arrivalpill${on ? ' arrivalpill--on' : ''}` : 'seerow'}>
+      <span className={pill ? 'arrivalpill__icon' : 'seerow__icon seerow__icon--route'} aria-hidden="true">
+        <RouteIcon />
+      </span>
+      <span className={pill ? 'arrivalpill__text' : 'seerow__text'}>
+        <strong id={`chegada-${match.inviteId}${pill ? '-p' : ''}`}>{label}</strong>
+        {caption ? <span className={pill ? '' : 'muted'}>{caption}</span> : null}
+        {on && background.denied ? (
+          <button type="button" className="linkbtn" onClick={() => void backgroundLocationBridge()?.openSettings()}>
+            {t('Abrir ajustes')}
+          </button>
+        ) : null}
+      </span>
+      <button
+        type="button"
+        role="switch"
+        aria-checked={on}
+        aria-labelledby={`chegada-${match.inviteId}${pill ? '-p' : ''}`}
+        className="switch switch--small"
+        disabled={busy || blocked}
+        onClick={() => void set(!on)}
+      >
+        <span className="switch__thumb" />
+      </button>
+    </div>
+  );
+}
 
-  const theirs = match.themArrival ? (
-    <>
-      <p className="muted">{t('{name} liberou você a acompanhar a chegada pelas notificações do celular.', { name })}</p>
-      <ShowArrivalButton inviteId={match.inviteId} other={match.other} />
-    </>
-  ) : null;
-
-  if (match.meArrival) {
-    return (
-      <section className="sharebox" aria-label={t('Sua chegada')}>
-        <p className="sharebox__title">{t('Mostrando sua chegada para {name}', { name })}</p>
-        <p className="muted">
-          {match.destination ? null : <>{t('Sem lugar combinado, a conta é entre vocês dois: o tempo muda quando você ou {name} se movem.', { name })} </>}
-          {background.available
-            ? t('{name} vê nas notificações quanto falta para você chegar. Pode bloquear o celular: o AskouT continua mandando sua posição até o encontro acabar ou você parar.', { name })
-            : t('{name} vê nas notificações quanto falta para você chegar. Deixe o AskouT aberto no caminho para o tempo ir se atualizando.', { name })}
-        </p>
-        {background.denied ? (
-          <Notice tone="error">
-            {t('Sem permissão de localização, sua chegada só atualiza com o AskouT aberto.')}{' '}
+/**
+ * "O que {name} vê": a sua localização (ligada ou não, exata ou aproximada) e a sua chegada, cada uma numa linha com
+ * interruptor. As explicações longas ficam no ⓘ.
+ */
+function WhatTheySee({
+  match,
+  share,
+  background,
+  precisionBusy,
+  onPrecision,
+  onChanged,
+  onFeedback,
+}: {
+  match: FlashMatch;
+  share: { state: ShareState; start: () => void; stop: () => void };
+  background: BackgroundState;
+  precisionBusy: boolean;
+  onPrecision: (approx: boolean) => void;
+  onChanged: () => void;
+  onFeedback: (f: Feedback) => void;
+}) {
+  const name = match.other.username;
+  const [info, setInfo] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const phase = share.state.phase;
+  const sharing = phase === 'sharing';
+  const approx = match.meApprox === true;
+  const locationCaption =
+    phase === 'asking'
+      ? t('Ligando a localização…')
+      : phase === 'error'
+        ? share.state.phase === 'error'
+          ? share.state.message
+          : ''
+        : !sharing
+          ? t('Desligada: {name} não vê onde você está.', { name })
+          : approx
+            ? t('Só a região, uns 3 km')
+            : share.state.phase === 'sharing' && share.state.accuracyM !== undefined
+              ? t('Precisão de cerca de {accuracyM} m', { accuracyM: share.state.accuracyM })
+              : t('Vê onde você está');
+  return (
+    <section className="seepanel" aria-labelledby="o-que-ve">
+      <div className="seepanel__head">
+        <h2 id="o-que-ve" className="seepanel__h">
+          {t('O que {name} vê', { name })}
+        </h2>
+        <button type="button" className="seepanel__info" aria-label={t('Como funciona')} onClick={() => setInfo(true)}>
+          <InfoIcon />
+        </button>
+      </div>
+      <div className="seerow">
+        <span className="seerow__icon seerow__icon--pin" aria-hidden="true">
+          <LocationIcon />
+        </span>
+        <span className="seerow__text">
+          <strong id="onde-voce-esta">{t('Onde você está')}</strong>
+          <span className={phase === 'error' ? 'seerow__error' : 'muted'}>{locationCaption}</span>
+          {phase === 'error' && backgroundLocationBridge() ? (
             <button type="button" className="linkbtn" onClick={() => void backgroundLocationBridge()?.openSettings()}>
               {t('Abrir ajustes')}
             </button>
-          </Notice>
-        ) : null}
-        {theirs}
-        <Button variant="secondary" full loading={busy} onClick={() => void set(false)}>
-          {t('Parar de mostrar minha chegada')}
-        </Button>
-      </section>
-    );
-  }
-  if (match.meApprox) return theirs ? <section className="sharebox">{theirs}</section> : null;
-  if (dismissed) {
-    return (
-      <section className="sharebox" aria-label={t('Sua chegada')}>
-        {theirs}
-        <Button variant="secondary" full loading={busy} onClick={() => void set(true)}>
-          {t('Mostrar minha chegada para {name}', { name })}
-        </Button>
-      </section>
-    );
-  }
-  return (
-    <section className="sharebox" aria-label={t('Sua chegada')}>
-      <p className="sharebox__title">{t('Mostrar sua chegada para {name}?', { name })}</p>
-      <p className="muted">
-        {match.destination
-          ? t('Como o carro chegando no Uber: {name} acompanha nas notificações do celular quanto falta para você chegar ao lugar combinado. Só durante este encontro, e você pode parar quando quiser.', { name })
-          : t('Ainda não tem lugar combinado: {name} acompanha nas notificações do celular quanto falta para vocês se encontrarem, pela localização de um e do outro. Só durante este encontro, e você pode parar quando quiser.', { name })}
-      </p>
-      {theirs}
-      <div className="stack">
-        <Button full loading={busy} onClick={() => void set(true)}>
-          {t('Mostrar minha chegada')}
-        </Button>
-        <Button variant="secondary" full disabled={busy} onClick={notNow}>
-          {t('Agora não')}
-        </Button>
+          ) : null}
+          <span className="seeprec" role="radiogroup" aria-label={t('Como mostrar sua localização')}>
+            <button type="button" role="radio" aria-checked={!approx} disabled={precisionBusy} onClick={() => onPrecision(false)}>
+              {t('Exata')}
+            </button>
+            <button type="button" role="radio" aria-checked={approx} disabled={precisionBusy} onClick={() => onPrecision(true)}>
+              {t('Aproximada')}
+            </button>
+          </span>
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={sharing}
+          aria-labelledby="onde-voce-esta"
+          className="switch switch--small"
+          disabled={phase === 'asking'}
+          onClick={() => (sharing ? setConfirmStop(true) : share.start())}
+        >
+          <span className="switch__thumb" />
+        </button>
       </div>
+      {confirmStop ? (
+        <Confirm
+          question={t('Parar de compartilhar sua localização? {name} deixa de ver onde você está.', { name })}
+          confirmLabel={t('Parar')}
+          onConfirm={() => {
+            setConfirmStop(false);
+            share.stop();
+          }}
+          onCancel={() => setConfirmStop(false)}
+          danger
+        />
+      ) : null}
+      <ArrivalSwitch match={match} background={background} onChanged={onChanged} onFeedback={onFeedback} />
+      {match.themArrival ? (
+        <div className="seerow">
+          <span className="seerow__icon seerow__icon--bell" aria-hidden="true">
+            <BellIcon />
+          </span>
+          <span className="seerow__text">
+            <strong>{t('{name} liberou a chegada', { name })}</strong>
+            <span className="muted">{t('Aparece nas notificações do seu celular.')}</span>
+          </span>
+          <ShowArrivalButton inviteId={match.inviteId} other={match.other} compact />
+        </div>
+      ) : null}
+      {info ? (
+        <Sheet title={t('O que {name} vê', { name })} onClose={() => setInfo(false)}>
+          <div className="seeinfo">
+            <p>
+              <strong>{t('Onde você está')}</strong>
+              {t('Só {name} vê sua localização, só durante este encontro, e ela some quando ele acabar. Exata mostra onde você está; aproximada, só a região (uns 3 km).', { name })}
+            </p>
+            <p>
+              <strong>{t('Sua chegada')}</strong>
+              {match.destination
+                ? t('Como o carro chegando no Uber: {name} acompanha nas notificações do celular quanto falta para você chegar ao lugar combinado.', { name })
+                : t('Ainda não tem lugar combinado: {name} acompanha nas notificações do celular quanto falta para vocês se encontrarem, pela localização de um e do outro.', { name })}{' '}
+              {background.available
+                ? t('Pode bloquear o celular: o AskouT continua mandando sua posição até o encontro acabar ou você parar.')
+                : t('Deixe o AskouT aberto no caminho para o tempo ir se atualizando.')}
+            </p>
+            {!background.available ? <p className="muted">{t('No navegador, a localização só é enviada com esta tela aberta.')}</p> : null}
+          </div>
+          <Button full onClick={() => setInfo(false)}>
+            {t('Entendi')}
+          </Button>
+        </Sheet>
+      ) : null}
     </section>
   );
 }
@@ -1637,8 +1924,10 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const [destBusy, setDestBusy] = useState(false);
   /** Com um local já combinado, a lista de lugares só abre ao tocar em "Sugerir outro lugar". */
   const [choosing, setChoosing] = useState(false);
-  const [confirmSuggest, setConfirmSuggest] = useState<SuggestionItem | undefined>();
-  const [confirmStopShare, setConfirmStopShare] = useState(false);
+  const [confirmSuggest, setConfirmSuggest] = useState<SuggestionCard | undefined>();
+  // Busca pelo nome em "Lugares entre vocês": com texto, os lugares achados vão para o mapa.
+  const [searching, setSearching] = useState(false);
+  const [found, setFound] = useState<readonly ExplorePlace[]>([]);
   const [precisionBusy, setPrecisionBusy] = useState(false);
 
   async function changePrecision(approx: boolean) {
@@ -1665,7 +1954,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
 
   // Bares e eventos entre os dois: só quando os dois já compartilharam a localização.
   const bothShared = Boolean(match.data?.me && match.data?.them);
-  const radiusKm = nowRadiusKm();
+  const [radiusKm, setRadiusKm] = useState<number | null>(() => nowRadiusKm());
   const suggestions = useAsync(() => (bothShared ? api.flashSuggestions(inviteId, radiusKm) : Promise.resolve(undefined)), [inviteId, bothShared, radiusKm]);
   usePolling(suggestions.reload, 60_000, bothShared);
   // Rota de cada um até o lugar escolhido; some se ninguém escolheu.
@@ -1719,20 +2008,25 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   }
 
   /** Sugerir um local é no chat: o cartão vai para a conversa e a pessoa segue para lá, onde o amigo aceita ou recusa. */
-  function suggestInChat(item: SuggestionItem) {
+  function suggestInChat(card: SuggestionCard) {
     // Já há local combinado: avisa antes que, se o amigo aceitar o novo, o atual deixa de valer.
-    if (dest) setConfirmSuggest(item);
-    else void deliverInChat(item);
+    if (dest) setConfirmSuggest(card);
+    else void deliverInChat(card);
   }
 
-  async function deliverInChat(item: SuggestionItem) {
+  /** Manda o lugar para a conversa e fica na página: o cartão passa a mostrar "Aguardando {name}". */
+  async function deliverInChat(card: SuggestionCard) {
+    setConfirmSuggest(undefined);
     setDestBusy(true);
     setFeedback(undefined);
     try {
-      await api.sendSuggestion(data.conversationId, toCard(item));
-      navigate(`/conversas/${data.conversationId}`);
+      await api.sendSuggestion(data.conversationId, card);
+      chat.reload();
+      setFeedback({ tone: 'ok', text: t('{place} foi para {name}. {name} recebe um aviso e responde no chat.', { place: card.venueName, name: data.other.username }) });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (failure) {
       setFeedback({ tone: 'error', text: toApiError(failure).message });
+    } finally {
       setDestBusy(false);
     }
   }
@@ -1751,13 +2045,16 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
 
   const showList = !dest || choosing;
   const places = [...sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP), ...more.items];
-  const placePins: PlacePin[] = places.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }));
+  const placePins: PlacePin[] = searching ? found.map((p) => ({ key: p.key, name: p.name, lat: p.lat, lng: p.lng })) : places.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }));
   const left = minutesLeft(data.expiresAt, Date.parse(data.now));
   // "Encerrar" só aparece depois que o NOW acabou (antes disso ele termina sozinho no horário).
   const nowEnded = Date.parse(data.expiresAt) <= Math.max(tickNow, Date.parse(data.now));
   const them = data.them;
   const myPoint = share.mine ?? (data.me ? { lat: data.me.lat, lng: data.me.lng } : undefined);
+  const themPoint = them ? { lat: them.lat, lng: them.lng } : undefined;
   const distance = them && myPoint ? distanceMeters(myPoint, them) : undefined;
+  const step = meetupStep({ me: myPoint ?? null, them: themPoint ?? null, destination: dest });
+  const name = data.other.username;
   const routeLines: { me?: RouteLine | undefined; them?: RouteLine | undefined } | undefined =
     dest && routes.data
       ? {
@@ -1769,7 +2066,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   return (
     <>
       <PageHead
-        title={data.other.username}
+        title={name}
         back="/now"
         subtitle={t('Encontro NOW · acaba em {left}', { left: formatRemaining(left) })}
         action={
@@ -1792,19 +2089,18 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
       ) : null}
       {feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null}
 
-      <section className="whereis" aria-label={t('Onde {username} está', { username: data.other.username })}>
+      <section className="whereis" aria-label={t('Onde {username} está', { username: name })}>
+        <LiveBadge />
         <Avatar profile={data.other} size={56} />
         {!them ? (
           <>
             <p className="whereis__main">{t('Ainda sem localização')}</p>
-            <p className="muted">{t('{name} ainda não compartilhou. Assim que compartilhar, a distância aparece aqui.', { name: data.other.username })}</p>
+            <p className="muted">{t('{name} ainda não compartilhou. Assim que compartilhar, a distância aparece aqui.', { name })}</p>
           </>
         ) : them.stale ? (
           <>
             <p className="whereis__main">{t('Sem sinal')}</p>
-            <p className="muted">
-              {t('A última localização de {name} foi {when}. Ela volta quando o sinal voltar.', { name: data.other.username, when: formatAge(them.updatedAt, data.now) })}
-            </p>
+            <p className="muted">{t('A última localização de {name} foi {when}. Ela volta quando o sinal voltar.', { name, when: formatAge(them.updatedAt, data.now) })}</p>
           </>
         ) : (
           <>
@@ -1818,6 +2114,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
             <p className="muted">{t('Atualizado {when}.', { when: formatAge(them.updatedAt, data.now) })}{data.themApprox ? t(' Localização aproximada (uns 3 km).') : ''}{distance === undefined ? t(' Compartilhe a sua para ver a distância.') : ''}</p>
           </>
         )}
+        <MeetupSteps step={step} />
       </section>
 
       {!mapFailed && (them || myPoint) ? (
@@ -1825,9 +2122,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
           <MatchMap
             me={myPoint}
             mePhoto={viewer.profile.avatarUrl}
-            others={
-              them ? [{ id: inviteId, lat: them.lat, lng: them.lng, stale: them.stale, initials: initials(data.other.username), photoUrl: data.other.avatarUrl }] : []
-            }
+            others={them ? [{ id: inviteId, lat: them.lat, lng: them.lng, stale: them.stale, initials: initials(name), photoUrl: data.other.avatarUrl }] : []}
             places={showList ? placePins : []}
             selectedKey={pickedKey}
             onPick={setPickedKey}
@@ -1841,111 +2136,75 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
       {dest && !showList ? (
         <>
           <MatchDestination match={data} mode={mode} onMode={setMode} me={routes.data?.me} them={routes.data?.them} routesLoading={routes.loading} busy={destBusy} onClear={() => void clearDestination()} />
-          <div className="placesearch placesearch--closed">
-            <Button variant="secondary" full onClick={() => setChoosing(true)}>
-              {t('Sugerir outro lugar')}
-            </Button>
-          </div>
+          <button type="button" className="placesfold" onClick={() => setChoosing(true)}>
+            <span>
+              <strong>{t('Lugares entre vocês')}</strong>
+              <span className="muted">{t('Trocar o lugar? Ver as opções')}</span>
+            </span>
+            <ChevronDownIcon />
+          </button>
         </>
       ) : (
-        <>
-          <MatchPlaces
-            bothShared={bothShared}
-            loading={suggestions.loading}
-            error={suggestions.error && suggestions.error.code !== 'CONFLICT' ? suggestions.error.message : undefined}
-            suggestions={suggestions.data}
-            places={dest ? places.filter((p) => placeName(p) !== dest.name) : places}
-            otherName={data.other.username}
-            selectedKey={pickedKey}
-            busy={destBusy}
-            onSelect={setPickedKey}
-            onChoose={suggestInChat}
-            openKeys={openKeys}
-            more={suggestions.data && suggestions.data.items.length > 0 ? more : undefined}
-          />
-          {suggestions.data ? (
-            <p className="muted matchradius">
-              {radiusKm === null
-                ? t('Buscando até {km} km do meio do caminho (automático).', { km: Math.round(suggestions.data.radiusM / 100) / 10 })
-                : t('Buscando até {km} km do meio do caminho.', { km: radiusKm })}{' '}
-              <Link to="/configuracao/now">{t('Mudar')}</Link>
-            </p>
-          ) : null}
-          <div className="placesearch placesearch--closed row-actions">
-            <Link to={`/conversas/${data.conversationId}?sugerir=outro`} className="btn btn--secondary btn--small">
-              {t('Buscar pelo nome')}
-            </Link>
-            {dest ? (
+        <MatchPlaces
+          bothShared={bothShared}
+          loading={suggestions.loading}
+          error={suggestions.error && suggestions.error.code !== 'CONFLICT' ? suggestions.error.message : undefined}
+          suggestions={suggestions.data}
+          places={dest ? places.filter((p) => placeName(p) !== dest.name) : places}
+          otherName={name}
+          selectedKey={pickedKey}
+          busy={destBusy}
+          onSelect={setPickedKey}
+          onChoose={(item) => suggestInChat(toCard(item))}
+          openKeys={openKeys}
+          more={suggestions.data && suggestions.data.items.length > 0 ? more : undefined}
+          searching={searching}
+          search={
+            <MatchPlaceSearch
+              inline
+              center={myPoint ?? themPoint}
+              me={myPoint}
+              them={themPoint}
+              otherName={name}
+              busy={destBusy}
+              placeholder={t('Já tem um lugar? Busque pelo nome')}
+              actionLabel={t('Mandar')}
+              onSearching={setSearching}
+              onResults={setFound}
+              onSuggest={(p) => suggestInChat(placeCard(p))}
+            />
+          }
+          radius={
+            <RadiusChips
+              value={radiusKm}
+              radiusM={suggestions.data?.radiusM}
+              onChange={(km) => {
+                setRadiusKm(km);
+                setPickedKey(undefined);
+              }}
+            />
+          }
+          footer={
+            dest ? (
               <Button small variant="quiet" onClick={() => { setChoosing(false); setPickedKey(undefined); }}>
                 {t('Voltar ao local combinado')}
               </Button>
-            ) : null}
-          </div>
-        </>
+            ) : null
+          }
+        />
       )}
 
       {confirmSuggest && dest ? (
         <Sheet title={t('Sugerir outro local?')} onClose={() => setConfirmSuggest(undefined)}>
-          <ReplaceConfirm place={dest.name} next={confirmSuggest.venueName} otherName={data.other.username} busy={destBusy} onCancel={() => setConfirmSuggest(undefined)} onConfirm={() => void deliverInChat(confirmSuggest)} />
+          <ReplaceConfirm place={dest.name} next={confirmSuggest.venueName} otherName={name} busy={destBusy} onCancel={() => setConfirmSuggest(undefined)} onConfirm={() => void deliverInChat(confirmSuggest)} />
         </Sheet>
       ) : null}
 
-      <ArrivalShare match={data} background={background} onChanged={match.reload} onFeedback={setFeedback} />
-
-      <section className="sharebox" aria-label={t('Sua localização')}>
-        <PrecisionPicker approx={data.meApprox === true} disabled={precisionBusy} onChange={(approx) => void changePrecision(approx)} text={t('{name} vê sua localização {how}.', { name: data.other.username, how: data.meApprox ? t('aproximada') : t('exata') })} />
-        {share.state.phase === 'sharing' ? (
-          <>
-            <p className="sharebox__title">{t('Compartilhando sua localização')}</p>
-            <p className="muted">
-              {data.meApprox
-                ? t('{name} vê só a região onde você está, uns 3 km. ', { name: data.other.username })
-                : share.state.accuracyM !== undefined
-                  ? t('Precisão de cerca de {accuracyM} m. ', { accuracyM: share.state.accuracyM })
-                  : ''}
-              Mantenha esta tela aberta; ao sair, o envio para.
-            </p>
-            {confirmStopShare ? (
-              <Confirm
-                question={t('Parar de compartilhar sua localização? {name} deixa de ver onde você está.', { name: data.other.username })}
-                confirmLabel={t('Parar')}
-                onConfirm={() => { setConfirmStopShare(false); share.stop(); }}
-                onCancel={() => setConfirmStopShare(false)}
-                danger
-              />
-            ) : (
-              <Button variant="secondary" full onClick={() => setConfirmStopShare(true)}>
-                {t('Parar de compartilhar')}
-              </Button>
-            )}
-          </>
-        ) : (
-          <>
-            <p className="sharebox__title">{t('Mostrar onde estou')}</p>
-            <p className="muted">{t('Só {name} vê sua localização, só durante este encontro, e ela some quando ele acabar. Ao aceitar o convite, o envio começa sozinho.', { name: data.other.username })}</p>
-            {share.state.phase === 'error' ? (
-              <Notice tone="error">
-                {share.state.message}
-                {backgroundLocationBridge() ? (
-                  <>
-                    {' '}
-                    <button type="button" className="linkbtn" onClick={() => void backgroundLocationBridge()?.openSettings()}>
-                      {t('Abrir ajustes')}
-                    </button>
-                  </>
-                ) : null}
-              </Notice>
-            ) : null}
-            <Button full loading={share.state.phase === 'asking'} onClick={share.start}>
-              {share.state.phase === 'error' ? t('Tentar de novo') : t('Compartilhar minha localização')}
-            </Button>
-          </>
-        )}
-      </section>
+      <WhatTheySee match={data} share={share} background={background} precisionBusy={precisionBusy} onPrecision={(approx) => void changePrecision(approx)} onChanged={match.reload} onFeedback={setFeedback} />
 
       <div className="stack">
-        <Link to={`/conversas/${data.conversationId}`} className="btn btn--primary btn--full">
-          {t('Conversar e sugerir um local')}
+        <Link to={`/conversas/${data.conversationId}`} className="btn btn--secondary btn--full">
+          <ChatIcon /> {t('Abrir a conversa')}
         </Link>
         {confirmEnd || !nowEnded ? null : (
           <Button

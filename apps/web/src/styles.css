@@ -8147,3 +8147,120 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .profile__mini strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .profile__mini .muted { font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes profile-mini-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+
+/* Busca pelo nome e "Onde vocês vão se ver?" (chat e encontro). Só cores do tema: funciona no claro e no escuro. */
+.placestep { display: grid; gap: 8px; margin-bottom: 14px; }
+.placestep__h { margin: 0; font-size: 0.9375rem; }
+.placestep__sub { margin: -4px 0 0; font-size: 0.8125rem; }
+.placesearch--inline { display: grid; gap: 10px; }
+.placesearch__field { position: relative; display: flex; align-items: center; }
+.placesearch__field .field__input { width: 100%; padding-left: 38px; }
+.placesearch__field--inline .field__input { border: 1.5px solid var(--brand); }
+.placesearch__glyph { position: absolute; left: 12px; width: 18px; height: 18px; color: var(--brand-text); pointer-events: none; }
+.placesearch__name { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
+.placefit { padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.placefit--ok { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok-ink); }
+.placefit--far { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+.placesearch__google { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: var(--muted); font-size: 0.875rem; }
+.chip--small { min-height: 34px; padding: 0 12px; font-size: 0.8125rem; }
+.sentplace { display: grid; justify-items: center; gap: 6px; padding: 12px 0 18px; text-align: center; }
+.sentplace__icon { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok-ink); }
+.sentplace__icon svg { width: 26px; height: 26px; }
+.sentplace__title { margin: 0; font-size: 1.0625rem; font-weight: 700; }
+.nowface-wrap { position: relative; display: inline-grid; flex: none; }
+.livebadge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-text); font-size: 0.75rem; font-weight: 700; }
+.livebadge__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); animation: livepulse 1.4s infinite; }
+@keyframes livepulse { 50% { opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .livebadge__dot { animation: none; } }
+.meetsteps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin: 0; padding: 0; list-style: none; }
+.meetsteps__bar { display: block; height: 4px; border-radius: 2px; background: var(--line-strong); }
+.meetsteps__step--done .meetsteps__bar { background: var(--brand); }
+.meetsteps__label { display: block; margin-top: 4px; color: var(--muted); font-size: 0.75rem; }
+.meetsteps__step--now .meetsteps__label { color: var(--brand-text); font-weight: 700; }
+.matchdest__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.matchdest__title { display: grid; }
+.matchdest__kicker { color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+.tag--agreed { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok-ink); }
+
+/* Encontro em andamento no topo da tela do NOW ("Rolando agora"). Só cores do tema: claro e escuro. */
+.herocard { display: grid; gap: 10px; padding: 14px; border-radius: 20px; background: color-mix(in srgb, var(--now-pink) 12%, var(--surface)); border: 1.5px solid color-mix(in srgb, var(--now-pink) 55%, transparent); }
+.herocard__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.herocard .livebadge { background: var(--surface); }
+.herocard__left { color: var(--brand-text); font-size: 0.8125rem; font-weight: 600; }
+.herocard__who { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; }
+.herocard__who > svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.herocard__faces { display: flex; flex: none; }
+.herocard__faces > :last-child { margin-left: -12px; }
+.herocard__faces .nowface, .herocard__faces .nowface-wrap { border: 2px solid var(--surface); box-sizing: content-box; border-radius: 50%; }
+.herocard__faces .nowface-wrap .nowface { border: 0; }
+.herocard__faces .avataronline { border-color: var(--surface); }
+.herocard__text { display: grid; flex: 1; min-width: 0; }
+.herocard__text strong { font-size: 1rem; line-height: 1.25; }
+.herocard__text span { color: var(--brand-text); font-size: 0.8125rem; }
+.herocard__h { margin: 0 0 6px; font-weight: 700; font-size: 0.9375rem; }
+.herocard__map .matchmap { height: 150px; margin-bottom: 8px; }
+.herocard__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.herocard__place { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.herocard__place > span:last-child { display: grid; min-width: 0; }
+.herocard__place strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.9375rem; }
+.herocard__place span span { color: var(--muted); font-size: 0.8125rem; }
+.herocard__legs { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; font-size: 0.875rem; }
+.herocard__legs li { display: flex; gap: 6px; }
+.herocard__legs span { color: var(--muted); }
+.herocard__mode { color: var(--muted); }
+.herocard__act { display: flex; gap: 8px; }
+.herocard__main { flex: 1; justify-content: center; }
+.herocard__chat { flex: none; width: 44px; padding: 0; justify-content: center; background: var(--surface); }
+.herocard__chat svg { width: 20px; height: 20px; }
+.herocard .nowmatches__end { justify-self: start; }
+
+/* Linha "Mostrar minha chegada" do cartão do encontro: desligada com fundo do cartão; ligada, rosa. */
+.arrivalpill { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--now-pink) 55%, transparent); color: var(--ink); }
+.arrivalpill__icon { display: grid; flex: none; color: var(--brand-text); }
+.arrivalpill__icon svg, .seerow__icon svg { width: 18px; height: 18px; }
+.arrivalpill__text { display: grid; flex: 1; min-width: 0; font-size: 0.875rem; }
+.arrivalpill__text > span { font-size: 0.8125rem; color: var(--muted); }
+.arrivalpill--on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
+.arrivalpill--on .arrivalpill__icon, .arrivalpill--on .arrivalpill__text > span { color: var(--brand-ink); }
+.arrivalpill--on .switch[aria-checked='true'] { background: var(--brand-ink); }
+.arrivalpill--on .switch__thumb { background: var(--brand); }
+.arrivalpill--on .linkbtn { color: var(--brand-ink); }
+.switch--small { width: 44px; height: 26px; }
+.switch--small .switch__thumb { width: 20px; height: 20px; }
+.switch--small[aria-checked='true'] .switch__thumb { transform: translateX(18px); }
+
+/* Seu NOW recolhido embaixo do encontro. */
+.nowfold { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.nowfold > svg:first-child { width: 18px; height: 18px; color: var(--now-pink); }
+.nowfold > span { flex: 1; text-align: left; }
+.nowfold > svg:last-child { width: 18px; height: 18px; color: var(--muted); transition: transform 0.15s; }
+.nowfold--open { border-radius: 20px 20px 0 0; border-bottom: 0; }
+.nowfold--open > svg:last-child { transform: rotate(180deg); }
+.nowfold--open + .nowcard--folded { margin-top: -12px; border-top-left-radius: 0; border-top-right-radius: 0; }
+
+/* Página do encontro: "O que {name} vê" e "Lugares entre vocês" recolhido. */
+.whereis .livebadge { justify-self: center; }
+.whereis .meetsteps { width: 100%; margin-top: 8px; text-align: left; }
+.seepanel { display: grid; gap: 2px; padding: 12px 14px; margin-bottom: 20px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.seepanel__head { display: flex; align-items: center; justify-content: space-between; }
+.seepanel__h { margin: 0; font-size: 1.0625rem; }
+.seepanel__info { display: grid; place-items: center; width: 40px; height: 40px; margin-right: -8px; border: 0; background: none; color: var(--muted); cursor: pointer; }
+.seepanel__info svg { width: 20px; height: 20px; }
+.seerow { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.seepanel__head + .seerow { border-top: 0; }
+.seerow__icon { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-text); }
+.seerow__icon--bell { background: color-mix(in srgb, var(--ok) 14%, transparent); color: var(--ok-ink); }
+.seerow__text { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.seerow__text .muted { font-size: 0.8125rem; }
+.seerow__error { color: var(--danger); font-size: 0.8125rem; }
+.seerow__text .linkbtn { justify-self: start; font-size: 0.8125rem; }
+.seeprec { display: inline-grid; grid-template-columns: 1fr 1fr; gap: 2px; width: fit-content; margin-top: 4px; padding: 2px; border-radius: 9px; background: var(--bg); }
+.seeprec button { min-height: 28px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-size: 0.75rem; font-weight: 600; cursor: pointer; }
+.seeprec button[aria-checked='true'] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.15); }
+.seeinfo { display: grid; gap: 12px; margin-bottom: 14px; }
+.seeinfo p { margin: 0; }
+.seeinfo strong { display: block; margin-bottom: 2px; }
+.placesfold { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 18px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.placesfold > span { display: grid; flex: 1; }
+.placesfold .muted { font-size: 0.8125rem; }
+.placesfold > svg { width: 18px; height: 18px; color: var(--muted); }

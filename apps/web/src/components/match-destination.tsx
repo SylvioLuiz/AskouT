@@ -1,10 +1,10 @@
+import type { ReactNode } from 'react';
 import { Button, Loading, Notice } from './ui.tsx';
 import { formatDistance, formatTravel } from '../lib/flash.ts';
 import { PlaceCarousel, type MorePlaces } from './suggestions.tsx';
 import { OpenInMaps } from './open-in-maps.tsx';
 import type { FlashLeg, FlashMatch, SuggestionItem, Suggestions } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
-
 
 interface PlacesProps {
   bothShared: boolean;
@@ -21,44 +21,58 @@ interface PlacesProps {
   openKeys?: ReadonlySet<string>;
   /** "Ver mais" no fim da lista. */
   more?: MorePlaces | undefined;
+  /** A busca pelo nome, no topo. */
+  search?: ReactNode;
+  /** Há uma busca pelo nome: os lugares do meio do caminho saem da frente. */
+  searching?: boolean;
+  /** Os botões de raio (automático, 2 km...). */
+  radius?: ReactNode;
+  /** No fim da seção (ex.: "Voltar ao local combinado"). */
+  footer?: ReactNode;
 }
 
-/** Lugares entre os dois, em cartões com rolagem horizontal numerados como os pins do mapa. "Sugerir no chat" manda o cartão para a conversa. */
-export function MatchPlaces({ bothShared, loading, error, suggestions, places, otherName, selectedKey, busy, onSelect, onChoose, openKeys, more }: PlacesProps) {
-  if (!bothShared) {
-    return (
-      <section className="matchplaces" aria-label={t('Lugares entre vocês')}>
-        <h2 className="matchplaces__h">{t('Lugares entre vocês')}</h2>
-        <p className="muted">{t('Quando os dois compartilharem a localização, os bares e eventos no meio do caminho aparecem aqui e no mapa.')}</p>
-      </section>
-    );
-  }
+/**
+ * "Lugares entre vocês" na página do encontro: a busca pelo nome no topo, o raio e os cartões com rolagem horizontal,
+ * numerados como os pins do mapa. "Mandar para {name}" manda o cartão para a conversa.
+ */
+export function MatchPlaces({ bothShared, loading, error, suggestions, places, otherName, selectedKey, busy, onSelect, onChoose, openKeys, more, search, searching = false, radius, footer }: PlacesProps) {
   return (
-    <section className="matchplaces" aria-label={t('Lugares entre vocês')}>
-      <h2 className="matchplaces__h">{t('Lugares entre vocês')}</h2>
-      {loading && !suggestions ? <Loading shape="carousel" label={t('Buscando locais')} /> : null}
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {suggestions && suggestions.reason === null && places.length === 0 ? <p className="muted">{t('Nenhum evento ou local encontrado por perto agora.')}</p> : null}
-      {places.length > 0 ? <p className="muted">{t('Toque em um lugar para ver no mapa e sugira no chat.')}</p> : null}
-      <PlaceCarousel
-        items={places}
-        otherName={otherName}
-        picked={selectedKey}
-        onPick={onSelect}
-        more={more}
-        action={(item) =>
-          openKeys?.has(item.key) ? (
-            <Button small variant="secondary" disabled>
-              {t('Sugestão aberta')}
-            </Button>
-          ) : (
-            <Button small loading={busy && item.key === selectedKey} disabled={busy} onClick={() => onChoose(item)}>
-              {t('Sugerir no chat')}
-            </Button>
-          )
-        }
-      />
-      {suggestions && !suggestions.placesAvailable ? <p className="muted">{t('Não foi possível buscar locais agora. Mostrando só eventos do AskouT.')}</p> : null}
+    <section className="matchplaces" aria-labelledby="lugares-entre-voces">
+      <h2 id="lugares-entre-voces" className="matchplaces__h">
+        {t('Lugares entre vocês')}
+      </h2>
+      <p className="muted">{t('Mande um para {name}. Quando {name} aceitar, ele vira o ponto de encontro.', { name: otherName })}</p>
+      {search}
+      {searching ? null : !bothShared ? (
+        <p className="muted">{t('Quando os dois compartilharem a localização, os bares e eventos no meio do caminho aparecem aqui e no mapa.')}</p>
+      ) : (
+        <>
+          {radius}
+          {loading && !suggestions ? <Loading shape="carousel" label={t('Buscando locais')} /> : null}
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {suggestions && suggestions.reason === null && places.length === 0 ? <p className="muted">{t('Nenhum evento ou local encontrado por perto agora.')}</p> : null}
+          <PlaceCarousel
+            items={places}
+            otherName={otherName}
+            picked={selectedKey}
+            onPick={onSelect}
+            more={more}
+            action={(item) =>
+              openKeys?.has(item.key) ? (
+                <span className="tag tag--open" role="status">
+                  {t('Aguardando {name}', { name: otherName })}
+                </span>
+              ) : (
+                <Button small loading={busy && item.key === selectedKey} disabled={busy} onClick={() => onChoose(item)}>
+                  {t('Mandar para {name}', { name: otherName })}
+                </Button>
+              )
+            }
+          />
+          {suggestions && !suggestions.placesAvailable ? <p className="muted">{t('Não foi possível buscar locais agora. Mostrando só eventos do AskouT.')}</p> : null}
+        </>
+      )}
+      {footer}
     </section>
   );
 }
@@ -74,18 +88,20 @@ interface DestinationProps {
   onClear: () => void;
 }
 
-/** O lugar escolhido, com a rota (tempo e distância) de cada um e o botão que abre o trajeto no app de mapas. */
+/** O ponto de encontro combinado, com a rota (tempo e distância) de cada um e o botão que abre o trajeto no app de mapas. */
 export function MatchDestination({ match, mode, onMode, me, them, routesLoading, busy, onClear }: DestinationProps) {
   const dest = match.destination;
   if (!dest) return null;
   const other = match.other.username;
   return (
-    <section className="matchdest" aria-label={t('Lugar escolhido')}>
-      <p className="matchdest__title">
-        <span aria-hidden="true">★ </span>
-        <strong>{dest.name}</strong>
-      </p>
-      <p className="muted">{t('Local combinado com {other}. Para trocar, sugira outro no chat.', { other })}</p>
+    <section className="matchdest" aria-label={t('Ponto de encontro')}>
+      <div className="matchdest__head">
+        <p className="matchdest__title">
+          <span className="matchdest__kicker">{t('Ponto de encontro')}</span>
+          <strong>{dest.name}</strong>
+        </p>
+        <span className="tag tag--agreed">{t('Combinado')}</span>
+      </div>
       <div className="segtabs" role="tablist" aria-label={t('Como ir')}>
         <button type="button" role="tab" aria-selected={mode === 'foot'} className="segtabs__tab" onClick={() => onMode('foot')}>
           {t('A pé')}
@@ -113,7 +129,7 @@ export function MatchDestination({ match, mode, onMode, me, them, routesLoading,
       </ul>
       <div className="row-actions">
         <OpenInMaps className="btn btn--primary btn--small" mode="route" lat={dest.lat} lng={dest.lng} label={dest.name} travel={mode === 'driving' ? 'driving' : 'walking'}>
-          {t('Abrir minha rota no mapa')}
+          {t('Abrir minha rota')}
         </OpenInMaps>
         <Button small variant="quiet" loading={busy} onClick={onClear}>
           {t('Tirar lugar')}

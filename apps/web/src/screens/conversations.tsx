@@ -1877,7 +1877,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
 
       {suggesting && match ? (
         <SuggestionsSheet
-          title={placeAgreed ? t('Mudar local sugerido') : t('Sugerir um local')}
+          title={placeAgreed ? t('Trocar o lugar combinado') : t('Onde vocês vão se ver?')}
           agreedName={agreed?.name}
           searchOpen={suggesting === 'search'}
           inviteId={match.id}
@@ -1887,9 +1887,9 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           since={match.createdAt}
           onClose={() => setSuggesting(undefined)}
           onSent={(message) => {
+            // A folha continua aberta mostrando a confirmação ("Voltar ao chat" fecha).
             stickToEnd.current = true;
             setMessages((current) => mergeMessages(current, [message]));
-            setSuggesting(undefined);
           }}
         />
       ) : null}

@@ -239,6 +239,15 @@ test('desligar o NOW não encerra o encontro aceito: a localização continua', 
   assert.equal((await w.core.flash.listInvites(ana)).matches.length, 1);
 });
 
+test('listAvailable: quem aceitou sair com você continua na lista enquanto o encontro durar, mesmo sem NOW', async () => {
+  const { w, ana, bia, inviteId } = await matched();
+  await w.core.flash.turnOff(bia);
+  const list = await w.core.flash.listAvailable(ana);
+  assert.deepEqual(list.map((f) => [f.profile.userId, f.invite?.direction, f.invite?.id, f.approx, f.point]), [[bia, 'MATCHED', inviteId, null, null]]);
+  await w.core.flash.end(ana, inviteId);
+  assert.equal((await w.core.flash.listAvailable(ana)).length, 0, 'encontro encerrado: sai da lista');
+});
+
 test('desligar o NOW cancela os convites ainda sem resposta', async () => {
   const { w, ana, bia } = await pair();
   const invite = await w.core.flash.invite(ana, bia);

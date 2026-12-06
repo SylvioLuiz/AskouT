@@ -161,3 +161,23 @@ export function placeName(item: Pick<SuggestionItem, 'venueName' | 'title'>): st
 
 /** Quantos lugares aparecem de uma vez no mapa. */
 export const MAX_PLACES_ON_MAP = 8;
+
+/**
+ * Um lugar achado pelo nome fica bom para os dois? "No caminho" quando ir até ele é pouco mais longo que ir direto
+ * de um ao outro (40% a mais, mais 1 km de folga). Fora disso, diz para quem ele fica mais longe.
+ */
+export function placeFit(me: Point, them: Point, place: Point): { fit: 'ON_WAY' | 'FAR_ME' | 'FAR_THEM'; meM: number; themM: number } {
+  const meM = distanceMeters(me, place);
+  const themM = distanceMeters(them, place);
+  const direct = distanceMeters(me, them);
+  if (meM + themM <= direct * 1.4 + 1000) return { fit: 'ON_WAY', meM, themM };
+  return { fit: themM > meM ? 'FAR_THEM' : 'FAR_ME', meM, themM };
+}
+
+/** Etapa do encontro: combinar o lugar, a caminho (lugar combinado) e juntos (os dois a menos de 150 m). */
+export type MeetupStep = 'PLAN' | 'GOING' | 'TOGETHER';
+
+export function meetupStep(match: { me: Point | null; them: Point | null; destination: Point | null }): MeetupStep {
+  if (match.me && match.them && distanceMeters(match.me, match.them) < 150) return 'TOGETHER';
+  return match.destination ? 'GOING' : 'PLAN';
+}

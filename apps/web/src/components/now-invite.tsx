@@ -9,12 +9,30 @@ import { navigate } from '../router.tsx';
 import { recentNowFix } from '../lib/now-fix.ts';
 import { Sheet } from './agenda.tsx';
 import { BoltIcon, ChevronDownIcon, ClockIcon, LocationIcon } from './icons.tsx';
+import { useOnline } from './online-presence.tsx';
 
 // Convite do NOW recebido: o cartão em foco na tela do NOW, o aviso que desce no topo de qualquer tela e a folha que
 // ele abre usam as mesmas peças daqui.
 
-/** Foto redonda (ou iniciais) sem o raio do NOW: aqui o contexto já diz que a pessoa está livre. */
-export function NowFace({ profile, size, className = '' }: { profile: PublicProfile; size: number; className?: string }) {
+/**
+ * Foto redonda (ou iniciais) sem o raio do NOW: aqui o contexto já diz que a pessoa está livre. Com `online`, ganha a
+ * bolinha verde quando a pessoa está com o app aberto (e deixa os outros verem).
+ */
+export function NowFace({ profile, size, className = '', online = false }: { profile: PublicProfile; size: number; className?: string; online?: boolean }) {
+  const isOnline = useOnline(online ? profile.userId : undefined);
+  const face = <NowFacePhoto profile={profile} size={size} className={className} />;
+  if (!isOnline) return face;
+  const dot = Math.max(9, Math.round(size * 0.26));
+  return (
+    <span className="nowface-wrap" style={{ width: size, height: size }}>
+      {face}
+      <span className="avataronline" style={{ width: dot, height: dot }} title={t('Online')} aria-hidden="true" />
+      <span className="visually-hidden">{t('Online')}</span>
+    </span>
+  );
+}
+
+function NowFacePhoto({ profile, size, className }: { profile: PublicProfile; size: number; className: string }) {
   const style = { width: size, height: size, fontSize: Math.round(size * 0.38) };
   return profile.avatarUrl ? (
     <img className={`nowface ${className}`} src={profile.avatarUrl.startsWith('/') ? api.assetUrl(profile.avatarUrl) : profile.avatarUrl} alt="" style={style} referrerPolicy="no-referrer" />

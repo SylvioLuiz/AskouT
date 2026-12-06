@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../client.ts';
 import { Button, Notice } from './ui.tsx';
-import { formatDistance } from '../lib/flash.ts';
+import { formatDistance, placeFit, type Point } from '../lib/flash.ts';
 import { t } from '../lib/i18n/index.ts';
 import { toApiError } from '../lib/errors.ts';
 import type { ExplorePlace, PlaceSearchResult } from '../lib/types.ts';
@@ -20,13 +20,32 @@ interface Props {
   title?: string;
   hint?: string;
   actionLabel?: string;
+  /**
+   * Sempre aberta, sem título nem "Fechar": só o campo, no topo de "Lugares entre vocês". Sem texto digitado não mostra
+   * nada embaixo (quem está em volta mostra os lugares no meio do caminho).
+   */
+  inline?: boolean;
+  placeholder?: string;
+  autoFocus?: boolean;
+  /** As posições dos dois: cada resultado mostra a distância de cada um e se fica no caminho. */
+  me?: Point | undefined;
+  them?: Point | undefined;
+  /** Avisa quando há uma busca de verdade (2 letras ou mais), para quem está em volta esconder o resto. */
+  onSearching?: (active: boolean) => void;
+  /** Os lugares achados, para mostrar no mapa. */
+  onResults?: (places: readonly ExplorePlace[]) => void;
+  /** Só na busca aberta: algo entre o campo e os resultados (o mapa com os lugares achados). */
+  aboveResults?: ReactNode;
   onSuggest: (place: ExplorePlace) => void;
 }
 
-/** "Sugerir outro lugar", no mapa do chat: pesquisa qualquer bar, restaurante ou local pelo nome e manda como sugestão na conversa. */
-export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, title, hint, actionLabel, onSuggest }: Props) {
+/**
+ * Busca de lugar pelo nome (bar, restaurante, parque): no chat, na página do encontro e no convite do NOW. Com as
+ * posições dos dois, cada resultado diz a distância de cada um e se fica no caminho.
+ */
+export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, title, hint, actionLabel, inline = false, placeholder, autoFocus, me, them, onSearching, onResults, aboveResults, onSuggest }: Props) {
   const heading = title ?? t('Sugerir outro lugar');
-  const [open, setOpen] = useState(startOpen);
+  const [open, setOpen] = useState(startOpen || inline);
   const [q, setQ] = useState('');
   const [results, setResults] = useState<ExplorePlace[] | undefined>();
   const [data, setData] = useState<PlaceSearchResult | undefined>();
@@ -35,6 +54,14 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
   const google = googleFor !== null && googleFor === q.trim();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const searching = open && q.trim().length >= MIN_CHARS;
+
+  const searchingRef = useRef(onSearching);
+  searchingRef.current = onSearching;
+  useEffect(() => searchingRef.current?.(searching), [searching]);
+  const resultsRef = useRef(onResults);
+  resultsRef.current = onResults;
+  useEffect(() => resultsRef.current?.(searching ? (results ?? []) : []), [results, searching]);
 
   useEffect(() => {
     const text = q.trim();
@@ -83,6 +110,76 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
     );
   }
 
+  const input = (
+    <div className={`placesearch__field${inline ? ' placesearch__field--inline' : ''}`}>
+      <SearchGlyph />
+      <input
+        className="field__input"
+        type="search"
+        inputMode="search"
+        enterKeyHint="search"
+        autoFocus={autoFocus ?? !inline}
+        placeholder={placeholder ?? t('Nome do bar, restaurante ou lugar')}
+        aria-label={t('Nome do lugar')}
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+      />
+    </div>
+  );
+
+  const list = (
+    <>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {loading ? <p className="muted">{t('Buscando…')}</p> : null}
+      {!loading && !error && results && results.length === 0 ? <p className="muted">{t('Nada encontrado com esse nome por aqui.')}</p> : null}
+      {results && results.length > 0 ? (
+        <ul className="placesearch__list">
+          {results.map((p) => {
+            const fit = me && them ? placeFit(me, them, p) : undefined;
+            return (
+              <li key={p.key} className="placesearch__item">
+                <span className="placesearch__text">
+                  <span className="placesearch__name">
+                    <strong>{p.name}</strong>
+                    {fit ? (
+                      <span className={`placefit placefit--${fit.fit === 'ON_WAY' ? 'ok' : 'far'}`}>
+                        {fit.fit === 'ON_WAY' ? t('No caminho') : fit.fit === 'FAR_THEM' ? t('Mais longe para {name}', { name: otherName }) : t('Mais longe para você')}
+                      </span>
+                    ) : null}
+                  </span>
+                  {p.address ? <span className="muted">{p.address}</span> : null}
+                  {fit ? (
+                    <span className="muted">{t('Você a {me} · {name} a {them}', { me: formatDistance(fit.meM), name: otherName, them: formatDistance(fit.themM) })}</span>
+                  ) : p.distanceM !== null ? (
+                    <span className="muted">{formatDistance(p.distanceM)}</span>
+                  ) : null}
+                </span>
+                <Button small variant={fit && fit.fit !== 'ON_WAY' ? 'secondary' : 'primary'} disabled={busy} onClick={() => onSuggest(p)}>
+                  {actionLabel ?? t('Sugerir')}
+                </Button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
+      <PlaceSearchMore data={data} google={google} busy={loading} onGoogle={() => setGoogleFor(q.trim())} prompt={inline || me !== undefined} />
+    </>
+  );
+
+  if (inline) {
+    return (
+      <div className="placesearch placesearch--inline">
+        {input}
+        {searching ? (
+          <>
+            {aboveResults}
+            {list}
+          </>
+        ) : null}
+      </div>
+    );
+  }
+
   return (
     <section className="placesearch" aria-label={heading}>
       <div className="placesearch__head">
@@ -92,36 +189,17 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
         </button>
       </div>
       <p className="muted">{hint ?? t('Pesquise qualquer lugar, mesmo fora do caminho. {name} recebe um aviso com a sua sugestão.', { name: otherName })}</p>
-      <input
-        className="field__input"
-        type="search"
-        inputMode="search"
-        enterKeyHint="search"
-        autoFocus
-        placeholder={t('Nome do bar, restaurante ou lugar')}
-        aria-label={t('Nome do lugar')}
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {loading ? <p className="muted">{t('Buscando…')}</p> : null}
-      {!loading && !error && results && results.length === 0 ? <p className="muted">{t('Nada encontrado com esse nome por aqui.')}</p> : null}
-      {results && results.length > 0 ? (
-        <ul className="placesearch__list">
-          {results.map((p) => (
-            <li key={p.key} className="placesearch__item">
-              <span className="placesearch__text">
-                <strong>{p.name}</strong>
-                <span className="muted">{[p.address, p.distanceM !== null ? formatDistance(p.distanceM) : null].filter(Boolean).join(' · ')}</span>
-              </span>
-              <Button small disabled={busy} onClick={() => onSuggest(p)}>
-                {actionLabel ?? t('Sugerir')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <PlaceSearchMore data={data} google={google} busy={loading} onGoogle={() => setGoogleFor(q.trim())} />
+      {input}
+      {list}
     </section>
+  );
+}
+
+function SearchGlyph() {
+  return (
+    <svg className="placesearch__glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="m20 20-3.5-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
   );
 }
