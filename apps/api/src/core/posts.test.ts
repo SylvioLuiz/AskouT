@@ -173,6 +173,34 @@ test('evento: aceitar a marcação confirma presença, como aceitar o convite', 
   assert.equal(await w.eventRoom.isGoing({ source: 'USER', id: ev.id }, bia), true);
 });
 
+test('Publicações marcadas: lista o que aparece e o que está oculto; ocultar some do próprio perfil e mostrar traz de volta', async () => {
+  const { w, ana, bia } = await setup();
+  const start = new Date(w.clock.now().getTime() + 24 * 3_600_000).toISOString();
+  const ev = await w.core.posts.create(ana, { images: [JPEG()], placeName: 'Bar do Zé', event: { title: 'Pagode', startsAt: start }, tagUserIds: [bia] });
+  const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], tagUserIds: [bia] });
+  assert.equal((await w.core.posts.answeredTags(bia)).items.length, 0, 'pendente fica em Notificações, não aqui');
+  await w.core.posts.respondTag(bia, ev.id, 'accept');
+  await w.core.posts.respondTag(bia, post.id, 'accept');
+  const shown = async () => ({
+    events: (await w.core.posts.listByUsername(bia, 'bia', { kind: 'event' })).items.map((p) => p.id),
+    going: (await w.core.eventPages.listShownGoing(bia, 'bia')).items.map((e) => e.id),
+    attended: (await w.core.eventPages.listAttended(bia, 'bia')).items.map((e) => e.id),
+  });
+  assert.deepEqual(await shown(), { events: [ev.id], going: [], attended: [] }, 'aceito: vem uma vez só, como post');
+  // Ocultar o evento: some do perfil da própria Bia (nem pela presença, nem no Participou).
+  await w.core.posts.respondTag(bia, ev.id, 'decline');
+  assert.deepEqual(await shown(), { events: [], going: [], attended: [] });
+  assert.equal(await w.eventRoom.isGoing({ source: 'USER', id: ev.id }, bia), true, 'a presença continua valendo');
+  assert.deepEqual((await w.core.posts.answeredTags(bia)).items.map((p) => [p.id, p.myTag]), [[post.id, 'ACCEPTED'], [ev.id, 'DECLINED']]);
+  // Mostrar de volta.
+  await w.core.posts.respondTag(bia, ev.id, 'accept');
+  assert.deepEqual(await shown(), { events: [ev.id], going: [], attended: [] });
+  // Tirar do perfil pela página do evento também oculta a marcação.
+  await w.core.eventPages.setGoingOnProfile(bia, ev.id, false);
+  assert.equal((await w.core.posts.get(bia, ev.id)).myTag, 'DECLINED');
+  assert.deepEqual(await shown(), { events: [], going: [], attended: [] });
+});
+
 test('post marcado de autor que o visitante não pode ver não aparece no perfil do marcado', async () => {
   const { w, ana, bia, caio } = await setup();
   const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], tagUserIds: [bia] });

@@ -43,7 +43,7 @@ import { MatchDestination, MatchPlaces } from '../components/match-destination.t
 import { placeCard, RadiusChips, ReplaceConfirm, useMorePlaces } from '../components/suggestions.tsx';
 import { LiveBadge, MeetupSteps } from '../components/meetup-status.tsx';
 import { MatchPlaceSearch } from '../components/match-place-search.tsx';
-import { MAX_PLACES_ON_MAP, formatTravel, meetupStep, placeName, sortByFairness } from '../lib/flash.ts';
+import { MAX_PLACES_ON_MAP, formatTravel, meetupStep, placeName, sortByFairness, suggestedFirst, type OpenSuggestion } from '../lib/flash.ts';
 import { toCard } from '../lib/chat.ts';
 import type { AvailableFriend, AvailableOrder, ExplorePlace, FlashInvite, FlashMatch, PublicProfile, SuggestionCard } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
@@ -1925,6 +1925,8 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   /** Com um local já combinado, a lista de lugares só abre ao tocar em "Sugerir outro lugar". */
   const [choosing, setChoosing] = useState(false);
   const [confirmSuggest, setConfirmSuggest] = useState<SuggestionCard | undefined>();
+  /** O lugar que você acabou de mandar: a lista dá lugar a um cartão travado até a resposta ou "Mandar outra sugestão". */
+  const [sentSuggestion, setSentSuggestion] = useState<{ id: string; place: string } | undefined>();
   // Busca pelo nome em "Lugares entre vocês": com texto, os lugares achados vão para o mapa.
   const [searching, setSearching] = useState(false);
   const [found, setFound] = useState<readonly ExplorePlace[]>([]);
@@ -1967,7 +1969,10 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const conversationId = match.data?.conversationId;
   const chat = useAsync(() => (conversationId ? api.messages(conversationId, { limit: 100, before: new Date(Date.now() + 86_400_000).toISOString() }) : Promise.resolve(undefined)), [conversationId]);
   usePolling(chat.reload, 15_000, conversationId !== undefined);
-  const openKeys = new Set((chat.data?.messages ?? []).flatMap((m) => (m.kind === 'SUGGESTION' && m.mine && !m.deleted && m.response === null && m.suggestion ? [m.suggestion.externalId] : [])));
+  // Sugestões sem resposta (suas e do amigo), da mais recente para a mais antiga: vão para o topo dos lugares entre vocês.
+  const openSuggestions: OpenSuggestion[] = (chat.data?.messages ?? [])
+    .flatMap((m) => (m.kind === 'SUGGESTION' && !m.deleted && m.response === null && m.suggestion ? [{ card: m.suggestion, mine: m.mine, at: m.createdAt }] : []))
+    .sort((a, b) => b.at.localeCompare(a.at));
 
   const baseKeys = sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP).map((p) => p.key);
   const more = useMorePlaces(inviteId, suggestions.data?.radiusM, baseKeys);
@@ -2020,10 +2025,11 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
     setDestBusy(true);
     setFeedback(undefined);
     try {
-      await api.sendSuggestion(data.conversationId, card);
+      const message = await api.sendSuggestion(data.conversationId, card);
       chat.reload();
-      setFeedback({ tone: 'ok', text: t('{place} foi para {name}. {name} recebe um aviso e responde no chat.', { place: card.venueName, name: data.other.username }) });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setSentSuggestion({ id: message.id, place: card.venueName });
+      setChoosing(false);
+      setPickedKey(undefined);
     } catch (failure) {
       setFeedback({ tone: 'error', text: toApiError(failure).message });
     } finally {
@@ -2043,8 +2049,12 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
     }
   }
 
-  const showList = !dest || choosing;
-  const places = [...sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP), ...more.items];
+  // Travada enquanto a sugestão que você mandou segue sem resposta (ainda fora da conversa carregada conta como aberta).
+  const sentMessage = sentSuggestion ? chat.data?.messages.find((m) => m.id === sentSuggestion.id) : undefined;
+  const sentLocked = sentSuggestion !== undefined && (sentMessage === undefined || (sentMessage.response === null && !sentMessage.deleted));
+  const showList = (!dest || choosing) && !sentLocked;
+  const ranked = suggestedFirst([...sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP), ...more.items], openSuggestions, share.mine ?? (data.me ? { lat: data.me.lat, lng: data.me.lng } : undefined), data.them ? { lat: data.them.lat, lng: data.them.lng } : undefined);
+  const places = ranked.items;
   const placePins: PlacePin[] = searching ? found.map((p) => ({ key: p.key, name: p.name, lat: p.lat, lng: p.lng })) : places.map((p) => ({ key: p.key, name: placeName(p), lat: p.lat, lng: p.lng }));
   const left = minutesLeft(data.expiresAt, Date.parse(data.now));
   // "Encerrar" só aparece depois que o NOW acabou (antes disso ele termina sozinho no horário).
@@ -2133,7 +2143,24 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         </Suspense>
       ) : null}
 
-      {dest && !showList ? (
+      {sentLocked && sentSuggestion ? (
+        <section className="matchplaces" aria-labelledby="lugares-entre-voces">
+          <h2 id="lugares-entre-voces" className="matchplaces__h">
+            {t('Lugares entre vocês')}
+          </h2>
+          <div className="sentplace" role="status">
+            <span className="sentplace__icon" aria-hidden="true">
+              <CheckIcon />
+            </span>
+            <p className="sentplace__title">{t('{place} foi para {name}', { place: sentSuggestion.place, name })}</p>
+            <span className="tag tag--open">{t('Aguardando {name}', { name })}</span>
+            <p className="muted">{t('{name} recebe um aviso e responde no chat. Quando aceitar, o lugar vira o ponto de encontro de vocês.', { name })}</p>
+          </div>
+          <Button full variant="secondary" onClick={() => setSentSuggestion(undefined)}>
+            {t('Mandar outra sugestão')}
+          </Button>
+        </section>
+      ) : dest && !showList ? (
         <>
           <MatchDestination match={data} mode={mode} onMode={setMode} me={routes.data?.me} them={routes.data?.them} routesLoading={routes.loading} busy={destBusy} onClear={() => void clearDestination()} />
           <button type="button" className="placesfold" onClick={() => setChoosing(true)}>
@@ -2156,7 +2183,8 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
           busy={destBusy}
           onSelect={setPickedKey}
           onChoose={(item) => suggestInChat(toCard(item))}
-          openKeys={openKeys}
+          openKeys={ranked.mine}
+          theirKeys={ranked.theirs}
           more={suggestions.data && suggestions.data.items.length > 0 ? more : undefined}
           searching={searching}
           search={

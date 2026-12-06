@@ -767,7 +767,8 @@ export interface CommunityDetails {
 
 export interface SuggestionItem {
   key: string;
-  source: 'EVENT' | 'OSM' | 'GOOGLE';
+  /** PLACE: local do AskouT, só nos lugares já sugeridos no chat. */
+  source: 'EVENT' | 'OSM' | 'GOOGLE' | 'PLACE';
   title: string;
   /** Só em evento do AskouT. */
   venueId?: string;

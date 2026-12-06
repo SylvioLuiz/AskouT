@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { distanceMeters, flashNoteProblem, flashRemainingShare, formatClock, formatCountdown, formatAge, formatApprox, formatDistance, formatKm, formatRemaining, formatTravel, placeName, placeFit, meetupStep, sortByFairness, geolocationMessage, minutesLeft } from './flash.ts';
+import { distanceMeters, flashNoteProblem, flashRemainingShare, formatClock, formatCountdown, formatAge, formatApprox, formatDistance, formatKm, formatRemaining, formatTravel, placeName, placeFit, meetupStep, sortByFairness, suggestedFirst, geolocationMessage, minutesLeft } from './flash.ts';
 
 describe('distanceMeters', () => {
   it('é zero para o mesmo ponto', () => {
@@ -159,5 +159,23 @@ describe('meetupStep', () => {
   });
   it('os dois a menos de 150 m: juntos', () => {
     assert.equal(meetupStep({ me: a, them: { lat: a.lat + 0.0005, lng: a.lng }, destination: b }), 'TOGETHER');
+  });
+});
+
+describe('suggestedFirst', () => {
+  const place = (key: string, venueName: string, lat: number) =>
+    ({ key, source: 'GOOGLE', title: venueName, venueName, category: null, startsAt: null, endsAt: null, sample: false, lat, lng: -46.63, rating: null, ratingCount: null, photoPath: null, photoAuthor: null, mapsUri: null, distanceFromMeM: 100, distanceFromThemM: 100, distanceFromMidM: 50 }) as const;
+  const card = (externalId: string, venueName: string, lat: number) => ({ source: 'GOOGLE' as const, title: venueName, venueName, lat, lng: -46.63, startsAt: null, endsAt: null, sample: false, externalId });
+  it('põe os já sugeridos no topo, marca de quem é e inclui o que veio da busca', () => {
+    const items = [place('a', 'Bar A', -23.5), place('b', 'Bar B', -23.51)];
+    const out = suggestedFirst(items, [{ card: card('x', 'Buscado', -23.6), mine: true }, { card: card('outra-chave', 'Bar B', -23.51), mine: false }], { lat: -23.5, lng: -46.63 }, undefined);
+    assert.deepEqual(out.items.map((i) => i.key), ['x', 'b', 'a']);
+    assert.deepEqual([...out.mine], ['x']);
+    assert.deepEqual([...out.theirs], ['b']);
+    assert.ok((out.items[0]?.distanceFromMeM ?? 0) > 10_000);
+  });
+  it('sem sugestões, mantém a ordem', () => {
+    const items = [place('a', 'Bar A', -23.5), place('b', 'Bar B', -23.51)];
+    assert.deepEqual(suggestedFirst(items, [], undefined, undefined).items.map((i) => i.key), ['a', 'b']);
   });
 });

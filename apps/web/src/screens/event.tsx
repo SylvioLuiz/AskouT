@@ -365,20 +365,6 @@ export function EventScreen({ eventId }: { eventId: string }) {
     }
   }
 
-  async function acceptTagAgain() {
-    if (!e) return;
-    setGoBusy(true);
-    setProblem(undefined);
-    try {
-      const result = await api.respondTag(e.id, 'accept');
-      setFresh({ ...e, myTag: result.status });
-    } catch (failure) {
-      setProblem(toApiError(failure).message);
-    } finally {
-      setGoBusy(false);
-    }
-  }
-
   async function switchProfile() {
     if (!e) return;
     setGoBusy(true);
@@ -678,10 +664,10 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 ) : null}
                 {e.myTag === 'DECLINED' ? (
                   <p className="evgo__hint">
-                    {t('Você removeu sua marcação deste evento.')}{' '}
-                    <button type="button" className="linkbtn" onClick={() => void acceptTagAgain()} disabled={goBusy}>
-                      {t('Aceitar marcação de novo')}
-                    </button>
+                    {t('Você ocultou este evento do seu perfil.')}{' '}
+                    <Link to="/configuracao/publicacoes-marcadas" className="linkbtn">
+                      {t('Mostrar de volta em Publicações marcadas')}
+                    </Link>
                   </p>
                 ) : null}
                 {choosing ? <GoingChoiceSheet {...(e.startsAt && e.endsAt ? { event: { id: e.id, startsAt: e.startsAt, endsAt: e.endsAt } } : {})} busy={goBusy} onChoose={(onProfile) => void confirmGoing(onProfile)} onClose={() => { setChoosing(false); storyAfterGoing.current = false; }} /> : null}

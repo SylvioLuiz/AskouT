@@ -2739,6 +2739,13 @@ export class InMemoryPostRepository implements PostRepository {
       .map((p) => this.withImages(p));
   }
 
+  async listAnsweredTags(userId: string, page: Page): Promise<PostWithImages[]> {
+    const ids = new Set([...this.tags.values()].filter((t) => t.userId === userId && (t.status === 'ACCEPTED' || t.status === 'DECLINED')).map((t) => t.postId));
+    return this.newestFirst([...this.posts.values()].filter((p) => ids.has(p.id) && !p.archivedAt))
+      .slice(page.offset, page.offset + page.limit)
+      .map((p) => this.withImages(p));
+  }
+
   async delete(postId: string, authorId: string): Promise<boolean> {
     const post = this.posts.get(postId);
     if (!post || post.authorId !== authorId) return false;

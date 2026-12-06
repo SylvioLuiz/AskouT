@@ -80,6 +80,13 @@ export class PostsController {
     return { ...page, items: page.items.map((p) => this.present(p)) };
   }
 
+  /** Publicações marcadas (Configurações): em que você foi marcado e já respondeu; `myTag` diz se aparece no perfil. */
+  @Get('posts/tagged')
+  async answeredTags(@CurrentActor() actor: Actor, @Query('limit') limit?: string, @Query('offset') offset?: string) {
+    const page = await this.core.posts.answeredTags(actor.userId, { limit, offset });
+    return { ...page, items: page.items.map((p) => this.present(p)) };
+  }
+
   /** `{autoTags, isPrivate}`: marcações automáticas (entram sem pedir aprovação). Vem antes de `posts/:id`. */
   @Get('posts/tag-settings')
   tagSettings(@CurrentActor() actor: Actor) {

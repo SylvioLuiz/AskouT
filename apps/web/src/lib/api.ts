@@ -380,6 +380,8 @@ export function createApi(deps: ApiDeps) {
     },
     deletePost: (postId: string) => request<{ deleted: true }>('DELETE', `/posts/${id(postId)}`),
     pendingTags: (page?: PageRequest) => request<PostsPage>('GET', `/posts/pending-tags${pageQuery(page)}`),
+    /** Publicações marcadas (Configurações): marcações já aceitas, no perfil (`myTag` ACCEPTED) ou ocultas (DECLINED). */
+    taggedPosts: (page?: PageRequest) => request<PostsPage>('GET', `/posts/tagged${pageQuery(page)}`),
     respondTag: (postId: string, action: 'accept' | 'decline') => request<{ status: 'ACCEPTED' | 'DECLINED' }>('POST', `/posts/${id(postId)}/tag`, { body: { action } }),
     likePost: (postId: string) => request<{ liked: true; likeCount: number }>('POST', `/posts/${id(postId)}/like`),
     unlikePost: (postId: string) => request<{ liked: false; likeCount: number }>('DELETE', `/posts/${id(postId)}/like`),

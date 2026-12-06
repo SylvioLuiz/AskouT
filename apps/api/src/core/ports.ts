@@ -642,6 +642,8 @@ export interface PostRepository {
   removeEventAdmin(postId: string, userId: string): Promise<boolean>;
   /** Posts em que `userId` foi marcado e ainda não respondeu, mais recentes primeiro. */
   listPendingTags(userId: string, page: Page): Promise<PostWithImages[]>;
+  /** Posts em que `userId` foi marcado e já respondeu (aceitou: aparece no perfil; recusou: oculto), mais recentes primeiro. */
+  listAnsweredTags(userId: string, page: Page): Promise<PostWithImages[]>;
   /** Só apaga se `authorId` é o autor. Devolve false se não existia ou era de outra pessoa. */
   delete(postId: string, authorId: string): Promise<boolean>;
   /** Troca legenda, lugar e dados do evento. Só o autor. Devolve false se não existe ou é de outra pessoa. */
