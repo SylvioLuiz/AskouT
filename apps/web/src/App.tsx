@@ -8,6 +8,7 @@ import { CompleteProfileScreen } from './components/complete-profile.tsx';
 import { Onboarding } from './components/onboarding.tsx';
 import { PushAutoAsk } from './components/push-auto-ask.tsx';
 import { PhonePrompt } from './components/phone-prompt.tsx';
+import { ReportReplyPrompt } from './components/report-reply-prompt.tsx';
 import { PositionAutoAsk } from './components/position-auto-ask.tsx';
 import { RingLoader } from './components/ring-loader.tsx';
 import { VisitorCityGate, VisitorHomeScreen, VisitorShell } from './components/visitor.tsx';
@@ -73,6 +74,7 @@ const HelpScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => (
 const InteractionsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.InteractionsScreen })));
 const NotificationSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NotificationSettingsScreen })));
 const NowSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NowSettingsScreen })));
+const MyReportsScreen = lazyWithReload(() => import('./screens/my-reports.tsx').then((m) => ({ default: m.MyReportsScreen })));
 const TaggedPostsScreen = lazyWithReload(() => import('./screens/tagged-posts.tsx').then((m) => ({ default: m.TaggedPostsScreen })));
 const TastesSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.TastesSettingsScreen })));
 const PrivacyScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.PrivacyScreen })));
@@ -105,6 +107,7 @@ const warmScreens = [
   () => import('./screens/legal.tsx'),
   () => import('./screens/me.tsx'),
   () => import('./screens/mfa-settings.tsx'),
+  () => import('./screens/my-reports.tsx'),
   () => import('./screens/posts.tsx'),
   () => import('./screens/privacy-data.tsx'),
   () => import('./screens/profile.tsx'),
@@ -193,6 +196,7 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/configuracao/notificacoes', render: () => <NotificationSettingsScreen /> },
   { path: '/configuracao/now', render: () => <NowSettingsScreen /> },
   { path: '/configuracao/publicacoes-marcadas', render: () => <TaggedPostsScreen /> },
+  { path: '/configuracao/denuncias', render: () => <MyReportsScreen /> },
   { path: '/configuracao/gostos', render: () => <TastesSettingsScreen /> },
   { path: '/configuracao/agenda', render: () => <Redirect to="/agenda" /> },
   { path: '/privacidade', render: () => <PrivacyScreen /> },
@@ -325,6 +329,7 @@ function AppRoutes() {
         <PositionAutoAsk />
         <PushAutoAsk />
         <PhonePrompt />
+        <ReportReplyPrompt />
       </TermsGate>
       </OnlinePresenceProvider>
     </FlashPresenceProvider>

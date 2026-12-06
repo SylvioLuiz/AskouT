@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reportKind } from './support/report-kind.ts';
+import { moderationRecipients, reportKind } from './support/report-kind.ts';
 
 test('reconhece as rotas de denúncia e ignora o resto', () => {
   assert.equal(reportKind('POST', '/posts/abc/report'), 'post');
@@ -13,4 +13,10 @@ test('reconhece as rotas de denúncia e ignora o resto', () => {
   assert.equal(reportKind('POST', '/profiles/ana/report?x=1'), 'perfil');
   assert.equal(reportKind('GET', '/posts/abc/report'), undefined);
   assert.equal(reportKind('POST', '/posts/abc/like'), undefined);
+});
+
+test('MODERATION_EMAIL aceita vários endereços', () => {
+  assert.deepEqual(moderationRecipients('suporte@askout.com.br'), ['suporte@askout.com.br']);
+  assert.deepEqual(moderationRecipients(' suporte@askout.com.br, outra@exemplo.com ;outra@exemplo.com'), ['suporte@askout.com.br', 'outra@exemplo.com']);
+  assert.deepEqual(moderationRecipients(''), []);
 });

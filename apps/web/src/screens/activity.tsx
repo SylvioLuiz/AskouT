@@ -90,6 +90,7 @@ function CategoryIcon({ type }: { type: NotificationType }) {
       return <CommentIcon />;
     case 'VENUE_CLAIM':
     case 'EVENT_ADMIN':
+    case 'REPORT_REPLY':
       return <ShieldIcon />;
     default:
       return <BellIcon />;

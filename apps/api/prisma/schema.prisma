@@ -267,6 +267,7 @@ model User {
   feedCommentReactions FeedCommentReaction[] @relation("FeedCommentReactionUser")
   feedReportsMade      FeedReport[]          @relation("FeedReportsMade")
   feedReportsReceived  FeedReport[]          @relation("FeedReportsReceived")
+  reportReplies        ReportReply[]         @relation("ReportReplies")
   postTags          PostTag[]
   eventInvitesReceived EventInvite[] @relation("EventInvitesReceived")
   eventInvitesSent     EventInvite[] @relation("EventInvitesSent")
@@ -2370,4 +2371,30 @@ model VenueReel {
 
   @@index([venueId, createdAt])
   @@index([authorId])
+}
+
+/// Resposta da gestão para quem fez uma denúncia (aparece no app num aviso e em Configurações > Suas denúncias).
+/// Guarda um retrato da denúncia: apagar o conteúdo apaga a denúncia junto, mas a resposta continua com quem denunciou.
+model ReportReply {
+  id          String    @id @default(uuid()) @db.Uuid
+  /// POST | EVENT_STORY | VENUE_STORY | CONVERSATION | USER | FEED
+  reportType  String
+  reportId    String    @db.Uuid
+  reporterId  String    @db.Uuid
+  reason      String
+  /// O que foi denunciado (POST, EVENT, EVENT_STORY, VENUE_STORY, CONVERSATION, GROUP, PROFILE, COMMENT, FEED_POST, FEED_COMMENT) e o nome que acompanha.
+  subjectKind String
+  subjectName String?
+  reportedAt  DateTime
+  /// DISMISSED | ACTIONED
+  resolution  String
+  message     String
+  createdAt   DateTime  @default(now())
+  /// Quando a pessoa fechou o aviso da resposta no app.
+  seenAt      DateTime?
+
+  reporter User @relation("ReportReplies", fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([reportType, reportId])
+  @@index([reporterId, seenAt])
 }

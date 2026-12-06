@@ -51,6 +51,7 @@ import { NotificationService, StoredNotifier } from './notification-service.ts';
 import { ProfileService } from './profile-service.ts';
 import { ReferralService } from './referral-service.ts';
 import { BadgeService } from './badge-service.ts';
+import { ReportInboxService } from './report-inbox.ts';
 
 export type CoreInput = Omit<CoreDeps, 'notifier'> & {
   /** Valor do impulsionamento por dia, em centavos. */
@@ -124,6 +125,7 @@ export function createCore(input: CoreInput) {
     calendarImport: new CalendarImportService(deps, venues),
     calendarSync: new CalendarSyncService(deps),
     admin: new AdminService(deps, venues, auth, paymentsSwitch, recoExperiment),
+    reportInbox: new ReportInboxService(deps),
     meetups,
     /** Widgets da tela inicial e da tela bloqueada (iPhone e Android). */
     widgets: new WidgetService(deps, { flash, meetups, eventPages, conversations }),

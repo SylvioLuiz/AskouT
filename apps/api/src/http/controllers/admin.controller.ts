@@ -403,7 +403,7 @@ export class AdminController {
   @HttpCode(200)
   resolveStory(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.admin.resolveStoryReport(actor, id, b.resolution, b.note);
+    return this.core.admin.resolveStoryReport(actor, id, b.resolution, b.note, b.reply);
   }
 
   @Delete('stories/:id')
@@ -431,26 +431,26 @@ export class AdminController {
     return this.core.admin.userReports(actor, q);
   }
 
-  /** `{resolution: 'DISMISSED'|'ACTIONED', note?}` */
+  /** `{resolution: 'DISMISSED'|'ACTIONED', note?, reply?}` (`reply` vai para quem denunciou) */
   @Post('reports/users/:id/resolve')
   @HttpCode(200)
   resolveUserReport(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.admin.resolveUserReport(actor, id, b.resolution, b.note);
+    return this.core.admin.resolveUserReport(actor, id, b.resolution, b.note, b.reply);
   }
 
   @Post('reports/posts/:id/resolve')
   @HttpCode(200)
   resolvePost(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.admin.resolvePostReport(actor, id, b.resolution, b.note);
+    return this.core.admin.resolvePostReport(actor, id, b.resolution, b.note, b.reply);
   }
 
   @Post('reports/conversations/:id/resolve')
   @HttpCode(200)
   resolveConversation(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.admin.resolveConversationReport(actor, id, b.resolution, b.note);
+    return this.core.admin.resolveConversationReport(actor, id, b.resolution, b.note, b.reply);
   }
 
   /** Publicações de todos os feeds de evento e rolê. `?status=pending|published`, `?q=` (texto ou @autor). */
@@ -480,12 +480,12 @@ export class AdminController {
     return this.core.admin.feedReports(actor, q);
   }
 
-  /** `{resolution: 'DISMISSED'|'ACTIONED', note?}` */
+  /** `{resolution: 'DISMISSED'|'ACTIONED', note?, reply?}` (`reply` vai para quem denunciou) */
   @Post('reports/feed/:id/resolve')
   @HttpCode(200)
   resolveFeedReport(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.admin.resolveFeedReport(actor, id, b.resolution, b.note);
+    return this.core.admin.resolveFeedReport(actor, id, b.resolution, b.note, b.reply);
   }
 
   @Get('audit')

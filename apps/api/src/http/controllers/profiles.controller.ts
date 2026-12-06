@@ -51,6 +51,25 @@ export class ProfilesController {
     return this.core.profiles.getPhone(actor.userId);
   }
 
+  /** Denúncias que a pessoa fez, com a situação e a resposta da gestão (Configurações > Suas denúncias). */
+  @Get('me/reports')
+  myReports(@CurrentActor() actor: Actor) {
+    return this.core.reportInbox.mine(actor.userId);
+  }
+
+  /** Respostas da gestão que a pessoa ainda não viu: o app mostra num aviso ao abrir. */
+  @Get('me/reports/replies')
+  unseenReportReplies(@CurrentActor() actor: Actor) {
+    return this.core.reportInbox.unseen(actor.userId);
+  }
+
+  /** `{ids?}`: marca as respostas como vistas (sem `ids`, todas). */
+  @Post('me/reports/replies/seen')
+  @HttpCode(200)
+  markReportRepliesSeen(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.core.reportInbox.markSeen(actor.userId, asBody(body).ids);
+  }
+
   /** `{show}`: se o app deve pedir agora para cadastrar o celular (a conta não tem e o limite de pedidos deixa). */
   @Get('me/phone/prompt')
   phonePrompt(@CurrentActor() actor: Actor) {

@@ -112,7 +112,7 @@ export class VenueStoriesController {
   @HttpCode(200)
   adminResolve(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.venueStories.adminResolve(actor, id, b.resolution, b.note);
+    return this.core.venueStories.adminResolve(actor, id, b.resolution, b.note, b.reply);
   }
 
   @Delete('admin/venue-stories/:id')

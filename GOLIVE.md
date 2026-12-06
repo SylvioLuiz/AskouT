@@ -471,7 +471,7 @@ Auditoria feita no código em 22/10/2026. As regras das lojas mudam; confira o t
 - Build 10 enviada ao App Store Connect em 29/10 (inclui o build 9); aguardando processar no TestFlight.
 
 ## Aviso de denúncia por e-mail (30/10)
-- Cada denúncia nova (post, comentário, perfil, conversa, story) manda um e-mail para `MODERATION_EMAIL` (padrão `suporte@askout.com.br`) pelo Resend, para cumprir as 24 h da Apple. O e-mail não traz dados de quem denunciou; diz o tipo e o motivo.
+- Cada denúncia nova (post, comentário, perfil, conversa, story) manda um e-mail para cada endereço de `MODERATION_EMAIL` (separados por vírgula; padrão `suporte@askout.com.br`) pelo Resend, para cumprir as 24 h da Apple. O e-mail não traz dados de quem denunciou; diz o tipo e o motivo.
 - Só funciona com `EMAIL_TRANSPORT=resend`. Precisa que `suporte@askout.com.br` receba e-mail (caixa ou encaminhamento): confirmado pelo dono em 2026-11-03 (recebe). Falta só um teste real de denúncia para ver o alerta chegar.
 - Falha no envio é silenciosa e nunca atrapalha quem denunciou.
 
