@@ -1,0 +1,12 @@
+{
+  "name": "AskouT",
+  "short_name": "AskouT",
+  "start_url": "/",
+  "display": "browser",
+  "icons": [{ "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }],
+  "prefer_related_applications": false,
+  "related_applications": [
+    { "platform": "play", "id": "br.com.askout", "url": "https://play.google.com/store/apps/details?id=br.com.askout" },
+    { "platform": "itunes", "url": "https://apps.apple.com/br/app/askout/id6826608065" }
+  ]
+}

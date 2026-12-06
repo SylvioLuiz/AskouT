@@ -13,6 +13,12 @@ const WIDGET = /^\/(now|conversas(?:\/[A-Za-z0-9-]{1,64})?|eventos\/[A-Za-z0-9:_
 /** Widget "Encontro ativo" sem encontro: abrir o NOW no botão de ligar ou no "Perguntar se está livre". */
 const NOW_INTENTS = new Set(['ligar', 'convidar']);
 const WEB_HOSTS = new Set(['askout.com.br', 'www.askout.com.br']);
+/**
+ * Links compartilhados do site (evento, local, perfil, publicação, check-in, votação de data, álbum): abrem a
+ * mesma tela no app. A lista é a mesma do apple-app-site-association e do AndroidManifest; o site usa a mesma em
+ * apps/web/src/lib/open-in-app.ts para oferecer "Abrir no app".
+ */
+const SHARED = /^\/(eventos|bares|locais|u|posts|checkin|planejar|albuns)(\/[A-Za-z0-9._:~%-]{1,128}){1,4}$/;
 
 export function deepLinkPath(url: string): string | undefined {
   let rawPath: string;
@@ -38,6 +44,10 @@ export function deepLinkPath(url: string): string | undefined {
     return intent && NOW_INTENTS.has(intent) ? `/now?abrir=${intent}` : path;
   }
   if (INVITE.test(path) || MATCH.test(path) || WIDGET.test(path)) return path;
+  // As telas leem a query como no site (ex.: `?codigo=` do check-in pelo QR).
+  // Sem `.` ou `..` como trecho do caminho: no link br.com.askout:// o navegador não normaliza.
+  if (SHARED.test(path) && !path.split('/').some((seg) => /^(\.|%2e)+$/i.test(seg))) return path + (query.length <= 512 ? query : '');
   if (!ALLOWED.has(path)) return undefined;
   return path + query;
 }
+

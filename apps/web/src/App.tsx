@@ -1,4 +1,5 @@
 import { Suspense, useEffect } from 'react';
+import { OpenInAppPrompts } from './components/open-in-app.tsx';
 import { FlashPresenceProvider } from './components/flash-presence.tsx';
 import { OnlinePresenceProvider } from './components/online-presence.tsx';
 import { AuthProvider, useAuthContext, useUser } from './auth.tsx';
@@ -335,6 +336,7 @@ export function App() {
   return (
     <AuthProvider>
       <AppRoutes />
+      <OpenInAppPrompts />
     </AuthProvider>
   );
 }

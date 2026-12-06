@@ -12,3 +12,7 @@
 # fallback do SPA devolve index.html como text/html e a verificação falha).
 /.well-known/assetlinks.json
   Content-Type: application/json
+
+# Manifesto do site (liga o site ao app do Android para o "Abrir no app").
+/manifest.webmanifest
+  Content-Type: application/manifest+json
