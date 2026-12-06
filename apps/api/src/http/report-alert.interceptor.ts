@@ -2,7 +2,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { CallHandler, ExecutionContext, NestInterceptor } from '@nestjs/common';
 import type { Observable } from 'rxjs';
 import { tap } from 'rxjs/operators';
-import { moderationRecipients, reportKind } from './support/report-kind.ts';
+import { reportKind } from './support/report-kind.ts';
 
 /** Quem manda o aviso (o envio real é o ResendEmailSender). */
 export interface ModerationAlerter {
@@ -10,13 +10,14 @@ export interface ModerationAlerter {
 }
 export interface ModerationAlertTarget {
   alerter: ModerationAlerter | undefined;
-  to: string;
+  /** Endereços na hora do envio: os admins ativos (ver support/moderation-recipients.ts). */
+  recipients: () => Promise<string[]>;
 }
 export const MODERATION_ALERT = Symbol('MODERATION_ALERT');
 
 
 /**
- * Avisa a equipe por e-mail (cada endereço de MODERATION_EMAIL) a cada denúncia nova (a Apple exige ação em até 24 h).
+ * Avisa por e-mail cada admin ativo da plataforma a cada denúncia nova (a Apple exige ação em até 24 h).
  * Roda só depois de a denúncia ter sido aceita; falha no envio nunca afeta quem denunciou.
  */
 @Injectable()
@@ -34,7 +35,12 @@ export class ReportAlertInterceptor implements NestInterceptor {
     const reason = typeof body === 'object' && body !== null && typeof (body as { reason?: unknown }).reason === 'string' ? (body as { reason: string }).reason.slice(0, 40) : undefined;
     return next.handle().pipe(
       tap(() => {
-        for (const to of moderationRecipients(this.target.to)) void this.target.alerter?.sendModerationAlert({ to, what, reason }).catch(() => undefined);
+        const alerter = this.target.alerter;
+        if (!alerter) return;
+        void this.target
+          .recipients()
+          .then((list) => Promise.all(list.map((to) => alerter.sendModerationAlert({ to, what, reason }).catch(() => undefined))))
+          .catch(() => undefined);
       }),
     );
   }

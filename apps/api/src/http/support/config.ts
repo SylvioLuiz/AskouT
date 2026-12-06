@@ -18,7 +18,7 @@ export interface AppConfig {
   emailTransport: 'console' | 'resend';
   /** Dados do Resend, só quando `emailTransport` é “resend”. */
   resend: { apiKey: string; from: string; replyTo: string | undefined } | undefined;
-  /** Para onde vai o aviso de cada denúncia nova (MODERATION_EMAIL, um ou mais separados por vírgula; padrão suporte@askout.com.br). */
+  /** Reserva para os avisos de moderação quando não há nenhum admin ativo (MODERATION_EMAIL; padrão suporte@askout.com.br). Normalmente vão para os admins. */
   moderationEmail: string;
   /** Contato (e-mail ou site) enviado no User-Agent ao consultar o OpenStreetMap. Opcional em desenvolvimento. */
   osmContact: string | undefined;

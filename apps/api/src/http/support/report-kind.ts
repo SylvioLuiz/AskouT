@@ -15,7 +15,3 @@ export function reportKind(method: string, path: string): string | undefined {
 }
 
 
-/** MODERATION_EMAIL aceita mais de um endereço, separados por vírgula (ou ponto e vírgula). */
-export function moderationRecipients(to: string): string[] {
-  return [...new Set(to.split(/[,;\s]+/).map((x) => x.trim()).filter((x) => x.includes('@')))];
-}
