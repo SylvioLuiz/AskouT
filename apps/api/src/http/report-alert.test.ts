@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { moderationRecipients, reportKind } from './support/report-kind.ts';
+import { reportKind } from './support/report-kind.ts';
+import { parseEmailList, pickRecipients } from './support/moderation-recipients.ts';
 
 test('reconhece as rotas de denúncia e ignora o resto', () => {
   assert.equal(reportKind('POST', '/posts/abc/report'), 'post');
@@ -15,8 +16,8 @@ test('reconhece as rotas de denúncia e ignora o resto', () => {
   assert.equal(reportKind('POST', '/posts/abc/like'), undefined);
 });
 
-test('MODERATION_EMAIL aceita vários endereços', () => {
-  assert.deepEqual(moderationRecipients('suporte@askout.com.br'), ['suporte@askout.com.br']);
-  assert.deepEqual(moderationRecipients(' suporte@askout.com.br, outra@exemplo.com ;outra@exemplo.com'), ['suporte@askout.com.br', 'outra@exemplo.com']);
-  assert.deepEqual(moderationRecipients(''), []);
+test('alertas de moderação vão para os admins; sem admin, para o endereço de reserva', () => {
+  assert.deepEqual(pickRecipients(['Adm1@AskouT.com.br', 'adm2@askout.com.br', 'adm1@askout.com.br'], 'suporte@askout.com.br'), ['adm1@askout.com.br', 'adm2@askout.com.br']);
+  assert.deepEqual(pickRecipients([], 'suporte@askout.com.br, outro@exemplo.com'), ['suporte@askout.com.br', 'outro@exemplo.com']);
+  assert.deepEqual(parseEmailList(''), []);
 });

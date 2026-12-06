@@ -2,7 +2,9 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ResendEmailSender } from '../infra/email/resend-email-sender.ts';
 import { MODERATION_ALERT, ReportAlertInterceptor } from './report-alert.interceptor.ts';
+import { moderationRecipients } from './support/moderation-recipients.ts';
 import type { AppConfig } from './support/config.ts';
+import type { PrismaClient } from '@prisma/client';
 import { AuthGuard } from './auth.guard.ts';
 import { RateLimitGuard } from './rate-limit.guard.ts';
 import { ActivityController } from './controllers/activity.controller.ts';
@@ -53,7 +55,7 @@ import { HunterAdminController, HunterServiceController, hunterBridgeProvider } 
 import { PollDeadlines } from './poll-deadlines.ts';
 import { PrismaShutdown, prismaProvider } from './prisma.provider.ts';
 import { loadConfig } from './support/config.ts';
-import { CONFIG } from './tokens.ts';
+import { CONFIG, PRISMA } from './tokens.ts';
 
 @Module({
   controllers: [ActivityController, AuthController, ProfilesController, FollowsController, BlocksController, AvailabilityController, CalendarsController, FlashController, PresenceController, ConversationsController, GroupsController, PlacesController, ExploreController, PublicController, GifsController, FeedController, GuestListController, EventShoppingController, VenuesController, BoostsController, OffersController, CloakroomController, HealthController, RecommendationsController, RegionController, AccountController, MeetupsController, DatePollsController, NotificationsController, AvatarController, PostsController, AlbumsController, VenueStoriesController, AdminController, ReferralsController, HunterServiceController, HunterAdminController, WidgetsController],
@@ -76,8 +78,8 @@ import { CONFIG } from './tokens.ts';
     HunterLog,
     {
       provide: MODERATION_ALERT,
-      inject: [CONFIG],
-      useFactory: (config: AppConfig) => ({ alerter: config.resend ? new ResendEmailSender({ ...config.resend, siteUrl: config.webBaseUrl }) : undefined, to: config.moderationEmail }),
+      inject: [CONFIG, PRISMA],
+      useFactory: (config: AppConfig, prisma: PrismaClient) => ({ alerter: config.resend ? new ResendEmailSender({ ...config.resend, siteUrl: config.webBaseUrl }) : undefined, recipients: moderationRecipients(prisma, config.moderationEmail) }),
     },
     { provide: APP_INTERCEPTOR, useClass: ReportAlertInterceptor },
     { provide: APP_GUARD, useClass: RateLimitGuard },
