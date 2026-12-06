@@ -73,7 +73,7 @@ export class FeedController {
 
   private async create(actor: Actor, place: FeedPlace, id: string, body: unknown) {
     const b = asBody(body);
-    return FeedController.presentPost(await this.core.feed.create(actor.userId, place, id, { kind: b.kind, body: b.body, images: b.images }));
+    return FeedController.presentPost(await this.core.feed.create(actor.userId, place, id, { kind: b.kind, body: b.body, images: b.images, public: b.public }));
   }
 
   private async pending(actor: Actor, place: FeedPlace, id: string) {
@@ -89,6 +89,12 @@ export class FeedController {
   @Delete('feed/posts/:postId')
   remove(@CurrentActor() actor: Actor, @Param('postId') postId: string) {
     return this.core.feed.remove(actor.userId, postId);
+  }
+
+  /** `{public: boolean}`: quem publicou decide se as fotos aparecem também nas fotos do local. */
+  @Put('feed/posts/:postId/public')
+  async setPublic(@CurrentActor() actor: Actor, @Param('postId') postId: string, @Body() body: unknown) {
+    return FeedController.presentPost(await this.core.feed.setPublic(actor.userId, postId, asBody(body).public));
   }
 
   @Post('feed/posts/:postId/approve')

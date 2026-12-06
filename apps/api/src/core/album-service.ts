@@ -42,6 +42,8 @@ export interface AlbumPhotoView {
   author: PublicProfile;
   createdAt: string;
   mine: boolean;
+  /** Aparece também nas fotos do local. Privada (padrão) fica só para quem foi. */
+  isPublic: boolean;
 }
 
 /** O álbum visto de dentro da página do evento. */
@@ -51,9 +53,16 @@ export type EventAlbumView =
   | { state: 'OPEN'; album: AlbumView };
 
 export interface AlbumView extends AlbumSummaryView {
+  /** Álbum de evento de um local: as fotos podem ir também para as fotos do local. */
+  photosCanBePublic: boolean;
   /** Quem foi (você incluído), sem quem tem bloqueio com você. */
   members: PublicProfile[];
   photos: AlbumPhotoView[];
+}
+
+/** Só álbum de evento de um local tem para onde ir: as fotos do local. Encontro do NOW e evento de pessoa ficam privados. */
+function canBePublic(album: AlbumRecord): boolean {
+  return album.kind === 'EVENT' && album.refId.startsWith('PLACE:');
 }
 
 /** Data (AAAA-MM-DD) e hora local no fuso do app. */
@@ -121,24 +130,45 @@ export class AlbumService {
     const photos = (await this.deps.albums.listPhotos(album.id)).filter((p) => !blocked.has(p.authorId) && byId.has(p.authorId));
     return {
       ...(await this.summary(album, viewerId, blocked)),
+      photosCanBePublic: canBePublic(album),
       members: memberIds.flatMap((id) => byId.get(id) ?? []),
-      photos: photos.map((p) => ({ id: p.id, author: byId.get(p.authorId) as PublicProfile, createdAt: p.createdAt.toISOString(), mine: p.authorId === viewerId })),
+      photos: photos.map((p) => ({ id: p.id, author: byId.get(p.authorId) as PublicProfile, createdAt: p.createdAt.toISOString(), mine: p.authorId === viewerId, isPublic: p.isPublic === true })),
     };
   }
 
   /** Foto do álbum (já reduzida pelo app, até 100 KB, como no post). */
-  async addPhoto(viewerId: string, albumId: string, image: unknown): Promise<AlbumPhotoView> {
+  async addPhoto(viewerId: string, albumId: string, image: unknown, isPublic: unknown = false): Promise<AlbumPhotoView> {
     const album = await this.memberAlbum(viewerId, albumId);
     const { albums, ids, clock } = this.deps;
     const decoded = decodeImageDataUrl(image, POST_IMAGE_MAX_BYTES, '100 KB');
     if ((await albums.countPhotos(album.id, viewerId)) >= ALBUM_PHOTOS_PER_USER) {
       throw validationError('Álbum cheio', { image: `Cada pessoa pode enviar até ${ALBUM_PHOTOS_PER_USER} fotos por álbum` });
     }
-    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), createdAt: clock.now() };
+    // Privada é o padrão: o álbum é uma lembrança de quem foi. Pública só em evento de local, quando a pessoa escolhe.
+    const shown = isPublic === true && canBePublic(album);
+    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), isPublic: shown, createdAt: clock.now() };
     await albums.addPhoto(photo);
     const me = (await this.deps.users.findProfilesByIds([viewerId]))[0];
     if (!me) throw notFound('Álbum não encontrado');
-    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true };
+    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown };
+  }
+
+  /** Quem enviou decide se a foto aparece também nas fotos do local (só em álbum de evento de local). */
+  async setPhotoPublic(viewerId: string, albumId: string, photoId: string, value: unknown): Promise<{ isPublic: boolean }> {
+    const album = await this.memberAlbum(viewerId, albumId);
+    if (typeof value !== 'boolean') throw validationError('Dados inválidos', { public: 'Use true ou false' });
+    if (value && !canBePublic(album)) throw validationError('Dados inválidos', { public: 'Só fotos de evento de um local podem ficar públicas' });
+    if (!(await this.deps.albums.setPhotoPublic(album.id, typeof photoId === 'string' ? photoId : '', viewerId, value))) throw notFound('Foto não encontrada');
+    return { isPublic: value };
+  }
+
+  /** Bytes de uma foto pública, para as fotos do local (sem login, como as fotos de post). */
+  async publicPhotoMedia(photoId: unknown): Promise<{ mime: string; data: Uint8Array } | undefined> {
+    if (typeof photoId !== 'string') return undefined;
+    const photo = await this.deps.albums.findPublicPhoto(photoId);
+    if (!photo) return undefined;
+    const album = await this.deps.albums.find(photo.albumId);
+    return album && canBePublic(album) ? { mime: photo.mime, data: photo.data } : undefined;
   }
 
   /** Bytes da foto. Quem tem bloqueio com o autor não vê. */

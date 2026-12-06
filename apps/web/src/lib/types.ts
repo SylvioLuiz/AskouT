@@ -853,6 +853,8 @@ export interface FeedPost {
   /** Publicado pelo dono do rolê: mostra o rolê no lugar da pessoa. */
   venue: { id: string; name: string; logoUrl: string | null } | null;
   images: { id: string; path: string }[];
+  /** Fotos que aparecem também nas fotos do local. Privada (padrão) fica só no evento. Servidor antigo: sem o campo. */
+  isPublic?: boolean;
   mine: boolean;
   canDelete: boolean;
   canModerate: boolean;
@@ -907,6 +909,8 @@ export interface FeedSettings {
   pendingCount: number;
   /** Sininho do evento ligado: aviso a cada publicação nova de outra pessoa. Nulo no feed de rolê. */
   bell: boolean | null;
+  /** Feed de evento de local: as fotos podem ir também para as fotos do local. */
+  photosCanBePublic?: boolean;
 }
 
 export interface FeedPage extends FeedSettings {
@@ -1737,9 +1741,23 @@ export interface AlbumPhoto {
   author: PublicProfile;
   createdAt: string;
   mine: boolean;
+  /** Aparece também nas fotos do local. Privada (padrão) fica só para quem foi. */
+  isPublic?: boolean;
+}
+
+/** Foto pública de um evento do local (aba "Dos eventos"). */
+export interface VenueEventPhoto {
+  id: string;
+  source: 'FEED' | 'ALBUM';
+  path: string;
+  author: PublicProfile;
+  event: { id: string; title: string; startsAt: string };
+  createdAt: string;
 }
 
 export interface AlbumDetail extends AlbumSummary {
+  /** Álbum de evento de local: as fotos podem ir também para as fotos do local. */
+  photosCanBePublic?: boolean;
   members: PublicProfile[];
   photos: AlbumPhoto[];
 }

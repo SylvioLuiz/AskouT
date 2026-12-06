@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { EndGlow } from '../components/end-glow.tsx';
 import { createPortal } from 'react-dom';
 import type { CSSProperties } from 'react';
 import type { ChangeEvent, ClipboardEvent as ReactClipboardEvent, FormEvent, MouseEvent, PointerEvent as ReactPointerEvent } from 'react';
@@ -132,6 +133,8 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
   return (
     <>
     {fab}
+    {/* Lado a lado com o chat, a lista rola numa coluna própria: a luz do fim vale na tela cheia. */}
+    {split ? null : <EndGlow />}
     <PullRefresh
       onRefresh={async () => {
         list.reload();

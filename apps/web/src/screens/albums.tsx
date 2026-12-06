@@ -16,6 +16,7 @@ import type { AlbumDetail, AlbumPhoto, AlbumSummary } from '../lib/types.ts';
 import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import { Link, navigate } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { PhotoPrivacy } from '../components/photo-privacy.tsx';
 
 /** Álbum de evento abre na página do evento, já na aba Álbum; o do NOW tem página própria. */
 const albumHref = (album: Pick<AlbumSummary, 'id' | 'eventId'>) => (album.eventId ? `/eventos/${encodeURIComponent(album.eventId)}?aba=album` : `/albuns/${encodeURIComponent(album.id)}`);
@@ -106,12 +107,24 @@ function PostSheet({ albumId, photo, onClose }: { albumId: string; photo: AlbumP
 }
 
 /** Menu da própria foto: postar no perfil ou apagar do álbum. */
-function MyPhotoSheet({ album, photo, onClose, onView, onDeleted }: { album: AlbumDetail; photo: AlbumPhoto; onClose: () => void; onView: () => void; onDeleted: () => void }) {
+function MyPhotoSheet({ album, photo, onClose, onView, onDeleted, onChanged }: { album: AlbumDetail; photo: AlbumPhoto; onClose: () => void; onView: () => void; onDeleted: () => void; onChanged: () => void }) {
   const [posting, setPosting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   if (posting) return <PostSheet albumId={album.id} photo={photo} onClose={onClose} />;
+  /** Pública aparece também nas fotos do local; privada fica só para quem foi. */
+  async function togglePublic() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api.setAlbumPhotoPublic(album.id, photo.id, photo.isPublic !== true);
+      onChanged();
+    } catch (failure) {
+      setError(toApiError(failure).message);
+      setBusy(false);
+    }
+  }
   async function remove() {
     setBusy(true);
     try {
@@ -136,6 +149,13 @@ function MyPhotoSheet({ album, photo, onClose, onView, onDeleted }: { album: Alb
             <span>{t('Postar no meu perfil')}</span>
           </button>
         </li>
+        {album.photosCanBePublic && photo.isPublic !== undefined ? (
+          <li>
+            <button type="button" className="menulist__item" disabled={busy} onClick={() => void togglePublic()}>
+              <span>{photo.isPublic ? t('Deixar privada (só para quem foi)') : t('Deixar pública (aparece nas fotos do local)')}</span>
+            </button>
+          </li>
+        ) : null}
         <li>
           <button type="button" className="menulist__item menulist__item--danger" onClick={() => setAsking(true)}>
             <span>{t('Apagar do álbum')}</span>
@@ -191,6 +211,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [mine, setMine] = useState<AlbumPhoto | undefined>();
+  // Privada é o padrão: o álbum é lembrança de quem foi. Pública aparece também nas fotos do local.
+  const [uploadPublic, setUploadPublic] = useState(false);
   const [viewing, setViewing] = useState<string | undefined>();
   // Link antigo (notificação, lista) de um álbum de evento: mostra a página do evento na aba Álbum, igual à do evento.
   const eventId = embedded ? null : (album.data?.eventId ?? null);
@@ -226,7 +248,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
     setBusy(true);
     setError(undefined);
     try {
-      for (const file of files) await api.addAlbumPhoto(albumId, await resizePostPhoto(file));
+      for (const file of files) await api.addAlbumPhoto(albumId, await resizePostPhoto(file), data?.photosCanBePublic === true && uploadPublic);
       album.reload();
     } catch (failure) {
       setError(failure instanceof Error && !('code' in failure) ? failure.message : toApiError(failure).message);
@@ -236,7 +258,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
 
   return (
     <>
-      {embedded ? <p className="muted">{t('Fotos de quem foi. Só quem confirmou presença vê.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
+      {embedded ? <p className="muted">{data.photosCanBePublic ? t('Fotos de quem foi. Só quem confirmou presença vê, menos as que alguém deixar públicas.') : t('Fotos de quem foi. Só quem confirmou presença vê.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
       <div className="albumpeople">
         {data.members.map((m) => (
           <Link key={m.userId} to={`/u/${encodeURIComponent(m.username)}`} aria-label={m.username}>
@@ -245,6 +267,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         ))}
       </div>
       <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={(e) => void pick(e)} />
+      {data.photosCanBePublic ? <PhotoPrivacy isPublic={uploadPublic} onChange={setUploadPublic} disabled={busy} /> : null}
       <Button full loading={busy} onClick={() => fileRef.current?.click()}>
         {t('Adicionar fotos')}
       </Button>
@@ -271,6 +294,10 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
             setMine(undefined);
           }}
           onDeleted={() => {
+            setMine(undefined);
+            album.reload();
+          }}
+          onChanged={() => {
             setMine(undefined);
             album.reload();
           }}

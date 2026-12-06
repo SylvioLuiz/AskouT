@@ -97,6 +97,7 @@ import type {
   MeetupView,
   AlbumDetail,
   AlbumPhoto,
+  VenueEventPhoto,
   AlbumSummary,
   NotificationCategory,
   NotificationList,
@@ -700,11 +701,12 @@ export function createApi(deps: ApiDeps) {
     // Feed das páginas de evento (`events`) e de rolê (`venues`)
     feed: (where: FeedWhere, targetId: string, query: { cursor?: string | null; limit?: number } = {}) =>
       request<FeedPage>('GET', `/${where}/${id(targetId)}/feed${toQuery({ cursor: query.cursor ?? undefined, limit: query.limit })}`),
-    createFeedPost: (where: FeedWhere, targetId: string, input: { kind: 'POST' | 'NOTICE'; body?: string; images?: string[] }) => request<FeedPost>('POST', `/${where}/${id(targetId)}/feed`, { body: input }),
+    createFeedPost: (where: FeedWhere, targetId: string, input: { kind: 'POST' | 'NOTICE'; body?: string; images?: string[]; public?: boolean }) => request<FeedPost>('POST', `/${where}/${id(targetId)}/feed`, { body: input }),
     setFeedPolicy: (where: FeedWhere, targetId: string, policy: FeedPolicy) => request<FeedSettings>('PUT', `/${where}/${id(targetId)}/feed/policy`, { body: { policy } }),
     setFeedBell: (eventId: string, on: boolean) => request<FeedSettings>('PUT', `/events/${id(eventId)}/feed/bell`, { body: { on } }),
     feedPending: (where: FeedWhere, targetId: string) => request<{ items: FeedPost[] }>('GET', `/${where}/${id(targetId)}/feed/pending`),
     feedPost: (postId: string) => request<FeedPost>('GET', `/feed/posts/${id(postId)}`),
+    setFeedPostPublic: (postId: string, value: boolean) => request<FeedPost>('PUT', `/feed/posts/${id(postId)}/public`, { body: { public: value } }),
     deleteFeedPost: (postId: string) => request<{ deleted: true }>('DELETE', `/feed/posts/${id(postId)}`),
     approveFeedPost: (postId: string) => request<FeedPost>('POST', `/feed/posts/${id(postId)}/approve`),
     rejectFeedPost: (postId: string) => request<{ rejected: true }>('POST', `/feed/posts/${id(postId)}/reject`),
@@ -806,6 +808,7 @@ export function createApi(deps: ApiDeps) {
     setVenueNotify: (venueId: string, notify: boolean) => request<VenueBell>('PUT', `/venues/${id(venueId)}/notify`, { body: { notify } }),
     requestVenue: (body: VenueRequestBody) => request<VenueClaim>('POST', '/venues/requests', { body }),
     requestOrganization: (body: OrganizationRequestBody) => request<VenueClaim>('POST', '/organizations/requests', { body }),
+    venueEventPhotos: (venueId: string, page?: PageRequest) => request<{ items: VenueEventPhoto[]; hasMore: boolean }>('GET', `/venues/${id(venueId)}/event-photos${pageQuery(page)}`),
     venuePosts: (venueId: string, page?: PageRequest) => request<PostsPage>('GET', `/venues/${id(venueId)}/posts${pageQuery(page)}`),
     createVenuePost: (venueId: string, input: { images: string[]; caption?: string }) => request<PostView>('POST', `/me/venues/${id(venueId)}/posts`, { body: input }),
     openExternalVenue: (input: { key: string; lat: number; lng: number; number?: string }) => request<{ venueId: string }>('POST', '/venues/external', { body: input }),
@@ -993,7 +996,8 @@ export function createApi(deps: ApiDeps) {
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
-    addAlbumPhoto: (albumId: string, image: string) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image } }),
+    addAlbumPhoto: (albumId: string, image: string, isPublic = false) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, ...(isPublic ? { public: true } : {}) } }),
+    setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),
     postAlbumPhoto: (albumId: string, photoId: string, caption?: string) => request<{ id: string }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/post`, { body: caption === undefined || caption.trim() === '' ? {} : { caption } }),
     /** Baixa a foto do álbum (a rota exige o token, então não dá para usar <img src>). */

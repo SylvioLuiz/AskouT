@@ -24,7 +24,7 @@ export interface OverpassOptions {
 
 interface PhotonFeature {
   geometry?: { coordinates?: [number, number] };
-  properties?: { osm_type?: string; osm_id?: number; osm_key?: string; osm_value?: string; type?: string; name?: string; street?: string; housenumber?: string; district?: string; city?: string; state?: string };
+  properties?: { osm_type?: string; osm_id?: number; osm_key?: string; countrycode?: string; osm_value?: string; type?: string; name?: string; street?: string; housenumber?: string; district?: string; city?: string; state?: string };
 }
 
 interface OverpassElement {
@@ -175,6 +175,10 @@ function parsePhoton(features: PhotonFeature[] | undefined): ExternalPlace[] {
     const [lng, lat] = f.geometry?.coordinates ?? [];
     if (!name || name.length > 120 || !type || typeof p.osm_id !== 'number' || !Number.isInteger(p.osm_id) || p.osm_id <= 0) continue;
     if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    // O app é do Brasil: um "Bico Doce" dos Açores só enche a lista. Bairro, cidade, vilarejo e área de proteção
+    // (`place`, `boundary`) também não são lugar para combinar um encontro; endereço com número (`place=house`) fica.
+    if (p.countrycode && p.countrycode.toUpperCase() !== 'BR') continue;
+    if (p.osm_key === 'boundary' || (p.osm_key === 'place' && p.osm_value !== 'house')) continue;
     const externalId = `${type}/${p.osm_id}`;
     if (seen.has(externalId)) continue;
     seen.add(externalId);

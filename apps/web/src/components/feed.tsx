@@ -6,6 +6,7 @@ import { removeComment, replyPrefill, threadComments } from '../lib/comment-thre
 import { Carousel } from './post.tsx';
 import { PhotoViewer } from './photo-viewer.tsx';
 import { ArrowUpIcon, BellIcon, BellOffIcon, CommentIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TrashIcon, XIcon } from './icons.tsx';
+import { PhotoPrivacy } from './photo-privacy.tsx';
 import { EmojiSheet } from './emoji-sheet.tsx';
 import { ReasonSheet } from './post-actions.tsx';
 import { VenueLogo } from './venue-logo.tsx';
@@ -211,7 +212,7 @@ function asImages(post: FeedPost): PostImage[] {
   return post.images.map((i) => ({ id: i.id, kind: 'UPLOAD', path: i.path, photoAuthor: null }));
 }
 
-function FeedPostCard({ post, onChange, onGone, onComments, onApprove, onReject }: { post: FeedPost; onChange: (post: FeedPost) => void; onGone: (id: string) => void; onComments: () => void; onApprove?: () => void; onReject?: () => void }) {
+function FeedPostCard({ post, onChange, onGone, onComments, onApprove, onReject, publicAllowed = false }: { post: FeedPost; onChange: (post: FeedPost) => void; onGone: (id: string) => void; onComments: () => void; onApprove?: () => void; onReject?: () => void; publicAllowed?: boolean }) {
   const [menu, setMenu] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [reporting, setReporting] = useState(false);
@@ -228,6 +229,20 @@ function FeedPostCard({ post, onChange, onGone, onComments, onApprove, onReject 
     } catch (failure) {
       onChange({ ...post, reactions: before });
       setProblem(toApiError(failure).message);
+    }
+  }
+
+  /** Quem publicou: as fotos aparecem (ou não) também nas fotos do local. */
+  async function togglePublic() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      onChange(await api.setFeedPostPublic(post.id, post.isPublic !== true));
+      setMenu(false);
+    } catch (failure) {
+      setProblem(toApiError(failure).message);
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -314,6 +329,14 @@ function FeedPostCard({ post, onChange, onGone, onComments, onApprove, onReject 
             <Confirm danger question={t('Apagar esta publicação? As fotos, reações e comentários saem junto.')} confirmLabel={t('Apagar')} busy={busy} onCancel={() => setConfirming(false)} onConfirm={() => void remove()} />
           ) : (
             <ul className="sharelist">
+              {publicAllowed && post.mine && post.images.length > 0 && post.isPublic !== undefined ? (
+                <li>
+                  <button type="button" className="sharelist__item" disabled={busy} onClick={() => void togglePublic()}>
+                    <strong>{post.isPublic ? t('Deixar as fotos privadas') : t('Deixar as fotos públicas')}</strong>
+                    <span>{post.isPublic ? t('Saem das fotos do local e ficam só aqui, como lembrança de quem foi.') : t('Aparecem também nas fotos do local.')}</span>
+                  </button>
+                </li>
+              ) : null}
               {post.canDelete ? (
                 <li>
                   <button type="button" className="sharelist__item sharelist__item--danger" onClick={() => setConfirming(true)}>
@@ -356,11 +379,14 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
   const [kind, setKind] = useState<'POST' | 'NOTICE'>('POST');
   const [body, setBody] = useState('');
   const [photos, setPhotos] = useState<string[]>([]);
+  // Privada é o padrão: a foto é lembrança de quem foi. Pública aparece também nas fotos do local.
+  const [isPublic, setIsPublic] = useState(false);
   const [reading, setReading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const fileRef = useRef<HTMLInputElement>(null);
   const { people } = useMentionPeople(body);
+  const askPrivacy = settings.photosCanBePublic === true && kind === 'POST' && photos.length > 0;
 
   async function pick(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []).slice(0, FEED_IMAGES_MAX - photos.length);
@@ -383,7 +409,7 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
     setBusy(true);
     setMessage(undefined);
     try {
-      onCreated(await api.createFeedPost(where, targetId, { kind, ...(body.trim() ? { body: body.trim() } : {}), ...(photos.length > 0 ? { images: photos } : {}) }));
+      onCreated(await api.createFeedPost(where, targetId, { kind, ...(body.trim() ? { body: body.trim() } : {}), ...(photos.length > 0 ? { images: photos } : {}), ...(askPrivacy && isPublic ? { public: true } : {}) }));
     } catch (failure) {
       setMessage(toApiError(failure).message);
       setBusy(false);
@@ -433,6 +459,7 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
           </Button>
         ) : null}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => void pick(e)} aria-label={t('Escolher fotos do aparelho')} />
+        {askPrivacy ? <PhotoPrivacy isPublic={isPublic} onChange={setIsPublic} /> : null}
         {message ? <Notice tone="error">{message}</Notice> : null}
         <div className="feedsheet__submit">
           <Button full loading={busy} disabled={empty || length > FEED_BODY_MAX} onClick={() => publish()}>
@@ -975,8 +1002,9 @@ export function Feed({ where, targetId, intro, openPostId, openPending, onSettin
             </button>
           ) : null}
         </div>
-      ) : settings && !settings.canPost ? (
-        <p className="muted feed__note">{settings.hasModerator ? t('Só quem organiza publica aqui, mas você pode comentar e reagir.') : t('Esta página ainda não tem responsável, então o feed está fechado por enquanto.')}</p>
+      ) : settings && !settings.canPost && settings.hasModerator ? (
+        // Sem responsável não há aviso aqui: a página já diz isso mais acima, e a lista vazia já diz que não há publicações.
+        <p className="muted feed__note">{t('Só quem organiza publica aqui, mas você pode comentar e reagir.')}</p>
       ) : null}
       {notice ? <Notice tone="ok">{notice}</Notice> : null}
       {myPending.length > 0 ? (
@@ -996,7 +1024,7 @@ export function Feed({ where, targetId, intro, openPostId, openPending, onSettin
       ) : null}
       <div className="feed__list">
         {items.map((post) => (
-          <FeedPostCard key={post.id} post={post} onChange={patch} onGone={gone} onComments={() => setCommentsFor(post)} />
+          <FeedPostCard key={post.id} post={post} onChange={patch} onGone={gone} onComments={() => setCommentsFor(post)} publicAllowed={settings?.photosCanBePublic === true} />
         ))}
       </div>
       {error && items.length > 0 ? <ErrorState message={error.message} onRetry={() => void load(cursor)} /> : null}

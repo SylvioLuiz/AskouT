@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord } from '../../core/album.ts';
+import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto } from '../../core/album.ts';
 import type { AlbumRepository } from '../../core/ports.ts';
 import { isUuid } from './helpers.ts';
 
@@ -60,12 +60,12 @@ export class PrismaAlbumRepository implements AlbumRepository {
   }
 
   async addPhoto(photo: AlbumPhotoRecord): Promise<void> {
-    await this.prisma.albumPhoto.create({ data: { id: photo.id, albumId: photo.albumId, authorId: photo.authorId, mime: photo.mime, data: Buffer.from(photo.data), createdAt: photo.createdAt } });
+    await this.prisma.albumPhoto.create({ data: { id: photo.id, albumId: photo.albumId, authorId: photo.authorId, mime: photo.mime, data: Buffer.from(photo.data), isPublic: photo.isPublic === true, createdAt: photo.createdAt } });
   }
 
   async listPhotos(albumId: string): Promise<AlbumPhotoMeta[]> {
     if (!isUuid(albumId)) return [];
-    return this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, createdAt: true } });
+    return this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, isPublic: true, createdAt: true } });
   }
 
   async countPhotos(albumId: string, authorId?: string): Promise<number> {
@@ -76,7 +76,29 @@ export class PrismaAlbumRepository implements AlbumRepository {
   async findPhoto(albumId: string, photoId: string): Promise<AlbumPhotoRecord | undefined> {
     if (!isUuid(albumId) || !isUuid(photoId)) return undefined;
     const row = await this.prisma.albumPhoto.findFirst({ where: { id: photoId, albumId } });
-    return row ? { id: row.id, albumId: row.albumId, authorId: row.authorId, mime: row.mime, data: new Uint8Array(row.data), createdAt: row.createdAt } : undefined;
+    return row ? { id: row.id, albumId: row.albumId, authorId: row.authorId, mime: row.mime, data: new Uint8Array(row.data), isPublic: row.isPublic, createdAt: row.createdAt } : undefined;
+  }
+
+  async setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean> {
+    if (!isUuid(albumId) || !isUuid(photoId) || !isUuid(authorId)) return false;
+    return (await this.prisma.albumPhoto.updateMany({ where: { id: photoId, albumId, authorId }, data: { isPublic } })).count > 0;
+  }
+
+  async listPublicPhotos(refIds: string[], limit: number): Promise<PublicAlbumPhoto[]> {
+    if (refIds.length === 0 || limit <= 0) return [];
+    const rows = await this.prisma.albumPhoto.findMany({
+      where: { isPublic: true, album: { kind: 'EVENT', refId: { in: refIds } } },
+      select: { id: true, albumId: true, authorId: true, isPublic: true, createdAt: true, album: { select: { refId: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    return rows.map((r) => ({ id: r.id, albumId: r.albumId, authorId: r.authorId, isPublic: r.isPublic, createdAt: r.createdAt, refId: r.album.refId }));
+  }
+
+  async findPublicPhoto(photoId: string): Promise<AlbumPhotoRecord | undefined> {
+    if (!isUuid(photoId)) return undefined;
+    const row = await this.prisma.albumPhoto.findFirst({ where: { id: photoId, isPublic: true } });
+    return row ? { id: row.id, albumId: row.albumId, authorId: row.authorId, mime: row.mime, data: new Uint8Array(row.data), isPublic: true, createdAt: row.createdAt } : undefined;
   }
 
   async deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean> {

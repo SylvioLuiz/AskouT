@@ -110,12 +110,11 @@ function FlashContent() {
   const [listMeta, setListMeta] = useState<{ order: AvailableOrder; nearAvailable: boolean } | undefined>();
   const available = useAsync(
     () =>
-      active
-        ? api.flashAvailable(order).then((r) => {
-            setListMeta({ order: r.order, nearAvailable: r.nearAvailable });
-            return r.items;
-          })
-        : Promise.resolve([] as AvailableFriend[]),
+      // Mesmo com o seu NOW desligado dá para ver quem está livre (sem distância): ajuda a decidir se vale ligar.
+      api.flashAvailable(order).then((r) => {
+        setListMeta({ order: r.order, nearAvailable: r.nearAvailable });
+        return r.items;
+      }),
     [active, order],
   );
   function chooseOrder(next: AvailableOrder) {
@@ -351,6 +350,7 @@ function FlashContent() {
   const feedbackLine = feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null;
 
   if (!active) {
+    const offFriends = available.data ?? [];
     return (
       <section className="nowoff" aria-label={t('Ligar o NOW')}>
         {feedbackLine}
@@ -379,13 +379,34 @@ function FlashContent() {
             <h1 className="nowhead__title">
               NOW <BoltIcon filled />
             </h1>
-            <p className="nowhead__sub">{t('Livre agora? Ligue o NOW para ver quais amigos também estão e chamar para sair.')}</p>
+            <p className="nowhead__sub">{t('Livre agora? Ligue o NOW para chamar amigos que também estão livres.')}</p>
           </div>
           <button type="button" className="nowhead__how" onClick={() => setInfoOpen(true)}>
             <HelpIcon />
             {t('Como funciona?')}
           </button>
         </header>
+
+        {offFriends.length > 0 ? (
+          <section className="nowfree" aria-labelledby="livres-off-titulo">
+            <h2 id="livres-off-titulo" className="nowfree__title">
+              {t('Com NOW ligado agora ({length})', { length: offFriends.length })}
+            </h2>
+            <ul className="nowfriends">
+              {offFriends.map((f) => (
+                <li key={f.profile.userId}>
+                  <div className="nowfriend">
+                    <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
+                    <NowFace profile={f.profile} size={52} />
+                    <span className="nowfriend__name">{f.profile.username}</span>
+                    <span className="nowfriend__detail">{t('até {time}', { time: new Date(f.expiresAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) })}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <p className="muted">{t('Ligue o seu NOW para chamar quem está livre.')}</p>
+          </section>
+        ) : null}
 
         <NowRadar me={user.profile} />
 
@@ -1576,6 +1597,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   /** Com um local já combinado, a lista de lugares só abre ao tocar em "Sugerir outro lugar". */
   const [choosing, setChoosing] = useState(false);
   const [confirmSuggest, setConfirmSuggest] = useState<SuggestionItem | undefined>();
+  const [confirmStopShare, setConfirmStopShare] = useState(false);
   const [precisionBusy, setPrecisionBusy] = useState(false);
 
   async function changePrecision(approx: boolean) {
@@ -1842,9 +1864,19 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
                   : ''}
               Mantenha esta tela aberta; ao sair, o envio para.
             </p>
-            <Button variant="secondary" full onClick={share.stop}>
-              {t('Parar de compartilhar')}
-            </Button>
+            {confirmStopShare ? (
+              <Confirm
+                question={t('Parar de compartilhar sua localização? {name} deixa de ver onde você está.', { name: data.other.username })}
+                confirmLabel={t('Parar')}
+                onConfirm={() => { setConfirmStopShare(false); share.stop(); }}
+                onCancel={() => setConfirmStopShare(false)}
+                danger
+              />
+            ) : (
+              <Button variant="secondary" full onClick={() => setConfirmStopShare(true)}>
+                {t('Parar de compartilhar')}
+              </Button>
+            )}
           </>
         ) : (
           <>

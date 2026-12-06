@@ -1845,6 +1845,8 @@ model FeedPost {
   status       FeedPostStatus @default(PUBLISHED)
   /// Publicado pelo dono do rolê: a tela mostra o rolê no lugar da pessoa.
   asVenue      Boolean        @default(false)
+  /// Foto num evento de local: pública aparece também nas fotos do local. Privada (padrão) fica só no evento.
+  isPublic     Boolean        @default(false)
   createdAt    DateTime       @default(now())
   reviewedAt   DateTime?
 
@@ -1858,6 +1860,7 @@ model FeedPost {
   reports    FeedReport[]
 
   @@index([placeEventId, status, createdAt])
+  @@index([placeEventId, isPublic])
   @@index([userEventId, status, createdAt])
   @@index([venueId, status, createdAt])
   @@index([authorId])
@@ -2108,12 +2111,15 @@ model AlbumPhoto {
   authorId  String   @db.Uuid
   mime      String
   data      Bytes
+  /// Álbum de evento de local: pública aparece também nas fotos do local. Privada (padrão) fica só para quem foi.
+  isPublic  Boolean  @default(false)
   createdAt DateTime @default(now())
 
   album  Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
   author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
 
   @@index([albumId, createdAt])
+  @@index([albumId, isPublic])
   @@index([authorId])
 }
 

@@ -424,7 +424,10 @@ export class FlashService {
     return sessionView(await this.deps.flash.findActiveSession(actorId, this.deps.clock.now()));
   }
 
-  /** Amigos com Flash ligado. Para ver a lista você também precisa estar com o Flash ligado. */
+  /**
+   * Amigos com Flash ligado. Dá para ver mesmo com o seu desligado (para saber se vale ligar); aí a lista não traz
+   * distância nem ponto no mapa, porque você não está mostrando a sua região a ninguém.
+   */
   async listAvailable(actorId: string, order?: unknown): Promise<AvailableFriendView[]> {
     return (await this.listAvailableRanked(actorId, order)).items;
   }
@@ -437,8 +440,8 @@ export class FlashService {
   async listAvailableRanked(actorId: string, order?: unknown): Promise<{ items: AvailableFriendView[]; order: AvailableOrder; nearAvailable: boolean }> {
     const { flash, follows, users, clock } = this.deps;
     const now = clock.now();
-    const mine = await this.requireActive(actorId, now);
-    const myArea = mine.area ?? null;
+    const mine = await flash.findActiveSession(actorId, now);
+    const myArea = mine?.area ?? null;
     const chosen: AvailableOrder = order === 'interaction' || order === 'near' ? order : myArea ? 'near' : 'interaction';
     const effective: AvailableOrder = chosen === 'near' && !myArea ? 'interaction' : chosen;
 
@@ -458,7 +461,7 @@ export class FlashService {
         expiresAt: s.expiresAt.toISOString(),
         invite: invite ? { id: invite.id, direction: this.directionOf(invite, actorId) } : null,
         approx: myArea && s.area ? approxTrip(distanceMeters(myArea, s.area)) : null,
-        point: s.area ? { lat: Math.round(s.area.lat * APPROX_GRID) / APPROX_GRID, lng: Math.round(s.area.lng * APPROX_GRID) / APPROX_GRID } : null,
+        point: mine && s.area ? { lat: Math.round(s.area.lat * APPROX_GRID) / APPROX_GRID, lng: Math.round(s.area.lng * APPROX_GRID) / APPROX_GRID } : null,
       });
     }
     const areas = new Map(sessions.map((s) => [s.userId, s.area ?? null] as const));
@@ -698,7 +701,7 @@ export class FlashService {
       body,
       url: `/now/encontro/${invite.id}`,
       tag: arrivalTag(invite.id, sharerId),
-      live: { state: estimate.arrived ? 'arrived' : 'moving', progress: step.progress, quiet: (!step.first || retarget) && !estimate.arrived, untilMs: invite.expiresAt.getTime() },
+      live: { state: estimate.arrived ? 'arrived' : 'moving', progress: step.progress, quiet: (!step.first || retarget) && !estimate.arrived, untilMs: arrivalUntil(invite, estimate.arrived, now) },
       who: { name: who, ...(profile?.avatarUrl ? { image: profile.avatarUrl } : {}) },
     });
     await this.pushOwnArrival(invite, sharerId, otherId, estimate, now, retarget).catch(() => undefined);
@@ -729,7 +732,7 @@ export class FlashService {
       url: `/now/encontro/${invite.id}`,
       tag,
       // Só a chegada toca: a pessoa sabe que saiu, não precisa de som no começo.
-      live: { state: estimate.arrived ? 'arrived' : 'moving', progress: step.progress, quiet: !estimate.arrived || retarget, untilMs: invite.expiresAt.getTime() },
+      live: { state: estimate.arrived ? 'arrived' : 'moving', progress: step.progress, quiet: !estimate.arrived || retarget, untilMs: arrivalUntil(invite, estimate.arrived, now) },
       who: { name: place },
       iphoneOnly: true,
     });
@@ -1118,4 +1121,13 @@ export class FlashService {
       expiresAt: invite.expiresAt.toISOString(),
     };
   }
+}
+
+/** Depois do "chegou", o aviso fica na tela só este tempo (como o "pedido entregue" dos apps de entrega). */
+export const ARRIVED_LINGER_MS = 10 * 60_000;
+
+/** Até quando o aviso da chegada vale: o fim do encontro, ou 10 minutos depois do "chegou" (o que vier antes). */
+function arrivalUntil(invite: FlashInviteRecord, arrived: boolean, now: Date): number {
+  const end = invite.expiresAt.getTime();
+  return arrived ? Math.min(end, now.getTime() + ARRIVED_LINGER_MS) : end;
 }

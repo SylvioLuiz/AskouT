@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { EndGlow } from '../components/end-glow.tsx';
 import { CameraIcon, ChevronDownIcon, LockIcon, MoreIcon, ShareIcon } from '../components/icons.tsx';
 import { ProfileBadges } from '../components/profile-badges.tsx';
 import { StoryViewer } from '../components/event-story.tsx';
@@ -476,6 +477,7 @@ export function ConnectionsScreen({ username, direction }: { username: string; d
 
   return (
     <>
+      <EndGlow />
       <PageHead title={title} back={back} subtitle={`@${username}`} />
       <div className="segtabs segtabs--fill" role="tablist" aria-label={title}>
         <button type="button" role="tab" aria-selected={tab === 'people'} className="segtabs__tab" onClick={() => setTab('people')}>

@@ -206,6 +206,11 @@ export class StoredNotifier implements Notifier {
     void job.finally(() => this.inFlight.delete(job));
   }
 
+  /** Chegadas cuja Live Activity já foi encerrada no "chegou" (e sai sozinha da tela em 10 min). */
+  private readonly arrivedEnded = new Set<string>();
+  /** Live Activities abertas já com "chegou", esperando o iPhone registrar o token para serem encerradas. */
+  private readonly arrivedStarts = new Map<string, { state: { title: string; body: string; progress: number; arrived: boolean }; untilMs: number }>();
+
   /** Live Activities abertas (ou pedidas) por pessoa e chegada, enquanto o app ainda não registrou a atividade. */
   private readonly activityStarts = new Map<string, number>();
 
@@ -251,7 +256,8 @@ export class StoredNotifier implements Notifier {
         ...(sound !== 'padrao' ? { sound } : {}),
         ...extra,
         staleAtMs: live.untilMs,
-        ...(event === 'end' ? { dismissAtMs: Math.min(live.untilMs, nowMs + 60_000) } : {}),
+        // "Chegou": a atividade acaba já, mas fica na tela até `untilMs` (10 min). "Parou": sai em até 1 minuto.
+        ...(event === 'end' ? { dismissAtMs: live.state === 'arrived' ? live.untilMs : Math.min(live.untilMs, nowMs + 60_000) } : {}),
       });
       if (result === 'GONE' || (event === 'end' && sub.endpoint.startsWith(LIVE_ACTIVITY_PREFIX))) await pushSubscriptions.remove(sub.endpoint);
       return result;
@@ -259,11 +265,15 @@ export class StoredNotifier implements Notifier {
 
     const activities = all.filter((s) => s.endpoint.startsWith(LIVE_ACTIVITY_PREFIX) && s.auth === input.tag);
     if (activities.length > 0) {
-      const event = live.state === 'stopped' ? 'end' : 'update';
+      const event = live.state === 'stopped' || live.state === 'arrived' ? 'end' : 'update';
       await Promise.all(activities.map((sub) => send(sub, event)));
       if (event === 'end') this.activityStarts.delete(key);
+      if (live.state === 'arrived') this.arrivedEnded.add(key);
       return 'activity';
     }
+    // Já chegou e a atividade foi encerrada com o "chegou": o "parou" do fim do encontro não manda mais nada.
+    if (live.state === 'stopped' && this.arrivedEnded.delete(key)) return 'activity';
+    this.arrivedEnded.delete(key);
     const starters = all.filter((s) => s.endpoint.startsWith(LIVE_START_PREFIX));
     if (starters.length === 0) return 'none';
     if (live.state === 'stopped') {
@@ -277,7 +287,25 @@ export class StoredNotifier implements Notifier {
     const results = await Promise.all(starters.map((sub) => send(sub, 'start', { attributes })));
     if (!results.includes('SENT')) return 'none';
     this.activityStarts.set(key, nowMs);
+    // Abriu já com "chegou": quando o iPhone registrar o token dela, ela é encerrada e sai da tela em `untilMs` (10 min).
+    if (live.state === 'arrived') this.arrivedStarts.set(key, { state, untilMs: live.untilMs });
+    else this.arrivedStarts.delete(key);
     return 'activity';
+  }
+
+  /**
+   * O iPhone registrou o token de uma Live Activity que abriu já com "chegou": encerra agora, e ela sai da tela 10
+   * minutos depois da chegada. Devolve `true` quando era o caso (aí o token não precisa ser guardado).
+   */
+  async endArrivedActivity(userId: string, tag: string, token: string): Promise<boolean> {
+    const key = `${userId}|${tag}`;
+    const arrived = this.arrivedStarts.get(key);
+    if (!arrived || !this.deps.push.liveActivity) return false;
+    this.arrivedStarts.delete(key);
+    this.activityStarts.delete(key);
+    this.arrivedEnded.add(key);
+    await this.deps.push.liveActivity({ token, event: 'end', state: arrived.state, staleAtMs: arrived.untilMs, dismissAtMs: arrived.untilMs });
+    return true;
   }
 
   /** Espera os envios em andamento (usado nos testes e no desligamento). */
@@ -324,9 +352,12 @@ const DIRECT_ACTOR_KEYS = new Set(['follow-request', 'follow-new', 'follow-accep
 
 export class NotificationService {
   private readonly deps: NotifierDeps & ActorLookupDeps;
+  /** Quem manda as chegadas: sabe quais Live Activities abriram já com "chegou" e precisam ser encerradas. */
+  private readonly notifier: StoredNotifier | undefined;
 
-  constructor(deps: NotifierDeps & ActorLookupDeps) {
+  constructor(deps: NotifierDeps & ActorLookupDeps, notifier?: StoredNotifier) {
     this.deps = deps;
+    this.notifier = notifier;
   }
 
   /**
@@ -556,6 +587,7 @@ export class NotificationService {
     if (typeof activityToken !== 'string' || !NATIVE_TOKEN.test(activityToken)) throw validationError('Token inválido', { token: 'Token inválido' });
     const user = await this.deps.users.findById(claims.userId);
     if (!user || user.status === 'SUSPENDED') throw unauthorized('Registro inválido');
+    if (await this.notifier?.endArrivedActivity(claims.userId, claims.tag, activityToken.toLowerCase())) return { ok: true };
     await this.deps.pushSubscriptions.upsert({ userId: claims.userId, endpoint: LIVE_ACTIVITY_PREFIX + activityToken.toLowerCase(), p256dh: 'apnsla', auth: claims.tag, createdAt: this.deps.clock.now(), replyable: false });
     return { ok: true };
   }

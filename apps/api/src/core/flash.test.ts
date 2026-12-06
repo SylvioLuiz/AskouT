@@ -80,7 +80,7 @@ test('turnOn: só um NOW por vez; depois de desligar ou expirar liga de novo', a
   assert.equal((await w.core.flash.status(ana!)).active, true);
 });
 
-test('listAvailable: exige NOW ligado e só mostra amigos com NOW ligado', async () => {
+test('listAvailable: só mostra amigos com NOW ligado, mesmo com o seu desligado', async () => {
   const { w, ana, bia, caio } = await pair();
   await w.core.flash.turnOn(caio, { hours: 1 }); // caio liga, mas não é amigo de ana
   const list = await w.core.flash.listAvailable(ana);
@@ -90,7 +90,11 @@ test('listAvailable: exige NOW ligado e só mostra amigos com NOW ligado', async
   assert.ok(!JSON.stringify(list).match(/lat|lng|position/i), 'a lista nunca traz localização');
 
   await w.core.flash.turnOff(ana);
-  await rejectsWith(w.core.flash.listAvailable(ana), 'FORBIDDEN'); // sem Flash, sem lista
+  // Sem o seu NOW ligado, ainda vê quem está livre, mas sem distância nem ponto no mapa.
+  const off = await w.core.flash.listAvailable(ana);
+  assert.deepEqual(off.map((i) => i.profile.username), ['bia']);
+  assert.equal(off[0]!.approx, null);
+  assert.equal(off[0]!.point, null);
   void bia;
 });
 

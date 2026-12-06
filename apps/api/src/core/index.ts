@@ -14,6 +14,7 @@ import { SchedulingService } from './scheduling-service.ts';
 import { ProfileEventService } from './profile-event-service.ts';
 import { PostService } from './post-service.ts';
 import { AlbumService } from './album-service.ts';
+import { VenueEventPhotosService } from './venue-event-photos.ts';
 import { VenueStoryService } from './venue-story-service.ts';
 import { EventPageService } from './event-page-service.ts';
 import { FeedService } from './feed-service.ts';
@@ -64,7 +65,7 @@ export type CoreInput = Omit<CoreDeps, 'notifier'> & {
 
 export function createCore(input: CoreInput) {
   const notifier = new StoredNotifier(input);
-  const notifications = new NotificationService(input);
+  const notifications = new NotificationService(input, notifier);
   const deps: CoreDeps = { ...input, notifier };
   const flash = new FlashService(deps);
   const referrals = new ReferralService(deps);
@@ -130,6 +131,7 @@ export function createCore(input: CoreInput) {
     eventExtras: new EventExtrasCatalog(deps),
     tastes: new TastesCatalog(deps),
     albums: new AlbumService(deps, posts, eventPages),
+    venueEventPhotos: new VenueEventPhotosService(deps),
     venueStories,
     dwell: new DwellService(deps),
     activity: new ActivityService(deps),

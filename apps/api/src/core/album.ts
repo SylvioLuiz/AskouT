@@ -23,10 +23,17 @@ export interface AlbumPhotoRecord {
   authorId: string;
   mime: string;
   data: Uint8Array;
+  /** Aparece também nas fotos do local (só em álbum de evento de local). Sem o campo: privada. */
+  isPublic?: boolean;
   createdAt: Date;
 }
 
 export type AlbumPhotoMeta = Omit<AlbumPhotoRecord, 'data' | 'mime'>;
+
+/** Foto pública de um álbum de evento, com o evento (`refId`) a que o álbum pertence. */
+export interface PublicAlbumPhoto extends AlbumPhotoMeta {
+  refId: string;
+}
 
 export function eventRefId(ref: EventRef): string {
   return `${ref.source}:${ref.id}`;

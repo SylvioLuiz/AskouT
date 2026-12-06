@@ -349,3 +349,52 @@ test('quem mostra a chegada vê a própria no iPhone (o Android já tem o aviso 
   await w.core.flushNotifications();
   assert.equal(toAna().length, before);
 });
+
+test('chegou: o aviso some 10 min depois (Live Activity encerrada no "chegou"; até no Android)', async () => {
+  const { w, ana, bia, inviteId } = await matched();
+  w.push.liveActivities = true;
+  await w.pushSubscriptions.upsert({ userId: bia, endpoint: 'fcm:android-da-bia', p256dh: '', auth: '', createdAt: w.clock.now() });
+  await w.core.notifications.subscribe(bia, { endpoint: `apnsls:${'cd'.repeat(32)}`, keys: {} });
+  await w.core.flash.shareLocation(bia, inviteId, HERE);
+  await w.core.flash.shareLocation(ana, inviteId, north(1500));
+  await w.core.flash.setArrival(ana, inviteId, true);
+  await w.core.flushNotifications();
+  const registration = w.push.activities[0]!.attributes!.registration;
+  await w.core.notifications.registerLiveActivity(registration, 'ef'.repeat(32));
+
+  w.clock.tick(ARRIVAL_MIN_INTERVAL_MS + 1);
+  const arrivedAt = w.clock.now().getTime();
+  await w.core.flash.shareLocation(ana, inviteId, north(30));
+  await w.core.flushNotifications();
+  const end = w.push.activities.at(-1)!;
+  assert.equal(end.event, 'end', 'a atividade acaba no "chegou"');
+  assert.equal(end.state.arrived, true);
+  assert.equal(end.dismissAtMs, arrivedAt + 10 * 60_000, 'e sai da tela 10 min depois');
+  const android = liveSent(w).filter((s) => s.subscription.endpoint.startsWith('fcm:') && s.message.live?.state === 'arrived');
+  assert.equal(android.length, 1);
+  assert.equal(android[0]!.message.live!.untilMs, arrivedAt + 10 * 60_000, 'o Android também tira o aviso em 10 min');
+
+  // O fim do encontro depois disso não manda mais nada para o iPhone.
+  const before = w.push.activities.length;
+  await w.core.flash.setArrival(ana, inviteId, false);
+  await w.core.flushNotifications();
+  assert.equal(w.push.activities.length, before);
+});
+
+test('chegou com a atividade fechada: abre já com "chegou" e é encerrada assim que o iPhone registra', async () => {
+  const { w, ana, bia, inviteId } = await matched();
+  w.push.liveActivities = true;
+  await w.core.notifications.subscribe(bia, { endpoint: `apnsls:${'cd'.repeat(32)}`, keys: {} });
+  await w.core.flash.shareLocation(bia, inviteId, HERE);
+  await w.core.flash.shareLocation(ana, inviteId, north(30));
+  await w.core.flash.setArrival(ana, inviteId, true);
+  await w.core.flushNotifications();
+  const start = w.push.activities[0]!;
+  assert.equal(start.event, 'start');
+  assert.equal(start.state.arrived, true);
+  await w.core.notifications.registerLiveActivity(start.attributes!.registration, 'ef'.repeat(32));
+  const end = w.push.activities[1]!;
+  assert.equal(end.event, 'end');
+  assert.equal(end.token, 'ef'.repeat(32));
+  assert.equal(end.dismissAtMs, start.staleAtMs);
+});

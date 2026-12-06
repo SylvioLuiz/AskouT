@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, StreamableFile } from '@nestjs/common';
 import type { Core } from '../../core/index.ts';
 import type { PostView } from '../../core/post-service.ts';
 import type { Actor } from '../../core/types.ts';
@@ -28,7 +28,14 @@ export class AlbumsController {
   /** `{image: dataUrl}`: foto já reduzida pelo app (até 100 KB). */
   @Post(':id/photos')
   add(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
-    return this.core.albums.addPhoto(actor.userId, id, asBody(body).image);
+    const b = asBody(body);
+    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public);
+  }
+
+  /** `{public: boolean}`: quem enviou decide se a foto aparece também nas fotos do local. */
+  @Put(':id/photos/:photoId/public')
+  setPublic(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
+    return this.core.albums.setPhotoPublic(actor.userId, id, photoId, asBody(body).public);
   }
 
   /** Bytes da foto. O app busca com o token e mostra como imagem local; nada de cache compartilhado. */
