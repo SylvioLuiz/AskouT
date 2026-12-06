@@ -11,3 +11,10 @@ test('matchRoute: reconhece páginas, ignora barra final e cai no painel', () =>
   assert.equal(matchRoute('/convites'), '/convites');
   assert.equal(matchRoute('/nada'), '/');
 });
+
+test('menu: toda rota aparece exatamente uma vez (solta no topo ou em um grupo)', async () => {
+  const { ROUTES, MENU_TOP, MENU_GROUPS } = await import('./routes.ts');
+  const inMenu = [...MENU_TOP, ...MENU_GROUPS.flatMap((g) => g.items)];
+  assert.deepEqual([...inMenu].sort(), ROUTES.map((r) => r.path).sort());
+  assert.equal(new Set(MENU_GROUPS.map((g) => g.id)).size, MENU_GROUPS.length);
+});
