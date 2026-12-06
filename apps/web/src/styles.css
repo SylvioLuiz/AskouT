@@ -4611,6 +4611,10 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .evmap__seg { display: flex; padding: 3px; border-radius: 22px; background: var(--evmap-float); box-shadow: 0 2px 10px rgba(0,0,0,.25); }
 .evmap__seg button { min-height: 38px; padding: 0 14px; border: 0; border-radius: 19px; background: transparent; color: var(--evmap-float-muted); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
 .evmap__seg button.is-on { background: var(--brand-grad, var(--brand, rgb(58 54 245))); color: rgb(26 11 46); }
+/* "Só com evento": deixa no mapa só os locais com evento agora ou nos próximos 30 dias. */
+.evmap__filter { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: var(--evmap-float); color: var(--evmap-float-muted); box-shadow: 0 2px 10px rgba(0,0,0,.25); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.evmap__filter .icon { width: 16px; height: 16px; }
+.evmap__filter.is-on { background: var(--brand-grad, var(--brand, rgb(58 54 245))); color: rgb(26 11 46); }
 .evpin--place { --pin: var(--brand); }
 .evpin--event { --pin: var(--now-peach); }
 .evpin--loose { --pin: var(--now-blue); }

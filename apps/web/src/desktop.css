@@ -36,7 +36,7 @@
 
   /* Explorar: coluna larga, filtros quebram linha em vez de rolar de lado. */
   /* Listas de eventos (Explorar, Home de quem não entrou): bem mais largas que a coluna padrão. */
-  .content:has(> .explore), .content:has(.evgrid) { max-width: 1440px; }
+  .content:has(> .explore), .content:has(> .ptr > .explore), .content:has(.evgrid) { max-width: 1440px; }
   .explore__sticky { margin: 0 -32px 4px; padding: 8px 32px 4px; }
   .explore .viewtabs { max-width: 300px; }
   .content .visitorcta { max-width: 640px; margin-inline: auto; }

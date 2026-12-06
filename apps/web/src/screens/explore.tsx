@@ -19,6 +19,8 @@ import type { ThemeId } from '../lib/themes.ts';
 import { useThemes } from '../lib/use-themes.ts';
 import { isLiveNow, liveFirst } from '../lib/live-events.ts';
 import { LiveTag } from '../components/live-tag.tsx';
+import { EndGlow } from '../components/end-glow.tsx';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { useAsync, useDebounced, useTitle } from '../hooks.ts';
 import { formatRating, formatWhen, } from '../lib/chat.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -551,6 +553,14 @@ export function ExploreScreen() {
 
   return (
     <>
+    <EndGlow />
+    {/* Puxar para baixo no topo busca a lista de novo (com os mesmos filtros). */}
+    <PullRefresh
+      onRefresh={async () => {
+        result.reload();
+        await new Promise((resolve) => setTimeout(resolve, 700));
+      }}
+    >
     {/* No celular é transparente (display: contents); no computador vira a coluna larga do Explorar. */}
     <div className="explore">
       {/* Sem título visível: a aba do rodapé já diz que é o Explorar. */}
@@ -834,6 +844,7 @@ export function ExploreScreen() {
         </Sheet>
       ) : null}
     </div>
+    </PullRefresh>
     </>
   );
 }
