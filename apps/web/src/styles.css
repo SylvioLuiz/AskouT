@@ -8222,11 +8222,14 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .arrivalpill__icon svg, .seerow__icon svg { width: 18px; height: 18px; }
 .arrivalpill__text { display: grid; flex: 1; min-width: 0; font-size: 0.875rem; }
 .arrivalpill__text > span { font-size: 0.8125rem; color: var(--muted); }
-.arrivalpill--on { background: var(--brand); border-color: var(--brand); color: var(--brand-ink); }
-.arrivalpill--on .arrivalpill__icon, .arrivalpill--on .arrivalpill__text > span { color: var(--brand-ink); }
-.arrivalpill--on .switch[aria-checked='true'] { background: var(--brand-ink); }
-.arrivalpill--on .switch__thumb { background: var(--brand); }
-.arrivalpill--on .linkbtn { color: var(--brand-ink); }
+/* Claro: rosa profundo com texto branco (o rosa vivo com texto escuro some no fundo claro). Escuro: rosa vivo com texto escuro. */
+.arrivalpill--on { --ap-fill: var(--brand-text); --ap-ink: #fff; background: var(--ap-fill); border-color: var(--ap-fill); color: var(--ap-ink); }
+:root[data-theme='dark'] .arrivalpill--on { --ap-fill: var(--brand); --ap-ink: var(--brand-ink); }
+@media (prefers-color-scheme: dark) { :root:not([data-theme='light']) .arrivalpill--on { --ap-fill: var(--brand); --ap-ink: var(--brand-ink); } }
+.arrivalpill--on .arrivalpill__icon, .arrivalpill--on .arrivalpill__text > span { color: var(--ap-ink); }
+.arrivalpill--on .switch[aria-checked='true'] { background: var(--ap-ink); }
+.arrivalpill--on .switch__thumb { background: var(--ap-fill); }
+.arrivalpill--on .linkbtn { color: var(--ap-ink); }
 .switch--small { width: 44px; height: 26px; }
 .switch--small .switch__thumb { width: 20px; height: 20px; }
 .switch--small[aria-checked='true'] .switch__thumb { transform: translateX(18px); }
