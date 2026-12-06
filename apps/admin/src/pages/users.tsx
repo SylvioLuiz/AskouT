@@ -8,6 +8,7 @@ import { useSort } from '../sort.ts';
 import type { ActionSpec } from '../ui.tsx';
 import { UserActivityDialog, reactivateAction, suspendAction } from './user-dialogs.tsx';
 import { useOpenRecord, useReloadOnChange } from '../record.tsx';
+import { PreservedAccountsDialog } from './judicial.tsx';
 
 type UserSort = 'username' | 'email' | 'status' | 'posts' | 'birthDate' | 'createdAt';
 
@@ -17,6 +18,7 @@ export function UsersPage() {
   const [offset, setOffset] = useState(0);
   const [action, setAction] = useState<ActionSpec>();
   const [watching, setWatching] = useState<UserRow>();
+  const [preserved, setPreserved] = useState(false);
   const q = useDebounced(text.trim());
   const { sort, toggle } = useSort<UserSort>();
   const onSort = (column: UserSort, first: 'asc' | 'desc') => {
@@ -61,6 +63,9 @@ export function UsersPage() {
           <option value="SUSPENDED">Suspensas</option>
           <option value="DELETION_REQUESTED">Exclusão pedida</option>
         </select>
+        <button type="button" className="btn" onClick={() => setPreserved(true)} title="Contas apagadas que ficaram guardadas pela retenção legal">
+          Contas preservadas
+        </button>
       </PageHead>
       <Loadable state={list} empty="Ninguém encontrado." isEmpty={(d) => d.items.length === 0}>
         {(page) => (
@@ -138,6 +143,7 @@ export function UsersPage() {
         )}
       </Loadable>
       {action ? <ActionDialog spec={action} onClose={() => setAction(undefined)} onDone={list.reload} /> : null}
+      {preserved ? <PreservedAccountsDialog onClose={() => setPreserved(false)} /> : null}
       {watching ? <UserActivityDialog user={watching} onClose={() => setWatching(undefined)} /> : null}
     </>
   );

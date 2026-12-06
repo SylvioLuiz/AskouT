@@ -41,6 +41,7 @@ import { ProfilesController, AvatarController } from './controllers/profiles.con
 import { PlacesController } from './controllers/places.controller.ts';
 import { coreProvider, googleProvider, placePhotosProvider } from './core.provider.ts';
 import { FlashPurge } from './flash-purge.ts';
+import { AccessLogPurge } from './access-log-purge.ts';
 import { EventReminders } from './event-reminders.ts';
 import { AdminPushJob } from './admin-push-job.ts';
 import { AlbumJobs } from './album-jobs.ts';
@@ -68,6 +69,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
     hunterBridgeProvider,
     PrismaShutdown,
     FlashPurge,
+    AccessLogPurge,
     PollDeadlines,
     EventReminders,
     AdminPushJob,
