@@ -9,10 +9,34 @@ import { t } from '../lib/i18n/index.ts';
 import { useIsVisitor } from '../auth.tsx';
 import { askLogin } from './visitor.tsx';
 
+/** Termina em outro dia do calendário (e passa de 12 h: festa das 22h às 4h segue com um dia só). */
+function isMultiDay(startsAt: string, endsAt: string): boolean {
+  const a = new Date(startsAt);
+  const b = new Date(endsAt);
+  if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return false;
+  const otherDay = a.getFullYear() !== b.getFullYear() || a.getMonth() !== b.getMonth() || a.getDate() !== b.getDate();
+  return otherDay && b.getTime() - a.getTime() > 12 * 3_600_000;
+}
+
 /** Selo com o dia do evento ("SÁB 25 OUT"), em vidro sobre a foto. */
-export function DateBadge({ startsAt, mini = false }: { startsAt: string; mini?: boolean }) {
+export function DateBadge({ startsAt, endsAt = null, mini = false }: { startsAt: string; endsAt?: string | null; mini?: boolean }) {
   const tile = dateTile(startsAt);
   if (!tile) return null;
+  // Começa num dia e termina em outro: o selo se divide em dois, início | fim ("SÁB 25 OUT | DOM 26 OUT").
+  const end = endsAt && isMultiDay(startsAt, endsAt) ? dateTile(endsAt) : null;
+  if (end) {
+    return (
+      <div className={`poster__date poster__date--range${mini ? ' poster__date--mini' : ''}`} aria-hidden="true">
+        {[tile, end].map((part, i) => (
+          <span className="poster__date-part" key={i}>
+            <span className="poster__date-w">{part.weekday}</span>
+            <span className="poster__date-d">{part.day}</span>
+            <span className="poster__date-m">{part.month}</span>
+          </span>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className={`poster__date${mini ? ' poster__date--mini' : ''}`} aria-hidden="true">
       <span className="poster__date-w">{tile.weekday}</span>
@@ -102,7 +126,7 @@ export function PosterEvent({
       <div className="poster__scrim" aria-hidden="true" />
       {/* O cartaz inteiro abre o evento; o título continua sendo o link para teclado e leitor de tela. */}
       <Link to={`/eventos/${encodeURIComponent(eventId)}`} className="poster__hit" tabIndex={-1} aria-hidden="true">{null}</Link>
-      {startsAt ? <DateBadge startsAt={startsAt} /> : null}
+      {startsAt ? <DateBadge startsAt={startsAt} endsAt={endsAt} /> : null}
       {tags ? <div className="poster__tags">{tags}</div> : null}
       <div className="poster__info">
         <div className="poster__meta">

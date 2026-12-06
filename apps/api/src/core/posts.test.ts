@@ -121,9 +121,11 @@ test('apagar: só o autor; some do perfil e do feed e a foto deixa de existir', 
   await rejectsWith(w.core.posts.get(ana, 'nao-existe'), 'NOT_FOUND');
 });
 
-test('marcar amigos: só amigos, fica pendente, avisa e só entra no feed e no perfil depois de aceitar', async () => {
+test('marcar amigos: privado só amigos, fica pendente, avisa e só entra no feed e no perfil depois de aceitar', async () => {
   const { w, ana, bia, caio } = await setup();
+  await w.core.profiles.setPrivacy(caio, true);
   await rejectsWith(w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], tagUserIds: [caio] }), 'VALIDATION');
+  await w.core.profiles.setPrivacy(caio, false);
   await rejectsWith(w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], tagUserIds: 'bia' }), 'VALIDATION');
   const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', caption: 'Com a Bia', images: [JPEG()], tagUserIds: [bia, bia, ana] });
   assert.deepEqual(post.tags.map((t) => [t.user.username, t.status]), [['bia', 'PENDING']], 'duplicado e a própria pessoa são ignorados');
@@ -147,6 +149,28 @@ test('marcar amigos: só amigos, fica pendente, avisa e só entra no feed e no p
   assert.deepEqual((await w.core.posts.get(ana, post.id)).tags, []);
   await rejectsWith(w.core.posts.respondTag(caio, post.id, 'accept'), 'NOT_FOUND');
   await rejectsWith(w.core.posts.respondTag(bia, post.id, 'talvez'), 'VALIDATION');
+});
+
+test('marcação: perfil público pode ser marcado por quem não é amigo (pendente); marcação automática entra aceita', async () => {
+  const { w, ana, bia, caio } = await setup();
+  // Caio (público, não é amigo da Ana): a marcação vai, mas pede aprovação.
+  const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], tagUserIds: [caio] });
+  assert.equal((await w.core.posts.get(caio, post.id)).myTag, 'PENDING');
+  // Bia liga a marcação automática: entra aceita, sem pedir.
+  assert.deepEqual(await w.core.posts.setTagSettings(bia, { autoTags: true }), { autoTags: true, isPrivate: false });
+  const auto = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], tagUserIds: [bia] });
+  assert.equal((await w.core.posts.get(bia, auto.id)).myTag, 'ACCEPTED');
+  assert.equal((await w.core.posts.pendingTags(bia)).items.length, 0);
+  await rejectsWith(w.core.posts.setTagSettings(bia, { autoTags: 'sim' }), 'VALIDATION');
+});
+
+test('evento: aceitar a marcação confirma presença, como aceitar o convite', async () => {
+  const { w, ana, bia } = await setup();
+  const start = new Date(w.clock.now().getTime() + 24 * 3_600_000).toISOString();
+  const ev = await w.core.posts.create(ana, { images: [JPEG()], placeName: 'Bar do Zé', event: { title: 'Pagode', startsAt: start }, tagUserIds: [bia] });
+  assert.equal(await w.eventRoom.isGoing({ source: 'USER', id: ev.id }, bia), false);
+  await w.core.posts.respondTag(bia, ev.id, 'accept');
+  assert.equal(await w.eventRoom.isGoing({ source: 'USER', id: ev.id }, bia), true);
 });
 
 test('post marcado de autor que o visitante não pode ver não aparece no perfil do marcado', async () => {

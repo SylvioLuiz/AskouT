@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Button, EmptyState, ErrorState, Loading } from './ui.tsx';
+import { Button, EmptyState, ErrorState, Loading, Notice } from './ui.tsx';
 import { api } from '../client.ts';
+import { useAsync } from '../hooks.ts';
 import { formatWhen } from '../lib/chat.ts';
 import { toApiError } from '../lib/errors.ts';
 import type { ApiError } from '../lib/errors.ts';
@@ -31,12 +32,13 @@ export function OriginTag({ origin }: { origin?: EventOrigin }) {
 }
 
 /** Cartão de um evento em que a pessoa confirmou presença. `action` é a opção da dona (tirar ou mostrar no perfil), que aparece ao segurar o cartão. */
-export function GoingTile({ event, action, note }: { event: Pick<AttendedEvent, 'id' | 'title' | 'kind' | 'startsAt' | 'endsAt' | 'imageUrl'> & Partial<Pick<AttendedEvent, 'origin' | 'private'>>; note?: string; action?: { label: string; aria: string; busy: boolean; run: () => void } }) {
+export function GoingTile({ event, action, note, badge, past = false }: { event: Pick<AttendedEvent, 'id' | 'title' | 'kind' | 'startsAt' | 'endsAt' | 'imageUrl'> & Partial<Pick<AttendedEvent, 'origin' | 'private'>>; note?: string; /** Destaque rosa no canto: "É hoje", "Rolando agora". */ badge?: string; /** Já aconteceu: cartão apagado. */ past?: boolean; action?: { label: string; aria: string; busy: boolean; run: () => void } }) {
   const [failed, setFailed] = useState(false);
   const image = failed ? null : safeImage(event.imageUrl);
   const menu = useTileMenu(action !== undefined);
   return (
-    <li className={`ptile${action ? ' ptile--press' : ''}`}>
+    <li className={`ptile${action ? ' ptile--press' : ''}${past ? ' ptile--past' : ''}`}>
+      {badge ? <span className="ptile__badge">{badge}</span> : null}
       <Link {...menu.press} to={`/eventos/${encodeURIComponent(event.id)}`} className={`ptile__link evcover--${event.kind.toLowerCase()}${image ? '' : ' ptile__link--plain'}`}>
         {image ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <span className="ptile__kind" aria-hidden="true">{kindLabel(event.kind)}</span>}
         <span className="ptile__info">
@@ -120,6 +122,7 @@ export function AttendedEvents({ username }: { username: string }) {
       <>
         {intro}
         <EmptyState title={t('Nenhum evento aqui')}>{t('Ao tocar em Eu vou, escolha Só para mim para o evento ficar nesta aba.')}</EmptyState>
+        <MissedEvents />
       </>
     );
   }
@@ -147,6 +150,47 @@ export function AttendedEvents({ username }: { username: string }) {
           </Button>
         </div>
       ) : null}
+      <MissedEvents />
     </>
+  );
+}
+
+/** Eventos em que você disse "Não fui" (só você vê): segure para voltar para "Eu fui". */
+function MissedEvents() {
+  const missed = useAsync(() => api.myMissedEvents(), []);
+  const [busyId, setBusyId] = useState<string | undefined>();
+  const [error, setError] = useState<ApiError | undefined>();
+  const items = missed.data?.items ?? [];
+  if (items.length === 0) return null;
+
+  async function went(event: AttendedEvent) {
+    setBusyId(event.id);
+    setError(undefined);
+    try {
+      await api.eventAttended(event.id, true);
+      if (missed.data) missed.setData({ items: missed.data.items.filter((x) => x.id !== event.id) });
+    } catch (failure) {
+      setError(toApiError(failure));
+    } finally {
+      setBusyId(undefined);
+    }
+  }
+
+  const tiles = items.map((event) => (
+    <GoingTile key={event.id} event={event} past action={{ label: t('Eu fui'), aria: t('Marcar que foi em {title}', { title: event.title }), busy: busyId === event.id, run: () => void went(event) }} />
+  ));
+  return (
+    <section className="vpast" aria-label={t('Não fui')}>
+      <h2 className="vpast__title">{t('Não fui')}</h2>
+      <p className="muted">{t('Só você vê. Segure um evento para mudar para Eu fui.')}</p>
+      {error ? <Notice tone="error">{error.message}</Notice> : null}
+      <div className="pgrid">
+        {[tiles.filter((_, i) => i % 2 === 0), tiles.filter((_, i) => i % 2 === 1)].map((column, index) => (
+          <ul className="pgrid__col" key={index}>
+            {column}
+          </ul>
+        ))}
+      </div>
+    </section>
   );
 }

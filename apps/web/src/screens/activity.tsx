@@ -146,7 +146,7 @@ export function ActivityScreen() {
     try {
       await api.respondTag(postId, action);
       if (tagReqs.data) tagReqs.setData({ ...tagReqs.data, items: tagReqs.data.items.filter((p) => p.id !== postId) });
-      setMessage({ tone: 'ok', text: action === 'accept' ? t('Marcação aceita. O post aparece no seu perfil e no seu feed.') : t('Marcação recusada.') });
+      setMessage({ tone: 'ok', text: action === 'accept' ? t('Marcação aceita. Aparece no seu perfil e no seu feed (em evento, com presença confirmada).') : t('Marcação recusada.') });
     } catch (failure) {
       setMessage({ tone: 'error', text: toApiError(failure).message });
       tagReqs.reload();

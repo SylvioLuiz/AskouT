@@ -299,6 +299,18 @@ export class ExploreController {
     return this.core.eventPages.setReminders(actor.userId, id, asBody(body).reminders);
   }
 
+  /** Depois do evento: `{went: true}` "Eu fui" ou `{went: false}` "Não fui" (sai do perfil e vai para a lista "Não fui"). */
+  @Put('events/:id/attended')
+  async setAttended(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.presentPage(await this.core.eventPages.setAttended(actor.userId, id, asBody(body).went));
+  }
+
+  /** Eventos que você disse que não foi (só você vê). */
+  @Get('me/events/missed')
+  async myMissed(@CurrentActor() actor: Actor) {
+    return { items: await this.core.eventPages.listMissed(actor.userId) };
+  }
+
   @Delete('events/:id/going')
   async cancel(@CurrentActor() actor: Actor, @Param('id') id: string) {
     return this.presentPage(await this.core.eventPages.cancel(actor.userId, id));

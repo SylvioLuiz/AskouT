@@ -571,6 +571,51 @@ function OpenMessagesSetting({ isPrivate }: { isPrivate: boolean }) {
   );
 }
 
+/**
+ * Marcações automáticas: ligada, quem marca você (perfil público: qualquer pessoa; privado: só amigos) não precisa
+ * esperar sua aprovação. Começa desligada: toda marcação pede aprovação.
+ */
+function AutoTagsSetting() {
+  const settings = useAsync(() => api.tagSettings(), []);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  const on = settings.data?.autoTags === true;
+
+  async function toggle() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      settings.setData(await api.setTagSettings(!on));
+    } catch (failure) {
+      setProblem(toApiError(failure).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!settings.data) return null;
+  return (
+    <section className="setting">
+      <div className="setting__text">
+        <h2 className="setting__title" id="marcacoes-titulo">
+          {t('Aceitar marcações automaticamente')}
+        </h2>
+        <p className="setting__help">
+          {on
+            ? settings.data.isPrivate
+              ? t('Marcações de amigos entram direto no seu perfil. Em evento, sua presença fica confirmada. Dá para tirar quando quiser.')
+              : t('Marcações de qualquer pessoa entram direto no seu perfil. Em evento, sua presença fica confirmada. Dá para tirar quando quiser.')
+            : t('Desligado: toda marcação espera você aprovar antes de aparecer no seu perfil.')}
+        </p>
+        {problem ? <Notice tone="error">{problem}</Notice> : null}
+      </div>
+      <button type="button" role="switch" aria-checked={on} aria-labelledby="marcacoes-titulo" className="switch" onClick={toggle} disabled={busy}>
+        <span className="switch__thumb" />
+      </button>
+    </section>
+  );
+}
+
 /** Bolinha verde de online: amigos e quem conversa com você veem quando está com o app aberto. Desligada, você também não vê a dos outros. */
 function ShowOnlineSetting() {
   const settings = useAsync(() => api.presenceSettings(), []);
@@ -657,6 +702,7 @@ export function PrivacyScreen() {
       </section>
       <OpenMessagesSetting isPrivate={isPrivate} />
       <ShowOnlineSetting />
+      <AutoTagsSetting />
       <PersonalizeSetting userId={user.profile.userId} onChange={() => setPersonalizeRev((n) => n + 1)} />
       <RegionSetting key={personalizeRev} userId={user.profile.userId} />
       <nav className="linklist" aria-label={t('Privacidade')}>

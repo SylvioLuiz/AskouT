@@ -619,6 +619,9 @@ export interface PostRepository {
   tagsFor(postIds: string[]): Promise<PostTagRecord[]>;
   /** Muda o status de uma marcação existente. Devolve false se a pessoa não foi marcada nesse post. */
   respondTag(postId: string, userId: string, status: PostTagStatus): Promise<boolean>;
+  /** Dos `userIds`, quem ligou as marcações automáticas (entram aceitas, sem pedir aprovação). */
+  autoTagUsers(userIds: string[]): Promise<Set<string>>;
+  setAutoTags(userId: string, on: boolean): Promise<void>;
   /** Registra convites para o evento; quem já foi convidado mantém o primeiro convite. Devolve só os novos. */
   addInvites(postId: string, userIds: string[], invitedById: string, at: Date): Promise<string[]>;
   /** Convites do evento, mais antigos primeiro. */
@@ -1246,6 +1249,11 @@ export interface EventRoomRepository {
   /** A presença da pessoa aparece na aba Eventos do perfil? `undefined` se ela não confirmou. */
   goingOnProfile(ref: EventRef, userId: string): Promise<boolean | undefined>;
   removeGoing(ref: EventRef, userId: string): Promise<boolean>;
+  /** "Não fui" (true) ou desfaz (false). */
+  setMissed(ref: EventRef, userId: string, missed: boolean, at: Date): Promise<void>;
+  isMissed(ref: EventRef, userId: string): Promise<boolean>;
+  /** Eventos que a pessoa disse que não foi, mais recentes primeiro. */
+  listMissed(userId: string, limit: number): Promise<{ ref: EventRef; createdAt: Date }[]>;
   isGoing(ref: EventRef, userId: string): Promise<boolean>;
   /** Quem confirmou, na ordem da confirmação (mais antigo primeiro). */
   listGoing(ref: EventRef): Promise<EventAttendanceRecord[]>;

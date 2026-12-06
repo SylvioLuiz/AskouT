@@ -87,6 +87,24 @@ export class PrismaEventRoomRepository implements EventRoomRepository {
     return result.count > 0;
   }
 
+  async setMissed(ref: EventRef, userId: string, missed: boolean, at: Date): Promise<void> {
+    if (!isUuid(ref.id) || !isUuid(userId)) return;
+    const key = { userId, source: ref.source, eventId: ref.id };
+    if (missed) await this.prisma.eventMissed.upsert({ where: { userId_source_eventId: key }, create: { ...key, createdAt: at }, update: {} });
+    else await this.prisma.eventMissed.deleteMany({ where: key });
+  }
+
+  async isMissed(ref: EventRef, userId: string): Promise<boolean> {
+    if (!isUuid(ref.id) || !isUuid(userId)) return false;
+    return (await this.prisma.eventMissed.count({ where: { userId, source: ref.source, eventId: ref.id } })) > 0;
+  }
+
+  async listMissed(userId: string, limit: number): Promise<{ ref: EventRef; createdAt: Date }[]> {
+    if (!isUuid(userId)) return [];
+    const rows = await this.prisma.eventMissed.findMany({ where: { userId }, orderBy: { createdAt: 'desc' }, take: limit });
+    return rows.map((r) => ({ ref: { source: r.source === 'PLACE' ? 'PLACE' : 'USER', id: r.eventId }, createdAt: r.createdAt }));
+  }
+
   async isGoing(ref: EventRef, userId: string): Promise<boolean> {
     if (!isUuid(ref.id) || !isUuid(userId)) return false;
     return (await this.prisma.eventAttendance.count({ where: { userId, ...PrismaEventRoomRepository.where(ref) } })) > 0;

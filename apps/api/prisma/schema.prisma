@@ -251,6 +251,7 @@ model User {
   photo             ProfilePhoto?
   posts             Post[]
   eventAttendances  EventAttendance[]
+  eventsMissed      EventMissed[]
   albumMembers      AlbumMember[]
   albumPhotos       AlbumPhoto[]
   venueStories      VenueStory[]       @relation("VenueStoryAuthor")
@@ -307,6 +308,8 @@ model UserSettings {
   openDms Boolean @default(false)
   /// Amigos (e quem conversa com a pessoa) veem a bolinha verde quando ela está com o app aberto. Desligado, ela também não vê a dos outros.
   showOnline Boolean @default(true)
+  /// Marcações entram direto, sem pedir aprovação (perfil público: de qualquer pessoa; privado: só de amigos). Começa desligado.
+  autoTags Boolean @default(false)
   /// Quantas vezes o app pediu para cadastrar o celular (para de pedir depois de algumas) e quando foi a última.
   phonePromptCount Int       @default(0)
   phonePromptAt    DateTime?
@@ -1271,6 +1274,20 @@ model EventAdmin {
 }
 
 // "Eu vou": presença confirmada num evento do local (placeEventId) ou num evento criado por uma pessoa (postId). Exatamente um dos dois.
+/// "Não fui": a pessoa disse, depois do evento, que não foi. A presença sai; isto guarda o evento para ela mudar de ideia
+/// ("Eu fui") na lista do perfil. `source` PLACE (evento de local) ou USER (evento de pessoa, id do post).
+model EventMissed {
+  userId    String   @db.Uuid
+  source    String
+  eventId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, source, eventId])
+  @@index([userId, createdAt])
+}
+
 model EventAttendance {
   id           String   @id @default(uuid()) @db.Uuid
   userId       String   @db.Uuid

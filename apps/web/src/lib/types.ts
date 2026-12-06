@@ -1066,6 +1066,8 @@ export interface EventInvite {
 
 export interface EventPage {
   id: string;
+  /** Depois do evento, você disse que não foi (dá para voltar para "Eu fui"). */
+  missed?: boolean;
   source: 'PLACE' | 'USER';
   title: string;
   description: string | null;
@@ -1395,6 +1397,8 @@ export interface VenueEvent {
   /** Link https para comprar ingresso, se foi informado. */
   ticketUrl?: string | null;
   phase: 'UPCOMING' | 'LIVE' | 'PAST';
+  /** Evento diário (exposição, mostra): a sessão de hoje ou a próxima. */
+  session?: { startsAt: string; endsAt: string };
   /** Adiado. Sem `postponedFrom`, a nova data ainda vai ser definida (a data guardada é a antiga). */
   postponed?: boolean;
   /** Adiado com nova data: o início de antes. */

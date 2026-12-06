@@ -9,6 +9,7 @@ import { MEETUP_ACTION_LABEL } from '../lib/meetup.ts';
 import { ClockIcon, EventKindIcon, LocationIcon } from '../components/icons.tsx';
 import { PlacePhoto, Rating, SampleBadge } from '../components/suggestions.tsx';
 import { Button, EmptyState, ErrorState, Loading, PersonRow } from '../components/ui.tsx';
+import { PrivateEventHint } from '../components/private-event-hint.tsx';
 import { api } from '../client.ts';
 import { useIsVisitor, useOptionalUser, useUser } from '../auth.tsx';
 import { useVisitorCity } from '../components/visitor.tsx';
@@ -104,7 +105,7 @@ function EventCover({ event, shape, badge = false, live = false }: { event: Expl
   return (
     <div className={`evcover evcover--${shape} evcover--${event.kind.toLowerCase()} evtone evtone-${eventTone(event.id)}`}>
       {image ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : <span className="evcover__fallback" aria-hidden="true"><EventKindIcon kind={event.kind} /><span className="evcover__kind">{kindLabel(event.kind)}</span></span>}
-      {badge ? <DateBadge startsAt={event.startsAt} mini /> : null}
+      {badge ? <DateBadge startsAt={event.startsAt} endsAt={event.endsAt} mini /> : null}
       <span className="evcover__tags">
         {live ? <LiveTag /> : null}
         {event.sponsored ? <span className="tag-sponsored">{t('Patrocinado')}</span> : null}
@@ -689,6 +690,7 @@ export function ExploreScreen() {
         <>
           {!searching ? (
             data.events.length === 0 ? (
+              <>
               <EmptyState
                 title={hot ? t('Nada bombando agora') : t('Nenhum evento por aqui')}
                 action={
@@ -703,6 +705,9 @@ export function ExploreScreen() {
                   ? (data.located ? t('Nenhum evento acontecendo agora tem {n} ou mais pessoas confirmadas a até {km} km.', { n: HOT_MIN_GOING, km: data.radiusKm }) : t('Nenhum evento acontecendo agora tem {n} ou mais pessoas confirmadas.', { n: HOT_MIN_GOING }))
                   : (data.located ? t('Ainda não há eventos cadastrados a até {km} km neste período. Busque por um local, uma pessoa ou uma #.', { km: data.radiusKm }) : t('Ainda não há eventos cadastrados neste período. Busque por um local, uma pessoa ou uma #.'))}
               </EmptyState>
+              {/* Nada na região: sugere criar um evento privado com os amigos. */}
+              {!hot && filters === 0 ? <PrivateEventHint /> : null}
+              </>
             ) : (
               <>
                 {autoRange !== null && range === autoRange ? <p className="muted explore__auto" role="status">{t('Nada para hoje. Mostrando: {periodo}.', { periodo: rangeLabel(autoRange) })}</p> : null}

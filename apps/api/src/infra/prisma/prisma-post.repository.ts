@@ -176,6 +176,18 @@ export class PrismaPostRepository implements PostRepository {
     return result.count > 0;
   }
 
+  async autoTagUsers(userIds: string[]): Promise<Set<string>> {
+    const ids = [...new Set(userIds.filter(isUuid))];
+    if (ids.length === 0) return new Set();
+    const rows = await this.prisma.userSettings.findMany({ where: { userId: { in: ids }, autoTags: true }, select: { userId: true } });
+    return new Set(rows.map((r) => r.userId));
+  }
+
+  async setAutoTags(userId: string, on: boolean): Promise<void> {
+    if (!isUuid(userId)) return;
+    await this.prisma.userSettings.upsert({ where: { userId }, create: { userId, autoTags: on }, update: { autoTags: on } });
+  }
+
   async addInvites(postId: string, userIds: string[], invitedById: string, at: Date): Promise<string[]> {
     const ids = [...new Set(userIds.filter(isUuid))];
     if (!isUuid(postId) || !isUuid(invitedById) || ids.length === 0) return [];

@@ -256,12 +256,14 @@ export class AlbumService {
         const friends = members.filter((id) => id !== userId && !blocked.has(id)).length;
         // Marca antes de avisar: com duas instâncias rodando juntas, o pior caso é não avisar, nunca avisar em dobro.
         if (!(await albums.markSummarized(album.id, userId, now))) continue;
+        // Evento: pergunta se a pessoa foi; a página do evento abre no álbum com a pergunta (Fui / Não fui).
+        const eventId = album.kind === 'EVENT' ? album.refId.split(':')[1] : undefined;
         await notifier.notify({
           userId,
           type: 'ALBUM_SUMMARY',
-          title: friends === 0 ? `Ontem: ${where}` : `Ontem: ${where} com ${friends} ${friends === 1 ? 'amigo' : 'amigos'}`,
-          body: 'Veja o álbum e adicione suas fotos',
-          url: `/albuns/${album.id}`,
+          title: eventId ? `Você foi em ${where} ontem?` : friends === 0 ? `Ontem: ${where}` : `Ontem: ${where} com ${friends} ${friends === 1 ? 'amigo' : 'amigos'}`,
+          body: eventId ? (friends === 0 ? 'Se foi, guarde as fotos do rolê no álbum' : `Se foi, coloque suas fotos para ${friends === 1 ? 'o amigo que também foi ver' : `os ${friends} amigos que também foram verem`}`) : 'Veja o álbum e adicione suas fotos',
+          url: eventId ? `/eventos/${eventId}?aba=album&foi=1` : `/albuns/${album.id}`,
           dedupeKey: `album:${album.id}:summary`,
         });
         sent += 1;

@@ -80,6 +80,17 @@ export class PostsController {
     return { ...page, items: page.items.map((p) => this.present(p)) };
   }
 
+  /** `{autoTags, isPrivate}`: marcações automáticas (entram sem pedir aprovação). Vem antes de `posts/:id`. */
+  @Get('posts/tag-settings')
+  tagSettings(@CurrentActor() actor: Actor) {
+    return this.core.posts.tagSettings(actor.userId);
+  }
+
+  @Put('posts/tag-settings')
+  setTagSettings(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.core.posts.setTagSettings(actor.userId, { autoTags: asBody(body).autoTags });
+  }
+
   /** `{action: 'accept' | 'decline'}`: aceitar (o post entra no seu perfil e feed) ou recusar a marcação. */
   @Post('posts/:id/tag')
   @HttpCode(200)

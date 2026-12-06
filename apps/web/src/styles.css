@@ -3844,6 +3844,9 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .attinfo__btn[aria-expanded='true'] { color: var(--brand-text); background: var(--surface); }
 .attinfo__btn svg { width: 20px; height: 20px; }
 .attinfo__text { align-self: stretch; margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--ink-2); font-size: 0.875rem; }
+.ptile__badge { position: absolute; top: 8px; left: 8px; z-index: 2; padding: 3px 8px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-size: 11px; font-weight: 700; letter-spacing: .01em; box-shadow: 0 2px 8px rgb(0 0 0 / .25); pointer-events: none; }
+.ptile--past .ptile__link img { filter: grayscale(.85) brightness(.85); }
+.ptile--past .ptile__title, .ptile--past .ptile__when { opacity: .75; }
 .ptile--press .ptile__link { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .ptile--press .ptile__link img { -webkit-user-drag: none; pointer-events: none; }
 .ptile__remove:disabled { opacity: 0.6; }
@@ -5771,6 +5774,10 @@ select option:checked { color: var(--brand-ink); background-color: var(--brand);
 .evcard__hot { color: rgb(255 140 214); }
 .evcard__dist { color: rgb(255 255 255 / 0.75); }
 .evcard .venuelink, .evcard__venue a { color: rgb(255 255 255 / 0.95); }
+.poster__date--range { flex-direction: row; align-items: stretch; padding-left: 0; padding-right: 0; }
+.poster__date-part { display: flex; flex-direction: column; align-items: center; min-width: 50px; padding: 0 6px; }
+.poster__date-part + .poster__date-part { border-left: 1px solid rgb(255 255 255 / 0.35); }
+.poster__date--mini .poster__date-part { min-width: 38px; padding: 0 4px; }
 .poster__date--mini { top: 8px; left: 8px; min-width: 44px; padding: 5px 4px 6px; border-radius: 14px; z-index: 2; }
 .poster__date--mini .poster__date-d { margin: 2px 0; font-size: 1.25rem; }
 .poster__date--mini .poster__date-w, .poster__date--mini .poster__date-m { font-size: 0.625rem; }
@@ -8075,3 +8082,17 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 
 /* Card do evento: dia na primeira linha, horário na de baixo. */
 .evcard__when .evcard__day, .evcard__when .evcard__time { display: block; }
+
+/* Nada por perto: chamada para criar um evento privado com os amigos. */
+.pehint { margin: 12px 0 24px; padding: 18px; border-radius: var(--radius-panel); border: 1px solid var(--line); background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, var(--surface)), var(--surface)); text-align: center; }
+.pehint__title { margin: 0 0 6px; font-size: 1.0625rem; }
+.pehint__text { margin: 0 0 14px; color: var(--muted); }
+.pehint__actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.pehint__steps { margin: 0 0 18px; padding-left: 22px; display: grid; gap: 12px; }
+.pehint__steps li { display: grid; gap: 2px; }
+.pehint__steps span { color: var(--muted); }
+
+/* Evento que acabou: "Você foi?" */
+.evattend { display: grid; gap: 8px; padding: 14px; border-radius: var(--radius-panel); border: 1px solid var(--line); background: color-mix(in srgb, var(--brand) 10%, var(--surface)); }
+.evattend__q { margin: 0; font-weight: 700; font-size: 1.0625rem; }
+.evattend .muted { margin: 0; }

@@ -123,7 +123,7 @@ test('aviso do dia seguinte: uma vez, a partir das 10 h, só para quem foi, cont
   assert.equal(await w.core.albums.sendSummaries(), 2);
   assert.equal(await w.core.albums.sendSummaries(), 0, 'não repete');
   const [n] = await dayNote(bia);
-  assert.deepEqual([n?.title, n?.body, n?.url.startsWith('/albuns/')], ['Ontem: Bar do Zé com 1 amigo', 'Veja o álbum e adicione suas fotos', true]);
+  assert.deepEqual([n?.title, n?.body, n?.url], ['Você foi em Bar do Zé ontem?', 'Se foi, coloque suas fotos para o amigo que também foi ver', '/eventos/e1?aba=album&foi=1']);
   assert.equal((await dayNote(caio)).length, 1);
   assert.equal((await dayNote(dani)).length, 0);
   assert.equal((await dayNote(ana)).length, 0);
@@ -140,9 +140,11 @@ test('aviso do dia seguinte: bloqueio tira o outro da conta e o texto vai no plu
   w.clock.tick(23 * HOUR); // 14:00 UTC do dia seguinte (11:00 em SP)
   assert.equal(await w.core.albums.sendSummaries(), 4);
   const title = async (id: string) => (await w.core.notifications.list(id)).items.find((n) => n.type === 'ALBUM_SUMMARY')?.title;
-  assert.equal(await title(bia), 'Ontem: Bar do Zé com 3 amigos');
-  assert.equal(await title(caio), 'Ontem: Bar do Zé com 2 amigos');
-  assert.equal(await title(dani), 'Ontem: Bar do Zé com 2 amigos');
+  const body = async (id: string) => (await w.core.notifications.list(id)).items.find((n) => n.type === 'ALBUM_SUMMARY')?.body;
+  assert.equal(await title(bia), 'Você foi em Bar do Zé ontem?');
+  assert.equal(await body(bia), 'Se foi, coloque suas fotos para os 3 amigos que também foram verem');
+  assert.equal(await body(caio), 'Se foi, coloque suas fotos para os 2 amigos que também foram verem');
+  assert.equal(await body(dani), 'Se foi, coloque suas fotos para os 2 amigos que também foram verem');
 });
 
 test('depois de dois dias o aviso não sai mais', async () => {
@@ -189,4 +191,16 @@ test('aba Álbum do evento: antes de começar avisa; depois abre só para quem v
   const other = await w.core.albums.forEvent(caio, 'e1');
   assert.ok(other.state === 'OPEN' && other.album.id === mine.album.id && other.album.photoCount === 1);
   await rejectsWith(w.core.albums.forEvent(bia, 'nao-existe'), 'NOT_FOUND');
+});
+
+test('depois do evento: "Não fui" tira a presença e guarda na lista; "Eu fui" volta', async () => {
+  const { w, bia } = await setup();
+  await w.core.eventPages.go(bia, 'e1', true);
+  w.clock.tick(8 * HOUR);
+  const missed = await w.core.eventPages.setAttended(bia, 'e1', false);
+  assert.deepEqual([missed.going, missed.missed], [false, true]);
+  assert.deepEqual((await w.core.eventPages.listMissed(bia)).map((e) => e.id), ['e1']);
+  const went = await w.core.eventPages.setAttended(bia, 'e1', true);
+  assert.deepEqual([went.going, went.missed], [true, undefined]);
+  assert.equal((await w.core.eventPages.listMissed(bia)).length, 0);
 });

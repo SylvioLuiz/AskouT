@@ -647,7 +647,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 </Button>
               </div>
             ) : ended ? (
-              <p className="evgoing__ended">{t('Esse evento já terminou.')}</p>
+              <AttendedBlock event={e} ask={search.get('foi') === '1'} onChange={setFresh} onPhotos={() => setTab('album')} />
             ) : (
               <>
                 {/* "Eu vou" e "Criar encontro" lado a lado quando os dois existem. */}
@@ -1076,6 +1076,88 @@ export function EventScreen({ eventId }: { eventId: string }) {
         />
       ) : null}
       {planning && e ? <CreateMeetupSheet event={{ id: e.id, title: e.title }} onClose={() => setPlanning(false)} /> : null}
+    </>
+  );
+}
+
+/**
+ * Evento que já acabou: quem tinha confirmado responde se foi. "Fui" chama para pôr fotos e vídeos no álbum; "Não fui"
+ * lamenta e pergunta se tira o evento do perfil (vai para a lista "Não fui", onde dá para voltar para "Eu fui").
+ * `ask`: veio do aviso do dia seguinte, a pergunta aparece aberta.
+ */
+function AttendedBlock({ event, ask, onChange, onPhotos }: { event: EventPage; ask: boolean; onChange: (next: EventPage) => void; onPhotos: () => void }) {
+  const [step, setStep] = useState<'ask' | 'went' | 'sorry' | 'idle'>(ask && event.going ? 'ask' : 'idle');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  const others = Math.max(0, event.confirmedCount - 1);
+
+  async function answer(went: boolean) {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      onChange(await api.eventAttended(event.id, went));
+      setStep(went ? 'went' : 'idle');
+    } catch (failure) {
+      setProblem(toApiError(failure).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const error = problem ? <Notice tone="error">{problem}</Notice> : null;
+  if (step === 'ask') {
+    return (
+      <div className="evattend">
+        <p className="evattend__q">{t('Você foi?')}</p>
+        <div className="evgo">
+          <Button full onClick={() => setStep('went')}>{t('Fui')}</Button>
+          <Button full variant="secondary" onClick={() => setStep('sorry')}>{t('Não fui')}</Button>
+        </div>
+        {error}
+      </div>
+    );
+  }
+  if (step === 'went') {
+    return (
+      <div className="evattend">
+        <p className="evattend__q">{t('Que bom! 🎉')}</p>
+        <p className="muted">{others > 0 ? t('Tirou fotos? Coloque no álbum para os amigos que foram verem.') : t('Tirou fotos? Guarde no álbum do evento de lembrança.')}</p>
+        <div className="evgo">
+          <Button full onClick={onPhotos}>{t('Adicionar fotos')}</Button>
+        </div>
+      </div>
+    );
+  }
+  if (step === 'sorry') {
+    return (
+      <div className="evattend">
+        <p className="evattend__q">{t('Que pena! Fica para a próxima 💜')}</p>
+        <p className="muted">{t('Quer tirar este evento dos eventos que você foi, no seu perfil? Dá para mudar depois.')}</p>
+        <div className="evgo">
+          <Button full loading={busy} onClick={() => void answer(false)}>{t('Tirar do perfil')}</Button>
+          <Button full variant="secondary" disabled={busy} onClick={() => setStep('idle')}>{t('Deixar como está')}</Button>
+        </div>
+        {error}
+      </div>
+    );
+  }
+  return (
+    <>
+      <p className="evgoing__ended">
+        {t('Esse evento já terminou.')}{' '}
+        {event.going ? (
+          <>
+            {t('Você foi.')}{' '}
+            <button type="button" className="linkbtn" onClick={() => setStep('sorry')}>{t('Não fui')}</button>
+          </>
+        ) : event.missed ? (
+          <>
+            {t('Você disse que não foi.')}{' '}
+            <button type="button" className="linkbtn" disabled={busy} onClick={() => void answer(true)}>{t('Eu fui')}</button>
+          </>
+        ) : null}
+      </p>
+      {error}
     </>
   );
 }

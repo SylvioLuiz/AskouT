@@ -2602,6 +2602,17 @@ export class InMemoryPostRepository implements PostRepository {
     return true;
   }
 
+  readonly autoTags = new Set<string>();
+
+  async autoTagUsers(userIds: string[]): Promise<Set<string>> {
+    return new Set(userIds.filter((id) => this.autoTags.has(id)));
+  }
+
+  async setAutoTags(userId: string, on: boolean): Promise<void> {
+    if (on) this.autoTags.add(userId);
+    else this.autoTags.delete(userId);
+  }
+
   readonly invites = new Map<string, EventInviteRecord>();
 
   async addInvites(postId: string, userIds: string[], invitedById: string, at: Date): Promise<string[]> {
@@ -2896,6 +2907,22 @@ export class InMemoryEventRoomRepository implements EventRoomRepository {
 
   async removeGoing(ref: EventRef, userId: string): Promise<boolean> {
     return this.going.delete(`${InMemoryEventRoomRepository.key(ref)}|${userId}`);
+  }
+
+  readonly missed = new Map<string, { ref: EventRef; userId: string; createdAt: Date }>();
+
+  async setMissed(ref: EventRef, userId: string, missed: boolean, at: Date): Promise<void> {
+    const key = `${InMemoryEventRoomRepository.key(ref)}|${userId}`;
+    if (missed) this.missed.set(key, { ref, userId, createdAt: at });
+    else this.missed.delete(key);
+  }
+
+  async isMissed(ref: EventRef, userId: string): Promise<boolean> {
+    return this.missed.has(`${InMemoryEventRoomRepository.key(ref)}|${userId}`);
+  }
+
+  async listMissed(userId: string, limit: number): Promise<{ ref: EventRef; createdAt: Date }[]> {
+    return [...this.missed.values()].filter((m) => m.userId === userId && this.alive(m.ref)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit).map((m) => ({ ref: m.ref, createdAt: m.createdAt }));
   }
 
   /** Evento de pessoa apagado leva a presença e os posts junto (como o ON DELETE CASCADE do banco). */

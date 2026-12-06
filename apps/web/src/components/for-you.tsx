@@ -127,7 +127,7 @@ function EventReco({ item }: { item: RecommendationItem }) {
               </span>
             )}
           </span>
-          <DateBadge startsAt={e.startsAt} mini />
+          <DateBadge startsAt={e.startsAt} endsAt={e.endsAt} mini />
           <span className="foryou__caption">
             <span className="foryou__tags">
               {item.sponsored ? <span className="tag-sponsored">{t('Patrocinado')}</span> : null}

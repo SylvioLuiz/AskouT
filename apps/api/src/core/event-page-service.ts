@@ -149,6 +149,8 @@ export interface EventPageView {
   confirmedCount: number;
   /** O visitante confirmou (o dono sempre está). */
   going: boolean;
+  /** Depois do evento, o visitante disse que não foi (dá para voltar para "Eu fui"). */
+  missed?: boolean;
   /** O dono primeiro, depois quem confirmou, em ordem. Sem quem tem bloqueio com o visitante. */
   attendees: PublicProfile[];
   owner: PublicProfile | null;
@@ -328,6 +330,7 @@ export class EventPageService {
       ...base.view,
       confirmedCount: ordered.length,
       going: iGo,
+      ...(!iGo && (await this.deps.eventRoom.isMissed(ref, viewerId)) ? { missed: true } : {}),
       attendees,
       owner,
       isOwner,
@@ -689,6 +692,39 @@ export class EventPageService {
     const { ref } = await this.resolve(viewerId, rawId);
     await this.deps.eventRoom.setReminderChoice(ref, viewerId, reminders, this.deps.clock.now());
     return this.reminders(viewerId, ref.id);
+  }
+
+  /**
+   * Depois do evento: "Eu fui" (true) ou "Não fui" (false). Não fui tira a presença (sai do perfil) e guarda o evento
+   * na lista "Não fui", onde dá para voltar atrás. Eu fui volta a presença (no perfil), mesmo com o evento já acabado,
+   * para quem tinha confirmado e disse que não foi.
+   */
+  async setAttended(viewerId: string, rawId: unknown, went: unknown): Promise<EventPageView> {
+    if (typeof went !== 'boolean') throw validationError('Valor inválido', { went: 'Use true ou false' });
+    const { ref, owner } = await this.resolve(viewerId, rawId);
+    if (owner?.userId === viewerId) throw forbidden('Você criou o evento: ele já conta com você.');
+    const now = this.deps.clock.now();
+    if (went) {
+      if (!(await this.deps.eventRoom.isGoing(ref, viewerId))) {
+        if (!(await this.deps.eventRoom.isMissed(ref, viewerId))) throw conflict('Confirme presença com Eu vou antes');
+        await this.deps.eventRoom.addGoing(ref, viewerId, now, true);
+      }
+      await this.deps.eventRoom.setMissed(ref, viewerId, false, now);
+    } else {
+      await this.deps.eventRoom.removeGoing(ref, viewerId);
+      await this.deps.eventRoom.setMissed(ref, viewerId, true, now);
+    }
+    return this.get(viewerId, ref.id);
+  }
+
+  /** Eventos que você disse que não foi (só você vê), mais recentes primeiro. */
+  async listMissed(viewerId: string): Promise<AttendedEventView[]> {
+    const rows = await this.deps.eventRoom.listMissed(viewerId, ATTENDED_SCAN_LIMIT);
+    const cards = await buildEventCards(this.deps, rows.map((r) => r.ref.id));
+    return rows.flatMap((r) => {
+      const card = cards.get(r.ref.id);
+      return card ? [{ ...card, attendedAt: r.createdAt.toISOString() }] : [];
+    });
   }
 
   async cancel(viewerId: string, rawId: unknown): Promise<EventPageView> {

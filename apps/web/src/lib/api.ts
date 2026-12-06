@@ -103,6 +103,7 @@ import type {
   NotificationList,
   PushTestResult,
   PostedEventsPage,
+  AttendedEvent,
   AttendedEventsPage,
   PostComment,
   PostCommentsPage,
@@ -470,6 +471,8 @@ export function createApi(deps: ApiDeps) {
     /** Também avisa o servidor de que estou com o app aberto (chamar só com a tela visível). */
     presenceOnline: () => request<{ userIds: string[] }>('GET', '/presence/online'),
     presenceAway: () => request<void>('POST', '/presence/away'),
+    tagSettings: () => request<{ autoTags: boolean; isPrivate: boolean }>('GET', '/posts/tag-settings'),
+    setTagSettings: (autoTags: boolean) => request<{ autoTags: boolean; isPrivate: boolean }>('PUT', '/posts/tag-settings', { body: { autoTags } }),
     presenceSettings: () => request<{ showOnline: boolean }>('GET', '/presence/settings'),
     setPresenceSettings: (showOnline: boolean) => request<{ showOnline: boolean }>('PUT', '/presence/settings', { body: { showOnline } }),
     flashVisibility: (userId: string) => request<FlashVisibility>('GET', `/flash/visibility/${id(userId)}`),
@@ -696,6 +699,8 @@ export function createApi(deps: ApiDeps) {
       throw error;
     },
     deleteVenueStory: (venueId: string, storyId: string) => request<{ deleted: true }>('DELETE', `/me/venues/${id(venueId)}/stories/${id(storyId)}`),
+    eventAttended: (eventId: string, went: boolean) => request<EventPage>('PUT', `/events/${id(eventId)}/attended`, { body: { went } }),
+    myMissedEvents: () => request<{ items: AttendedEvent[] }>('GET', '/me/events/missed'),
     eventCancel: (eventId: string) => request<EventPage>('DELETE', `/events/${id(eventId)}/going`),
 
     // Feed das páginas de evento (`events`) e de rolê (`venues`)

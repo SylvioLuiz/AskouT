@@ -297,7 +297,10 @@ export class PostService {
       await posts.createTags(postId, tagIds, clock.now());
       // Marcar alguém no evento já é convidar: aparece como convidado e abre o evento (mesmo privado).
       if (event) await posts.addInvites(postId, tagIds, actorId, clock.now());
-      await this.notifyTagged(actorId, postId, event?.title ?? null, tagIds);
+      // Quem ligou as marcações automáticas já entra aceito (no evento, com presença, como quem aceitou o convite).
+      const auto = await posts.autoTagUsers(tagIds);
+      for (const userId of auto) await this.acceptTag(postId, userId, event !== null && event !== undefined);
+      await this.notifyTagged(actorId, postId, event?.title ?? null, tagIds, auto);
     }
     if (poll && event) await this.linkPoll(poll, postId, event.title, actorId);
     if (community && event) await shareGroupEvent(this.deps, actorId, community, { id: postId, title: event.title });
@@ -688,11 +691,35 @@ export class PostService {
     return invited;
   }
 
-  private async notifyTagged(actorId: string, postId: string, eventTitle: string | null, userIds: string[]): Promise<void> {
+  private async notifyTagged(actorId: string, postId: string, eventTitle: string | null, userIds: string[], auto: Set<string> = new Set()): Promise<void> {
     const who = (await this.deps.users.findProfileById(actorId))?.username ?? 'Alguém';
     for (const userId of userIds) {
-      await this.deps.notifier.notify({ userId, type: 'POST_TAG', title: eventTitle !== null ? `${who} marcou você no evento ${eventTitle}` : `${who} marcou você num post`, body: eventTitle !== null ? 'Aceite para o evento aparecer no seu perfil' : 'Aceite para ele aparecer no seu perfil', url: `/posts/${postId}`, dedupeKey: `post-tag:${postId}`, actorId });
+      const accepted = auto.has(userId);
+      const body = accepted
+        ? (eventTitle !== null ? 'Já está no seu perfil, com presença confirmada. Dá para tirar quando quiser' : 'Já aparece no seu perfil. Dá para tirar quando quiser')
+        : eventTitle !== null ? 'Aceite para o evento aparecer no seu perfil' : 'Aceite para ele aparecer no seu perfil';
+      await this.deps.notifier.notify({ userId, type: 'POST_TAG', title: eventTitle !== null ? `${who} marcou você no evento ${eventTitle}` : `${who} marcou você num post`, body, url: `/posts/${postId}`, dedupeKey: `post-tag:${postId}`, actorId });
     }
+  }
+
+  /** Aceita a marcação; no evento, vale como aceitar o convite: confirma presença (no perfil), se ainda não tinha. */
+  private async acceptTag(postId: string, userId: string, isEvent: boolean): Promise<void> {
+    await this.deps.posts.respondTag(postId, userId, 'ACCEPTED');
+    if (!isEvent) return;
+    const ref = { source: 'USER' as const, id: postId };
+    if (!(await this.deps.eventRoom.isGoing(ref, userId))) await this.deps.eventRoom.addGoing(ref, userId, this.deps.clock.now(), true);
+  }
+
+  /** Marcações automáticas: ligada, marcação entra sem pedir aprovação (perfil público: de qualquer pessoa; privado: de amigos). */
+  async tagSettings(actorId: string): Promise<{ autoTags: boolean; isPrivate: boolean }> {
+    const [auto, profile] = await Promise.all([this.deps.posts.autoTagUsers([actorId]), this.deps.users.findProfileById(actorId)]);
+    return { autoTags: auto.has(actorId), isPrivate: profile?.isPrivate ?? false };
+  }
+
+  async setTagSettings(actorId: string, input: { autoTags?: unknown }): Promise<{ autoTags: boolean; isPrivate: boolean }> {
+    if (typeof input.autoTags !== 'boolean') throw validationError('Valor inválido', { autoTags: 'Use true ou false' });
+    await this.deps.posts.setAutoTags(actorId, input.autoTags);
+    return this.tagSettings(actorId);
   }
 
   /** Ajuste (recorte) de uma foto enviada do próprio post. */
@@ -873,6 +900,11 @@ export class PostService {
     if (action !== 'accept' && action !== 'decline') throw validationError('Ação inválida', { action: 'Use accept ou decline' });
     const status: PostTagStatus = action === 'accept' ? 'ACCEPTED' : 'DECLINED';
     if (!(await this.deps.posts.respondTag(postId, viewerId, status))) throw notFound('Marcação não encontrada');
+    // Aceitar a marcação num evento tem o mesmo efeito de aceitar o convite: confirma presença.
+    if (status === 'ACCEPTED') {
+      const found = await this.deps.posts.findById(postId);
+      if (found && found.post.eventTitle !== null) await this.acceptTag(postId, viewerId, true);
+    }
     return { status };
   }
 
@@ -1012,8 +1044,11 @@ export class PostService {
     const ids = [...new Set(raw as string[])].filter((id) => id !== actorId);
     if (ids.length === 0) return [];
     const friends = new Set(await this.deps.follows.listFriendIds(actorId));
-    if (ids.some((id) => !friends.has(id))) {
-      throw validationError(tagging ? 'Marcações inválidas' : 'Convites inválidos', { [field]: tagging ? 'Só dá para marcar amigos (quem segue você e que você segue)' : 'Só dá para convidar amigos (quem segue você e que você segue)' });
+    // Perfil público pode ser marcado por qualquer pessoa (a marcação pede aprovação, salvo marcação automática); privado, só por amigos.
+    const strangers = ids.filter((id) => !friends.has(id));
+    const publicIds = tagging && strangers.length > 0 ? new Set((await this.deps.users.findProfilesByIds(strangers)).filter((p) => !p.isPrivate).map((p) => p.userId)) : new Set<string>();
+    if (strangers.some((id) => !publicIds.has(id))) {
+      throw validationError(tagging ? 'Marcações inválidas' : 'Convites inválidos', { [field]: tagging ? 'Perfil privado só pode ser marcado por amigos (quem segue você e que você segue)' : 'Só dá para convidar amigos (quem segue você e que você segue)' });
     }
     return ids;
   }

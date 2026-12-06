@@ -190,7 +190,7 @@ export function CreatePostScreen() {
   // Evento criado dentro de um grupo de amigos (`?grupo=<conversa>`): nasce privado e o convite vai para todos do grupo.
   const groupId = startAsEvent ? prefill.get('grupo') : null;
   const originGroup = useAsync(() => (groupId ? api.community(groupId).catch(() => null) : Promise.resolve(null)), [groupId]);
-  const [eventPrivate, setEventPrivate] = useState(groupId !== null);
+  const [eventPrivate, setEventPrivate] = useState(groupId !== null || prefill.get('privado') === '1');
   // Data decidida depois, numa votação: o evento nasce sem data.
   const [eventDateByPoll, setEventDateByPoll] = useState(false);
   // Configurações de evento da gestão ("Pode fumar?", "Estacionamento"...), respondidas num acordeon recolhido.

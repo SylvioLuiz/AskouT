@@ -1,6 +1,6 @@
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { shareOrigin } from '../lib/public-origin.ts';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { CoverPicker } from '../components/cover-picker.tsx';
@@ -252,9 +252,15 @@ export function VenueHero({ venue, now, onShare, preview = false }: { venue: Ven
 }
 
 /** Eventos do local em duas colunas, com o mesmo cartão (foto + título + quando) do perfil pessoal. */
-function EventTiles({ events, label, goingNote }: { events: Array<VenueEvent & { goingCount?: number }>; label: string; goingNote?: boolean }) {
+function EventTiles({ events, label, goingNote, past = false, now }: { events: Array<VenueEvent & { goingCount?: number }>; label: string; goingNote?: boolean; past?: boolean; now: Date }) {
   const tiles = events.map((e) => (
-    <GoingTile key={e.id} event={e} {...(goingNote && e.goingCount ? { note: e.goingCount === 1 ? t('1 pessoa foi') : t('{n} pessoas foram', { n: e.goingCount }) } : {})} />
+    <GoingTile
+      key={e.id}
+      event={e}
+      past={past}
+      {...(past ? {} : todayBadge(e, now))}
+      {...(goingNote && e.goingCount ? { note: e.goingCount === 1 ? t('1 pessoa foi') : t('{n} pessoas foram', { n: e.goingCount }) } : {})}
+    />
   ));
   return (
     <div className="pgrid" aria-label={label}>
@@ -265,6 +271,14 @@ function EventTiles({ events, label, goingNote }: { events: Array<VenueEvent & {
       ))}
     </div>
   );
+}
+
+/** "Rolando agora" ou "É hoje" (no evento diário, vale a sessão do dia). */
+function todayBadge(e: VenueEvent, now: Date): { badge?: string } {
+  if (e.phase === 'LIVE') return { badge: t('Rolando agora') };
+  const start = new Date(e.session?.startsAt ?? e.startsAt);
+  const sameDay = start.getFullYear() === now.getFullYear() && start.getMonth() === now.getMonth() && start.getDate() === now.getDate();
+  return sameDay ? { badge: t('É hoje') } : {};
 }
 
 export function AgendaRow({ event, now, preview = false, goingCount }: { event: VenueEvent; now: Date; preview?: boolean; goingCount?: number }) {
@@ -487,6 +501,14 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   // Visitante: só Eventos e Sobre (publicações, ranking e fotos têm gente).
   const [tab, setTab] = useState<Tab>(visitor ? 'events' : 'feed');
   const [photoTab, setPhotoTab] = useState<'venue' | 'events'>('venue');
+  const [eventsTab, setEventsTab] = useState<'upcoming' | 'past'>('upcoming');
+  // Local com evento abre direto na aba Eventos (só na primeira carga; depois vale o que a pessoa tocou).
+  const openedOnEvents = useRef(false);
+  useEffect(() => {
+    if (!v || openedOnEvents.current) return;
+    openedOnEvents.current = true;
+    if (v.upcomingEvents.length > 0 || (v.pastEvents?.length ?? 0) > 0) setTab('events');
+  }, [v]);
   const [feedSettings, setFeedSettings] = useState<FeedSettings | undefined>();
   const search = useSearch();
   const [followBusy, setFollowBusy] = useState(false);
@@ -575,10 +597,14 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   }
 
   const lines = hoursLines(v.hours, now);
+  const hasEvents = v.upcomingEvents.length > 0 || (v.pastEvents?.length ?? 0) > 0;
+  const eventsEntry: { id: Tab; label: string; n?: number } = { id: 'events', label: t('Eventos'), n: v.upcomingEvents.length };
+  // Com evento, a aba Eventos vem primeiro.
   const allTabs: { id: Tab; label: string; n?: number }[] = [
+    ...(hasEvents ? [eventsEntry] : []),
     { id: 'feed', label: t('Publicações') },
     { id: 'about', label: t('Sobre') },
-    { id: 'events', label: t('Eventos'), n: v.upcomingEvents.length },
+    ...(hasEvents ? [] : [eventsEntry]),
     { id: 'regulars', label: t('Ranking') },
     { id: 'posts', label: t('Fotos') },
   ];
@@ -728,17 +754,24 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
 
       {tab === 'events' ? (
         <>
-          {v.upcomingEvents.length === 0 ? (
+          {v.pastEvents && v.pastEvents.length > 0 ? (
+            <div className="segtabs segtabs--fill vphotos__tabs" role="tablist" aria-label={t('Eventos do local')}>
+              <button type="button" role="tab" aria-selected={eventsTab === 'upcoming'} className="segtabs__tab" onClick={() => setEventsTab('upcoming')}>
+                {t('Próximos')}
+                {v.upcomingEvents.length > 0 ? <span className="segtabs__n">{v.upcomingEvents.length}</span> : null}
+              </button>
+              <button type="button" role="tab" aria-selected={eventsTab === 'past'} className="segtabs__tab" onClick={() => setEventsTab('past')}>
+                {t('Passados')}
+              </button>
+            </div>
+          ) : null}
+          {eventsTab === 'past' && v.pastEvents && v.pastEvents.length > 0 ? (
+            <EventTiles events={v.pastEvents} label={t('Já rolou aqui')} goingNote past now={now} />
+          ) : v.upcomingEvents.length === 0 ? (
             <EmptyState title={t('Nenhum evento marcado')}>{t('Quando o local divulgar eventos, eles aparecem aqui.')}</EmptyState>
           ) : (
-            <EventTiles events={v.upcomingEvents} label={t('Próximos eventos')} />
+            <EventTiles events={v.upcomingEvents} label={t('Próximos eventos')} now={now} />
           )}
-          {v.pastEvents && v.pastEvents.length > 0 ? (
-            <section className="vpast">
-              <h2 className="vpast__title">{t('Já rolou aqui')}</h2>
-              <EventTiles events={v.pastEvents} label={t('Já rolou aqui')} goingNote />
-            </section>
-          ) : null}
         </>
       ) : null}
 
