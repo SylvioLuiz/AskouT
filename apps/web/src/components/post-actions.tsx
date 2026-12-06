@@ -85,7 +85,7 @@ export function PostMenuSheet({ post, onClose, onEdit, onAdjust, onReport, onArc
       ) : (
         <ul className="sharelist">
           {onRemoveTag ? item(t('Remover minha marcação'), t('O post sai do seu perfil e você deixa de aparecer marcado.'), onRemoveTag) : null}
-          {onRestoreTag ? item(t('Aceitar marcação de novo'), t('O post volta para o seu perfil e você volta a aparecer marcado.'), onRestoreTag) : null}
+          {onRestoreTag ? item(t('Publicações marcadas'), t('Este post está oculto do seu perfil. Mostre de volta em Configurações > Publicações marcadas.'), onRestoreTag) : null}
           {item('Denunciar', t('Conteúdo que não deveria estar aqui.'), onReport, { danger: true })}
           {item(t('Não tenho interesse'), t('Deixa de mostrar este post no seu feed.'), onNotInterested)}
         </ul>

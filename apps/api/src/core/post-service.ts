@@ -894,16 +894,38 @@ export class PostService {
     return { items: await this.views(viewerId, visible), total: null, ...page, hasMore };
   }
 
-  /** Aceitar ou recusar (ou desfazer) a sua marcação num post. */
+  /**
+   * Publicações marcadas (Configurações): posts e eventos em que você foi marcado e já respondeu.
+   * `myTag` ACCEPTED aparece no seu perfil; DECLINED está oculto. Dá para trocar com `respondTag`.
+   */
+  async answeredTags(viewerId: string, query: { limit?: unknown; offset?: unknown } = {}): Promise<PostsPage> {
+    const page = parsePage(query);
+    const rows = await this.deps.posts.listAnsweredTags(viewerId, { limit: page.limit + 1, offset: page.offset });
+    const hasMore = rows.length > page.limit;
+    const visible = await this.onlySeeable(viewerId, rows.slice(0, page.limit));
+    return { items: await this.views(viewerId, visible), total: null, ...page, hasMore };
+  }
+
+  /**
+   * Aceitar ou recusar (ou desfazer) a sua marcação num post. Aceitar mostra no seu perfil; recusar oculta.
+   * Em evento, a presença acompanha: aceitar mostra na aba Eventos, recusar tira de lá (a presença continua valendo).
+   */
   async respondTag(viewerId: string, postId: unknown, action: unknown): Promise<{ status: PostTagStatus }> {
     if (typeof postId !== 'string' || postId === '' || postId.length > 64) throw notFound('Post não encontrado');
     if (action !== 'accept' && action !== 'decline') throw validationError('Ação inválida', { action: 'Use accept ou decline' });
     const status: PostTagStatus = action === 'accept' ? 'ACCEPTED' : 'DECLINED';
     if (!(await this.deps.posts.respondTag(postId, viewerId, status))) throw notFound('Marcação não encontrada');
-    // Aceitar a marcação num evento tem o mesmo efeito de aceitar o convite: confirma presença.
-    if (status === 'ACCEPTED') {
-      const found = await this.deps.posts.findById(postId);
-      if (found && found.post.eventTitle !== null) await this.acceptTag(postId, viewerId, true);
+    const found = await this.deps.posts.findById(postId);
+    if (found && found.post.eventTitle !== null) {
+      const ref = { source: 'USER' as const, id: postId };
+      // Aceitar a marcação num evento tem o mesmo efeito de aceitar o convite: confirma presença, e o evento aparece no perfil.
+      if (status === 'ACCEPTED') {
+        await this.acceptTag(postId, viewerId, true);
+        await this.deps.eventRoom.setGoingOnProfile(ref, viewerId, true);
+      } else {
+        // Oculto do perfil: a presença (se houver) sai da aba Eventos, senão o evento continuaria aparecendo por ela.
+        await this.deps.eventRoom.setGoingOnProfile(ref, viewerId, false);
+      }
     }
     return { status };
   }
