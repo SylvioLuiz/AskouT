@@ -66,7 +66,7 @@ import type {
   IdentityVerifier,
   UserRepository,
   EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository } from '../ports.ts';
-import { compareMatchesAt, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
+import { compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
 import { DEFAULT_SOUNDS, type NotificationSoundSettings } from '../notification-sounds.ts';
@@ -2055,13 +2055,13 @@ export class InMemoryPlaceRepository implements PlaceRepository {
   }
 
   async searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {
-    const out: { venue: VenueRecord; distanceM: number | null }[] = [];
+    const out: { venue: VenueRecord; distanceM: number | null; fuzzy?: true }[] = [];
     for (const venue of this.venues.values()) {
       if ((venue.isOrganization || venue.isUserCreated) && !venue.ownerId) continue; // organização ou local novo ainda sem dono (pedido em análise ou recusado)
       const m = matchVenue(venue, text, center, radiusM);
       if (m) out.push(m);
     }
-    return out.sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || (a.venue.id < b.venue.id ? -1 : 1)).slice(0, limit);
+    return out.sort(compareVenueMatches).slice(0, limit);
   }
 }
 

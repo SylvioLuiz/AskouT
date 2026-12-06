@@ -1175,6 +1175,10 @@ export interface ExploreResult {
   people: PublicProfile[];
   tags: { tag: string; count: number }[];
   placesAvailable: boolean;
+  /** Busca por nome: dá para pedir "Procurar no Google" (`google: true`), que ainda não foi feito. */
+  canSearchGoogle?: boolean;
+  /** O Google está sem cota hoje. */
+  googlePaused?: boolean;
 }
 
 export interface ExploreParams {
@@ -1189,6 +1193,8 @@ export interface ExploreParams {
   hot?: boolean;
   /** Quantos eventos pular (carregar mais ao rolar). */
   offset?: number;
+  /** A pessoa pediu para procurar o nome também no Google. */
+  google?: boolean;
 }
 
 export interface PostImage {

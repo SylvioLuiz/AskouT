@@ -2,7 +2,7 @@ import { byDayAndNightlife } from './explore-priority.ts';
 import { dailySession, isDailyEvent } from './daily-session.ts';
 import { ratingView } from './venue-service.ts';
 import { notFound, validationError } from './errors.ts';
-import { fold, normalizeTag } from './explore-match.ts';
+import { fold, nameMatches, normalizeTag, placeMatchesQuery } from './explore-match.ts';
 import { distanceMeters } from './geo.ts';
 import { VISITOR_ID } from './visitor.ts';
 import type { CoreDeps } from './ports.ts';
@@ -53,6 +53,8 @@ export interface ExploreInput {
   free?: unknown;
   /** "Bombando": só eventos acontecendo agora com muita gente confirmada. */
   hot?: unknown;
+  /** A pessoa pediu "Procurar no Google" na busca por nome. */
+  google?: unknown;
 }
 
 export interface ExploreEventItem {
@@ -134,6 +136,10 @@ export interface ExploreView {
   tags: { tag: string; count: number }[];
   /** false quando a fonte externa de lugares não respondeu. */
   placesAvailable: boolean;
+  /** Dá para pedir a busca no Google (`google=1`): o nome digitado ainda não foi procurado lá. */
+  canSearchGoogle?: boolean;
+  /** O Google atingiu o limite do dia: a busca segue só no AskouT e no OpenStreetMap. */
+  googlePaused?: true;
 }
 
 function parseNumber(raw: unknown, field: string): number | undefined {
@@ -343,17 +349,18 @@ export class ExploreService {
     const page = slicePage(found);
     if (!first) return { ...empty, events: await toItems(page.rows), hasMore: page.hasMore };
 
-    const { placeItems, placesAvailable } = await this.collectPlaces(actorId, venues, {
+    const { placeItems, placesAvailable, canSearchGoogle, googlePaused } = await this.collectPlaces(actorId, venues, {
       center,
       radiusM: searchRadiusM,
       now,
       needle: !kind && !freeOnly && text.length >= 2 ? fold(text) : undefined,
       text,
+      google: parseBool(input.google),
       limit: VENUE_LIMIT,
     });
 
     const fromPeople = hot || !withPeople ? [] : await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text) });
-    return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable };
+    return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
   }
 
   /**
@@ -412,8 +419,8 @@ export class ExploreService {
   private async collectPlaces(
     actorId: string,
     venues: { venue: VenueRecord; distanceM: number | null }[],
-    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; now: Date; needle?: string | undefined; text?: string; all?: boolean; limit: number },
-  ): Promise<{ placeItems: ExplorePlaceItem[]; placesAvailable: boolean }> {
+    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; now: Date; needle?: string | undefined; text?: string; google?: boolean; all?: boolean; limit: number },
+  ): Promise<{ placeItems: ExplorePlaceItem[]; placesAvailable: boolean; canSearchGoogle: boolean; googlePaused: boolean }> {
     const { places, placeSource } = this.deps;
     const { center, radiusM, now, needle } = opts;
     const profiles = await Promise.all(
@@ -445,39 +452,54 @@ export class ExploreService {
     }
 
     let placesAvailable = true;
-    // Lugares de fora (Google/OSM) só quando há posição; na busca por texto, só os que combinam com o texto.
-    if (center && (needle !== undefined || opts.all)) {
-      const ext = await placeSource.nearby(center, Math.min(radiusM, EXPLORE_EXTERNAL_MAX_RADIUS_M), opts.all ? 80 : 60);
-      placesAvailable = ext.available;
+    let googleTried = false;
+    const typed = opts.text?.trim() ?? '';
+    const premiumOk = placeSource.premiumSearch === true && actorId !== VISITOR_ID;
+    const byName = needle !== undefined && typed.length >= GOOGLE_SEARCH_MIN_CHARS && typeof placeSource.search === 'function';
+    const near = center && (needle !== undefined || opts.all);
+    if (near || byName) {
+      const dist = (p: { lat: number; lng: number }): number | null => (center ? distanceMeters(center, p) : null);
+      // Na busca por texto, só os que combinam com o texto (mesmo com erro de digitação).
+      const wanted = (p: ExternalPlace) => needle === undefined || placeMatchesQuery(p.name, p.address, typed);
+      const extra: { p: ExternalPlace; d: number | null }[] = [];
+      const add = (list: ExternalPlace[]) => {
+        for (const p of list) if (wanted(p) && !extra.some((e) => e.p.externalId === p.externalId && e.p.source === p.source)) extra.push({ p, d: dist(p) });
+      };
+      if (near) {
+        const ext = await placeSource.nearby(center, Math.min(radiusM, EXPLORE_EXTERNAL_MAX_RADIUS_M), opts.all ? 80 : 60);
+        placesAvailable = ext.available;
+        add(ext.places);
+      }
+      // A busca por perto só devolve os ~20 mais famosos da região: um bar pequeno nunca está entre eles, mesmo com raio grande.
+      // Quando a pessoa digitou um nome, procura pelo nome em qualquer lugar (com ou sem posição): primeiro no OpenStreetMap,
+      // que é grátis; se nada ali (nem no AskouT) tem esse nome perto da pessoa, ou se ela pediu, no Google (teto diário).
+      if (byName && placeSource.search) {
+        const free = await placeSource.search(typed, center, 10);
+        add(free.places);
+        placesAvailable = near ? placesAvailable || free.available : free.available;
+        const close = (d: number | null) => d === null || d <= NEAR_ENOUGH_M;
+        const found =
+          venues.some((v) => nameMatches(v.venue.name, typed) && close(v.distanceM)) ||
+          extra.some((e) => nameMatches(e.p.name, typed) && close(e.d));
+        if (premiumOk && (opts.google === true || !found)) {
+          googleTried = true;
+          const paid = await placeSource.search(typed, center, 10, { premium: true });
+          if (paid.available) {
+            add(paid.places);
+            placesAvailable = true;
+          }
+        }
+      }
       const seen = new Set(placeItems.map((p) => fold(p.name)));
       const known = new Set(venues.flatMap(({ venue }) => (venue.externalKey ? [venue.externalKey] : [])));
-      const extra = ext.places
-        .filter((p) => needle === undefined || fold(p.name).includes(needle))
-        .map((p) => ({ p, d: distanceMeters(center, { lat: p.lat, lng: p.lng }) }))
-        .sort((a, b) => a.d - b.d);
-      // A busca por perto só devolve os ~20 mais famosos da região: um bar pequeno nunca está entre eles, mesmo com raio grande.
-      // Quando a pessoa digitou um nome, procura pelo nome (grátis primeiro; sem resultado, o Google, com teto diário).
-      const typed = opts.text?.trim() ?? '';
-      if (needle !== undefined && typed.length >= 3 && placeSource.search) {
-        const matches = (list: ExternalPlace[]) => list.filter((p) => fold(p.name).includes(needle));
-        let byName = await placeSource.search(typed, center, 10);
-        let hits = matches(byName.places);
-        const nearby = placeItems.some((i) => i.distanceM !== null && i.distanceM <= NEAR_ENOUGH_M) || [...extra.map((e) => e.d), ...hits.map((h) => distanceMeters(center, { lat: h.lat, lng: h.lng }))].some((d) => d <= NEAR_ENOUGH_M);
-        // Visitante (site público, sem conta) não gasta o Google sozinho: a busca segue nas fontes gratuitas.
-        if (!nearby && placeSource.premiumSearch === true && actorId !== VISITOR_ID) {
-          byName = await placeSource.search(typed, center, 10, { premium: true });
-          hits = matches(byName.places);
-        }
-        placesAvailable = placesAvailable || byName.available;
-        for (const p of hits) {
-          if (!extra.some((e) => e.p.externalId === p.externalId && e.p.source === p.source)) extra.push({ p, d: distanceMeters(center, { lat: p.lat, lng: p.lng }) });
-        }
-        extra.sort((a, b) => a.d - b.d);
-      }
+      // O mais perto primeiro; sem posição, na ordem da fonte (a mais relevante primeiro).
+      if (center) extra.sort((a, b) => (a.d ?? 0) - (b.d ?? 0));
       for (const { p, d } of extra) {
         if (placeItems.length >= opts.limit) break;
         const name = fold(p.name);
         if (seen.has(name) || known.has(`${p.source.toLowerCase()}:${p.externalId}`)) continue;
+        // Rua solta do OpenStreetMap não é lugar para ir.
+        if (p.street && needle !== undefined) continue;
         seen.add(name);
         placeItems.push({
           key: `${p.source.toLowerCase()}:${p.externalId}`,
@@ -488,7 +510,7 @@ export class ExploreService {
           lat: p.lat,
           lng: p.lng,
           sample: false,
-          distanceM: Math.round(d),
+          distanceM: d === null ? null : Math.round(d),
           rating: p.rating ?? null,
           ratingCount: p.ratingCount ?? null,
           photoRef: p.photoRef ?? null,
@@ -498,7 +520,12 @@ export class ExploreService {
         });
       }
     }
-    return { placeItems, placesAvailable };
+    return {
+      placeItems,
+      placesAvailable,
+      canSearchGoogle: byName && premiumOk && !googleTried,
+      googlePaused: byName && placeSource.premiumPaused === true,
+    };
   }
 
   /** Locais perto para o mapa do Explorar: os do AskouT e os de fora, sem filtro de texto. Exige posição. */
