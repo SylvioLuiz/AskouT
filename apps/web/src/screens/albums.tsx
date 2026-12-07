@@ -8,6 +8,7 @@ import { showToast } from '../lib/toast.ts';
 import { CheckCircleIcon, DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
+import { SwipeToDelete } from '../components/swipe-delete.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -46,35 +47,126 @@ function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withM
   );
 }
 
-/** Álbuns dos encontros de que a pessoa fez parte nos últimos 30 dias. */
+type AlbumTab = 'FLASH' | 'EVENT';
+
+/** Álbuns dos últimos 30 dias, em duas abas: encontros do NOW e eventos. Arrastar um álbum para a esquerda mostra "Excluir". */
 export function AlbumsScreen() {
-  useTitle(t('Álbuns dos encontros'));
+  useTitle(t('Álbuns'));
+  const search = useSearch();
   const list = useAsync(() => api.albums(), []);
+  const asked = search.get('aba');
+  const [chosen, setChosen] = useState<AlbumTab | undefined>(asked === 'eventos' ? 'EVENT' : asked === 'encontros' ? 'FLASH' : undefined);
+  const [openId, setOpenId] = useState<string | undefined>();
+  const [confirm, setConfirm] = useState<AlbumSummary | undefined>();
+  const [gone, setGone] = useState<Set<string>>(() => new Set());
+  const items = (list.data?.items ?? []).filter((a) => !gone.has(a.id));
+  const counts = { FLASH: items.filter((a) => a.kind === 'FLASH').length, EVENT: items.filter((a) => a.kind === 'EVENT').length };
+  // Sem escolha e sem encontros, mas com eventos: abre em Eventos.
+  const shown: AlbumTab = chosen ?? (list.data && counts.FLASH === 0 && counts.EVENT > 0 ? 'EVENT' : 'FLASH');
+  const rows = items.filter((a) => a.kind === shown);
+  function pick(next: AlbumTab) {
+    setOpenId(undefined);
+    setChosen(next);
+    // Guarda a aba na URL (voltar do álbum volta na mesma aba), sem rolar nem recarregar.
+    window.history.replaceState(window.history.state, '', `/albuns?aba=${next === 'EVENT' ? 'eventos' : 'encontros'}`);
+  }
   return (
     <>
-      <PageHead title={t('Álbuns dos encontros')} back="/perfil" />
-      <p className="muted">{t('Fotos do NOW e dos eventos aonde você foi. Só quem foi vê.')}</p>
+      <PageHead title={t('Álbuns')} back="/perfil" />
+      <div className="segtabs segtabs--fill albumtabs" role="tablist" aria-label={t('Álbuns')}>
+        <button type="button" role="tab" aria-selected={shown === 'FLASH'} className="segtabs__tab" onClick={() => pick('FLASH')}>
+          {t('Encontros')}
+          {counts.FLASH > 0 ? <span className="segtabs__n">{counts.FLASH}</span> : null}
+        </button>
+        <button type="button" role="tab" aria-selected={shown === 'EVENT'} className="segtabs__tab" onClick={() => pick('EVENT')}>
+          {t('Eventos')}
+          {counts.EVENT > 0 ? <span className="segtabs__n">{counts.EVENT}</span> : null}
+        </button>
+      </div>
+      <p className="muted">{shown === 'FLASH' ? t('Fotos dos encontros do NOW. Só vocês dois veem.') : t('Fotos dos eventos aonde você foi. Só quem foi vê.')}</p>
       {list.loading && !list.data ? <Loading shape="rows" /> : null}
       {list.error ? <ErrorState message={list.error.message} onRetry={list.reload} /> : null}
-      {list.data && list.data.items.length === 0 ? (
-        <EmptyState title={t('Nenhum álbum ainda')}>{t('Depois de um encontro do NOW ou de um evento em que você confirmou presença, o álbum aparece aqui.')}</EmptyState>
+      {list.data && rows.length === 0 ? (
+        shown === 'FLASH' ? (
+          <EmptyState title={t('Nenhum álbum de encontro')}>{t('Ao encerrar um encontro do NOW, escolha criar o álbum e ele aparece aqui.')}</EmptyState>
+        ) : (
+          <EmptyState title={t('Nenhum álbum de evento')}>{t('Depois de um evento em que você confirmou presença, o álbum aparece aqui.')}</EmptyState>
+        )
       ) : null}
+      {rows.length > 0 ? <p className="albumlist__hint muted">{t('Arraste um álbum para a esquerda para excluir.')}</p> : null}
       <ul className="albumlist">
-        {(list.data?.items ?? []).map((album: AlbumSummary) => (
+        {rows.map((album: AlbumSummary) => (
           <li key={album.id}>
-            <Link to={albumHref(album)} className="albumlist__item">
-              <span className="albumlist__cover">{album.coverPhotoId ? <Thumb albumId={album.id} photoId={album.coverPhotoId} /> : <PhotoIcon />}</span>
-              <span className="albumlist__text">
-                <span className="albumlist__title">{albumName(album)}</span>
-                <span className="albumlist__sub">
-                  {dayText(album.startedAt)} · {albumWith(album.friendCount)} · {albumPhotosText(album.photoCount)}
+            <SwipeToDelete open={openId === album.id} onOpenChange={(open) => setOpenId(open ? album.id : undefined)} onDelete={() => setConfirm(album)} label={album.canDelete === false ? t('Remover') : t('Excluir')}>
+              <Link to={albumHref(album)} className="albumlist__item">
+                <span className="albumlist__cover">{album.coverPhotoId ? <Thumb albumId={album.id} photoId={album.coverPhotoId} /> : <PhotoIcon />}</span>
+                <span className="albumlist__text">
+                  <span className="albumlist__title">{albumName(album)}</span>
+                  <span className="albumlist__sub">
+                    {album.kind === 'FLASH'
+                      ? [dayText(album.startedAt), album.otherName ? album.placeName : null, albumPhotosText(album.photoCount)].filter(Boolean).join(' · ')
+                      : `${dayText(album.startedAt)} · ${albumWith(album.friendCount)} · ${albumPhotosText(album.photoCount)}`}
+                  </span>
                 </span>
-              </span>
-            </Link>
+              </Link>
+            </SwipeToDelete>
           </li>
         ))}
       </ul>
+      {confirm ? (
+        <DeleteAlbumSheet
+          album={confirm}
+          onClose={() => {
+            setConfirm(undefined);
+            setOpenId(undefined);
+          }}
+          onDone={(removed) => {
+            setGone((all) => new Set(all).add(confirm.id));
+            setConfirm(undefined);
+            setOpenId(undefined);
+            showToast(removed === 'ALL' ? t('Álbum excluído') : t('Álbum removido da sua lista'), 1800);
+          }}
+        />
+      ) : null}
     </>
+  );
+}
+
+/** "Excluir álbum?": quem pode apaga para todos; os outros só tiram da própria lista. */
+function DeleteAlbumSheet({ album, onClose, onDone }: { album: AlbumSummary; onClose: () => void; onDone: (removed: 'ALL' | 'MINE') => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  const forAll = album.canDelete !== false;
+  async function go() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      onDone((await api.deleteAlbum(album.id)).removed);
+    } catch (failure) {
+      setError(toApiError(failure).message);
+      setBusy(false);
+    }
+  }
+  const name = albumName(album);
+  return (
+    <Sheet title={forAll ? t('Excluir “{name}”?', { name }) : t('Remover “{name}” da sua lista?', { name })} onClose={onClose}>
+      <p className="muted">
+        {forAll
+          ? album.kind === 'FLASH'
+            ? t('O álbum e todas as fotos somem para vocês dois. Não dá para desfazer.')
+            : t('Você organiza o evento: o álbum e todas as fotos somem para todo mundo. Não dá para desfazer.')
+          : t('Ele sai só da sua lista. As fotos continuam na página do evento para quem foi.')}
+      </p>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <div className="albumdelete">
+        <Button full variant="danger" loading={busy} onClick={() => void go()}>
+          <TrashIcon /> {forAll ? t('Excluir álbum') : t('Remover da lista')}
+        </Button>
+        <Button full variant="quiet" disabled={busy} onClick={onClose}>
+          {t('Cancelar')}
+        </Button>
+      </div>
+    </Sheet>
   );
 }
 

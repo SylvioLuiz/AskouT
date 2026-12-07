@@ -200,6 +200,7 @@ function EventAlbumTab({ eventId }: { eventId: string }) {
   const data = album.data;
   if (!data) return null;
   if (data.state === 'OPEN') return <section className="evalbum" aria-label={t('Álbum do evento')}><AlbumContent albumId={data.album.id} embedded /></section>;
+  if (data.state === 'DELETED') return <EmptyState title={t('O álbum foi excluído')}>{t('Quem organiza o evento excluiu o álbum e as fotos.')}</EmptyState>;
   return (
     <>
       <EmptyState title={t('O álbum abre quando o evento começar')}>

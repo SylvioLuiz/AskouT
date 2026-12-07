@@ -34,6 +34,8 @@ export interface AlbumSummaryView {
   id: string;
   kind: 'FLASH' | 'EVENT';
   title: string | null;
+  /** Encontro do NOW: o nome da outra pessoa ("Encontro com Fulana"). Evento: null. */
+  otherName: string | null;
   placeName: string | null;
   startedAt: string;
   /** Quem foi, sem contar quem tem bloqueio com você nem você. */
@@ -43,6 +45,11 @@ export interface AlbumSummaryView {
   coverPhotoId: string | null;
   /** Álbum de evento: o id da página do evento (`/eventos/:id`). Encontro do NOW: null. */
   eventId: string | null;
+  /**
+   * Você pode apagar o álbum para todos (no NOW, qualquer um dos dois; no evento, quem organiza). Sem isso, "excluir"
+   * só tira o álbum da sua lista. Só vem na lista de álbuns.
+   */
+  canDelete?: boolean;
 }
 
 export interface AlbumPhotoView {
@@ -95,7 +102,7 @@ export interface AlbumRecapView extends AlbumSummaryView {
 }
 
 /** O álbum visto de dentro da página do evento. */
-export type EventAlbumView = { state: 'SOON'; startsAt: string | null; limit: AlbumLimit; canSetLimit: boolean } | { state: 'OPEN'; album: AlbumView };
+export type EventAlbumView = { state: 'SOON'; startsAt: string | null; limit: AlbumLimit; canSetLimit: boolean } | { state: 'OPEN'; album: AlbumView } | { state: 'DELETED' };
 
 export interface AlbumView extends AlbumSummaryView {
   /** Álbum de evento de um local: as fotos podem ir também para as fotos do local. */
@@ -150,11 +157,16 @@ function localParts(date: Date): { day: string; hour: number } {
   return { day: `${get('year')}-${get('month')}-${get('day')}`, hour: Number(get('hour')) };
 }
 
-/** O NOW ganha álbum quando o encontro começa (convite aceito). Chamado pelo aceite do convite. */
-export async function openFlashAlbum(deps: CoreDeps, invite: FlashInviteRecord, startedAt: Date): Promise<void> {
+/**
+ * Álbum do encontro do NOW: só nasce se quem encerra o encontro disser que quer (por padrão, não tem álbum). Começa na
+ * hora em que o convite foi aceito, e os dois entram.
+ */
+export async function openFlashAlbum(deps: CoreDeps, invite: FlashInviteRecord, startedAt: Date): Promise<string | null> {
   const { albums, ids, clock } = deps;
   const album = await albums.ensure({ id: ids.next(), kind: 'FLASH', refId: invite.id, title: null, placeName: invite.destination?.name ?? null, startedAt, createdAt: clock.now() });
+  if (album.deletedAt) return null;
   await albums.addMembers(album.id, [invite.fromUserId, invite.toUserId], clock.now());
+  return album.id;
 }
 
 /** Álbum do encontro: fotos só de quem foi (no NOW, quem participou; no evento, quem confirmou presença). */
@@ -188,6 +200,8 @@ export class AlbumService {
       return { state: 'SOON', startsAt: page.startsAt, limit: existing?.limit ?? 'ANY', canSetLimit: organizer };
     }
     const album = await albums.ensure({ id: ids.next(), kind: 'EVENT', refId: eventRefId({ source: page.source, id: page.id }), title: page.title, placeName: page.venue.name || null, startedAt, createdAt: clock.now() });
+    // Quem organiza apagou o álbum: não volta.
+    if (album.deletedAt) return { state: 'DELETED' };
     if (page.going || page.isOwner) await albums.addMembers(album.id, [viewerId], clock.now());
     return { state: 'OPEN', album: await this.view(viewerId, album, await albums.isMember(album.id, viewerId), organizer) };
   }
@@ -209,6 +223,7 @@ export class AlbumService {
     if (!page.startsAt) throw validationError('Defina a data primeiro', { limit: 'O álbum nasce quando o evento tem data' });
     const { albums, ids, clock } = this.deps;
     const album = await albums.ensure({ id: ids.next(), kind: 'EVENT', refId: eventRefId({ source: page.source, id: page.id }), title: page.title, placeName: page.venue.name || null, startedAt: new Date(page.startsAt), createdAt: clock.now() });
+    if (album.deletedAt) throw notFound('O álbum deste evento foi apagado');
     await albums.setLimit(album.id, limit as AlbumLimit, limit === 'ANY' && canBePublic(album));
     return { limit: limit as AlbumLimit };
   }
@@ -220,8 +235,29 @@ export class AlbumService {
     const rows = (await albums.listForUser(viewerId, since, 100)).filter((a) => a.startedAt <= clock.now());
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     const out: AlbumSummaryView[] = [];
-    for (const album of rows) out.push(await this.summary(album, viewerId, blocked, await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked)));
+    for (const album of rows) {
+      const summary = await this.summary(album, viewerId, blocked, await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked));
+      out.push({ ...summary, canDelete: album.kind === 'FLASH' || (await this.isOrganizer(viewerId, album)) });
+    }
     return out;
+  }
+
+  /**
+   * "Excluir" (arrastar o álbum para a esquerda na lista). Quem pode apaga para todos: no NOW, qualquer um dos dois;
+   * no evento, quem organiza. As fotos somem e o álbum não volta. Para os outros que foram ao evento, só tira o álbum
+   * da lista (e da Home); as fotos continuam na página do evento.
+   */
+  async remove(viewerId: string, albumId: string): Promise<{ removed: 'ALL' | 'MINE' }> {
+    const { albums, clock } = this.deps;
+    const album = typeof albumId === 'string' && albumId !== '' && albumId.length <= 64 ? await albums.find(albumId) : undefined;
+    if (!album) throw notFound('Álbum não encontrado');
+    const member = await albums.isMember(album.id, viewerId);
+    if (album.kind === 'FLASH' ? member : await this.isOrganizer(viewerId, album)) {
+      await albums.deleteAlbum(album.id, clock.now());
+      return { removed: 'ALL' };
+    }
+    if (!member || !(await albums.hideForUser(album.id, viewerId, clock.now()))) throw notFound('Álbum não encontrado');
+    return { removed: 'MINE' };
   }
 
   /**
@@ -685,6 +721,7 @@ export class AlbumService {
       if (e.ownerId) people.add(e.ownerId);
       if (people.size === 0) continue;
       const album = await albums.ensure({ id: ids.next(), kind: 'EVENT', refId: eventRefId(e.ref), title: e.title, placeName: e.where, startedAt: e.startsAt, createdAt: now });
+      if (album.deletedAt) continue;
       // Álbum aberto na data antiga de um evento que mudou de data (ou foi adiado): passa a valer a nova.
       if (album.startedAt.getTime() !== e.startsAt.getTime()) await albums.setStartedAt(album.id, e.startsAt);
       await albums.addMembers(album.id, [...people], now);
@@ -763,6 +800,14 @@ export class AlbumService {
   }
 
   /** `photos`: as fotos que a pessoa vê (a contagem e a capa nunca mostram uma foto que ela não vê). */
+  /** Encontro do NOW: o nome da outra pessoa (para cada um, o do outro), para o título "Encontro com Fulana". */
+  private async otherName(viewerId: string, members: string[], blocked: Set<string>): Promise<string | null> {
+    const otherId = members.find((id) => id !== viewerId && !blocked.has(id));
+    if (!otherId) return null;
+    const other = (await this.deps.users.findProfilesByIds([otherId]))[0];
+    return other ? other.displayName || `@${other.username}` : null;
+  }
+
   private async summary(album: AlbumRecord, viewerId: string, blocked: Set<string>, photos: AlbumPhotoMeta[]): Promise<AlbumSummaryView> {
     const { albums } = this.deps;
     const members = await albums.listMembers(album.id);
@@ -770,6 +815,7 @@ export class AlbumService {
       id: album.id,
       kind: album.kind,
       title: album.title,
+      otherName: album.kind === 'FLASH' ? await this.otherName(viewerId, members, blocked) : null,
       placeName: album.placeName,
       startedAt: album.startedAt.toISOString(),
       friendCount: members.filter((id) => id !== viewerId && !blocked.has(id)).length,

@@ -2728,6 +2728,28 @@ export function defineRepositoryContract(
         assert.equal(await h.albums.markSummarized(album.id, bia, at(901)), false, 'nunca avisa duas vezes');
         assert.equal(await h.albums.markSummarized(album.id, ana, at(901)), true);
       });
+
+      it('tira da lista de uma pessoa e apaga para todos (não volta)', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const album = await h.albums.ensure({ id: randomUUID(), kind: 'FLASH', refId: randomUUID(), title: null, placeName: null, startedAt: at(100), createdAt: at(100) });
+        await h.albums.addMembers(album.id, [ana, bia], at(100));
+        assert.equal(await h.albums.hideForUser(album.id, randomUUID(), at(101)), false, 'só quem está no álbum');
+        assert.equal(await h.albums.hideForUser(album.id, ana, at(101)), true);
+        assert.deepEqual(await h.albums.listForUser(ana, at(0), 10), []);
+        assert.deepEqual((await h.albums.listForUser(bia, at(0), 10)).map((a) => a.id), [album.id]);
+        assert.equal(await h.albums.isMember(album.id, ana), true, 'continua no álbum');
+
+        await h.albums.addPhoto({ id: randomUUID(), albumId: album.id, authorId: bia, mime: 'image/jpeg', data: new Uint8Array([0xff, 0xd8, 0xff, 1]), createdAt: at(102) });
+        await h.albums.deleteAlbum(album.id, at(103));
+        assert.equal(await h.albums.find(album.id), undefined);
+        assert.equal(await h.albums.findByRef('FLASH', album.refId), undefined);
+        assert.deepEqual(await h.albums.listForUser(bia, at(0), 10), []);
+        assert.deepEqual(await h.albums.listStartedBetween(at(0), at(200), 10).then((l) => l.filter((a) => a.id === album.id)), []);
+        assert.equal(await h.albums.countPhotos(album.id), 0);
+        const again = await h.albums.ensure({ ...album, id: randomUUID() });
+        assert.ok(again.id === album.id && again.deletedAt, 'ensure devolve o apagado, para quem chama não recriar');
+      });
     });
 
     // ---------- Stories de locais ----------
