@@ -8710,3 +8710,7 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .newsrow__count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-text); font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
 .newslist--sheet { margin: 0 0 16px; }
 .newslist--sheet li:last-child .newsrow { border-bottom: 0; }
+
+/* Apagar fotos do álbum (tela cheia e escolhendo várias). */
+.albumdelete { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.albumdelete .btn svg { width: 18px; height: 18px; }
