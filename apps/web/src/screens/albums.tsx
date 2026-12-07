@@ -637,7 +637,7 @@ function DownloadAll({ album, onPick }: { album: AlbumDetail; onPick: () => void
             {others.length > 0 && others.length < album.photos.length ? (
               <li>
                 <button type="button" className="menulist__item" onClick={() => void run(others)}>
-                  <span>{t('Só as que não fui eu que subi ({n})', { n: others.length })}</span>
+                  <span>{t('Só as fotos dos outros ({n})', { n: others.length })}</span>
                 </button>
               </li>
             ) : null}
