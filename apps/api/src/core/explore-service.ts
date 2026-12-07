@@ -5,6 +5,7 @@ import { notFound, validationError } from './errors.ts';
 import { fold, nameMatches, normalizeTag, placeMatchesQuery } from './explore-match.ts';
 import { distanceMeters } from './geo.ts';
 import { VISITOR_ID } from './visitor.ts';
+import { categoriesForText, loadTastes, tasteIdsOfEvent } from './tastes.ts';
 import type { CoreDeps } from './ports.ts';
 import type { BoostService } from './boost-service.ts';
 import type { ProfileService } from './profile-service.ts';
@@ -270,7 +271,7 @@ export class ExploreService {
    * com perfil público). Com a posição da pessoa, os mais perto vêm primeiro e os mais longe depois; sem ela, os que começam antes.
    * A contagem das datas começa de hoje: não continua de onde a seção dos locais seguidos parou, então os eventos desses locais também entram.
    */
-  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; offset?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
+  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; offset?: unknown; others?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
     const lat = parseNumber(input.lat, 'lat');
     const lng = parseNumber(input.lng, 'lng');
     if ((lat === undefined) !== (lng === undefined)) throw validationError('Posição incompleta', { lat: 'Envie lat e lng juntos' });
@@ -278,16 +279,26 @@ export class ExploreService {
     const center = lat !== undefined && lng !== undefined ? { lat, lng } : undefined;
     const offset = parseNumber(input.offset, 'offset') ?? 0;
     if (!Number.isInteger(offset) || offset < 0 || offset > DISCOVER_MAX_OFFSET) throw validationError('Posição da lista inválida', { offset: `Entre 0 e ${DISCOVER_MAX_OFFSET}` });
+    // `others=hide` esconde os eventos fora dos tipos escolhidos; o padrão é mandá-los para o fim da lista.
+    // Pronto para a gestão ligar mais adiante: hoje o app não manda o parâmetro.
+    const hideOthers = input.others === 'hide';
     const from = this.deps.clock.now();
     const to = new Date(from.getTime() + DISCOVER_SPAN_DAYS * DAY_MS);
-    const [found, people] = await Promise.all([
+    const [found, people, user, catalog] = await Promise.all([
       this.deps.places.searchEvents({ ...(center ? { center } : {}), from, to, limit: DISCOVER_POOL, prefilterCap: DISCOVER_POOL }),
       this.peopleEvents(actorId, { center, radiusM: 40_000_000, from, to, kind: undefined, freeOnly: false, limit: 2000, rows: 5000 }),
+      this.deps.users.findById(actorId),
+      loadTastes(this.deps),
     ]);
-    const items = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people];
+    // Tipos que a pessoa escolheu: quem marcou tudo (ou nada) vê tudo igual, sem ordem especial.
+    const chosen = new Set((user?.tastes ?? []).filter((id) => catalog.some((t) => t.id === id)));
+    const prioritize = chosen.size > 0 && chosen.size < catalog.length;
+    const wanted = (item: ExploreEventItem): boolean => !prioritize || tasteIdsOfEvent(catalog, item, item.venue.category).some((id) => chosen.has(id));
+    const all = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people];
+    const items = prioritize && hideOthers ? all.filter(wanted) : all;
     const ordered = items
-      .map((item) => ({ item, band: center ? distanceBand(item.distanceM) : 0 }))
-      .sort((a, b) => a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
+      .map((item) => ({ item, rank: wanted(item) ? 0 : 1, band: center ? distanceBand(item.distanceM) : 0 }))
+      .sort((a, b) => a.rank - b.rank || a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
       .map((x) => x.item);
     return { events: ordered.slice(offset, offset + DISCOVER_PAGE), hasMore: ordered.length > offset + DISCOVER_PAGE, offset, located: Boolean(center) };
   }
@@ -475,6 +486,10 @@ export class ExploreService {
     ]);
     const page = slicePage(found);
     if (!first) return { ...empty, events: await toItems(page.rows), hasMore: page.hasMore };
+    // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
+    const byCategory = await this.venuesOfTypedCategory(text, center, searchRadiusM);
+    const named = new Set(venues.map((v) => v.venue.id));
+    venues.push(...byCategory.filter((v) => !named.has(v.venue.id)));
 
     const { placeItems, placesAvailable, canSearchGoogle, googlePaused } = await this.collectPlaces(actorId, venues, {
       center,
@@ -488,6 +503,13 @@ export class ExploreService {
 
     const fromPeople = hot || !withPeople ? [] : await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text) });
     return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
+  }
+
+  /** Locais cujo tipo cadastrado tem a palavra digitada (ou é de um gosto que usa essa palavra). */
+  private async venuesOfTypedCategory(text: string, center: { lat: number; lng: number } | undefined, radiusM: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]> {
+    if (text.length < 3) return [];
+    const [catalog, rows] = await Promise.all([loadTastes(this.deps), this.deps.places.countVenuesByCategory()]);
+    return this.deps.places.listVenuesByCategories(categoriesForText(catalog, rows, text), center, radiusM, VENUE_LIMIT);
   }
 
   /**

@@ -375,6 +375,29 @@ export class PrismaPlaceRepository implements PlaceRepository {
     return countTags(rows.map((r) => toEvent(r)), prefix, limit);
   }
 
+  async listVenuesByCategories(categories: readonly string[], center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {
+    if (categories.length === 0) return [];
+    const box = center && radiusM > 0 ? boundingBox(center, radiusM) : undefined;
+    const rows = await this.prisma.venue.findMany({
+      where: { AND: [{ category: { in: [...categories] } }, box ? { lat: { gte: box.minLat, lte: box.maxLat }, lng: { gte: box.minLng, lte: box.maxLng } } : {}, { OR: [{ isOrganization: false, isUserCreated: false }, { ownerId: { not: null } }] }] },
+      orderBy: { id: 'asc' },
+      take: PREFILTER_CAP,
+    });
+    const out = rows.map((r) => {
+      const venue = toVenue(r);
+      return { venue, distanceM: center ? distanceMeters(center, venue) : null };
+    });
+    return out
+      .filter((m) => !center || radiusM <= 0 || (m.distanceM ?? 0) <= radiusM)
+      .sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || (a.venue.id < b.venue.id ? -1 : 1))
+      .slice(0, limit);
+  }
+
+  async countVenuesByCategory() {
+    const rows = await this.prisma.venue.groupBy({ by: ['category'], where: { isSample: false, isOrganization: false, isUserCreated: false }, _count: { _all: true } });
+    return rows.map((r) => ({ category: r.category, count: r._count._all }));
+  }
+
   async searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {
     const box = center && radiusM > 0 ? boundingBox(center, radiusM) : undefined;
     // O nome é filtrado no banco (sem acento, maiúscula, pontuação e espaços): antes vinham só os 500 primeiros locais

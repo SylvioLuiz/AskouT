@@ -161,7 +161,7 @@ export class PostsController {
   @Public()
   @Get('tastes')
   async tastes() {
-    return { items: await this.core.tastes.list() };
+    return { items: await this.core.tastes.listWithCounts() };
   }
 
   @Get('posts/:id')

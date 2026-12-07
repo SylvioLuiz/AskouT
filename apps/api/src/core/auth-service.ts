@@ -6,7 +6,7 @@ import { MfaService } from './mfa-service.ts';
 import { PhoneCodeFlow } from './phone-code.ts';
 import type { PhoneCodeStarted } from './phone-code.ts';
 import { normalizePhone } from './phone.ts';
-import { loadTastes, parseTastes } from './tastes.ts';
+import { loadTastes, parseMusicGenres, parseTastes } from './tastes.ts';
 import { confirmReferralReturn } from './referral-service.ts';
 import type { Actor, ExternalProvider, PendingSignup, Profile, PublicProfile, User, UserRole } from './types.ts';
 import { toPublicProfile } from './types.ts';
@@ -43,6 +43,8 @@ export interface SessionUser {
   profilePending: boolean;
   /** Gostos de rolê escolhidos no cadastro ou nas configurações. Vazio = gosta de tudo. */
   tastes: string[];
+  /** Gêneros musicais escolhidos no cadastro. Vazio = gosta de tudo. */
+  musicGenres: string[];
 }
 
 /** Conta do Google ou da Apple ligada ao perfil (o e-mail fica só para a própria pessoa). */
@@ -158,7 +160,7 @@ export function passwordStamp(passwordHash: string): string {
 }
 
 function sessionUser(user: User, profile: Profile): SessionUser {
-  return { id: user.id, email: user.email, role: user.role, profile: toPublicProfile(profile), onboarded: Boolean(user.onboardedAt), profilePending: user.profilePending === true, tastes: user.tastes ?? [] };
+  return { id: user.id, email: user.email, role: user.role, profile: toPublicProfile(profile), onboarded: Boolean(user.onboardedAt), profilePending: user.profilePending === true, tastes: user.tastes ?? [], musicGenres: user.musicGenres ?? [] };
 }
 
 /**
@@ -826,10 +828,11 @@ export class AuthService {
   }
 
   /** Troca os gostos de rolê (cadastro e configurações do perfil). Devolve a lista guardada. */
-  async setTastes(actor: Actor, tastes: unknown): Promise<{ tastes: string[] }> {
+  async setTastes(actor: Actor, tastes: unknown, musicGenres?: unknown): Promise<{ tastes: string[]; musicGenres?: string[] }> {
     const clean = parseTastes(tastes, await loadTastes(this.deps));
-    await this.deps.users.setTastes(actor.userId, clean);
-    return { tastes: clean };
+    const genres = musicGenres === undefined ? undefined : parseMusicGenres(musicGenres);
+    await this.deps.users.setTastes(actor.userId, clean, genres);
+    return genres ? { tastes: clean, musicGenres: genres } : { tastes: clean };
   }
 
   /** Começa com @ -> usuário; tem @ no meio -> e-mail; senão -> usuário. */

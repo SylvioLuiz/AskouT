@@ -167,6 +167,8 @@ export interface VenueEventView {
 export const VENUE_NAME_MAX = 80;
 export const VENUE_ADDRESS_MAX = 200;
 export const VENUE_CATEGORY_MAX = 40;
+/** O tipo do Google ("night_club") nunca aparece cru na gestão: vira "Balada". */
+export const normalizeCategory = (c: string | null): string | null => (c && /^\s*night[_\s-]?club\s*$/i.test(c) ? 'Balada' : c);
 export const VENUE_DESCRIPTION_MAX = 600;
 export const VENUE_UPCOMING_LIMIT = 30;
 /** Quantos eventos que já terminaram a página do local mostra em "Já rolou aqui". */
@@ -787,7 +789,7 @@ export class VenueService {
     const name = input.name === undefined ? venue.name : (text(input.name, VENUE_NAME_MAX, 'name', 'Nome', true) as string);
     if (Array.from(name).length < 2) throw validationError('Dados inválidos', { name: 'O nome precisa de pelo menos 2 caracteres' });
     const address = input.address === undefined ? venue.address : text(input.address, VENUE_ADDRESS_MAX, 'address', 'Endereço');
-    const category = input.category === undefined ? venue.category : text(input.category, VENUE_CATEGORY_MAX, 'category', 'Categoria');
+    const category = input.category === undefined ? venue.category : normalizeCategory(text(input.category, VENUE_CATEGORY_MAX, 'category', 'Categoria'));
     const description = input.description === undefined ? (venue.description ?? null) : text(input.description, VENUE_DESCRIPTION_MAX, 'description', 'Descrição');
     const cover = resolveImage({ url: input.imageUrl, data: input.imageData }, venue.coverUrl ?? null, `/venues/${venue.id}/cover`, VENUE_COVER_MAX_BYTES, '250 KB', () => '(foto enviada)');
     const logo = resolveImage({ url: input.logoUrl, data: input.logoData }, venue.logoUrl ?? null, `/venues/${venue.id}/logo`, VENUE_LOGO_MAX_BYTES, '125 KB', () => '(logo enviada)', { url: 'logoUrl', data: 'logoData' });
@@ -809,7 +811,7 @@ export class VenueService {
     const name = input.name === undefined ? venue.name : (text(input.name, VENUE_NAME_MAX, 'name', 'Nome', true) as string);
     if (Array.from(name).length < 2) throw validationError('Dados inválidos', { name: 'O nome precisa de pelo menos 2 caracteres' });
     const address = input.address === undefined ? venue.address : text(input.address, VENUE_ADDRESS_MAX, 'address', 'Endereço');
-    const category = input.category === undefined ? venue.category : text(input.category, VENUE_CATEGORY_MAX, 'category', 'Categoria');
+    const category = input.category === undefined ? venue.category : normalizeCategory(text(input.category, VENUE_CATEGORY_MAX, 'category', 'Categoria'));
     const description = input.description === undefined ? (venue.description ?? null) : text(input.description, VENUE_DESCRIPTION_MAX, 'description', 'Descrição');
     const hours = input.hours === undefined ? (venue.hours ?? null) : parseHours(input.hours);
     const instagram = input.instagram === undefined ? (venue.instagram ?? null) : instagramHandle(input.instagram);
@@ -890,7 +892,7 @@ export class VenueService {
   async requestVenue(userId: string, input: VenueRequestInput): Promise<ClaimView> {
     if (typeof input !== 'object' || input === null) throw validationError('Dados inválidos', { name: 'Preencha os dados do local' });
     const name = text(input.name, VENUE_NAME_MAX, 'name', 'Nome do local', true) as string;
-    const category = text(input.category, VENUE_CATEGORY_MAX, 'category', 'Tipo');
+    const category = normalizeCategory(text(input.category, VENUE_CATEGORY_MAX, 'category', 'Tipo'));
     const address = text(input.address, VENUE_ADDRESS_MAX, 'address', 'Endereço', true) as string;
     const note = text(input.note, CLAIM_NOTE_MAX, 'note', 'Mensagem');
     const { lat, lng } = input;
@@ -955,7 +957,7 @@ export class VenueService {
       id: this.deps.ids.next(),
       name: (houseNumber ? `${place.name}, ${houseNumber}` : place.name).slice(0, VENUE_NAME_MAX),
       address: houseNumber ? withHouseNumber(place, houseNumber) : place.address ? place.address.slice(0, 200) : null,
-      category: place.category ? place.category.slice(0, VENUE_CATEGORY_MAX) : null,
+      category: place.category ? normalizeCategory(place.category.slice(0, VENUE_CATEGORY_MAX)) : null,
       lat: point.lat,
       lng: point.lng,
       isSample: false,

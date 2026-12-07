@@ -42,3 +42,18 @@ export function usePageSize(): number {
     () => DEFAULT_SIZE,
   );
 }
+
+/** Números das páginas que aparecem: a primeira, a última e as vizinhas da atual (com "…" no meio). */
+export function pageWindow(current: number, pages: number, around = 2): (number | '…')[] {
+  const keep = new Set<number>([1, pages]);
+  for (let p = current - around; p <= current + around; p++) if (p >= 1 && p <= pages) keep.add(p);
+  const out: (number | '…')[] = [];
+  let prev = 0;
+  for (const p of [...keep].sort((a, b) => a - b)) {
+    if (p - prev === 2) out.push(prev + 1);
+    else if (p - prev > 2) out.push('…');
+    out.push(p);
+    prev = p;
+  }
+  return out;
+}

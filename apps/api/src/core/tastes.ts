@@ -56,6 +56,80 @@ export const DEFAULT_TASTES: readonly TasteOption[] = [
   { id: 'SPORT', icon: 'ball', label: 'Esportes', hint: 'Jogo no estádio, futebol, beach tennis, corrida', keywords: ['stadium*', 'estadio*', 'arena*', 'ginasio*', 'esporte*', 'sport', 'sports', 'futebol*', 'soccer*', 'quadra*', 'beach tennis', 'tenis*', 'padel*', 'golf*', 'surf*', 'skate*', 'corrida*'], kinds: ['SPORT'] },
 ];
 
+/** Gêneros musicais da segunda etapa do cadastro: só os mais procurados. Os ids ficam gravados nas contas. */
+export const MUSIC_GENRES: readonly { id: string; label: string }[] = [
+  { id: 'SERTANEJO', label: 'Sertanejo' },
+  { id: 'FUNK', label: 'Funk' },
+  { id: 'PAGODE', label: 'Pagode e samba' },
+  { id: 'ROCK', label: 'Rock' },
+  { id: 'POP', label: 'Pop' },
+  { id: 'ELETRONICA', label: 'Eletrônica' },
+  { id: 'RAP', label: 'Rap e hip hop' },
+  { id: 'FORRO', label: 'Forró' },
+  { id: 'MPB', label: 'MPB' },
+];
+
+/** Mantém só gêneros conhecidos, sem repetir, na ordem da lista. */
+export function parseMusicGenres(value: unknown): string[] {
+  if (!Array.isArray(value)) throw validationError('Envie a lista de gêneros', { musicGenres: 'Envie a lista de gêneros' });
+  return MUSIC_GENRES.map((g) => g.id).filter((id) => value.includes(id));
+}
+
+/** Tipos com menos locais cadastrados que isto não aparecem na escolha do cadastro. */
+export const TASTE_MIN_VENUES = 10;
+
+function matcher(keywords: readonly string[]): RegExp {
+  const parts = keywords.flatMap((raw) => {
+    const stem = raw.trim().endsWith('*');
+    const word = normalizeText(raw.replace(/\*+$/, ''));
+    if (word === '') return [];
+    const body = word.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join(' ');
+    return [`(?<![a-z0-9])${body}${stem ? '' : '(?![a-z0-9])'}`];
+  });
+  return parts.length === 0 ? /$^/ : new RegExp(parts.join('|'));
+}
+
+/** O texto digitado é uma das palavras do gosto ("balada" em "balada*", "bar" em "bar"); a partir de 3 letras vale o começo da palavra. */
+function tasteMatchesText(taste: TasteOption, text: string): boolean {
+  return taste.keywords.some((raw) => {
+    const stem = raw.trim().endsWith('*');
+    const word = normalizeText(raw.replace(/\*+$/, ''));
+    return word !== '' && (word === text || (text.length >= 3 && word.startsWith(text)) || (stem && text.startsWith(word)));
+  });
+}
+
+/**
+ * Tipos de local (como estão cadastrados) que a busca por texto também deve trazer: os que têm a palavra digitada e os
+ * dos gostos que usam essa palavra ("balada" traz Balada, night_club, Boate... pelo gosto Baladas). Texto curto não vale.
+ */
+export function categoriesForText(catalog: readonly TasteOption[], rows: readonly { category: string | null }[], rawText: string): string[] {
+  const text = normalizeText(rawText);
+  if (text.length < 3) return [];
+  const own = new RegExp(`(?<![a-z0-9])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  const byTaste = catalog.filter((taste) => tasteMatchesText(taste, text)).map((taste) => matcher(taste.keywords));
+  const out: string[] = [];
+  for (const { category } of rows) {
+    if (category === null || out.includes(category)) continue;
+    const norm = normalizeText(category);
+    if (own.test(norm) || byTaste.some((re) => re.test(norm))) out.push(category);
+  }
+  return out;
+}
+
+/** Gostos de um tipo de local (mesma regra do app: palavras do catálogo contra o tipo, sem acento). */
+export function tasteIdsOfCategory(catalog: readonly TasteOption[], category: string | null | undefined): string[] {
+  const text = normalizeText(category ?? '');
+  if (text === '') return [];
+  return catalog.filter((taste) => matcher(taste.keywords).test(text)).map((taste) => taste.id);
+}
+
+/** Gostos de um evento: os do tipo do evento e os do local. Sem nenhum, vale Bares (o padrão dos eventos de casa), como no app. */
+export function tasteIdsOfEvent(catalog: readonly TasteOption[], event: { kind: EventKind }, category: string | null | undefined): string[] {
+  const byKind = catalog.filter((taste) => taste.kinds.includes(event.kind)).map((taste) => taste.id);
+  const all = [...new Set([...byKind, ...tasteIdsOfCategory(catalog, category)])];
+  return all.length === 0 && catalog.some((taste) => taste.id === 'BAR') ? ['BAR'] : all;
+}
+
 function isTaste(v: unknown): v is TasteOption {
   if (typeof v !== 'object' || v === null) return false;
   const o = v as Record<string, unknown>;
@@ -153,6 +227,16 @@ export class TastesCatalog {
 
   list(): Promise<TasteOption[]> {
     return loadTastes(this.deps);
+  }
+
+  /** O catálogo com quantos locais cadastrados casam com cada gosto (o cadastro esconde os de menos de `TASTE_MIN_VENUES`). */
+  async listWithCounts(): Promise<(TasteOption & { venueCount: number })[]> {
+    const [items, rows] = await Promise.all([this.list(), this.deps.places.countVenuesByCategory()]);
+    return items.map((taste) => {
+      const re = matcher(taste.keywords);
+      const venueCount = rows.reduce((sum, row) => (re.test(normalizeText(row.category ?? '')) ? sum + row.count : sum), 0);
+      return { ...taste, venueCount };
+    });
   }
 
   private async save(items: TasteOption[], adminId: string): Promise<TasteOption[]> {

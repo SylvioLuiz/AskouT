@@ -285,7 +285,7 @@ export function createApi(deps: ApiDeps) {
       deps.onToken?.(token);
     },
     completeOnboarding: () => request<{ onboarded: true }>('POST', '/auth/me/onboarding'),
-    setTastes: (tastes: readonly string[]) => request<{ tastes: string[] }>('PUT', '/auth/me/tastes', { body: { tastes } }),
+    setTastes: (tastes: readonly string[], musicGenres?: readonly string[]) => request<{ tastes: string[]; musicGenres?: string[] }>('PUT', '/auth/me/tastes', { body: musicGenres ? { tastes, musicGenres } : { tastes } }),
     /** "Complete seu cadastro" de quem entrou pela primeira vez com Google/Apple. */
     completeProfile: (input: { username: string; birthDate: string; acceptTerms: boolean; marketingEmail?: boolean }) =>
       request<SessionUser>('POST', '/auth/me/profile', { body: input }),
@@ -626,13 +626,14 @@ export function createApi(deps: ApiDeps) {
     sponsoredEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/sponsored'),
     followedEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/followed-events'),
     /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro. */
-    discoverEvents: (params: { lat?: number; lng?: number; offset?: number }) => {
+    discoverEvents: (params: { lat?: number; lng?: number; offset?: number; others?: 'last' | 'hide' }) => {
       const query = new URLSearchParams();
       if (params.lat !== undefined && params.lng !== undefined) {
         query.set('lat', String(params.lat));
         query.set('lng', String(params.lng));
       }
       if (params.offset) query.set('offset', String(params.offset));
+      if (params.others) query.set('others', params.others);
       const text = query.toString();
       return request<{ events: ExploreEvent[]; hasMore: boolean; offset: number; located: boolean }>('GET', `/explore/discover${text ? `?${text}` : ''}`);
     },

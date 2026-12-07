@@ -230,9 +230,9 @@ export class InMemoryUserRepository implements UserRepository {
     this.phonePrompts.set(userId, { count: now.count + 1, lastAt: at });
   }
 
-  async setTastes(userId: string, tastes: string[]): Promise<void> {
+  async setTastes(userId: string, tastes: string[], musicGenres?: string[]): Promise<void> {
     const u = this.users.get(userId);
-    if (u) this.users.set(userId, { ...u, tastes: [...tastes] });
+    if (u) this.users.set(userId, { ...u, tastes: [...tastes], ...(musicGenres ? { musicGenres: [...musicGenres] } : {}) });
   }
 
   async completePendingProfile(userId: string, data: { username: string; displayName: string; birthDate: string; termsVersion: string; termsAcceptedAt: Date }): Promise<void> {
@@ -2053,6 +2053,27 @@ export class InMemoryPlaceRepository implements PlaceRepository {
   async listTags(prefix: string, from: Date, to: Date, limit: number) {
     const live = [...this.events.values()].filter((e) => e.endsAt > from && e.startsAt < to);
     return countTags(live, prefix, limit);
+  }
+
+  async listVenuesByCategories(categories: readonly string[], center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {
+    const out: { venue: VenueRecord; distanceM: number | null }[] = [];
+    for (const venue of this.venues.values()) {
+      if (!venue.category || !categories.includes(venue.category)) continue;
+      if ((venue.isOrganization || venue.isUserCreated) && !venue.ownerId) continue;
+      const distanceM = center ? distanceMeters(center, venue) : null;
+      if (center && radiusM > 0 && (distanceM ?? 0) > radiusM) continue;
+      out.push({ venue: { ...venue }, distanceM });
+    }
+    return out.sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || (a.venue.id < b.venue.id ? -1 : 1)).slice(0, limit);
+  }
+
+  async countVenuesByCategory() {
+    const counts = new Map<string | null, number>();
+    for (const v of this.venues.values()) {
+      if (v.isSample || v.isOrganization || v.isUserCreated) continue;
+      counts.set(v.category ?? null, (counts.get(v.category ?? null) ?? 0) + 1);
+    }
+    return [...counts].map(([category, count]) => ({ category, count }));
   }
 
   async searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {

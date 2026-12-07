@@ -1,4 +1,4 @@
-import { PAGE_SIZES, setPageSize, usePageSize } from './page-size.ts';
+import { PAGE_SIZES, pageWindow, setPageSize, usePageSize } from './page-size.ts';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { ApiError } from './api.ts';
@@ -72,7 +72,7 @@ export function Pager({ offset, limit, hasMore, total, onChange }: { offset: num
           ))}
         </select>
       </label>
-      {offset === 0 && !hasMore ? null : (
+      {offset === 0 && !hasMore ? null : total === undefined ? (
         <span className="pager__nav">
           <button type="button" className="btn" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
             Anteriores
@@ -81,8 +81,41 @@ export function Pager({ offset, limit, hasMore, total, onChange }: { offset: num
             Próximos
           </button>
         </span>
+      ) : (
+        <PageNumbers current={Math.floor(offset / limit) + 1} pages={Math.max(1, Math.ceil(total / limit))} onGo={(page) => onChange((page - 1) * limit)} />
       )}
     </div>
+  );
+}
+
+/** Navegação por páginas: início, anterior, números clicáveis, próxima e fim. Serve de 1 a centenas de páginas. */
+export function PageNumbers({ current, pages, onGo }: { current: number; pages: number; onGo: (page: number) => void }) {
+  return (
+    <nav className="pager__nav pager__pages" aria-label="Páginas">
+      <button type="button" className="btn" disabled={current === 1} onClick={() => onGo(1)} aria-label="Primeira página" title="Primeira página">
+        «
+      </button>
+      <button type="button" className="btn" disabled={current === 1} onClick={() => onGo(current - 1)} aria-label="Página anterior" title="Página anterior">
+        ‹
+      </button>
+      {pageWindow(current, pages).map((p, i) =>
+        p === '…' ? (
+          <span key={`gap${i}`} className="muted pager__gap" aria-hidden="true">
+            …
+          </span>
+        ) : (
+          <button key={p} type="button" className={p === current ? 'btn btn--primary pager__current' : 'btn'} aria-current={p === current ? 'page' : undefined} aria-label={`Página ${p}`} onClick={() => onGo(p)}>
+            {p}
+          </button>
+        ),
+      )}
+      <button type="button" className="btn" disabled={current === pages} onClick={() => onGo(current + 1)} aria-label="Próxima página" title="Próxima página">
+        ›
+      </button>
+      <button type="button" className="btn" disabled={current === pages} onClick={() => onGo(pages)} aria-label="Última página" title="Última página">
+        »
+      </button>
+    </nav>
   );
 }
 

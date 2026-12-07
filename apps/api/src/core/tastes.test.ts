@@ -69,3 +69,21 @@ test('a pessoa escolhe gostos do catálogo atual; gosto apagado deixa de valer',
   assert.deepEqual((await w.core.auth.setTastes({ userId: ana, role: 'USER' }, [pets, 'BAR'])).tastes, ['BAR']);
   await rejectsWith(w.core.auth.setTastes({ userId: ana, role: 'USER' }, 'BAR'), 'VALIDATION');
 });
+
+test('a lista de gostos traz quantos locais casam com cada um; gêneros musicais são validados e guardados', async () => {
+  const { w, ana } = await setup();
+  const mk = (id: string, category: string) => w.places.createVenue({ id, name: id, address: null, category, lat: 0, lng: 0, isSample: false });
+  for (let i = 0; i < 10; i++) await mk(`b${i}`, 'Bar');
+  for (let i = 0; i < 3; i++) await mk(`n${i}`, 'Balada');
+  const counts = Object.fromEntries((await w.core.tastes.listWithCounts()).map((t) => [t.id, t.venueCount]));
+  assert.equal(counts['BAR'], 10);
+  assert.equal(counts['NIGHT'], 3);
+  assert.equal(counts['SPORT'], 0);
+  const actor = { userId: ana, role: 'USER' as const };
+  assert.deepEqual(await w.core.auth.setTastes(actor, ['BAR'], ['ROCK', 'FUNK', 'FOGUETE', 'ROCK']), { tastes: ['BAR'], musicGenres: ['FUNK', 'ROCK'] });
+  assert.deepEqual((await w.core.auth.me(actor)).musicGenres, ['FUNK', 'ROCK']);
+  // Sem gêneros no pedido, os gêneros já guardados não mudam.
+  await w.core.auth.setTastes(actor, ['BAR', 'NIGHT']);
+  assert.deepEqual((await w.core.auth.me(actor)).musicGenres, ['FUNK', 'ROCK']);
+  await rejectsWith(w.core.auth.setTastes(actor, ['BAR'], 'rock'), 'VALIDATION');
+});

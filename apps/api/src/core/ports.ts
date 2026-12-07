@@ -41,8 +41,8 @@ export interface UserRepository {
   getPhonePrompt(userId: string): Promise<{ count: number; lastAt: Date | null }>;
   /** Registra mais um pedido de cadastro do celular. */
   markPhonePrompted(userId: string, at: Date): Promise<void>;
-  /** Troca os gostos de rolê da pessoa (já validados). */
-  setTastes(userId: string, tastes: string[]): Promise<void>;
+  /** Troca os gostos de rolê da pessoa (já validados) e, se vierem, os gêneros musicais. */
+  setTastes(userId: string, tastes: string[], musicGenres?: string[]): Promise<void>;
   /**
    * Conclui o cadastro de uma conta criada pelo Google/Apple: troca o nome de usuário, guarda a data de nascimento e o aceite
    * dos Termos e tira a marca de pendente, tudo junto. Lança DomainError CONFLICT se o nome de usuário já for de outra pessoa.
@@ -714,6 +714,10 @@ export interface PlaceRepository {
   listTags(prefix: string, from: Date, to: Date, limit: number): Promise<{ tag: string; count: number }[]>;
   /** Locais do AskouT pelo nome (qualquer parte), os mais perto primeiro. Sem `center` ou com `radiusM` 0, não filtra por distância. */
   searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]>;
+  /** Locais do AskouT de qualquer um destes tipos (texto como cadastrado), os mais perto primeiro. Raio 0 = sem limite de distância. */
+  listVenuesByCategories(categories: readonly string[], center: { lat: number; lng: number } | undefined, radiusM: number, limit: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]>;
+  /** Quantos locais públicos há em cada tipo (texto livre do local), para o cadastro esconder tipos quase vazios. */
+  countVenuesByCategory(): Promise<{ category: string | null; count: number }[]>;
   findVenue(id: string): Promise<VenueRecord | undefined>;
   listVenuesByOwner(ownerId: string): Promise<VenueRecord[]>;
   /** Equipe do local: convites pendentes e administradores que aceitaram, do mais antigo para o mais novo. */

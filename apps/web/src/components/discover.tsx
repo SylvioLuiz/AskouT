@@ -1,6 +1,13 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../client.ts';
-import { Button } from './ui.tsx';
+import { Button, Notice } from './ui.tsx';
+import { Sheet } from './agenda.tsx';
+import { MoreIcon } from './icons.tsx';
+import { TastePicker, toggleTaste } from './tastes.tsx';
+import { useAuthContext, useUser } from '../auth.tsx';
+import { saveThemes, THEMES, userThemes } from '../lib/themes.ts';
+import type { ThemeId } from '../lib/themes.ts';
+import { useThemes } from '../lib/use-themes.ts';
 import { EventCard } from '../screens/explore.tsx';
 import { Link } from '../router.tsx';
 import { safeImage } from '../lib/explore.ts';
@@ -104,6 +111,62 @@ export function SuggestedVenues({ reloadKey }: { reloadKey?: string }) {
   );
 }
 
+function storage(): Storage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Os três pontinhos do "Veja mais": abre a escolha de tipos (a mesma do cadastro) para ligar ou desligar um tipo. Cada
+ * toque já salva na conta; a lista abaixo recarrega com os tipos escolhidos primeiro.
+ */
+function TypesMenu({ onChanged }: { onChanged: () => void }) {
+  const user = useUser();
+  const { setSessionUser } = useAuthContext();
+  useThemes();
+  const [open, setOpen] = useState(false);
+  const [chosen, setChosen] = useState<ReadonlySet<ThemeId>>(() => new Set(userThemes(storage(), user)));
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+
+  async function toggle(ids: readonly ThemeId[]) {
+    const before = chosen;
+    const next = toggleTaste(chosen, ids);
+    setChosen(next);
+    setSaving(true);
+    setProblem(undefined);
+    try {
+      const saved = await api.setTastes(THEMES.map((theme) => theme.id).filter((x) => next.has(x)));
+      saveThemes(storage(), user.id, saved.tastes as ThemeId[]);
+      setSessionUser({ ...user, tastes: saved.tastes });
+      onChanged();
+    } catch (failure) {
+      setChosen(before);
+      setProblem(toApiError(failure).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <>
+      <button type="button" className="iconbtn" onClick={() => setOpen(true)} aria-label={t('Escolher os tipos de rolê')} aria-haspopup="dialog">
+        <MoreIcon />
+      </button>
+      {open ? (
+        <Sheet title={t('Tipos de rolê')} onClose={() => setOpen(false)}>
+          <p className="setting__help">{t('Os rolês dos tipos marcados aparecem primeiro. Sem nenhum marcado, mostramos tudo.')}</p>
+          <TastePicker chosen={chosen} onToggle={toggle} disabled={saving} />
+          {problem ? <Notice tone="error">{problem}</Notice> : null}
+        </Sheet>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * "Veja mais": todos os eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data. Com a posição
  * da pessoa, os mais perto vêm primeiro. Serve para a Home de quem acabou de entrar não ficar vazia. Depois de 15 eventos
@@ -168,6 +231,7 @@ export function DiscoverSection({ reloadKey, now }: { reloadKey?: string; now: D
             <h2 id="veja-mais-titulo" className="section__title">
               {t('Veja mais')}
             </h2>
+            <TypesMenu onChanged={() => void load(0, true)} />
           </div>
           <ul className="evposters">
             {events.map((event, i) => (

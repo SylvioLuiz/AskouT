@@ -18,6 +18,8 @@ export interface Theme {
   category: RegExp;
   /** Tipos de evento que já são deste gosto, seja qual for o local. */
   kinds?: readonly EventKind[];
+  /** Quantos locais cadastrados casam com o gosto. Ausente = não sabemos (aparece na escolha). */
+  venueCount?: number | undefined;
 }
 
 /** Gosto como a API entrega: palavras no lugar de expressão regular. */
@@ -28,6 +30,8 @@ export interface TasteDefinition {
   hint: string;
   keywords: readonly string[];
   kinds: readonly string[];
+  /** Quantos locais cadastrados casam com o gosto (a API manda; ausente em versões antigas). */
+  venueCount?: number;
 }
 
 /** Texto sem acento, minúsculo, com `_` e `-` como espaço (tipos do Google vêm como "night_club"). */
@@ -51,7 +55,7 @@ export function keywordsRegExp(keywords: readonly string[]): RegExp {
 }
 
 function build(def: TasteDefinition): Theme {
-  return { id: def.id, icon: def.icon ?? 'star', label: t(def.label), hint: t(def.hint), category: keywordsRegExp(def.keywords), kinds: def.kinds as readonly EventKind[] };
+  return { id: def.id, icon: def.icon ?? 'star', label: t(def.label), hint: t(def.hint), category: keywordsRegExp(def.keywords), kinds: def.kinds as readonly EventKind[], venueCount: def.venueCount };
 }
 
 /** Os gostos de origem (os mesmos de DEFAULT_TASTES na API). Os textos passam pelo t() para a tradução achar. */
@@ -89,6 +93,59 @@ export function subscribeThemes(listener: Listener): () => void {
 }
 
 export const themesVersion = (): number => version;
+
+/** Tipos com menos locais que isto não aparecem na escolha do cadastro (combina com a API). */
+export const MIN_TASTE_VENUES = 10;
+
+/** Gêneros musicais da segunda etapa do cadastro (os mesmos ids da API). */
+export const MUSIC_GENRES: readonly { id: string; label: string }[] = [
+  { id: 'SERTANEJO', label: 'Sertanejo' },
+  { id: 'FUNK', label: 'Funk' },
+  { id: 'PAGODE', label: 'Pagode e samba' },
+  { id: 'ROCK', label: 'Rock' },
+  { id: 'POP', label: 'Pop' },
+  { id: 'ELETRONICA', label: 'Eletrônica' },
+  { id: 'RAP', label: 'Rap e hip hop' },
+  { id: 'FORRO', label: 'Forró' },
+  { id: 'MPB', label: 'MPB' },
+];
+
+/** Uma opção da escolha de tipos: um gosto, ou vários que aparecem num check só. */
+export interface TastePick {
+  key: string;
+  ids: ThemeId[];
+  icon: string;
+  label: string;
+  hint: string;
+}
+
+/** Gostos que viram um check só (casa noturna e casa de show). Só junta se os dois existirem no catálogo. */
+const PICK_GROUPS: readonly { ids: readonly ThemeId[]; icon: string; label: string; hint: string }[] = [
+  { ids: ['NIGHT', 'SHOW'], icon: 'moon', label: 'Baladas e casas de show', hint: 'Balada, casa noturna, show, samba, pagode' },
+];
+
+/**
+ * As opções da escolha de tipos, na ordem do catálogo: junta os grupos e esconde os tipos com menos de
+ * `MIN_TASTE_VENUES` locais cadastrados (o que a pessoa já marcou fica; se nada sobrasse, mostra todos).
+ */
+export function tastePicks(themes: readonly Theme[], chosen: ReadonlySet<ThemeId>): TastePick[] {
+  const picks: { pick: TastePick; count: number | undefined }[] = [];
+  const grouped = new Set<ThemeId>();
+  for (const theme of themes) {
+    if (grouped.has(theme.id)) continue;
+    const group = PICK_GROUPS.find((g) => g.ids.includes(theme.id) && g.ids.every((id) => themes.some((x) => x.id === id)));
+    const members = group ? themes.filter((x) => group.ids.includes(x.id)) : [theme];
+    for (const m of members) grouped.add(m.id);
+    const counts = members.map((m) => m.venueCount);
+    const count = counts.every((c) => c !== undefined) ? counts.reduce<number>((sum, c) => sum + (c ?? 0), 0) : undefined;
+    picks.push({
+      pick: group ? { key: group.ids.join('+'), ids: members.map((m) => m.id), icon: group.icon, label: t(group.label), hint: t(group.hint) } : { key: theme.id, ids: [theme.id], icon: theme.icon, label: theme.label, hint: theme.hint },
+      count,
+    });
+  }
+  const shown = picks.filter(({ pick, count }) => count === undefined || count >= MIN_TASTE_VENUES || pick.ids.some((id) => chosen.has(id)));
+  return (shown.length > 0 ? shown : picks).map((p) => p.pick);
+}
 
 export function themeLabel(id: ThemeId): string {
   return THEMES.find((x) => x.id === id)?.label ?? '';

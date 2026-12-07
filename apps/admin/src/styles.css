@@ -264,6 +264,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .pager__size { display: inline-flex; align-items: center; gap: 8px; }
 .pager__size select { min-height: 36px; padding: 4px 8px; }
 .pager__nav { display: inline-flex; gap: 8px; }
+.pager__pages { flex-wrap: wrap; align-items: center; gap: 6px; }
+.pager__pages .btn { min-width: 36px; padding-inline: 8px; }
+.pager__gap { padding: 0 2px; }
 .recordcount { margin-top: 12px; }
 
 /* Local clicável na lista e detalhe do local. */

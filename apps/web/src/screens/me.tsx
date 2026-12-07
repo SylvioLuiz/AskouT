@@ -15,10 +15,10 @@ import { pluralize } from '../lib/format.ts';
 import { statusLabel } from '../lib/meetup.ts';
 import type { RegionView } from '../lib/types.ts';
 import { applyTheme, readTheme, saveTheme, syncWidgetTheme, THEME_LABELS } from '../lib/theme.ts';
-import { saveThemes, themeLabel, THEMES, userThemes } from '../lib/themes.ts';
+import { MUSIC_GENRES, saveThemes, themeLabel, THEMES, userThemes } from '../lib/themes.ts';
 import { useThemes } from '../lib/use-themes.ts';
 import type { ThemeId } from '../lib/themes.ts';
-import { TastePicker, toggleTaste } from '../components/tastes.tsx';
+import { GenrePicker, TastePicker, toggleTaste } from '../components/tastes.tsx';
 import type { ThemeChoice } from '../lib/theme.ts';
 import { BIO_MAX, bioProblem, compact, displayNameProblem } from '../lib/validation.ts';
 import { InviteSheet } from '../components/invite.tsx';
@@ -395,11 +395,29 @@ export function TastesSettingsScreen() {
   const { setSessionUser } = useAuthContext();
   useThemes();
   const [chosen, setChosen] = useState<ReadonlySet<ThemeId>>(() => new Set(userThemes(safeLocalStorage(), user)));
+  const [genres, setGenres] = useState<ReadonlySet<string>>(() => new Set(user.musicGenres ?? []));
   const [message, setMessage] = useState<Message>();
   const [saving, setSaving] = useState(false);
-  async function toggle(id: ThemeId) {
+  async function toggleGenre(id: string) {
+    const before = genres;
+    const next = toggleTaste(genres, id);
+    setGenres(next);
+    setSaving(true);
+    setMessage(undefined);
+    try {
+      const saved = await api.setTastes([...chosen], MUSIC_GENRES.map((g) => g.id).filter((x) => next.has(x)));
+      setSessionUser({ ...user, tastes: saved.tastes, musicGenres: saved.musicGenres ?? [] });
+      setMessage({ tone: 'ok', text: t('Gostos salvos.') });
+    } catch (failure) {
+      setGenres(before);
+      setMessage({ tone: 'error', text: toApiError(failure).message });
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function toggle(ids: readonly ThemeId[]) {
     const before = chosen;
-    const next = toggleTaste(chosen, id);
+    const next = toggleTaste(chosen, ids);
     const tastes = THEMES.map((theme) => theme.id).filter((x) => next.has(x));
     setChosen(next);
     setSaving(true);
@@ -421,6 +439,8 @@ export function TastesSettingsScreen() {
       <PageHead title={t('Seus gostos')} back="/configuracao" />
       <p className="setting__help">{t('Escolha os rolês que você curte. O Explorar já abre filtrado por eles. Sem nenhum marcado, mostramos tudo.')}</p>
       <TastePicker chosen={chosen} onToggle={toggle} disabled={saving} />
+      <p className="setting__help">{t('Música que você curte')}</p>
+      <GenrePicker chosen={genres} onToggle={toggleGenre} disabled={saving} />
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
     </>
   );
