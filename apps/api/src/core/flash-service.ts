@@ -666,6 +666,14 @@ export class FlashService {
     for (const sharer of [invite.fromUserId, invite.toUserId]) {
       if (arrivalFor(invite, sharer)) await this.stopArrival(invite, sharer, 'O encontro foi encerrado').catch(() => undefined);
     }
+    // Encontro em andamento encerrado por um dos dois: o outro fica sabendo (e para de procurar a pessoa no mapa).
+    if (status === 'ENDED') {
+      const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
+      const who = (await this.deps.users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
+      await this.deps.notifier
+        .notify({ userId: otherId, type: 'FLASH_INVITE', title: `${who} encerrou o encontro`, body: 'A localização de vocês dois deixou de ser compartilhada', url: '/now', dedupeKey: `flash-ended:${inviteId}`, actorId })
+        .catch(() => undefined);
+    }
     return { ended: true };
   }
 

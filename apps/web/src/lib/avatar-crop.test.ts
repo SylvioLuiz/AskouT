@@ -41,3 +41,26 @@ describe('recorte da foto de perfil', () => {
     assert.deepEqual(out, { zoom: 1, x: 0, y: 0 });
   });
 });
+
+describe('enquadrar a capa do evento (retângulo)', () => {
+  const BOX = { w: 400, h: 300 };
+  it('sem zoom, a foto cobre o retângulo inteiro e o recorte tem a proporção do quadro', () => {
+    const r = viewToCrop(initialAvatarView(), BOX, 3000, 1000);
+    close(r.h, 1);
+    close((r.w * 3000) / (r.h * 1000), 4 / 3);
+    close(r.x, (1 - r.w) / 2);
+  });
+  it('foto em pé: sobra na vertical para arrastar', () => {
+    const r = viewToCrop(panView(initialAvatarView(), 0, 10_000, BOX, 1000, 2000), BOX, 1000, 2000);
+    close(r.w, 1);
+    close(r.y, 0);
+  });
+  it('pinça para zoom aproxima sem sair da foto', () => {
+    const v = zoomView(initialAvatarView(), 2, BOX, 1600, 1200, 100, 50);
+    const r = viewToCrop(v, BOX, 1600, 1200);
+    close(r.w, 0.5);
+    close(r.h, 0.5);
+    assert.ok(r.x >= 0 && r.x + r.w <= 1 + 1e-9);
+    assert.ok(r.y >= 0 && r.y + r.h <= 1 + 1e-9);
+  });
+});

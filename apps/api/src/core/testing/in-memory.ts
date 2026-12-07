@@ -65,7 +65,8 @@ import type {
   IdentityRepository,
   IdentityVerifier,
   UserRepository,
-  EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository } from '../ports.ts';
+  EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository, AutoPushFilter, AutoPushRecord, AutoPushRepository } from '../ports.ts';
+import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
 import { compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
@@ -77,7 +78,7 @@ import type {
   ConsentEventRecord,
   CloakroomSettingRecord,
   CloakroomTicketRecord,
-  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
+  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditAction, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
 } from '../types.ts';
 import type { RegionRecord, BoostPlacement, BoostRecord, BoostStatKind, BoostStatRow, BoostStatus, EventStoryMeta, EventStoryRecord, NotificationMuteSettings, EventStoryReportRecord, ExternalProvider, IdentityClaims } from '../types.ts';
 import { DELETED_BODY } from '../types.ts';
@@ -3703,6 +3704,10 @@ export class InMemoryAdminRepository implements AdminRepository {
     return false;
   }
 
+  async auditByTargets(targetIds: string[], actions: AuditAction[]): Promise<AuditRecord[]> {
+    return [...this.audit.values()].filter((r) => targetIds.includes(r.targetId) && actions.includes(r.action)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime()).map((r) => ({ ...r }));
+  }
+
   async addAudit(record: AuditRecord) {
     this.audit.set(record.id, { ...record, actorKind: record.actorKind ?? 'ADMIN', targetLabel: record.targetLabel ?? null, changes: record.changes ?? null });
   }
@@ -4599,5 +4604,59 @@ export class InMemoryEventShoppingRepository implements EventShoppingRepository 
     const data = this.files.get(id);
     if (!e || !data || e.mime === null || e.fileName === null) return undefined;
     return { mime: e.mime, name: e.fileName, data: new Uint8Array(data) };
+  }
+}
+
+export class InMemoryAutoPushRepository implements AutoPushRepository {
+  readonly rows: AutoPushRecord[] = [];
+
+  async add(record: AutoPushRecord): Promise<void> {
+    this.rows.push({ ...record, deliveries: record.deliveries.map((d) => ({ ...d })) });
+  }
+
+  private matching(f: AutoPushFilter): AutoPushRecord[] {
+    const text = f.text?.toLowerCase();
+    return this.rows
+      .filter((r) => (!f.userId || r.userId === f.userId) && (!f.type || r.type === f.type) && (!f.status || r.status === f.status))
+      .filter((r) => (!f.from || r.createdAt >= f.from) && (!f.to || r.createdAt < f.to))
+      .filter((r) => !text || r.title.toLowerCase().includes(text) || r.body.toLowerCase().includes(text))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
+  }
+
+  async list(filter: AutoPushFilter, offset: number, limit: number): Promise<AutoPushRecord[]> {
+    return this.matching(filter).slice(offset, offset + limit);
+  }
+
+  async count(filter: AutoPushFilter): Promise<number> {
+    return this.matching(filter).length;
+  }
+
+  async purgeBefore(at: Date): Promise<number> {
+    const before = this.rows.length;
+    for (let i = this.rows.length - 1; i >= 0; i--) if (this.rows[i]!.createdAt < at) this.rows.splice(i, 1);
+    return before - this.rows.length;
+  }
+}
+
+export class InMemoryLoginEventRepository implements LoginEventRepository {
+  readonly rows: LoginEventRecord[] = [];
+
+  async add(record: LoginEventRecord): Promise<void> {
+    this.rows.push({ ...record });
+  }
+
+  async summaries(userIds: string[]): Promise<Map<string, LoginSummary>> {
+    const out = new Map<string, LoginSummary>();
+    for (const id of new Set(userIds)) {
+      const mine = this.rows.filter((r) => r.userId === id).sort((a, b) => b.at.getTime() - a.at.getTime());
+      if (mine.length === 0) continue;
+      const l = mine[0]!;
+      out.set(id, { count: mine.length, lastAt: l.at, lastDevice: l.device, lastMethod: l.method, lastSurface: l.surface });
+    }
+    return out;
+  }
+
+  async recent(userId: string, limit: number): Promise<LoginEventRecord[]> {
+    return this.rows.filter((r) => r.userId === userId).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
   }
 }

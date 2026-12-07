@@ -20,6 +20,8 @@ import { contentWatchFor } from './content-watch.ts';
 import type { AlertWord, AlertWordInput, ContentAlertView } from './content-watch.ts';
 import { buildExperimentReport } from './reco-experiment.ts';
 import type { ExperimentReport, RecoExperiment, RecoExperimentState } from './reco-experiment.ts';
+import { LoginLogService } from './login-log.ts';
+import type { LoginMethod, LoginSummary, LoginSurface } from './login-log.ts';
 import type { Actor, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
 import { ADMIN_SORTS, AUDIT_ACTOR_KINDS, AUDIT_TARGET_TYPES, REPORT_RESOLUTIONS } from './types.ts';
 import { ReportInboxService, replyText } from './report-inbox.ts';
@@ -99,6 +101,21 @@ export interface AdminUserDetail {
   createdAt: Date;
   birthDate: string | null;
   extra: AdminUserExtras | null;
+  /** Logins registrados (desde que o registro começou) e os últimos, com o aparelho. */
+  logins: AdminUserLogins & { recent: { at: string; method: LoginMethod; surface: LoginSurface; device: string; ip: string | null; userAgent: string | null }[] };
+}
+
+/** Resumo dos logins da pessoa para a lista e o detalhe de Pessoas. */
+export interface AdminUserLogins {
+  count: number;
+  lastAt: string | null;
+  lastDevice: string | null;
+  lastMethod: LoginMethod | null;
+  lastSurface: LoginSurface | null;
+}
+
+function loginsOf(s: LoginSummary | undefined): AdminUserLogins {
+  return { count: s?.count ?? 0, lastAt: s?.lastAt?.toISOString() ?? null, lastDevice: s?.lastDevice ?? null, lastMethod: s?.lastMethod ?? null, lastSurface: s?.lastSurface ?? null };
 }
 
 /** Edição de local pela gestão: os campos do perfil (como o dono) e os que só a gestão troca. */
@@ -325,6 +342,13 @@ const EXTRA_FIELDS = { label: 'nome', icon: 'ícone', type: 'tipo' };
 const ALERT_WORD_MODE_LABEL = { BLOCK: 'Bloquear', ALERT: 'Só alertar' } as const;
 const TASTE_FIELDS = { label: 'nome', icon: 'ícone', hint: 'dica', keywords: 'palavras-chave', kinds: 'tipos de evento' };
 
+export interface ReportDecisionView {
+  reportId: string;
+  decidedBy: { id: string; username: string } | null;
+  decidedAt: Date | null;
+  reply: { message: string; at: Date; by: { id: string; username: string } | null } | null;
+}
+
 export class AdminService {
   private readonly deps: CoreDeps;
   private readonly venues: VenueService;
@@ -473,11 +497,13 @@ export class AdminService {
 
   // ---------- Pessoas ----------
 
-  async searchUsers(actor: Actor, query: ListQuery & { q?: unknown; status?: unknown }): Promise<AdminPage<AdminUserRow>> {
+  async searchUsers(actor: Actor, query: ListQuery & { q?: unknown; status?: unknown }): Promise<AdminPage<AdminUserRow & { logins: AdminUserLogins }>> {
     this.assertAdmin(actor);
     const status: UserStatus | undefined = query.status === 'ACTIVE' || query.status === 'SUSPENDED' || query.status === 'DELETION_REQUESTED' ? query.status : undefined;
     const text = queryText(query.q);
-    return this.paged(query, (page) => this.deps.admin.searchUsers(text, status, page), () => this.deps.admin.countList('USERS', { text, ...(status ? { status } : {}) }), ADMIN_SORTS.users);
+    const page = await this.paged(query, (p) => this.deps.admin.searchUsers(text, status, p), () => this.deps.admin.countList('USERS', { text, ...(status ? { status } : {}) }), ADMIN_SORTS.users);
+    const summaries = await new LoginLogService(this.deps).summaries(page.items.map((u) => u.id)).catch(() => new Map<string, LoginSummary>());
+    return { ...page, items: page.items.map((u) => ({ ...u, logins: loginsOf(summaries.get(u.id)) })) };
   }
 
   /** Suspende (banir) ou reativa. Admins e a própria conta não podem ser suspensos. */
@@ -549,10 +575,16 @@ export class AdminService {
     const target = typeof userId === 'string' && userId.length <= 64 ? await this.deps.users.findById(userId) : undefined;
     const profile = target ? await this.deps.users.findProfileById(target.id) : undefined;
     if (!target || !profile) throw notFound('Usuário não encontrado');
-    const extra = (await this.deps.admin.userExtras(target.id)) ?? null;
+    const loginLog = new LoginLogService(this.deps);
+    const [extra, summaries, recent] = await Promise.all([
+      this.deps.admin.userExtras(target.id).then((x) => x ?? null),
+      loginLog.summaries([target.id]).catch(() => new Map<string, LoginSummary>()),
+      loginLog.recent(target.id, 20).catch(() => []),
+    ]);
     return {
       id: target.id, email: target.email, username: profile.username, displayName: profile.displayName, bio: profile.bio, status: target.status, role: target.role,
       createdAt: target.createdAt, birthDate: target.birthDate ?? null, extra,
+      logins: { ...loginsOf(summaries.get(target.id)), recent: recent.map((r) => ({ at: r.at.toISOString(), method: r.method, surface: r.surface, device: r.device, ip: r.ip, userAgent: r.userAgent })) },
     };
   }
 
@@ -1646,6 +1678,32 @@ export class AdminService {
     await this.log(actor.userId, res === 'DISMISSED' ? 'REPORT_DISMISSED' : 'REPORT_ACTIONED', 'CONVERSATION_REPORT', report.id, text, { targetLabel: report.reportedUserId ? await this.userLabel(report.reportedUserId) : null });
     await this.replyToReporter(actor.userId, 'CONVERSATION', 'CONVERSATION_REPORT', report.id, res, message);
     return { resolved: true };
+  }
+
+  /**
+   * Quem decidiu cada denúncia e a resposta enviada a quem denunciou (vem da auditoria, então vale também para as decididas antes).
+   * `ids`: ids das denúncias separados por vírgula (até 100).
+   */
+  async reportDecisions(actor: Actor, ids: unknown): Promise<{ items: ReportDecisionView[] }> {
+    this.assertAdmin(actor);
+    const list = typeof ids === 'string' ? [...new Set(ids.split(',').map((x) => x.trim()).filter((x) => x.length > 0 && x.length <= 64))].slice(0, 100) : [];
+    const records = await this.deps.admin.auditByTargets(list, ['REPORT_DISMISSED', 'REPORT_ACTIONED', 'REPORT_REPLIED']);
+    const names = await this.usernames(records.flatMap((r) => (r.adminId ? [r.adminId] : [])));
+    const who = (id: string | null) => (id ? { id, username: names.get(id) ?? '(removido)' } : null);
+    return {
+      items: list.flatMap((reportId) => {
+        const mine = records.filter((r) => r.targetId === reportId);
+        if (mine.length === 0) return [];
+        const decision = mine.find((r) => r.action !== 'REPORT_REPLIED');
+        const reply = mine.filter((r) => r.action === 'REPORT_REPLIED').at(-1);
+        return [{
+          reportId,
+          decidedBy: decision ? who(decision.adminId) : null,
+          decidedAt: decision?.createdAt ?? null,
+          reply: reply?.note ? { message: reply.note, at: reply.createdAt, by: who(reply.adminId) } : null,
+        }];
+      }),
+    };
   }
 
   /** Resposta opcional para quem denunciou: aviso no app e registro na auditoria. */

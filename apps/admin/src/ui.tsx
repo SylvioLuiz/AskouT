@@ -171,13 +171,15 @@ export interface ActionSpec {
   choices?: { value: string; label: string }[];
   /** @usuário de quem denunciou: mostra o campo da resposta que vai para o app dessa pessoa (chega como quarto argumento de `run`). */
   replyTo?: string;
+  /** Respostas prontas para escolher (a primeira já vem preenchida). */
+  replyTemplates?: { label: string; text: string }[];
   run: (note: string, date: string, choice: string, reply: string) => Promise<unknown>;
 }
 
 /** Confirma uma ação da gestão, com motivo opcional ou obrigatório. Os motivos ficam na auditoria. */
 export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onClose: () => void; onDone: () => void }) {
   const [note, setNote] = useState('');
-  const [reply, setReply] = useState('');
+  const [reply, setReply] = useState(spec.replyTemplates?.[0]?.text ?? '');
   const replyId = useId();
   const [date, setDate] = useState(spec.dateInitial ?? '');
   const [choice, setChoice] = useState('');
@@ -242,6 +244,18 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onCl
       {spec.replyTo !== undefined ? (
         <div className="field">
           <label htmlFor={replyId}>Resposta para @{spec.replyTo} (opcional)</label>
+          {spec.replyTemplates && spec.replyTemplates.length > 0 ? (
+            <div className="chips" role="group" aria-label="Respostas prontas">
+              {spec.replyTemplates.map((tpl) => (
+                <button key={tpl.label} type="button" className={reply === tpl.text ? 'btn btn--small btn--primary' : 'btn btn--small'} onClick={() => setReply(tpl.text)}>
+                  {tpl.label}
+                </button>
+              ))}
+              <button type="button" className="btn btn--small" onClick={() => setReply('')}>
+                Sem resposta
+              </button>
+            </div>
+          ) : null}
           <textarea id={replyId} rows={3} maxLength={1000} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="Ex.: Obrigado por avisar! Analisamos e removemos o conteúdo." />
           <span className="muted small">{reply.length}/1000 · aparece no app de quem denunciou (aviso e Suas denúncias). A nota acima continua interna.</span>
         </div>

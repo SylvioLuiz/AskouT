@@ -88,3 +88,15 @@ test('denúncia de perfil entra na lista; o aviso automático do bloqueio não',
   assert.equal((await w.core.reportInbox.unseen(bia)).items.length, 0);
   await rejectsWith(w.core.reportInbox.markSeen(bia, 'tudo'), 'VALIDATION');
 });
+
+test('gestão: decididas mostram quem decidiu e a resposta enviada', async () => {
+  const { w, A, adm, ana, bia } = await setup();
+  const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], caption: 'x' });
+  await w.core.posts.report(bia, post.id, 'SPAM', null);
+  const r = (await w.core.admin.postReports(A, {})).items[0]!;
+  await w.core.admin.resolvePostReport(A, r.id, 'DISMISSED', 'interna', 'Não houve quebra de regras.');
+  const d = (await w.core.admin.reportDecisions(A, `${r.id},outro`)).items;
+  assert.equal(d.length, 1);
+  assert.deepEqual([d[0]!.reportId, d[0]!.decidedBy?.id, d[0]!.decidedBy?.username, d[0]!.reply?.message], [r.id, adm, 'adm', 'Não houve quebra de regras.']);
+  await rejectsWith(w.core.admin.reportDecisions({ userId: bia, role: 'USER' }, r.id), 'FORBIDDEN');
+});

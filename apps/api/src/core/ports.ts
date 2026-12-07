@@ -1,9 +1,11 @@
 import type { PostponedState } from './event-changes.ts';
+import type { LoginEventRepository } from './login-log.ts';
 import type { ReportInboxRepository } from './report-inbox.ts';
 import type { ContentAlertNotifier, ContentAlertRepository } from './content-watch.ts';
+import type { JudicialRepository } from './judicial.ts';
 import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto, VenueReelRecord } from './album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from './venue-story.ts';
-import type { EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
+import type { EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
 
 /**
  * Portas (interfaces) que a lógica de negócio precisa. As implementações reais
@@ -965,6 +967,8 @@ export interface AdminRepository {
   findUserReport(id: string): Promise<{ id: string; reportedUserId: string; resolvedAt: Date | null } | undefined>;
   resolveUserReport(id: string, adminId: string, resolution: ReportResolution, note: string | null, at: Date): Promise<boolean>;
   addAudit(record: AuditRecord): Promise<void>;
+  /** Registros da auditoria com essas ações sobre esses alvos, do mais antigo ao mais novo (ex.: quem decidiu cada denúncia). */
+  auditByTargets(targetIds: string[], actions: AuditAction[]): Promise<AuditRecord[]>;
   /** Mais novo primeiro (ou na ordem pedida), só o que passa no filtro. */
   listAudit(page: Page, filter?: AuditFilter): Promise<AuditRow[]>;
   countAudit(filter?: AuditFilter): Promise<number>;
@@ -1200,6 +1204,55 @@ export interface AdminPushRepository {
   cancel(id: string): Promise<boolean>;
   addDeliveries(rows: AdminPushDeliveryRecord[]): Promise<void>;
   listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]>;
+}
+
+/** Aparelho que recebeu (ou não) uma notificação automática. */
+export type AutoPushPlatform = 'IOS' | 'ANDROID' | 'WEB';
+export interface AutoPushDelivery {
+  platform: AutoPushPlatform;
+  device: string | null;
+  /** Final do token do aparelho, para diferenciar dois aparelhos iguais da mesma pessoa. */
+  tokenTail: string;
+  result: PushResult;
+}
+
+/**
+ * SENT: chegou a todos os aparelhos; PARTIAL: a parte deles; FAILED: a nenhum; NO_DEVICE: a pessoa não tem aparelho
+ * com o aviso ligado (ou o envio não está configurado); MUTED: ela silenciou esse tipo (fica só no sino).
+ */
+export type AutoPushStatus = 'SENT' | 'PARTIAL' | 'FAILED' | 'NO_DEVICE' | 'MUTED';
+export const AUTO_PUSH_STATUSES: readonly AutoPushStatus[] = ['SENT', 'PARTIAL', 'FAILED', 'NO_DEVICE', 'MUTED'];
+
+/** Registro de uma notificação que o próprio sistema mandou (não a da gestão): para quem, o quê e em quais aparelhos. */
+export interface AutoPushRecord {
+  id: string;
+  userId: string;
+  type: NotificationType;
+  title: string;
+  body: string;
+  url: string;
+  status: AutoPushStatus;
+  deliveries: AutoPushDelivery[];
+  createdAt: Date;
+}
+
+export interface AutoPushFilter {
+  userId?: string;
+  /** Trecho do título ou do texto (sem diferenciar maiúsculas). */
+  text?: string;
+  type?: string;
+  status?: AutoPushStatus;
+  from?: Date;
+  to?: Date;
+}
+
+export interface AutoPushRepository {
+  add(record: AutoPushRecord): Promise<void>;
+  /** Mais recentes primeiro. */
+  list(filter: AutoPushFilter, offset: number, limit: number): Promise<AutoPushRecord[]>;
+  count(filter: AutoPushFilter): Promise<number>;
+  /** Apaga os registros anteriores à data. Devolve quantos saíram. */
+  purgeBefore(at: Date): Promise<number>;
 }
 
 export interface PushMessage {
@@ -1605,8 +1658,14 @@ export interface AreaCatalog {
 }
 
 export interface CoreDeps {
+  /** Retenção legal, registros de acesso e dados para ordem judicial. Sem isto, a proteção judicial fica desligada. */
+  judicial?: JudicialRepository;
   /** Notificações da gestão (agendador). Sem isto, o agendador fica indisponível. */
   adminPushes?: AdminPushRepository;
+  /** Registro das notificações automáticas (as que o sistema manda sozinho). Sem isto, nada é registrado. */
+  autoPushes?: AutoPushRepository;
+  /** Registro de logins (último login, quantos e o aparelho, em Pessoas na gestão). Sem isto, nada é registrado. */
+  logins?: LoginEventRepository;
   /** Municípios e estados (IBGE) para a notificação por localização. Sem isto, só dá para usar raio. */
   areas?: AreaCatalog;
   /** Reels do perfil dos locais. Sem isto, o local não tem reels próprios (só os dos álbuns). */

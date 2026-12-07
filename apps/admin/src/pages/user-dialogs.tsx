@@ -2,13 +2,14 @@ import { useEffect, useState } from 'react';
 import { ApiError, api, avatarSrc } from '../api.ts';
 import { useAsync, useDebounced, useMeId } from '../hooks.ts';
 import type { ReactNode } from 'react';
-import { CLAIM_LABEL, STATUS_LABEL, formatBirthDate, formatCents, formatDate, formatDateTime, plural } from '../labels.ts';
+import { CLAIM_LABEL, LOGIN_METHOD_LABEL, STATUS_LABEL, formatBirthDate, formatCents, formatDate, formatDateTime, plural } from '../labels.ts';
 import type { PersonRef, UserActivityItem, UserDetail as UserDetailData, UserRow, UserStats as UserStatsData } from '../types.ts';
 import { Badge, Modal } from '../ui.tsx';
 import type { ActionSpec } from '../ui.tsx';
 import { DateInput, LinkedList, Mono, PersonLink, RecordLink, RecordModal, RecordView, TextArea, TextInput, YesNo, useRecordEditor } from '../record.tsx';
 import type { RecordAction, RecordSection } from '../record.tsx';
 import { AuditTrail } from './audit.tsx';
+import { JudicialSection } from './judicial.tsx';
 
 export const ROLE_LABEL: Record<UserRow['role'], string> = { USER: 'Pessoa', VENUE_OWNER: 'Responsável por local', ADMIN: 'Admin' };
 const VENUE_ROLE_LABEL = { OWNER: 'Dono', MANAGER: 'Administra', FOLLOWER: 'Segue' } as const;
@@ -180,6 +181,42 @@ function UserRecord({ u, onClose, reload }: { u: UserDetailData; onClose: () => 
       ],
     },
     {
+      title: 'Logins',
+      count: u.logins?.count ?? 0,
+      hidden: !u.logins,
+      fields: [
+        { label: 'Último login', value: u.logins?.lastAt ? formatDateTime(u.logins.lastAt) : 'Nenhum registrado' },
+        { label: 'Aparelho do último login', value: u.logins?.lastDevice ?? null },
+        { label: 'Como entrou', value: u.logins?.lastMethod ? `${LOGIN_METHOD_LABEL[u.logins.lastMethod] ?? u.logins.lastMethod}${u.logins.lastSurface === 'ADMIN' ? ' · na gestão' : ''}` : null },
+        { label: 'Total de logins', value: u.logins?.count ?? 0, hint: 'Contados desde que o registro de logins começou.' },
+      ],
+      children:
+        u.logins && u.logins.recent.length > 0 ? (
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Quando</th>
+                <th>Aparelho</th>
+                <th>Como</th>
+                <th>Onde</th>
+                <th>IP</th>
+              </tr>
+            </thead>
+            <tbody>
+              {u.logins.recent.map((l, i) => (
+                <tr key={i}>
+                  <td>{formatDateTime(l.at)}</td>
+                  <td title={l.userAgent ?? undefined}>{l.device}</td>
+                  <td>{LOGIN_METHOD_LABEL[l.method] ?? l.method}</td>
+                  <td>{l.surface === 'ADMIN' ? 'Gestão' : 'App'}</td>
+                  <td>{l.ip ? <Mono>{l.ip}</Mono> : <span className="muted">—</span>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        ) : null,
+    },
+    {
       title: 'Configurações',
       hidden: !x,
       fields: [
@@ -324,6 +361,7 @@ function UserRecord({ u, onClose, reload }: { u: UserDetailData; onClose: () => 
       children: x ? <LinkedList items={x.groups} total={x.counts.groups} empty="" keyOf={(g) => g.id} render={(g) => ({ main: g.name, side: `${GROUP_ROLE_LABEL[g.role] ?? g.role} · desde ${formatDate(g.joinedAt)}` })} /> : null,
     },
     { title: 'Atividade', children: <ActivityList userId={u.id} compact /> },
+    { title: 'Proteção judicial', children: <JudicialSection userId={u.id} label={`@${u.username}`} /> },
     { title: 'Auditoria: com esta conta', children: <AuditTrail filter={{ targetId: u.id }} empty="Nada registrado sobre esta conta." /> },
     { title: 'Auditoria: feito por esta conta', hidden: u.role === 'USER', children: <AuditTrail filter={{ actorId: u.id }} empty="Nada registrado." /> },
   ];

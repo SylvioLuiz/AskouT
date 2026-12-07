@@ -29,6 +29,8 @@ export { PrismaOfferRepository } from './prisma-offer.repository.ts';
 export { PrismaAppSettingsRepository } from './prisma-app-settings.repository.ts';
 export { PrismaDwellRepository } from './prisma-dwell.repository.ts';
 export { PrismaAccountRepository } from './prisma-account.repository.ts';
+export { PrismaJudicialRepository } from './prisma-judicial.repository.ts';
+export { PrismaAutoPushRepository, PrismaLoginEventRepository } from './prisma-auto-push.repository.ts';
 export { PrismaRegionRepository } from './prisma-region.repository.ts';
 export { PrismaCloakroomRepository } from './prisma-cloakroom.repository.ts';
 export { PrismaConsentRepository } from './prisma-consent.repository.ts';

@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { conflict, unauthorized, validationError } from './errors.ts';
 import { isNotificationCategory, notificationFilter, OVERVIEW_FILTER } from './notification-categories.ts';
-import type { Clock, ConversationRepository, IdGenerator, LiveActivityTokens, MeetupRepository, Notifier, NotificationRepository, PostRepository, PushLive, PushReplyTokens, PushSender, PushSubscriptionRepository, SchedulingRepository, UserRepository } from './ports.ts';
+import type { AutoPushDelivery, AutoPushPlatform, AutoPushRepository, AutoPushStatus, Clock, ConversationRepository, IdGenerator, LiveActivityTokens, MeetupRepository, Notifier, NotificationRepository, PostRepository, PushLive, PushReplyTokens, PushResult, PushSender, PushSubscriptionRepository, SchedulingRepository, UserRepository } from './ports.ts';
 import type { NotificationMuteSettings, NotificationRecord, NotificationType, PushSubscriptionRecord } from './types.ts';
 import { DEFAULT_SOUNDS, isNotificationSound, SOUND_GROUPS, soundGroup } from './notification-sounds.ts';
 import type { NotificationSound, NotificationSoundSettings, SoundGroup } from './notification-sounds.ts';
@@ -88,6 +89,22 @@ interface NotifierDeps {
   pushReplies?: PushReplyTokens;
   /** Live Activity da chegada no iPhone. Opcional: sem ele, a chegada vai como aviso comum. */
   liveActivityTokens?: LiveActivityTokens;
+  /** Registro das notificações automáticas para a gestão. Opcional: sem ele, nada é registrado. */
+  autoPushes?: AutoPushRepository;
+}
+
+/** iPhone, Android ou navegador, pelo endereço da inscrição. */
+export function autoPushPlatformOf(endpoint: string): AutoPushPlatform {
+  if (endpoint.startsWith(NATIVE_ENDPOINT_PREFIX)) return 'IOS';
+  if (endpoint.startsWith(FCM_ENDPOINT_PREFIX)) return 'ANDROID';
+  return 'WEB';
+}
+
+/** Situação geral do envio pelo resultado de cada aparelho. */
+export function autoPushStatusOf(deliveries: AutoPushDelivery[]): AutoPushStatus {
+  if (deliveries.length === 0) return 'NO_DEVICE';
+  const sent = deliveries.filter((d) => d.result === 'SENT').length;
+  return sent === deliveries.length ? 'SENT' : sent === 0 ? 'FAILED' : 'PARTIAL';
 }
 
 /** Conversa de um aviso de mensagem (`/conversas/<id>`), para o token de resposta. */
@@ -160,7 +177,10 @@ export class StoredNotifier implements Notifier {
       return;
     }
     // Silenciado: o aviso fica no sino, mas o aparelho não recebe push.
-    if (muted) return;
+    if (muted) {
+      await this.logAuto(input, [], 'MUTED');
+      return;
+    }
     const job = (async () => this.pushTo({ ...input, sound: await chosenSound(notifications, input.userId, soundGroup(input.type)) }))().catch(() => undefined);
     this.inFlight.add(job);
     void job.finally(() => this.inFlight.delete(job));
@@ -319,18 +339,54 @@ export class StoredNotifier implements Notifier {
 
   private async pushTo(input: { userId: string; title: string; body: string; url: string; type: NotificationType; dedupeKey?: string; sound: NotificationSound }): Promise<void> {
     const { pushSubscriptions, push } = this.deps;
-    if (push.publicKey === null && !push.nativeEnabled) return;
+    if (push.publicKey === null && !push.nativeEnabled) {
+      await this.logAuto(input, null);
+      return;
+    }
     const subs = (await pushSubscriptions.listForUser(input.userId)).filter((s) => !isLiveActivityEndpoint(s.endpoint));
     const conversationId = replyConversationOf(input.type, input.url);
     const replies = this.deps.pushReplies;
+    const deliveries: AutoPushDelivery[] = [];
     await Promise.all(
       subs.map(async (sub) => {
         // "Responder" só no app (iPhone/Android), e com um token preso a este aparelho.
         const reply = replies && conversationId && sub.replyable === true && isNativeEndpoint(sub.endpoint) ? replies.issue(input.userId, conversationId, sub.endpoint) : undefined;
-        const result = await push.send(sub, { title: input.title, body: input.body, url: input.url, tag: input.dedupeKey ?? input.type, ...(reply ? { reply } : {}), ...soundField(sub, input.sound) });
-        if (result === 'GONE') await pushSubscriptions.remove(sub.endpoint);
+        let result: PushResult;
+        try {
+          result = await push.send(sub, { title: input.title, body: input.body, url: input.url, tag: input.dedupeKey ?? input.type, ...(reply ? { reply } : {}), ...soundField(sub, input.sound) });
+        } catch {
+          result = 'FAILED';
+        }
+        deliveries.push({ platform: autoPushPlatformOf(sub.endpoint), device: sub.device ?? null, tokenTail: sub.endpoint.slice(-6), result });
+        if (result === 'GONE') await pushSubscriptions.remove(sub.endpoint).catch(() => undefined);
       }),
     );
+    await this.logAuto(input, deliveries);
+  }
+
+  /**
+   * Guarda o disparo para a gestão (Notificações automáticas). `null` (envio não configurado) e nenhum aparelho viram
+   * NO_DEVICE; `status` força a situação (MUTED: a pessoa silenciou). Falha aqui nunca afeta o aviso.
+   */
+  private async logAuto(input: { userId: string; type: NotificationType; title: string; body: string; url: string }, deliveries: AutoPushDelivery[] | null, status?: AutoPushStatus): Promise<void> {
+    const repo = this.deps.autoPushes;
+    if (!repo) return;
+    try {
+      await repo.add({
+        // UUID próprio: o registro não gasta a sequência de ids do resto (os testes dependem dela).
+        id: randomUUID(),
+        userId: input.userId,
+        type: input.type,
+        title: input.title.slice(0, 200),
+        body: input.body.slice(0, 500),
+        url: input.url.slice(0, 300),
+        status: status ?? (deliveries === null ? 'NO_DEVICE' : autoPushStatusOf(deliveries)),
+        deliveries: deliveries ?? [],
+        createdAt: this.deps.clock.now(),
+      });
+    } catch {
+      // O registro é só para consulta: sem ele o aviso segue normal.
+    }
   }
 }
 

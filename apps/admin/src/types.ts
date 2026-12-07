@@ -76,6 +76,49 @@ export interface UserRow {
   birthDate: string | null;
   /** Contas Google/Apple ligadas; vazio = só e-mail e senha. */
   loginProviders: ('GOOGLE' | 'APPLE')[];
+  /** Logins registrados: quantos, o último e o aparelho dele. */
+  logins?: UserLogins;
+}
+
+export interface UserLogins {
+  count: number;
+  lastAt: string | null;
+  lastDevice: string | null;
+  lastMethod: string | null;
+  lastSurface: 'APP' | 'ADMIN' | null;
+}
+
+export interface UserLoginItem {
+  at: string;
+  method: string;
+  surface: 'APP' | 'ADMIN';
+  device: string;
+  ip: string | null;
+  userAgent: string | null;
+}
+
+export type AutoPushStatus = 'SENT' | 'PARTIAL' | 'FAILED' | 'NO_DEVICE' | 'MUTED';
+
+/** Notificação que o próprio sistema mandou: para quem, a situação e os aparelhos. */
+export interface AutoPushRow {
+  id: string;
+  user: { id: string; username: string; displayName: string } | null;
+  type: string;
+  title: string;
+  body: string;
+  url: string;
+  status: AutoPushStatus;
+  deliveries: { platform: 'IOS' | 'ANDROID' | 'WEB'; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED' }[];
+  createdAt: string;
+}
+
+export interface AutoPushFilter {
+  q?: string;
+  userId?: string;
+  type?: string;
+  status?: AutoPushStatus;
+  from?: string;
+  to?: string;
 }
 
 /** Números de uma pessoa para moderar e gerenciar (datas em ISO). Nada do conteúdo das mensagens. */
@@ -144,6 +187,8 @@ export interface UserDetail {
   createdAt: string;
   birthDate: string | null;
   extra: UserExtras | null;
+  /** Ausente em servidor antigo. */
+  logins?: UserLogins & { recent: UserLoginItem[] };
 }
 
 export interface UserExtras {
@@ -799,4 +844,52 @@ export interface AdminPushInput {
   areas: PushArea[];
   platforms: PushPlatform[];
   sendAt?: string;
+}
+
+/** Quem decidiu a denúncia e a resposta enviada a quem denunciou (vem da auditoria). */
+export interface ReportDecision {
+  reportId: string;
+  decidedBy: { id: string; username: string } | null;
+  decidedAt: string | null;
+  reply: { message: string; at: string; by: { id: string; username: string } | null } | null;
+}
+
+// ---------- Proteção judicial ----------
+
+export type JudicialScope = 'PROFILE' | 'MESSAGES' | 'CONTENT' | 'ACCESS_LOGS';
+
+export interface JudicialOverview {
+  legalHold: { since: string; reason: string; by: string | null; byUsername: string | null } | null;
+  accessLogs: { count: number; oldest: string | null; newest: string | null; retentionDays: number };
+  accountDeleted: boolean;
+  preservedMessages: number;
+  scopes: { value: JudicialScope; label: string }[];
+}
+
+export interface JudicialExportInput {
+  caseNumber: string;
+  court: string;
+  authority?: string;
+  documentRef?: string;
+  legalBasis?: string;
+  reason: string;
+  /** AAAA-MM-DD (horário de Brasília). */
+  from: string;
+  to: string;
+  scopes: JudicialScope[];
+}
+
+export interface JudicialExportResult {
+  filename: string;
+  sha256: string;
+  bytes: number;
+  files: { name: string; sha256: string; bytes: number }[];
+  zipBase64: string;
+}
+
+export interface PreservedAccount {
+  userId: string;
+  label: string | null;
+  deletedAt: string;
+  legalHold: boolean;
 }

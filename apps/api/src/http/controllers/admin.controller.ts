@@ -213,6 +213,15 @@ export class AdminController {
     return this.core.adminPushes.cancel(actor, id);
   }
 
+  /**
+   * Notificações automáticas (as que o sistema manda sozinho): para quem, situação do envio e aparelhos.
+   * `?q=` (texto ou @usuário), `userId`, `type`, `status` (SENT, PARTIAL, FAILED, NO_DEVICE, MUTED), `from`/`to` (AAAA-MM-DD).
+   */
+  @Get('auto-pushes')
+  autoPushes(@CurrentActor() actor: Actor, @Query() q: { limit?: unknown; offset?: unknown; q?: unknown; userId?: unknown; type?: unknown; status?: unknown; from?: unknown; to?: unknown }) {
+    return this.core.autoPushes.list(actor, q);
+  }
+
   @Get('referrals/top')
   topInviters(@CurrentActor() actor: Actor, @Query() q: { limit?: unknown }) {
     const n = Number(q.limit);
@@ -313,6 +322,39 @@ export class AdminController {
   @Get('users/:id/activity')
   userActivity(@CurrentActor() actor: Actor, @Param('id') id: string, @Query() q: { kind?: unknown; cursor?: unknown }) {
     return this.core.admin.userActivity(actor, id, q);
+  }
+
+  /** Proteção judicial da pessoa: retenção legal, registros de acesso guardados e cópias preservadas. */
+  @Get('users/:id/judicial')
+  @Header('Cache-Control', 'private, no-store')
+  judicial(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.judicial.overview(actor, id);
+  }
+
+  /** `{on: boolean, reason}`: liga ou desliga a retenção legal (a pessoa não é avisada). */
+  @Put('users/:id/legal-hold')
+  setLegalHold(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.judicial.setLegalHold(actor, id, { on: b.on, reason: b.reason });
+  }
+
+  /**
+   * `{caseNumber, court, authority?, documentRef?, legalBasis?, reason, from, to (AAAA-MM-DD), scopes[]}`: gera o pacote para
+   * a ordem judicial. Devolve o .zip em base64 com o SHA-256 (que também vai para a auditoria).
+   */
+  @Post('users/:id/judicial-export')
+  @HttpCode(200)
+  @Header('Cache-Control', 'private, no-store')
+  async judicialExport(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const pkg = await this.core.judicial.exportPackage(actor, id, asBody(body));
+    return { filename: pkg.filename, sha256: pkg.sha256, bytes: pkg.zip.length, files: pkg.files.map((f) => ({ name: f.name, sha256: f.sha256, bytes: f.data.length })), zipBase64: Buffer.from(pkg.zip).toString('base64') };
+  }
+
+  /** Contas apagadas pela própria pessoa que ficaram guardadas pela retenção legal. */
+  @Get('judicial/preserved')
+  @Header('Cache-Control', 'private, no-store')
+  preservedAccounts(@CurrentActor() actor: Actor) {
+    return this.core.judicial.preservedAccounts(actor);
   }
 
   @Get('venues')
@@ -462,6 +504,12 @@ export class AdminController {
     const media = await this.core.admin.storyMedia(actor, id);
     if (!media) throw new NotFoundException();
     return new StreamableFile(media.data, { type: media.mime });
+  }
+
+  /** `?ids=a,b,c`: quem decidiu cada denúncia e a resposta enviada a quem denunciou. */
+  @Get('reports/decisions')
+  reportDecisions(@CurrentActor() actor: Actor, @Query('ids') ids: unknown) {
+    return this.core.admin.reportDecisions(actor, ids);
   }
 
   @Get('reports/conversations')

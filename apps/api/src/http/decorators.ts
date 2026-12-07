@@ -12,6 +12,11 @@ export const AllowPendingProfile = () => SetMetadata(ALLOW_PENDING_PROFILE, true
 
 export interface AuthedRequest {
   headers: Record<string, string | string[] | undefined>;
+  /** IP de quem chamou (com `trust proxy`, o do cliente). */
+  ip?: string;
+  url?: string;
+  originalUrl?: string;
+  socket?: { remotePort?: number };
   actor?: Actor;
 }
 

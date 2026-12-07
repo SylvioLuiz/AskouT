@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ResendEmailSender } from '../infra/email/resend-email-sender.ts';
 import { MODERATION_ALERT, ReportAlertInterceptor } from './report-alert.interceptor.ts';
+import { LoginRecorderInterceptor } from './login-recorder.interceptor.ts';
 import { moderationRecipients } from './support/moderation-recipients.ts';
 import type { AppConfig } from './support/config.ts';
 import type { PrismaClient } from '@prisma/client';
@@ -41,6 +42,8 @@ import { ProfilesController, AvatarController } from './controllers/profiles.con
 import { PlacesController } from './controllers/places.controller.ts';
 import { coreProvider, googleProvider, placePhotosProvider } from './core.provider.ts';
 import { FlashPurge } from './flash-purge.ts';
+import { AccessLogPurge } from './access-log-purge.ts';
+import { AutoPushPurge } from './auto-push-purge.ts';
 import { EventReminders } from './event-reminders.ts';
 import { AdminPushJob } from './admin-push-job.ts';
 import { AlbumJobs } from './album-jobs.ts';
@@ -68,6 +71,8 @@ import { CONFIG, PRISMA } from './tokens.ts';
     hunterBridgeProvider,
     PrismaShutdown,
     FlashPurge,
+    AccessLogPurge,
+    AutoPushPurge,
     PollDeadlines,
     EventReminders,
     AdminPushJob,
@@ -82,6 +87,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
       useFactory: (config: AppConfig, prisma: PrismaClient) => ({ alerter: config.resend ? new ResendEmailSender({ ...config.resend, siteUrl: config.webBaseUrl }) : undefined, recipients: moderationRecipients(prisma, config.moderationEmail) }),
     },
     { provide: APP_INTERCEPTOR, useClass: ReportAlertInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: LoginRecorderInterceptor },
     { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

@@ -86,6 +86,10 @@ export const ACTION_LABEL: Record<string, string> = {
   BOOST_PAID: 'Impulsionamento pago',
   BOOST_PAYMENT_REFUSED: 'Pagamento recusado (valor diferente)',
   ROLE_CHANGED: 'Papel da conta trocado',
+  JUDICIAL_EXPORT: 'Gerou exportação judicial',
+  LEGAL_HOLD_ON: 'Ligou a retenção legal',
+  LEGAL_HOLD_OFF: 'Desligou a retenção legal',
+  LEGAL_HOLD_PRESERVED: 'Conta apagada preservada pela retenção legal',
 };
 
 /** Grupos do filtro "O que" da auditoria (na ordem do menu). */
@@ -96,6 +100,7 @@ export const ACTION_GROUPS: { label: string; actions: string[] }[] = [
   { label: 'Impulsionamento', actions: ['BOOST_ORDERED', 'BOOST_CANCELLED', 'BOOST_PAID', 'BOOST_PAYMENT_REFUSED', 'PAYMENTS_ENABLED', 'PAYMENTS_DISABLED', 'BOOST_PACKAGES_UPDATED'] },
   { label: 'Configurações', actions: ['EVENT_EXTRA_CREATED', 'EVENT_EXTRA_UPDATED', 'EVENT_EXTRA_MOVED', 'EVENT_EXTRA_REMOVED', 'TASTE_CREATED', 'TASTE_UPDATED', 'TASTE_MOVED', 'TASTE_REMOVED', 'ALERT_WORD_CREATED', 'ALERT_WORD_UPDATED', 'ALERT_WORD_REMOVED', 'RECO_EXPERIMENT_ENABLED', 'RECO_EXPERIMENT_CHANGED', 'RECO_EXPERIMENT_DISABLED'] },
   { label: 'Hunter', actions: ['HUNTER_ENABLED', 'HUNTER_DISABLED', 'HUNTER_EVENT_REMOVED', 'HUNTER_EVENTS_REMOVED_ALL', 'HUNTER_SYNC_RUN'] },
+  { label: 'Proteção judicial', actions: ['JUDICIAL_EXPORT', 'LEGAL_HOLD_ON', 'LEGAL_HOLD_OFF', 'LEGAL_HOLD_PRESERVED'] },
   { label: 'Acesso à gestão', actions: ['ADMIN_LOGIN', 'ADMIN_PASSWORD_CHANGED'] },
 ];
 
@@ -238,3 +243,49 @@ export function formatCents(cents: number | null | undefined): string {
   if (cents === null || cents === undefined) return '—';
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
+
+/** Tipo da notificação automática, como aparece na gestão. */
+export const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
+  MESSAGE: 'Mensagem',
+  MEETUP_INVITE: 'Convite para encontro',
+  MEETUP_ACCEPTED: 'Encontro aceito',
+  MEETUP_CANCELLED: 'Encontro cancelado',
+  GROUP_REMOVED: 'Saiu do grupo',
+  FOLLOW_REQUEST: 'Pedido para seguir',
+  FOLLOW_ACCEPTED: 'Pedido aceito',
+  FOLLOW_NEW: 'Novo seguidor',
+  FLASH_INVITE: 'NOW',
+  POST_TAG: 'Marcação em post',
+  POST_LIKE: 'Curtida',
+  POST_COMMENT: 'Comentário',
+  VENUE_CLAIM: 'Pedido de dono',
+  EVENT_REMINDER: 'Lembrete de evento',
+  VENUE_CALENDAR: 'Agenda do local',
+  VENUE_EVENT: 'Evento de local seguido',
+  FEED_PENDING: 'Feed: aguardando aprovação',
+  FEED_APPROVED: 'Feed: aprovado',
+  FEED_REJECTED: 'Feed: recusado',
+  FEED_COMMENT: 'Feed: comentário',
+  FEED_MENTION: 'Feed: menção',
+  FEED_REACTION: 'Feed: reação',
+  FEED_NOTICE: 'Feed: aviso',
+  FEED_NEW_POST: 'Feed: post novo',
+  VENUE_TEAM: 'Equipe do local',
+  ALBUM_SUMMARY: 'Álbum',
+  GUEST_LIST: 'Lista de convidados',
+  EVENT_ADMIN: 'Admin do evento',
+  EVENT_UPDATE: 'Evento alterado',
+  REPORT_REPLY: 'Resposta de denúncia',
+};
+
+/** Como a pessoa entrou. */
+export const LOGIN_METHOD_LABEL: Record<string, string> = {
+  PASSWORD: 'Senha',
+  GOOGLE: 'Google',
+  APPLE: 'Apple',
+  SOCIAL: 'Conta externa',
+  SMS: 'Código por SMS',
+  MFA: 'Senha + duas etapas',
+  SIGNUP: 'Cadastro',
+  PASSWORD_RESET: 'Nova senha',
+};

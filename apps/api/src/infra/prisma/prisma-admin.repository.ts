@@ -295,6 +295,12 @@ export class PrismaAdminRepository implements AdminRepository {
     return r.count > 0;
   }
 
+  async auditByTargets(targetIds: string[], actions: AuditAction[]): Promise<AuditRecord[]> {
+    if (targetIds.length === 0) return [];
+    const rows = await this.prisma.adminAudit.findMany({ where: { targetId: { in: targetIds }, action: { in: actions } }, orderBy: { createdAt: 'asc' } });
+    return rows.map((r) => ({ id: r.id, adminId: r.adminId, actorKind: r.actorKind as AuditRecord['actorKind'], action: r.action as AuditAction, targetType: r.targetType as AuditRecord['targetType'], targetId: r.targetId, targetLabel: r.targetLabel, note: r.note, createdAt: r.createdAt }));
+  }
+
   async addAudit(record: AuditRecord): Promise<void> {
     await this.prisma.adminAudit.create({
       data: {

@@ -4760,6 +4760,7 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 /* Quadro da imagem (capa/logo) com os botões dentro */
 .cover__frame { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; aspect-ratio: 16 / 9; min-height: 170px; overflow: hidden; border: 1.5px dashed var(--line-strong, #c9c9ce); border-radius: var(--radius-control); background: var(--surface); }
 .cover__frame--has { border-style: solid; border-color: transparent; }
+.cover__frame--event { aspect-ratio: 4 / 3; }
 .cover__frame--logo { width: 200px; aspect-ratio: 1 / 1; border-radius: 50%; align-self: center; justify-content: center; }
 .cover__img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .cover__empty { position: absolute; inset: 0 0 52px; display: grid; place-items: center; margin: 0; padding: 12px 16px; text-align: center; font-size: 13px; color: var(--muted); }
@@ -6494,6 +6495,7 @@ button.reactlist__row { cursor: pointer; }
 .avatarcrop__stage--moving { cursor: grabbing; }
 .avatarcrop__img { position: absolute; left: 50%; top: 50%; max-width: none; pointer-events: none; will-change: transform; }
 .avatarcrop__mask { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border-radius: 50%; box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.62); outline: 1px solid rgb(255 255 255 / 0.85); pointer-events: none; overflow: hidden; }
+.avatarcrop__mask--rect { border-radius: 12px; }
 .avatarcrop__grid { position: absolute; inset: 0; opacity: 0; transition: opacity 160ms ease; background-image: linear-gradient(90deg, transparent calc(33.333% - 0.5px), rgb(255 255 255 / 0.45) calc(33.333% - 0.5px), rgb(255 255 255 / 0.45) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgb(255 255 255 / 0.45) calc(66.666% - 0.5px), rgb(255 255 255 / 0.45) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px)), linear-gradient(transparent calc(33.333% - 0.5px), rgb(255 255 255 / 0.45) calc(33.333% - 0.5px), rgb(255 255 255 / 0.45) calc(33.333% + 0.5px), transparent calc(33.333% + 0.5px), transparent calc(66.666% - 0.5px), rgb(255 255 255 / 0.45) calc(66.666% - 0.5px), rgb(255 255 255 / 0.45) calc(66.666% + 0.5px), transparent calc(66.666% + 0.5px)); }
 .avatarcrop__stage--moving .avatarcrop__grid { opacity: 1; }
 .avatarcrop__loading { position: absolute; inset: 0; display: grid; place-items: center; color: rgb(255 255 255 / 0.7); }
@@ -6907,11 +6909,13 @@ button.evhost { width: 100%; font: inherit; text-align: left; cursor: pointer; }
 
 /* ---------- Criar evento: tela única (capa no topo, nome grande, linhas Quando/Onde/Tipo/Quem vê) ---------- */
 /* Tudo preso em .evcover--compose: sem isso a bolinha/pílula branca do tipo (com texto rosa) vazava para os cards da home, do explorar e do chat e ficava ilegível. */
-.evcover--compose { position: relative; aspect-ratio: 16 / 10; max-width: 100%; border-radius: var(--radius-panel); overflow: hidden; background: var(--line); }
+.evcover--compose { position: relative; aspect-ratio: 4 / 3; max-width: 100%; border-radius: var(--radius-panel); overflow: hidden; background: var(--line); }
 .evcover--compose > img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .evcover--compose:not(.evcover--empty)::after { content: ""; position: absolute; inset: auto 0 0; height: 45%; background: linear-gradient(transparent, rgb(0 0 0 / 0.5)); pointer-events: none; }
 .evcover__change { position: absolute; z-index: 1; top: 10px; right: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: rgb(0 0 0 / 0.5); color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: pointer; }
 .evcover__change svg { width: 16px; height: 16px; }
+.evcover__tools { position: absolute; z-index: 1; top: 10px; right: 10px; display: flex; gap: 8px; }
+.evcover__tools .evcover__change { position: static; }
 .evcover__video { position: absolute; z-index: 1; top: 14px; left: 14px; color: #fff; filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.6)); }
 .evcover--compose .evcover__kind { position: absolute; z-index: 1; left: 12px; bottom: 12px; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff; color: var(--brand-text); }
 .evcover--compose .evcover__kind svg { width: 22px; height: 22px; }

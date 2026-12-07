@@ -4,11 +4,17 @@ import { Button, Notice } from './ui.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import { safeImage } from '../lib/explore.ts';
-import { resizeEventCover, resizeVenueLogo } from '../lib/image.ts';
+import { looksLikeImage, resizeEventCover, resizeVenueLogo } from '../lib/image.ts';
+import { CoverCropper } from './avatar-cropper.tsx';
 import { t } from '../lib/i18n/index.ts';
 
-/** Imagem de capa (evento ou estabelecimento): um quadro que mostra a imagem e, dentro dele, os botões das duas origens (aparelho ou link da web). */
-export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem imagem, a capa usa a foto do local.'), logo = false, linkOnly = false, venueId }: { imageUrl: string; imageData: string; onChange: (patch: { imageUrl?: string; imageData?: string }) => void; hint?: string; logo?: boolean; linkOnly?: boolean; venueId?: string }) {
+/**
+ * Imagem de capa (evento ou estabelecimento): um quadro que mostra a imagem e, dentro dele, os botões das duas origens (aparelho ou link da web).
+ * Com `adjust` (capa de evento), a foto do aparelho abre antes numa tela para dar zoom com dois dedos e arrastar até enquadrar.
+ */
+export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem imagem, a capa usa a foto do local.'), logo = false, linkOnly = false, venueId, adjust = false }: { imageUrl: string; imageData: string; onChange: (patch: { imageUrl?: string; imageData?: string }) => void; hint?: string; logo?: boolean; linkOnly?: boolean; venueId?: string; adjust?: boolean }) {
+  const [adjusting, setAdjusting] = useState<File | undefined>();
+  const [original, setOriginal] = useState<File | undefined>();
   const [linking, setLinking] = useState(false);
   const [link, setLink] = useState('');
   const [error, setError] = useState<string | undefined>();
@@ -21,8 +27,13 @@ export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem image
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    setReading(true);
     setError(undefined);
+    if (adjust && !logo) {
+      if (looksLikeImage(file)) setAdjusting(file);
+      else setError(t('Escolha um arquivo de imagem'));
+      return;
+    }
+    setReading(true);
     try {
       onChange({ imageData: await (logo ? resizeVenueLogo(file) : resizeEventCover(file)), imageUrl: '' });
     } catch (failure) {
@@ -30,6 +41,12 @@ export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem image
     } finally {
       setReading(false);
     }
+  }
+
+  function adjusted(file: File, dataUrl: string) {
+    setOriginal(file);
+    setAdjusting(undefined);
+    onChange({ imageData: dataUrl, imageUrl: '' });
   }
 
   function useLink() {
@@ -46,7 +63,8 @@ export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem image
 
   return (
     <div className="cover">
-      <div className={`cover__frame${logo ? ' cover__frame--logo' : ''}${current ? ' cover__frame--has' : ''}`}>
+      {adjusting ? <CoverCropper source={adjusting} onCancel={() => setAdjusting(undefined)} onDone={(dataUrl) => adjusted(adjusting, dataUrl)} /> : null}
+      <div className={`cover__frame${logo ? ' cover__frame--logo' : ''}${adjust && !logo ? ' cover__frame--event' : ''}${current ? ' cover__frame--has' : ''}`}>
         {current ? <img className="cover__img" src={current} alt={logo ? t('Logo') : t('Capa')} /> : <p className="cover__empty">{hint}</p>}
         {linking ? (
           <div className="cover__link">
@@ -70,8 +88,13 @@ export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem image
             <Button small variant="secondary" onClick={() => { setLinking(true); setError(undefined); }}>
               {t('Link da web')}
             </Button>
+            {adjust && original && imageData !== '' ? (
+              <Button small variant="secondary" onClick={() => setAdjusting(original)}>
+                {t('Ajustar')}
+              </Button>
+            ) : null}
             {has ? (
-              <Button small variant="secondary" onClick={() => { onChange({ imageUrl: '', imageData: '' }); setError(undefined); }}>
+              <Button small variant="secondary" onClick={() => { onChange({ imageUrl: '', imageData: '' }); setOriginal(undefined); setError(undefined); }}>
                 {t('Remover')}
               </Button>
             ) : null}
@@ -79,14 +102,14 @@ export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem image
         )}
       </div>
       <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} aria-label={t('Escolher foto do aparelho')} />
-      {venueId && !logo && !linkOnly ? <VenuePhotos venueId={venueId} onPick={(patch) => { setError(undefined); onChange(patch); }} onError={setError} /> : null}
+      {venueId && !logo && !linkOnly ? <VenuePhotos venueId={venueId} onPick={(patch) => { setError(undefined); onChange(patch); }} onFile={adjust ? (file) => { setError(undefined); setAdjusting(file); } : undefined} onError={setError} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
     </div>
   );
 }
 
 /** Fotos que o próprio rolê já tem (capa e fotos publicadas) para usar de capa do evento. */
-function VenuePhotos({ venueId, onPick, onError }: { venueId: string; onPick: (patch: { imageUrl?: string; imageData?: string }) => void; onError: (message: string) => void }) {
+function VenuePhotos({ venueId, onPick, onFile, onError }: { venueId: string; onPick: (patch: { imageUrl?: string; imageData?: string }) => void; onFile?: (file: File) => void; onError: (message: string) => void }) {
   const [open, setOpen] = useState(false);
   const [busyPath, setBusyPath] = useState<string | undefined>();
   const photos = useAsync(async () => {
@@ -116,7 +139,10 @@ function VenuePhotos({ venueId, onPick, onError }: { venueId: string; onPick: (p
       const response = await fetch(item.src);
       if (!response.ok) throw new Error('fetch');
       const blob = await response.blob();
-      onPick({ imageData: await resizeEventCover(new File([blob], 'rolê.jpg', { type: blob.type || 'image/jpeg' })), imageUrl: '' });
+      const file = new File([blob], 'rolê.jpg', { type: blob.type || 'image/jpeg' });
+      // Com ajuste, a foto abre na tela de enquadrar; sem, entra reduzida como está.
+      if (onFile) onFile(file);
+      else onPick({ imageData: await resizeEventCover(file), imageUrl: '' });
       setOpen(false);
     } catch (failure) {
       onError(failure instanceof Error && failure.message !== 'fetch' ? failure.message : t('Não foi possível usar essa foto.'));
