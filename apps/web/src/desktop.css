@@ -75,7 +75,16 @@
   .homegrid__side .suggest__card:nth-child(n + 6) { display: none; }
   .homegrid__side .suggest__link { display: grid; grid-template-columns: 44px minmax(0, 1fr); grid-template-rows: auto auto; column-gap: 12px; row-gap: 0; align-items: center; padding: 8px; border: 0; border-radius: 12px; background: transparent; text-align: left; }
   /* O avatar vem com o tamanho do cartão do celular (inline); na lista lateral ele fica menor. */
-  .homegrid__side .suggest__link .avatar { grid-row: 1 / 3; width: 44px !important; height: 44px !important; font-size: 17px !important; }
+  /* Com bolinha de online ou NOW o avatar vem dentro de .avatarflash: é ele que ocupa a célula da grade, então o tamanho vale para os dois. */
+  .homegrid__side .suggest__link > .avatar, .homegrid__side .suggest__link > .avatarflash { grid-row: 1 / 3; width: 44px !important; height: 44px !important; }
+  .homegrid__side .suggest__link .avatar { width: 44px !important; height: 44px !important; font-size: 17px !important; }
+  .homegrid__side .suggest__link .avataronline { width: 11px !important; height: 11px !important; border-color: var(--surface); }
+  .homegrid__side .suggest__link .avatarflash__bolt { width: 17px !important; height: 17px !important; }
+  .homegrid__side .suggest__name, .homegrid__side .suggest__mutual { grid-column: 2; min-width: 0; }
+  /* Coluna estreita: o título quebra em duas linhas em vez de cortar com reticências. */
+  .homegrid__side .suggest .section__head { align-items: flex-start; }
+  .homegrid__side .suggest .section__title { white-space: normal; flex: 1 1 auto; font-size: 1rem; line-height: 1.25; }
+  .homegrid__side .suggest__hide, .homegrid__side .suggest__contacts { padding-top: 2px; }
   .homegrid__side .suggest__name { align-self: end; }
   .homegrid__side .suggest__mutual { align-self: start; }
   .homegrid__side .suggest__link:hover { background: var(--brand-soft); }
