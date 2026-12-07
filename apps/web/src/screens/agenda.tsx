@@ -5,7 +5,8 @@ import { DayStrip, MonthCalendar, Sheet, StateMark } from '../components/agenda.
 import { CalendarSyncSheet, refreshDeviceCalendarsIfDue } from '../components/calendar-sync.tsx';
 import { busyColorsOnDay, busyOnDay, connectionColor, syncButtonLabel } from '../lib/calendar-sync.ts';
 import type { BusyBlock, CalendarConnection } from '../lib/calendar-sync.ts';
-import { CalendarIcon, ChevronRightIcon, ClockIcon, HelpIcon, LockIcon, PlusIcon, RefreshIcon } from '../components/icons.tsx';
+import { CalendarIcon, ChevronRightIcon, ClockIcon, HelpIcon, LockIcon, RefreshIcon } from '../components/icons.tsx';
+import { AutoFab } from '../components/auto-fab.tsx';
 import { Button, Confirm, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -232,33 +233,6 @@ function AddSlotSheet({ day, onClose, onSaved }: { day: string; onClose: () => v
         </Button>
       </form>
     </Sheet>
-  );
-}
-
-/** Quanto tempo o "Marcar horário" fica escrito depois que a tela abre ou a rolagem para. */
-const FAB_WIDE_MS = 2200;
-
-/** "+ Marcar horário" ao abrir a tela e enquanto a pessoa rola; parado, encolhe para um "+" redondo que não tapa a agenda. */
-function AddSlotFab({ onClick }: { onClick: () => void }) {
-  const [wide, setWide] = useState(true);
-  useEffect(() => {
-    let timer = window.setTimeout(() => setWide(false), FAB_WIDE_MS);
-    function onScroll() {
-      setWide(true);
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => setWide(false), FAB_WIDE_MS);
-    }
-    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener('scroll', onScroll, { capture: true });
-    };
-  }, []);
-  return (
-    <button type="button" className={`fab fab--auto${wide ? '' : ' fab--mini'}`} onClick={onClick} aria-label={t('Marcar horário')}>
-      <PlusIcon />
-      <span className="fab__label" aria-hidden="true">{t('Marcar horário')}</span>
-    </button>
   );
 }
 
@@ -504,7 +478,7 @@ export function AgendaScreen() {
         ) : null}
       </section>
 
-      <AddSlotFab onClick={() => setAdding(true)} />
+      <AutoFab label={t('Marcar horário')} onClick={() => setAdding(true)} />
 
       {syncing ? (
         <CalendarSyncSheet

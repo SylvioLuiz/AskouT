@@ -9,6 +9,7 @@ import { VOICE_CANCEL_DX, VOICE_LOCK_DY, VoiceBubble, VoiceRecorderBar } from '.
 import type { VoiceControl } from '../components/voice.tsx';
 import { haptic } from '../lib/haptics.ts';
 import { NewConversationSheet } from '../components/new-conversation.tsx';
+import { AutoFab } from '../components/auto-fab.tsx';
 import { UsersIcon, ArrowUpIcon, BellOffIcon, CameraIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, CopyIcon, EditIcon, HeartIcon, PlayIcon, ReplyIcon, TrashIcon, MicIcon, MoreIcon, PhotoIcon, PinIcon, PlusIcon, SearchIcon, XIcon } from '../components/icons.tsx';
 import { MediaBubble, ReplyThumb, galleryOf } from '../components/chat-media.tsx';
 import { ImageEditor } from '../components/image-editor.tsx';
@@ -104,10 +105,7 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
   // e um `position: fixed` dentro de um elemento com transform passa a andar junto com ele.
   const fab = (
     <>
-      <button type="button" className={`fab${split ? ' fab--split' : ''}`} onClick={() => setCreating(true)}>
-        <PlusIcon />
-        {t('Nova conversa')}
-      </button>
+      <AutoFab label={t('Nova conversa')} className={split ? 'fab--split' : undefined} onClick={() => setCreating(true)} />
       {creating ? <NewConversationSheet onClose={() => setCreating(false)} /> : null}
     </>
   );
