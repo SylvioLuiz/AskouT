@@ -399,3 +399,15 @@ test('buscar uma palavra de tipo ("balada") traz também os locais com esse tipo
   const short = await w.core.explore.search(ana!, { q: 'ba', lat: HERE.lat, lng: HERE.lng });
   assert.ok(!short.places.some((p) => p.name === 'Pista Neon'));
 });
+
+test('"balada" traz todos os locais do tipo (não só os 15 mais perto), em vez de cortar cedo', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  for (let i = 0; i < 40; i++) await w.places.createVenue({ id: `b${i}`, name: `Casa ${i}`, address: null, category: i % 2 ? 'Balada' : 'night_club', lat: HERE.lat + i * 0.001, lng: HERE.lng, isSample: false });
+  const far = { id: 'tokyo', name: 'Tokyo 東京', address: null, category: 'Balada', lat: HERE.lat + 0.3, lng: HERE.lng, isSample: false };
+  await w.places.createVenue(far);
+  const v = await w.core.explore.search(ana!, { q: 'balada', lat: HERE.lat, lng: HERE.lng });
+  const names = v.places.map((p) => p.name);
+  assert.equal(names.length, 41);
+  assert.ok(names.includes('Tokyo 东京'.replace('东', '東')));
+});
