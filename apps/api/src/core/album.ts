@@ -4,6 +4,15 @@ import type { EventRef } from './types.ts';
 export type AlbumKind = 'FLASH' | 'EVENT';
 
 /** Álbum do encontro: fotos só de quem foi. Os participantes ficam gravados aqui (o convite do NOW some do banco em 24 h). */
+/**
+ * Limite do álbum do evento, que quem organiza escolhe: nenhuma foto fica mais aberta que isso.
+ * - `ANY`: sem limite (cada um escolhe).
+ * - `NO_PUBLIC`: nada público (a pública vale como "só amigos que foram").
+ * - `TAGGED_ONLY`: toda foto vale como "só marcados".
+ */
+export type AlbumLimit = 'ANY' | 'NO_PUBLIC' | 'TAGGED_ONLY';
+export const ALBUM_LIMITS: readonly AlbumLimit[] = ['ANY', 'NO_PUBLIC', 'TAGGED_ONLY'];
+
 export interface AlbumRecord {
   id: string;
   kind: AlbumKind;
@@ -15,6 +24,8 @@ export interface AlbumRecord {
   /** Quando o encontro ou evento começou: o álbum abre aqui e o aviso do dia seguinte conta a partir daqui. */
   startedAt: Date;
   createdAt: Date;
+  /** Limite de quem vê, escolhido por quem organiza. Sem o campo: `ANY`. */
+  limit?: AlbumLimit;
 }
 
 /**
@@ -47,6 +58,14 @@ export interface AlbumPhotoRecord {
   hdMime?: string | null;
   hdData?: Uint8Array | null;
   createdAt: Date;
+}
+
+/** Quem vê de verdade: a escolha de quem postou, apertada pelo limite do evento. */
+export function effectiveVisibility(visibility: AlbumPhotoVisibility | undefined, limit: AlbumLimit | undefined): AlbumPhotoVisibility {
+  const v = visibility ?? 'FRIENDS';
+  if (limit === 'TAGGED_ONLY') return 'TAGGED';
+  if (limit === 'NO_PUBLIC' && v === 'PUBLIC') return 'FRIENDS';
+  return v;
 }
 
 export type AlbumPhotoMeta = Omit<AlbumPhotoRecord, 'data' | 'mime' | 'hdMime' | 'hdData'> & {

@@ -1785,6 +1785,8 @@ export interface AlbumSummary {
 
 /** Quem vê a foto do álbum: público, só marcados, só amigos que foram ou só um grupo do evento. */
 export type AlbumPhotoVisibility = 'PUBLIC' | 'TAGGED' | 'FRIENDS' | 'GROUP';
+/** Limite do álbum do evento (quem organiza escolhe): sem limite, nada público ou só marcados. */
+export type AlbumLimit = 'ANY' | 'NO_PUBLIC' | 'TAGGED_ONLY';
 
 export interface AlbumPhoto {
   id: string;
@@ -1797,6 +1799,10 @@ export interface AlbumPhoto {
   isPublic?: boolean;
   /** Quem vê (quem postou escolheu). Quem postou e os marcados sempre veem. */
   visibility?: AlbumPhotoVisibility;
+  /** Nas suas fotos: o limite do evento está apertando a sua escolha. */
+  limitedByEvent?: boolean;
+  /** Nas suas fotos: o que você escolheu (volta a valer se o limite afrouxar). */
+  chosenVisibility?: AlbumPhotoVisibility | null;
   /** Nas suas fotos com GROUP: o grupo que vê. */
   group?: { id: string; name: string } | null;
   /** Marcados (só dentro do álbum, nunca no perfil). */
@@ -1825,6 +1831,10 @@ export interface AlbumDetail extends AlbumSummary {
   photosCanBePublic?: boolean;
   /** Você foi (está no álbum) e pode pôr fotos. Quem não foi só vê as fotos que deixam. */
   canAdd?: boolean;
+  /** Limite de quem vê, escolhido por quem organiza. */
+  limit?: AlbumLimit;
+  /** Você organiza o evento e muda o limite. */
+  canSetLimit?: boolean;
   /** Grupos do evento em que você está (dá para pôr foto só para um deles). */
   groups?: { id: string; name: string }[];
   members: PublicProfile[];

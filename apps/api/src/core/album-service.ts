@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ALBUM_PHOTO_VISIBILITIES, eventRefId } from './album.ts';
-import type { AlbumPhotoMeta, AlbumPhotoTag, AlbumPhotoVisibility, AlbumRecord, TagSpot } from './album.ts';
+import { ALBUM_LIMITS, ALBUM_PHOTO_VISIBILITIES, effectiveVisibility, eventRefId } from './album.ts';
+import type { AlbumLimit, AlbumPhotoMeta, AlbumPhotoTag, AlbumPhotoVisibility, AlbumRecord, TagSpot } from './album.ts';
 import { DEFAULT_TIME_ZONE } from './availability-service.ts';
 import { forbidden, notFound, validationError } from './errors.ts';
 import { parseReportInput } from './report-input.ts';
@@ -48,8 +48,12 @@ export interface AlbumPhotoView {
   mine: boolean;
   /** Aparece também nas fotos do local (foto pública de álbum de evento de local). */
   isPublic: boolean;
-  /** Quem vê a foto (quem postou escolheu). Quem postou e os marcados sempre veem. */
+  /** Quem vê de verdade (o que quem postou escolheu, apertado pelo limite do evento). Quem postou e os marcados sempre veem. */
   visibility: AlbumPhotoVisibility;
+  /** Nas suas fotos: o limite do evento está apertando a sua escolha (que fica guardada em `chosenVisibility`). */
+  limitedByEvent: boolean;
+  /** Nas suas fotos: o que você escolheu (vale de novo se o limite afrouxar). */
+  chosenVisibility: AlbumPhotoVisibility | null;
   /** Com `GROUP`, nas suas fotos: o grupo que vê. Para os outros, null. */
   group: { id: string; name: string } | null;
   /** Quem está marcado (só dentro do álbum; não vai para o perfil de ninguém). */
@@ -67,13 +71,17 @@ export interface AlbumPhotoView {
 }
 
 /** O álbum visto de dentro da página do evento. */
-export type EventAlbumView = { state: 'SOON'; startsAt: string | null } | { state: 'OPEN'; album: AlbumView };
+export type EventAlbumView = { state: 'SOON'; startsAt: string | null; limit: AlbumLimit; canSetLimit: boolean } | { state: 'OPEN'; album: AlbumView };
 
 export interface AlbumView extends AlbumSummaryView {
   /** Álbum de evento de um local: as fotos podem ir também para as fotos do local. */
   photosCanBePublic: boolean;
   /** Você está no álbum (foi ao evento ou ao encontro) e pode pôr fotos. Fora dele, só vê as fotos que deixam você ver. */
   canAdd: boolean;
+  /** Limite de quem vê, escolhido por quem organiza. */
+  limit: AlbumLimit;
+  /** Você organiza o evento e pode mudar o limite. */
+  canSetLimit: boolean;
   /** Grupos do evento em que você está: dá para pôr uma foto só para um deles. */
   groups: { id: string; name: string }[];
   /** Quem foi (você incluído), sem quem tem bloqueio com você. */
@@ -105,6 +113,8 @@ interface SeeContext {
   viewerId: string;
   /** Está no álbum (foi). */
   member: boolean;
+  /** Limite do álbum (quem organiza): aperta o que quem postou escolheu. */
+  limit: AlbumLimit | undefined;
   friends?: Set<string>;
   groups: Map<string, boolean>;
 }
@@ -144,13 +154,39 @@ export class AlbumService {
     if (!this.eventPages) throw notFound('Álbum não encontrado');
     const page = await this.eventPages.get(viewerId, eventId);
     // Data ainda em votação: o álbum espera a data ser definida.
-    if (!page.startsAt) return { state: 'SOON', startsAt: null };
+    if (!page.startsAt) return { state: 'SOON', startsAt: null, limit: 'ANY', canSetLimit: false };
     const startedAt = new Date(page.startsAt);
-    if (startedAt > this.deps.clock.now()) return { state: 'SOON', startsAt: page.startsAt };
     const { albums, ids, clock } = this.deps;
+    const organizer = page.isOwner || page.isAdmin;
+    if (startedAt > clock.now()) {
+      // Antes de começar, só quem organiza já pode deixar o limite pronto (o álbum nasce com a data marcada).
+      const existing = await this.eventAlbumIfAny(page.source, page.id);
+      return { state: 'SOON', startsAt: page.startsAt, limit: existing?.limit ?? 'ANY', canSetLimit: organizer };
+    }
     const album = await albums.ensure({ id: ids.next(), kind: 'EVENT', refId: eventRefId({ source: page.source, id: page.id }), title: page.title, placeName: page.venue.name || null, startedAt, createdAt: clock.now() });
     if (page.going || page.isOwner) await albums.addMembers(album.id, [viewerId], clock.now());
-    return { state: 'OPEN', album: await this.view(viewerId, album, await albums.isMember(album.id, viewerId)) };
+    return { state: 'OPEN', album: await this.view(viewerId, album, await albums.isMember(album.id, viewerId), organizer) };
+  }
+
+  /** Álbum do evento, se já existe (antes de começar, só existe se quem organiza já escolheu o limite). */
+  private async eventAlbumIfAny(source: 'PLACE' | 'USER', id: string): Promise<AlbumRecord | undefined> {
+    return this.deps.albums.findByRef('EVENT', eventRefId({ source, id }));
+  }
+
+  /**
+   * Quem organiza o evento escolhe o limite do álbum: sem limite, nada público ou só marcados. Nenhuma foto fica mais
+   * aberta que isso (a escolha de cada um fica guardada e volta a valer se o limite afrouxar).
+   */
+  async setEventLimit(viewerId: string, eventId: unknown, limit: unknown): Promise<{ limit: AlbumLimit }> {
+    if (!this.eventPages) throw notFound('Álbum não encontrado');
+    if (typeof limit !== 'string' || !(ALBUM_LIMITS as readonly string[]).includes(limit)) throw validationError('Dados inválidos', { limit: 'Escolha: sem limite, nada público ou só marcados' });
+    const page = await this.eventPages.get(viewerId, eventId);
+    if (!page.isOwner && !page.isAdmin) throw forbidden('Só quem organiza o evento muda o limite do álbum');
+    if (!page.startsAt) throw validationError('Defina a data primeiro', { limit: 'O álbum nasce quando o evento tem data' });
+    const { albums, ids, clock } = this.deps;
+    const album = await albums.ensure({ id: ids.next(), kind: 'EVENT', refId: eventRefId({ source: page.source, id: page.id }), title: page.title, placeName: page.venue.name || null, startedAt: new Date(page.startsAt), createdAt: clock.now() });
+    await albums.setLimit(album.id, limit as AlbumLimit, limit === 'ANY' && canBePublic(album));
+    return { limit: limit as AlbumLimit };
   }
 
   /** Álbuns do visitante: os dos últimos 30 dias, o mais recente primeiro. */
@@ -160,30 +196,43 @@ export class AlbumService {
     const rows = (await albums.listForUser(viewerId, since, 100)).filter((a) => a.startedAt <= clock.now());
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     const out: AlbumSummaryView[] = [];
-    for (const album of rows) out.push(await this.summary(album, viewerId, blocked, await this.visiblePhotos(album, { viewerId, member: true, groups: new Map() }, blocked)));
+    for (const album of rows) out.push(await this.summary(album, viewerId, blocked, await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked)));
     return out;
   }
 
   async get(viewerId: string, albumId: string): Promise<AlbumView> {
     const { album, member } = await this.access(viewerId, albumId);
-    return this.view(viewerId, album, member);
+    return this.view(viewerId, album, member, await this.isOrganizer(viewerId, album));
   }
 
-  private async view(viewerId: string, album: AlbumRecord, member: boolean): Promise<AlbumView> {
+  /** Quem organiza o evento do álbum (dono do evento de pessoa ou admin do evento). */
+  private async isOrganizer(viewerId: string, album: AlbumRecord): Promise<boolean> {
+    if (album.kind !== 'EVENT' || !this.eventPages) return false;
+    try {
+      const page = await this.eventPages.get(viewerId, eventIdOf(album));
+      return page.isOwner || page.isAdmin;
+    } catch {
+      return false;
+    }
+  }
+
+  private async view(viewerId: string, album: AlbumRecord, member: boolean, organizer: boolean): Promise<AlbumView> {
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     const memberIds = (await this.deps.albums.listMembers(album.id)).filter((id) => id === viewerId || !blocked.has(id));
     const profiles = await this.deps.users.findProfilesByIds(memberIds);
     const byId = new Map(profiles.map((p) => [p.userId, toPublicProfile(p)]));
-    const visible = await this.visiblePhotos(album, { viewerId, member, groups: new Map() }, blocked);
+    const visible = await this.visiblePhotos(album, { viewerId, member, groups: new Map(), limit: album.limit }, blocked);
     const photos = visible.filter((p) => byId.has(p.authorId));
     const groups = member ? await this.groupsFor(viewerId, album) : [];
     return {
       ...(await this.summary(album, viewerId, blocked, visible)),
       photosCanBePublic: canBePublic(album),
       canAdd: member,
+      limit: album.limit ?? 'ANY',
+      canSetLimit: organizer,
       groups,
       members: memberIds.flatMap((id) => byId.get(id) ?? []),
-      photos: await this.photoViews(viewerId, photos, byId, blocked, new Map(groups.map((g) => [g.id, g.name]))),
+      photos: await this.photoViews(viewerId, photos, byId, blocked, new Map(groups.map((g) => [g.id, g.name])), album.limit),
     };
   }
 
@@ -202,7 +251,7 @@ export class AlbumService {
   private async canSee(ctx: SeeContext, photo: AlbumPhotoMeta, tags: AlbumPhotoTag[]): Promise<boolean> {
     if (photo.authorId === ctx.viewerId) return true;
     if (tags.some((t) => t.photoId === photo.id && t.userId === ctx.viewerId && t.status === 'TAGGED')) return true;
-    switch (photo.visibility ?? 'FRIENDS') {
+    switch (effectiveVisibility(photo.visibility, ctx.limit)) {
       case 'PUBLIC':
         return true;
       case 'TAGGED':
@@ -251,9 +300,12 @@ export class AlbumService {
 
   /** Lê e confere quem vê: `visibility` (sem: o padrão antigo, pública se `isPublic`) e, com GROUP, um grupo do evento em que você está. */
   private async parseVisibility(viewerId: string, album: AlbumRecord, visibility: unknown, groupId: unknown, isPublic: unknown): Promise<{ visibility: AlbumPhotoVisibility; groupId: string | null }> {
-    if (visibility === undefined) return { visibility: isPublic === true ? 'PUBLIC' : 'FRIENDS', groupId: null };
+    if (visibility === undefined) return { visibility: effectiveVisibility(isPublic === true ? 'PUBLIC' : 'FRIENDS', album.limit), groupId: null };
     if (typeof visibility !== 'string' || !(ALBUM_PHOTO_VISIBILITIES as readonly string[]).includes(visibility)) {
       throw validationError('Dados inválidos', { visibility: 'Escolha quem vê: pública, só marcados, só amigos ou um grupo' });
+    }
+    if (effectiveVisibility(visibility as AlbumPhotoVisibility, album.limit) !== visibility) {
+      throw validationError('Quem organiza limitou o álbum', { visibility: album.limit === 'TAGGED_ONLY' ? 'Neste evento, as fotos são só para quem está marcado' : 'Neste evento, nenhuma foto fica pública' });
     }
     if (visibility !== 'GROUP') return { visibility: visibility as AlbumPhotoVisibility, groupId: null };
     const groups = await this.groupsFor(viewerId, album);
@@ -262,7 +314,7 @@ export class AlbumService {
   }
 
   /** Marcações e curtidas de cada foto, sem quem tem bloqueio com você. */
-  private async photoViews(viewerId: string, photos: AlbumPhotoMeta[], byId: Map<string, PublicProfile>, blocked: Set<string>, groupNames: Map<string, string>): Promise<AlbumPhotoView[]> {
+  private async photoViews(viewerId: string, photos: AlbumPhotoMeta[], byId: Map<string, PublicProfile>, blocked: Set<string>, groupNames: Map<string, string>, limit: AlbumLimit | undefined): Promise<AlbumPhotoView[]> {
     const ids = photos.map((p) => p.id);
     const tags = await this.deps.albums.listTags(ids);
     const likes = (await this.deps.albums.listLikes(ids)).filter((l) => !blocked.has(l.userId));
@@ -279,7 +331,9 @@ export class AlbumService {
         createdAt: p.createdAt.toISOString(),
         mine,
         isPublic: p.isPublic === true,
-        visibility: p.visibility ?? 'FRIENDS',
+        visibility: effectiveVisibility(p.visibility, limit),
+        limitedByEvent: mine && effectiveVisibility(p.visibility, limit) !== (p.visibility ?? 'FRIENDS'),
+        chosenVisibility: mine ? (p.visibility ?? 'FRIENDS') : null,
         group: mine && p.visibility === 'GROUP' && p.visibleGroupId ? { id: p.visibleGroupId, name: groupNames.get(p.visibleGroupId) ?? 'Grupo' } : null,
         tags: shown('TAGGED'),
         tagRequests: mine ? shown('REQUESTED') : [],
@@ -298,7 +352,7 @@ export class AlbumService {
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     const photo = typeof photoId === 'string' ? (await this.deps.albums.listPhotos(album.id)).find((p) => p.id === photoId) : undefined;
     if (!photo || blocked.has(photo.authorId)) throw notFound('Foto não encontrada');
-    if (!(await this.canSee({ viewerId, member, groups: new Map() }, photo, await this.deps.albums.listTags([photo.id])))) throw notFound('Foto não encontrada');
+    if (!(await this.canSee({ viewerId, member, groups: new Map(), limit: album.limit }, photo, await this.deps.albums.listTags([photo.id])))) throw notFound('Foto não encontrada');
     return { album, photo, blocked, member };
   }
 
@@ -437,7 +491,7 @@ export class AlbumService {
     // A mesma imagem já está no álbum (enviada de novo, ou por outra pessoa): não grava outra cópia, devolve a que já existe.
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     // Só compara com as que você vê: uma foto que deixaram de fora para você não aparece nem se revela assim.
-    const same = (await this.visiblePhotos(album, { viewerId, member: true, groups: new Map() }, blocked)).find((p) => p.contentHash === contentHash && !p.reel);
+    const same = (await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked)).find((p) => p.contentHash === contentHash && !p.reel);
     if (same) return this.onePhoto(viewerId, album, same.id);
     if ((await albums.countPhotos(album.id, viewerId)) >= ALBUM_PHOTOS_PER_USER) {
       throw validationError('Álbum cheio', { image: `Cada pessoa pode enviar até ${ALBUM_PHOTOS_PER_USER} fotos por álbum` });
@@ -451,7 +505,7 @@ export class AlbumService {
     if (!me) throw notFound('Álbum não encontrado');
     await this.notifyNewPhotos(viewerId, album, me.displayName || `@${me.username}`, chosen.visibility, chosen.groupId);
     const group = chosen.groupId ? { id: chosen.groupId, name: (await this.groupsFor(viewerId, album)).find((g) => g.id === chosen.groupId)?.name ?? 'Grupo' } : null;
-    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, visibility: chosen.visibility, group, tags: [], tagRequests: [], myTag: null, tagSpots: [], likeCount: 0, liked: false, hd: hd !== undefined };
+    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, visibility: chosen.visibility, limitedByEvent: false, chosenVisibility: chosen.visibility, group, tags: [], tagRequests: [], myTag: null, tagSpots: [], likeCount: 0, liked: false, hd: hd !== undefined };
   }
 
   /**
@@ -493,6 +547,7 @@ export class AlbumService {
     const album = await this.memberAlbum(viewerId, albumId);
     if (typeof value !== 'boolean') throw validationError('Dados inválidos', { public: 'Use true ou false' });
     if (value && !canBePublic(album)) throw validationError('Dados inválidos', { public: 'Só fotos de evento de um local podem ficar públicas' });
+    if (value && (album.limit ?? 'ANY') !== 'ANY') throw validationError('Quem organiza limitou o álbum', { public: 'Neste evento, nenhuma foto fica pública' });
     if (!(await this.deps.albums.setPhotoVisibility(album.id, typeof photoId === 'string' ? photoId : '', viewerId, value ? 'PUBLIC' : 'FRIENDS', null, value))) throw notFound('Foto não encontrada');
     return { isPublic: value };
   }
@@ -512,7 +567,7 @@ export class AlbumService {
     const id = typeof photoId === 'string' ? photoId : '';
     const meta = (await this.deps.albums.listPhotos(album.id)).find((p) => p.id === id);
     if (!meta || (meta.authorId !== viewerId && (await this.deps.blocks.existsEitherWay(viewerId, meta.authorId)))) throw notFound('Foto não encontrada');
-    if (!(await this.canSee({ viewerId, member, groups: new Map() }, meta, await this.deps.albums.listTags([meta.id])))) throw notFound('Foto não encontrada');
+    if (!(await this.canSee({ viewerId, member, groups: new Map(), limit: album.limit }, meta, await this.deps.albums.listTags([meta.id])))) throw notFound('Foto não encontrada');
     const big = hd ? await this.deps.albums.findPhotoHd(album.id, id) : undefined;
     const photo = big ?? (await this.deps.albums.findPhoto(album.id, id));
     if (!photo) throw notFound('Foto não encontrada');

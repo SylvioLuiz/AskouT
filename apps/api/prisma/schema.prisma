@@ -2210,6 +2210,8 @@ model Album {
   placeName String?
   startedAt DateTime
   createdAt DateTime @default(now())
+  /// Limite de quem vê, escolhido por quem organiza: ANY (sem limite), NO_PUBLIC (nada público), TAGGED_ONLY (só marcados).
+  visibilityLimit String @default("ANY")
 
   members AlbumMember[]
   photos  AlbumPhoto[]

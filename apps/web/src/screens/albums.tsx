@@ -18,7 +18,7 @@ import type { AlbumDetail, AlbumPhoto, AlbumSummary, PublicProfile } from '../li
 import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
-import { AlbumVisibilityIcon, AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
+import { AlbumLimitControl, AlbumVisibilityIcon, AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
 import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 
 /** Álbum de evento abre na página do evento, já na aba Álbum; o do NOW tem página própria. */
@@ -189,7 +189,8 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
       <AlbumVisibilitySheet
         groups={album.groups ?? []}
         photosCanBePublic={album.photosCanBePublic === true}
-        current={{ visibility: photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
+        limit={album.limit}
+        current={{ visibility: photo.chosenVisibility ?? photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
         onClose={() => setSub(undefined)}
         onPick={(choice) => {
           setSub(undefined);
@@ -281,7 +282,7 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
             <li>
               <button type="button" className="menulist__item" disabled={busy} onClick={() => setSub('visibility')}>
                 <span>{t('Quem vê')}</span>
-                <span className="muted">{albumVisibilityLabel(photo.visibility, photo.group?.name)}</span>
+                <span className="muted">{albumVisibilityLabel(photo.visibility, photo.group?.name)}{photo.limitedByEvent ? ` · ${t('limite do evento')}` : ''}</span>
               </button>
             </li>
           </>
@@ -472,9 +473,10 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
       </div>
       {photo.mine ? (
         // Só quem postou vê o nível da foto aberta; tocar troca.
-        <button type="button" className="albumfoot__vis" aria-label={t('Quem vê: {who}. Toque para mudar', { who: albumVisibilityLabel(photo.visibility, photo.group?.name) })} disabled={busy} onClick={() => setSheet('visibility')}>
+        <button type="button" className="albumfoot__vis" aria-label={t('Quem vê: {who}. Toque para mudar', { who: albumVisibilityLabel(photo.visibility, photo.group?.name) + (photo.limitedByEvent ? ` (${t('limite do evento')})` : '') })} disabled={busy} onClick={() => setSheet('visibility')}>
           <AlbumVisibilityIcon visibility={photo.visibility} />
           <span>{albumVisibilityLabel(photo.visibility, photo.group?.name)}</span>
+          {photo.limitedByEvent ? <span className="albumfoot__vissrc">{t('limite do evento')}</span> : null}
           <span className="albumfoot__vischange">{t('Mudar')}</span>
         </button>
       ) : null}
@@ -519,7 +521,8 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
         <AlbumVisibilitySheet
           groups={album.groups ?? []}
           photosCanBePublic={album.photosCanBePublic === true}
-          current={{ visibility: photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
+          limit={album.limit}
+          current={{ visibility: photo.chosenVisibility ?? photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
           onClose={() => setSheet(undefined)}
           onPick={(choice) => {
             setSheet(undefined);
@@ -711,6 +714,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   return (
     <>
       {embedded ? <p className="muted">{data.canAdd === false ? t('Fotos de quem foi. Você vê as que quem postou deixou ver.') : t('Fotos de quem foi. Cada um escolhe quem vê as suas.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
+      {data.canSetLimit && data.eventId ? <AlbumLimitControl eventId={data.eventId} limit={data.limit ?? 'ANY'} onChanged={() => { setPatched({}); album.reload(); }} /> : null}
       <div className="albumbar">
         <div className="albumpeople albumpeople--stack">
           {data.members.slice(0, 6).map((m) => (
@@ -730,7 +734,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         </div>
       </div>
       <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={pick} />
-      {pending ? <AlbumVisibilitySheet count={pending.length} groups={data.groups ?? []} photosCanBePublic={data.photosCanBePublic === true} onClose={() => setPending(undefined)} onPick={(choice) => void upload(pending, choice)} /> : null}
+      {pending ? <AlbumVisibilitySheet count={pending.length} limit={data.limit} groups={data.groups ?? []} photosCanBePublic={data.photosCanBePublic === true} onClose={() => setPending(undefined)} onPick={(choice) => void upload(pending, choice)} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       {picking ? (
         <div className="albumpickbar" role="toolbar" aria-label={t('Escolher fotos para baixar')}>

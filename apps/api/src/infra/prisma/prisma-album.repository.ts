@@ -1,11 +1,11 @@
 import type { PrismaClient } from '@prisma/client';
-import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoVisibility, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot } from '../../core/album.ts';
+import type { AlbumLimit, AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoVisibility, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot } from '../../core/album.ts';
 import type { AlbumRepository } from '../../core/ports.ts';
 import { isUuid } from './helpers.ts';
 
-type AlbumRow = { id: string; kind: string; refId: string; title: string | null; placeName: string | null; startedAt: Date; createdAt: Date };
+type AlbumRow = { id: string; kind: string; refId: string; title: string | null; placeName: string | null; startedAt: Date; createdAt: Date; visibilityLimit: string };
 
-const toRecord = (r: AlbumRow): AlbumRecord => ({ id: r.id, kind: r.kind as AlbumRecord['kind'], refId: r.refId, title: r.title, placeName: r.placeName, startedAt: r.startedAt, createdAt: r.createdAt });
+const toRecord = (r: AlbumRow): AlbumRecord => ({ id: r.id, kind: r.kind as AlbumRecord['kind'], refId: r.refId, title: r.title, placeName: r.placeName, startedAt: r.startedAt, createdAt: r.createdAt, limit: r.visibilityLimit as AlbumLimit });
 
 export class PrismaAlbumRepository implements AlbumRepository {
   private readonly prisma: PrismaClient;
@@ -27,6 +27,11 @@ export class PrismaAlbumRepository implements AlbumRepository {
   async find(id: string): Promise<AlbumRecord | undefined> {
     if (!isUuid(id)) return undefined;
     const row = await this.prisma.album.findUnique({ where: { id } });
+    return row ? toRecord(row) : undefined;
+  }
+
+  async findByRef(kind: AlbumRecord['kind'], refId: string): Promise<AlbumRecord | undefined> {
+    const row = await this.prisma.album.findUnique({ where: { kind_refId: { kind, refId } } });
     return row ? toRecord(row) : undefined;
   }
 
@@ -78,6 +83,14 @@ export class PrismaAlbumRepository implements AlbumRepository {
     if (!isUuid(albumId) || !isUuid(photoId)) return undefined;
     const row = await this.prisma.albumPhoto.findFirst({ where: { id: photoId, albumId }, select: { id: true, albumId: true, authorId: true, mime: true, data: true, isPublic: true, visibility: true, visibleGroupId: true, createdAt: true } });
     return row ? { id: row.id, albumId: row.albumId, authorId: row.authorId, mime: row.mime, data: new Uint8Array(row.data), isPublic: row.isPublic, visibility: row.visibility as AlbumPhotoVisibility, visibleGroupId: row.visibleGroupId, createdAt: row.createdAt } : undefined;
+  }
+
+  async setLimit(albumId: string, limit: AlbumLimit, showPublic: boolean): Promise<void> {
+    if (!isUuid(albumId)) return;
+    await this.prisma.$transaction([
+      this.prisma.album.updateMany({ where: { id: albumId }, data: { visibilityLimit: limit } }),
+      this.prisma.albumPhoto.updateMany({ where: { albumId, visibility: 'PUBLIC' }, data: { isPublic: showPublic } }),
+    ]);
   }
 
   async setPhotoVisibility(albumId: string, photoId: string, authorId: string, visibility: AlbumPhotoVisibility, visibleGroupId: string | null, isPublic: boolean): Promise<boolean> {

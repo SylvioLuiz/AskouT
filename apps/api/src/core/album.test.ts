@@ -378,3 +378,45 @@ test('HD: a versão leve vai no mosaico e a grande só sai com hd; sem HD, devol
   const huge = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(900 * 1024, 7)]).toString('base64')}`;
   await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, huge), 'VALIDATION');
 });
+
+test('limite do evento: quem organiza aperta quem vê; a escolha de cada foto fica guardada e volta se afrouxar', async () => {
+  const w = makeWorld();
+  const { ana, bia, caio, dani } = await w.signUpMany('ana', 'bia', 'caio', 'dani');
+  const start = new Date(w.clock.now().getTime() + 60 * MIN).toISOString();
+  const ev = await w.core.posts.create(ana!, { images: [newJpeg()], placeName: 'Praça', event: { title: 'Corrida', startsAt: start, kind: 'SPORT' } });
+  for (const id of [bia!, caio!]) await w.core.eventPages.go(id, ev.id);
+  // Antes de começar, quem organiza já deixa o limite pronto; convidado não muda.
+  const soon = await w.core.albums.forEvent(ana!, ev.id);
+  assert.ok(soon.state === 'SOON' && soon.canSetLimit && soon.limit === 'ANY');
+  await rejectsWith(w.core.albums.setEventLimit(bia!, ev.id, 'ANY'), 'FORBIDDEN');
+  await rejectsWith(w.core.albums.setEventLimit(ana!, ev.id, 'TUDO'), 'VALIDATION');
+  assert.deepEqual(await w.core.albums.setEventLimit(ana!, ev.id, 'NO_PUBLIC'), { limit: 'NO_PUBLIC' });
+  w.clock.tick(2 * HOUR);
+  await w.core.albums.syncEvents();
+  const opened = await w.core.albums.forEvent(bia!, ev.id);
+  assert.ok(opened.state === 'OPEN');
+  if (opened.state !== 'OPEN') return;
+  assert.deepEqual([opened.album.limit, opened.album.canSetLimit], ['NO_PUBLIC', false]);
+  const albumId = opened.album.id;
+  await rejectsWith(w.core.albums.addPhoto(bia!, albumId, newJpeg(), false, undefined, 'PUBLIC'), 'VALIDATION', 'nada público: a pública é recusada');
+  const tagged = await w.core.albums.addPhoto(bia!, albumId, newJpeg(), false, undefined, 'TAGGED');
+
+  // Afrouxa: Bia deixa uma pública; quem não foi vê.
+  await w.core.albums.setEventLimit(ana!, ev.id, 'ANY');
+  const pub = await w.core.albums.addPhoto(bia!, albumId, newJpeg(), false, undefined, 'PUBLIC');
+  const ids = async (who: string) => (await w.core.albums.get(who, albumId)).photos.map((p) => p.id);
+  assert.deepEqual(await ids(dani!), [pub.id]);
+
+  // Aperta para só marcados: a pública some para quem não está marcado, mas a escolha fica guardada.
+  await w.core.albums.setEventLimit(ana!, ev.id, 'TAGGED_ONLY');
+  assert.deepEqual(await ids(dani!), []);
+  assert.deepEqual(await ids(caio!), []);
+  const mine = (await w.core.albums.get(bia!, albumId)).photos.find((p) => p.id === pub.id)!;
+  assert.deepEqual([mine.visibility, mine.limitedByEvent, mine.chosenVisibility], ['TAGGED', true, 'PUBLIC'], 'quem postou vê que o limite do evento está valendo');
+  assert.equal((await w.core.albums.get(bia!, albumId)).photos.find((p) => p.id === tagged.id)?.limitedByEvent, false);
+  assert.equal((await w.core.albums.get(ana!, albumId)).canSetLimit, true);
+
+  // Afrouxa de novo: volta a valer a escolha.
+  await w.core.albums.setEventLimit(ana!, ev.id, 'ANY');
+  assert.deepEqual(await ids(dani!), [pub.id]);
+});

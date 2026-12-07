@@ -99,6 +99,7 @@ import type {
   AlbumDetail,
   AlbumPhoto,
   AlbumPhotoVisibility,
+  AlbumLimit,
   VenueEventPhoto,
   AlbumSummary,
   NotificationCategory,
@@ -645,7 +646,9 @@ export function createApi(deps: ApiDeps) {
     /** Cria o grupo do evento (só quem criou o evento) ou devolve o que já existe em que você está. */
     createEventGroup: (eventId: string) => request<{ id: string; created: boolean }>('POST', `/events/${id(eventId)}/group`),
     /** Aba Álbum do evento: SOON antes de começar, OPEN com o álbum (quem não foi vê só as fotos que deixam). */
-    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null } | { state: 'OPEN'; album: AlbumDetail }>('GET', `/events/${id(eventId)}/album`),
+    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null; limit?: AlbumLimit; canSetLimit?: boolean } | { state: 'OPEN'; album: AlbumDetail }>('GET', `/events/${id(eventId)}/album`),
+    /** Quem organiza limita quem vê as fotos do álbum do evento. */
+    setEventAlbumLimit: (eventId: string, limit: AlbumLimit) => request<{ limit: AlbumLimit }>('PUT', `/events/${id(eventId)}/album/limit`, { body: { limit } }),
     eventStories: (eventId: string) => request<{ groups: EventStoryGroup[] }>('GET', `/events/${id(eventId)}/stories`),
     /**
      * `onProfile`: publica também no perfil, para os amigos verem na página inicial.

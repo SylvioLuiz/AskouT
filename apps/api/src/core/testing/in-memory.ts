@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
+import type { AlbumLimit, AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -4210,6 +4210,11 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return a ? { ...a } : undefined;
   }
 
+  async findByRef(kind: AlbumRecord['kind'], refId: string): Promise<AlbumRecord | undefined> {
+    const a = [...this.albums.values()].find((x) => x.kind === kind && x.refId === refId);
+    return a ? { ...a } : undefined;
+  }
+
   async addMembers(albumId: string, userIds: string[], at: Date): Promise<void> {
     if (!this.albums.has(albumId)) return;
     const map = this.members.get(albumId) ?? new Map<string, Date>();
@@ -4319,6 +4324,13 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   async setStartedAt(albumId: string, at: Date): Promise<void> {
     const album = this.albums.get(albumId);
     if (album) album.startedAt = at;
+  }
+
+  async setLimit(albumId: string, limit: AlbumLimit, showPublic: boolean): Promise<void> {
+    const album = this.albums.get(albumId);
+    if (!album) return;
+    album.limit = limit;
+    for (const p of this.photos.values()) if (p.albumId === albumId && p.visibility === 'PUBLIC') p.isPublic = showPublic;
   }
 
   async attachVideo(albumId: string, photoId: string, authorId: string, mime: string, data: Uint8Array): Promise<boolean> {
