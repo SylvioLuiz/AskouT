@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { allDeletable, copyText, dayLabel, dayPillLabel, firstUnreadId, filterConversations, inConversationTab, unreadInTab, formatDistances, formatWhen, listTimeLabel, mergeMessages, previewOf, replyPreview, selectable, toCard } from './chat.ts';
+import { allDeletable, copyText, dayLabel, dayPillLabel, firstUnreadId, filterConversations, inConversationTab, unreadInTab, formatDistances, formatWhen, listTimeLabel, mergeMessages, mergeStableMessages, previewOf, replyPreview, selectable, toCard } from './chat.ts';
 import { fitWithin, mediaKind, mediaProblem, typingLabel } from './chat-media.ts';
 import type { ChatMessage, ConversationItem, SuggestionItem } from './types.ts';
 
@@ -56,6 +56,17 @@ test('mergeMessages: sem repetir, em ordem, a versão mais nova vence', () => {
   const merged = mergeMessages(a, b);
   assert.deepEqual(merged.map((m) => m.id), ['1', '2', '3']);
   assert.equal(merged[1]!.body, 'novo');
+});
+
+test('mergeStableMessages: devolve a mesma lista quando nada mudou e uma nova quando algo mudou', () => {
+  const a = [msg('1', '2026-10-13T10:00:00.000Z'), msg('2', '2026-10-13T10:01:00.000Z')];
+  const same = [msg('1', '2026-10-13T10:00:00.000Z'), msg('2', '2026-10-13T10:01:00.000Z')];
+  assert.equal(mergeStableMessages(a, same), a);
+  const edited = mergeStableMessages(a, [msg('2', '2026-10-13T10:01:00.000Z', { body: 'novo' })]);
+  assert.notEqual(edited, a);
+  assert.equal(edited[0], a[0]);
+  assert.equal(edited[1]!.body, 'novo');
+  assert.equal(mergeStableMessages(a, [msg('3', '2026-10-13T10:02:00.000Z')]).length, 3);
 });
 
 test('previewOf', () => {

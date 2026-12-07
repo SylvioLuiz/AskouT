@@ -41,7 +41,7 @@ import { useAsync, useLiveRefresh, usePolling, useTitle } from '../hooks.ts';
 import { PullRefresh } from '../components/pull-refresh.tsx';
 import { useWideDesktop } from '../lib/use-desktop.ts';
 import type { ConversationTab } from '../lib/chat.ts';
-import { allDeletable, announceChatsChanged, breakLabel, copyText, dayPillLabel, firstUnreadId, filterConversations, formatClock, inConversationTab, unreadInTab, groupAlbums, isDoubleTap, LONG_PRESS_MS, listTimeLabel, mergeMessages, previewOf, replyPreview, runPositions, seenLabel, timeBreak } from '../lib/chat.ts';
+import { allDeletable, announceChatsChanged, breakLabel, copyText, dayPillLabel, firstUnreadId, filterConversations, formatClock, inConversationTab, unreadInTab, groupAlbums, isDoubleTap, LONG_PRESS_MS, listTimeLabel, mergeMessages, mergeStableMessages, previewOf, replyPreview, runPositions, seenLabel, timeBreak } from '../lib/chat.ts';
 import type { RunPosition } from '../lib/chat.ts';
 import { CHAT_VIDEO_MAX_BYTES, mediaKind, mediaProblem, prepareImage, typingLabel } from '../lib/chat-media.ts';
 import { prepareVideoUpload, withMediaType } from '../lib/media-file.ts';
@@ -813,8 +813,15 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
 
   useEffect(() => {
     if (!view.data) return;
-    announceChatsChanged(); // abrir a conversa marca como lida
-    setMessages((current) => mergeMessages(current, view.data!.messages));
+    // A atualização a cada poucos segundos só redesenha a conversa quando algo mudou de fato.
+    const incoming = view.data.messages;
+    let changed = !loadedFirst.current;
+    setMessages((current) => {
+      const merged = mergeStableMessages(current, incoming);
+      if (merged !== current) changed = true;
+      return merged;
+    });
+    if (changed || !loadedFirst.current) announceChatsChanged(); // abrir a conversa marca como lida
     if (!loadedFirst.current) {
       loadedFirst.current = true;
       setOlder((o) => ({ ...o, hasMore: view.data!.hasMore }));
@@ -1743,11 +1750,13 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                     onChange={(e) => {
                       setDraft(e.target.value);
                       noteTyping(e.target.value);
-                      setCaret(e.target.selectionStart);
-                      setMentionIndex(0);
+                      if (isGroup) {
+                        setCaret(e.target.selectionStart);
+                        setMentionIndex(0);
+                      }
                     }}
-                    onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                    onFocus={(e) => setCaret(e.currentTarget.selectionStart)}
+                    onSelect={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
+                    onFocus={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
                     onBlur={() => setCaret(null)}
                     onKeyDown={(e) => {
                       // Lista de @menção aberta: setas escolhem, Enter/Tab marca a pessoa, Esc fecha.
@@ -1790,6 +1799,16 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                         // Tocar em enviar não tira o foco do campo: o teclado não fecha (o botão some logo depois, e o foco iria junto).
                         onPointerDown={(e) => {
                           if (document.activeElement === inputRef.current) e.preventDefault();
+                        }}
+                        onMouseDown={(e) => {
+                          if (document.activeElement === inputRef.current) e.preventDefault();
+                        }}
+                        // iPhone: o toque tira o foco do campo antes do clique, o teclado fecha, a tela se mexe e o clique se perde.
+                        // Com o campo em foco, envia já no fim do toque e segura o clique que viria depois.
+                        onTouchEnd={(e) => {
+                          if (document.activeElement !== inputRef.current) return;
+                          e.preventDefault();
+                          void send(e as unknown as FormEvent);
                         }}
                       >
                         <ArrowUpIcon />
