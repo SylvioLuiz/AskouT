@@ -3,7 +3,7 @@ import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, Loca
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { EventPlaylistRow } from './event-playlist.tsx';
-import { EventEntryRow } from './event-entry.tsx';
+import { EventEntryRow, EventLateJoinRow } from './event-entry.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
 import { Button, Notice } from './ui.tsx';
 import { Sheet } from './agenda.tsx';
@@ -36,6 +36,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
   const [isPrivate, setPrivate] = useState(false);
   const [playlist, setPlaylist] = useState('');
   const [entry, setEntry] = useState('');
+  const [lateJoin, setLateJoin] = useState(false);
   const [place, setPlace] = useState<LinkedPlace | null>(null);
   const [extras, setExtras] = useState<EventExtrasDraft>({});
   const extraOptions = useAsync(() => api.eventExtras().then((r) => r.items), []);
@@ -90,7 +91,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
 
   async function create() {
     setMessage(undefined);
-    const draft = { title, kind, startsAt: starts, endsAt: ends, private: isPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: playlist, entryUntil: entry };
+    const draft = { title, kind, startsAt: starts, endsAt: ends, private: isPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: playlist, entryUntil: entry, lateJoin };
     const problem = eventProblem(draft, place, new Date());
     if (problem) {
       setMessage(problem);
@@ -228,6 +229,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
             {moreOpen ? (
               <div className="evmore__panel" id="evcreate-more">
                 <EventEntryRow value={entry} onChange={setEntry} disabled={busy} />
+                <EventLateJoinRow value={lateJoin} onChange={setLateJoin} disabled={busy} />
                 <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
               </div>
             ) : null}

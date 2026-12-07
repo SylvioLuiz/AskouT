@@ -610,6 +610,8 @@ export interface PostRecord {
   eventPlaylistUrl?: string | null;
   /** Horário máximo para entrar. Nulo/ausente: sem limite. */
   eventEntryUntil?: Date | null;
+  /** Depois que acaba ainda dá para entrar (convite de quem organiza ou Eu fui). Ausente: não. */
+  eventLateJoin?: boolean;
   /** Evento adiado: quando foi marcado. Nulo/ausente: não está adiado. */
   eventPostponedAt?: Date | null;
   /** Adiado com nova data: o início de antes. Nulo com `eventPostponedAt`: nova data a definir (o início guardado é o antigo). */
@@ -860,6 +862,8 @@ export interface PostPatch {
   eventPlaylistUrl?: string | null;
   /** Sem o campo, o horário de entrada não muda. */
   eventEntryUntil?: Date | null;
+  /** Sem o campo, "entrar depois que acabou" não muda. */
+  eventLateJoin?: boolean;
   /** Sem o campo, "quem vê" não muda. */
   eventPrivate?: boolean;
   /** Sem o campo, o adiado não muda. */

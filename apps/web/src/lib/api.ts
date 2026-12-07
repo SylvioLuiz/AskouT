@@ -98,7 +98,10 @@ import type {
   MeetupView,
   AlbumDetail,
   AlbumPhoto,
+  AlbumPhotoVisibility,
+  AlbumLimit,
   VenueEventPhoto,
+  AlbumRecap,
   AlbumSummary,
   NotificationCategory,
   NotificationList,
@@ -325,7 +328,7 @@ export function createApi(deps: ApiDeps) {
     sendEvent: (conversationId: string, eventId: string) => request<ChatMessage>('POST', `/conversations/${id(conversationId)}/messages`, { body: { eventId } }),
     /** Compartilha um perfil: a conversa mostra o cartão do perfil (o servidor aplica privado e bloqueio). */
     sendProfile: (conversationId: string, username: string) => request<ChatMessage>('POST', `/conversations/${id(conversationId)}/messages`, { body: { profileUsername: username } }),
-    createPost: (input: { images: PostImageInput[]; caption?: string; placeName?: string; placeAddress?: string; placeVenueId?: string; linkedEventId?: string; tagUserIds?: string[]; event?: { title: string; kind?: EventKind; startsAt?: string | null; endsAt?: string | null; dateByPoll?: boolean; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string }; datePollId?: string; groupId?: string }) => request<PostView>('POST', '/posts', { body: input }),
+    createPost: (input: { images: PostImageInput[]; caption?: string; placeName?: string; placeAddress?: string; placeVenueId?: string; linkedEventId?: string; tagUserIds?: string[]; event?: { title: string; kind?: EventKind; startsAt?: string | null; endsAt?: string | null; dateByPoll?: boolean; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string; entryUntil?: string; lateJoin?: boolean }; datePollId?: string; groupId?: string }) => request<PostView>('POST', '/posts', { body: input }),
     /** Configurações de evento cadastradas pela gestão, para responder ao criar ou editar um evento. */
     eventExtras: () => request<{ items: EventExtraOption[] }>('GET', '/event-extras'),
     /** Gostos de rolê cadastrados pela gestão (cadastro, configurações e filtro do Explorar). */
@@ -501,8 +504,10 @@ export function createApi(deps: ApiDeps) {
     /** Liberar (ou parar) a outra pessoa de acompanhar a sua chegada nas notificações do celular. */
     flashSetArrival: (inviteId: string, share: boolean) => request<{ share: boolean }>('PUT', `/flash/matches/${id(inviteId)}/arrival`, { body: { share } }),
     flashReopenArrival: (inviteId: string) => request<{ reopened: boolean }>('POST', `/flash/matches/${id(inviteId)}/arrival/reopen`),
-    /** Encerra o encontro; com `cancel`, o encontro combinado não aconteceu (o outro recebe "cancelou o encontro"). */
-    flashEnd: (inviteId: string, options: { cancel?: boolean } = {}) => request<{ ended: boolean }>('DELETE', `/flash/invites/${id(inviteId)}${options.cancel ? '?cancelar=1' : ''}`),
+    /** `album`: cria o álbum do encontro (sem isso, o encontro não ganha álbum). */
+    flashEnd: (inviteId: string, album = false) => request<{ ended: boolean; albumId?: string }>('DELETE', `/flash/invites/${id(inviteId)}${album ? '?album=1' : ''}`),
+    /** Cancela o encontro: ele não aconteceu (sem álbum) e o outro recebe "cancelou o encontro". */
+    flashCancel: (inviteId: string) => request<{ ended: boolean; albumId?: string }>('DELETE', `/flash/invites/${id(inviteId)}?cancelar=1`),
     flashMatch: (inviteId: string) => request<FlashMatch>('GET', `/flash/matches/${id(inviteId)}`),
     flashShareLocation: (inviteId: string, position: { lat: number; lng: number; accuracyM?: number }) =>
       request<{ ok: true }>('PUT', `/flash/matches/${id(inviteId)}/location`, { body: position }),
@@ -644,8 +649,10 @@ export function createApi(deps: ApiDeps) {
     eventInvites: (eventId: string) => request<{ invites: EventInvite[] }>('GET', `/events/${id(eventId)}/invites`),
     /** Cria o grupo do evento (só quem criou o evento) ou devolve o que já existe em que você está. */
     createEventGroup: (eventId: string) => request<{ id: string; created: boolean }>('POST', `/events/${id(eventId)}/group`),
-    /** Aba Álbum do evento: SOON antes de começar, LOCKED para quem não confirmou, OPEN com o álbum. */
-    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null } | { state: 'LOCKED' } | { state: 'OPEN'; album: AlbumDetail }>('GET', `/events/${id(eventId)}/album`),
+    /** Aba Álbum do evento: SOON antes de começar, OPEN com o álbum (quem não foi vê só as fotos que deixam). */
+    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null; limit?: AlbumLimit; canSetLimit?: boolean } | { state: 'OPEN'; album: AlbumDetail } | { state: 'DELETED' }>('GET', `/events/${id(eventId)}/album`),
+    /** Quem organiza limita quem vê as fotos do álbum do evento. */
+    setEventAlbumLimit: (eventId: string, limit: AlbumLimit) => request<{ limit: AlbumLimit }>('PUT', `/events/${id(eventId)}/album/limit`, { body: { limit } }),
     eventStories: (eventId: string) => request<{ groups: EventStoryGroup[] }>('GET', `/events/${id(eventId)}/stories`),
     /**
      * `onProfile`: publica também no perfil, para os amigos verem na página inicial.
@@ -1041,8 +1048,14 @@ export function createApi(deps: ApiDeps) {
 
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
+    /** Apaga para todos (quem pode) ou tira da sua lista. */
+    deleteAlbum: (albumId: string) => request<{ removed: 'ALL' | 'MINE' }>('DELETE', `/albums/${id(albumId)}`),
+    /** Home: rolês dos últimos dias em que você foi, com fotos para pôr ou curtir. */
+    recentAlbums: () => request<{ items: AlbumRecap[] }>('GET', '/albums/recent'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
-    addAlbumPhoto: (albumId: string, image: string, isPublic = false) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, ...(isPublic ? { public: true } : {}) } }),
+    /** Foto nova no álbum com quem vê (com GROUP, o grupo do evento). */
+    addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }, hd?: string, look?: { phash: string; width: number; height: number }) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}), ...(hd ? { hd } : {}), ...(look ? { look } : {}) } }),
+    setAlbumPhotoVisibility: (albumId: string, photoId: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/visibility`, { body: { visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}) } }),
     setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),
     tagAlbumPhoto: (albumId: string, photoId: string, userId: string, spot?: { x: number; y: number }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/tags/${id(userId)}`, { body: spot ?? {} }),
@@ -1053,11 +1066,12 @@ export function createApi(deps: ApiDeps) {
     reportAlbumPhoto: (albumId: string, photoId: string, reason: ReportReason, details?: string) => request<{ reported: true }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/report`, { body: { reason, ...(details ? { details } : {}) } }),
     postAlbumPhoto: (albumId: string, photoId: string, caption?: string) => request<{ id: string }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/post`, { body: caption === undefined || caption.trim() === '' ? {} : { caption } }),
     /** Baixa a foto do álbum (a rota exige o token, então não dá para usar <img src>). */
-    albumPhoto: async (albumId: string, photoId: string): Promise<Blob> => {
+    /** Com `hd`, a versão em HD (quando a foto tem; senão vem a leve). */
+    albumPhoto: async (albumId: string, photoId: string, hd = false): Promise<Blob> => {
       const token = deps.getToken();
       let response;
       try {
-        response = await deps.fetch(`${deps.baseUrl}/albums/${id(albumId)}/photos/${id(photoId)}`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
+        response = await deps.fetch(`${deps.baseUrl}/albums/${id(albumId)}/photos/${id(photoId)}${hd ? '?hd=1' : ''}`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
       } catch {
         throw networkError();
       }

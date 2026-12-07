@@ -19,6 +19,8 @@ import { ShareEventSheet } from '../components/share-event.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice } from '../components/ui.tsx';
 import { AlbumContent } from './albums.tsx';
+import { AlbumLimitControl, AlbumVisibilitySheet } from '../components/album-visibility.tsx';
+import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 import { api, session } from '../client.ts';
 import { useIsVisitor, useOptionalUser } from '../auth.tsx';
 import { askLogin } from '../components/visitor.tsx';
@@ -31,11 +33,11 @@ import { formatDistance } from '../lib/flash.ts';
 import { ticketHost } from '../lib/venue.ts';
 import { toApiError } from '../lib/errors.ts';
 import { addToCalendar } from '../lib/ics.ts';
-import { resizePostPhoto } from '../lib/image.ts';
+import { resizeAlbumPhoto } from '../lib/image.ts';
 import { showSuccessToast, showToast } from '../lib/toast.ts';
 import { MEETUP_ACTION_LABEL } from '../lib/meetup.ts';
 import { timeAgo } from '../lib/format.ts';
-import type { EventPage, FeedSettings, PostView } from '../lib/types.ts';
+import type { AlbumDetail, EventPage, FeedSettings, PostView } from '../lib/types.ts';
 import { Feed } from '../components/feed.tsx';
 import { GuestListCard } from '../components/guest-list.tsx';
 import { EventShoppingCard } from '../components/event-shopping.tsx';
@@ -190,25 +192,22 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onClose }: { page: E
 
 // ---------- Álbum ----------
 
-/** Aba Álbum: fotos de quem foi. Abre quando o evento começa; quem não confirmou presença vê como entrar. */
-function EventAlbumTab({ eventId, onGo }: { eventId: string; onGo: () => void }) {
+/** Aba Álbum: fotos de quem foi. Abre quando o evento começa; cada foto aparece só para quem quem postou deixou ver. */
+function EventAlbumTab({ eventId }: { eventId: string }) {
   const album = useAsync(() => api.eventAlbum(eventId), [eventId]);
   if (album.loading && !album.data) return <Loading shape="grid" />;
   if (album.error) return <ErrorState message={album.error.message} onRetry={album.reload} />;
   const data = album.data;
   if (!data) return null;
   if (data.state === 'OPEN') return <section className="evalbum" aria-label={t('Álbum do evento')}><AlbumContent albumId={data.album.id} embedded /></section>;
-  if (data.state === 'SOON') {
-    return (
+  if (data.state === 'DELETED') return <EmptyState title={t('O álbum foi excluído')}>{t('Quem organiza o evento excluiu o álbum e as fotos.')}</EmptyState>;
+  return (
+    <>
       <EmptyState title={t('O álbum abre quando o evento começar')}>
         {t('A partir de {when}, quem confirmou presença coloca as fotos do rolê aqui.', { when: eventLongDate(data.startsAt, data.startsAt) })}
       </EmptyState>
-    );
-  }
-  return (
-    <EmptyState title={t('Álbum de quem foi')} action={<Button onClick={onGo}>{t('Eu vou')}</Button>}>
-      {t('Só quem confirmou presença vê e adiciona fotos. Marque “Eu vou” para entrar no álbum.')}
-    </EmptyState>
+      {data.canSetLimit ? <AlbumLimitControl eventId={eventId} limit={data.limit ?? 'ANY'} onChanged={() => album.reload()} /> : null}
+    </>
   );
 }
 
@@ -299,14 +298,27 @@ export function EventScreen({ eventId }: { eventId: string }) {
     setAlbumKey((k) => k + 1);
     setFeedKey((k) => k + 1);
   }
+  /** Fotos escolhidas pelo "Adicionar fotos", esperando a pessoa dizer quem vê. */
+  const [albumUpload, setAlbumUpload] = useState<{ files: File[]; album: AlbumDetail } | undefined>();
   async function uploadToAlbum(files: File[]) {
     if (!e || files.length === 0) return;
     showTab('album');
-    showToast(t('Enviando fotos…'), 1500);
     try {
       const album = await api.eventAlbum(e.id);
       if (album.state !== 'OPEN') return;
-      for (const file of files) await api.addAlbumPhoto(album.album.id, await resizePostPhoto(file));
+      setAlbumUpload({ files, album: album.album });
+    } catch (failure) {
+      showToast(toApiError(failure).message, 3000);
+    }
+  }
+  async function sendToAlbum(files: File[], album: AlbumDetail, choice: AlbumVisibilityChoice) {
+    setAlbumUpload(undefined);
+    showToast(t('Enviando fotos…'), 1500);
+    try {
+      for (const file of files) {
+        const { image, hd, look } = await resizeAlbumPhoto(file);
+        await api.addAlbumPhoto(album.id, image, choice, hd, look);
+      }
       setAlbumKey((k) => k + 1);
       showSuccessToast(files.length === 1 ? t('Foto adicionada ao álbum') : t('{n} fotos adicionadas ao álbum', { n: files.length }));
     } catch (failure) {
@@ -469,7 +481,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const showStoryButton = e ? canStory || !ended : false;
   const isPosted = posted ?? e?.postedByMe ?? false;
   // Quem criou o evento (ou é admin dele) chama mais amigos direto da lista de quem vai (o mesmo seletor da criação).
-  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER' && !ended;
+  // Depois que o evento acabou, só com "Entrar depois que acabar" ligado: quem foi e não tinha marcado recebe o convite e marca Eu fui.
+  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER' && (!ended || e.lateJoin === true);
   const adminIds = new Set((e?.admins ?? []).map((a) => a.userId));
 
   return (
@@ -651,7 +664,16 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
           <section className="evgoing" aria-label={t('Presença')}>
             {e.isOwner ? (
-              ended ? null : (
+              ended ? (
+                // Acabou: o dono ainda chama quem foi e não estava na lista (a pessoa recebe "Você foi?" e marca Eu fui).
+                canInviteFriends ? (
+                  <div className="evgo">
+                    <Button full variant="secondary" onClick={() => setInvitingFriends(true)}>
+                      <UsersIcon /> {t('Convidar quem foi')}
+                    </Button>
+                  </div>
+                ) : null
+              ) : (
                 // Quem criou chama mais gente: o evento chega na conversa e a pessoa vira convidada (e vota na data, se houver votação).
                 <div className="evgo">
                   <Button full onClick={() => (canInviteFriends ? setInvitingFriends(true) : setInviting(true))}>
@@ -680,7 +702,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
               </div>
             ) : ended ? (
               <>
-              <AttendedBlock event={e} ask={search.get('foi') === '1'} onChange={setFresh} onPhotos={() => photoInput.current?.click()} />
+              <AttendedBlock event={e} ask={search.get('foi') === '1'} onChange={setFresh} onPhotos={() => photoInput.current?.click()} {...(visitor ? { onNeedLogin: () => askLogin(t('Entre para marcar que você foi.')) } : {})} />
               <input
                 ref={photoInput}
                 type="file"
@@ -846,7 +868,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
             <p className="evwho__empty">{e.isOwner ? t('Ninguém confirmou ainda.') : t('Ninguém confirmou ainda. Seja o primeiro.')}</p>
           ) : null}
           {inviteNote ? <Notice tone="ok">{inviteNote}</Notice> : null}
-          {!visitor && e.source === 'USER' && !ended ? (
+          {!visitor && e.source === 'USER' && (!ended || e.lateJoin === true) ? (
             <PendingInvites
               invites={pendingInvites.data}
               eventId={e.id}
@@ -929,7 +951,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
           {!visitor && (tab === 'album' || seen.album) ? (
             <div hidden={tab !== 'album'}>
-              <EventAlbumTab key={`${String(e.going)}-${albumKey}`} eventId={e.id} onGo={() => void toggleGoing()} />
+              <EventAlbumTab key={`${String(e.going)}-${albumKey}`} eventId={e.id} />
+              {albumUpload ? <AlbumVisibilitySheet count={albumUpload.files.length} limit={albumUpload.album.limit} groups={albumUpload.album.groups ?? []} photosCanBePublic={albumUpload.album.photosCanBePublic === true} onClose={() => setAlbumUpload(undefined)} onPick={(choice) => void sendToAlbum(albumUpload.files, albumUpload.album, choice)} /> : null}
             </div>
           ) : null}
           {!visitor && (tab === 'feed' || seen.feed) ? (
@@ -1148,13 +1171,19 @@ export function EventScreen({ eventId }: { eventId: string }) {
  * lamenta e pergunta se tira o evento do perfil (vai para a lista "Não fui", onde dá para voltar para "Eu fui").
  * `ask`: veio do aviso do dia seguinte, a pergunta aparece aberta.
  */
-function AttendedBlock({ event, ask, onChange, onPhotos }: { event: EventPage; ask: boolean; onChange: (next: EventPage) => void; onPhotos: () => void }) {
-  const [step, setStep] = useState<'ask' | 'went' | 'sorry' | 'idle'>(ask && event.going ? 'ask' : 'idle');
+function AttendedBlock({ event, ask, onChange, onPhotos, onNeedLogin }: { event: EventPage; ask: boolean; onChange: (next: EventPage) => void; onPhotos: () => void; onNeedLogin?: () => void }) {
+  // Quem não tinha marcado Eu vou (convidado depois, ou recebeu o evento) também pode dizer que foi.
+  const canSayWent = !event.isOwner && !event.going && event.lateJoin === true;
+  const [step, setStep] = useState<'ask' | 'went' | 'sorry' | 'idle'>(ask && !event.isOwner && !onNeedLogin && (event.going || (canSayWent && !event.missed)) ? 'ask' : 'idle');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const others = Math.max(0, event.confirmedCount - 1);
 
   async function answer(went: boolean) {
+    if (onNeedLogin) {
+      onNeedLogin();
+      return;
+    }
     setBusy(true);
     setProblem(undefined);
     try {
@@ -1173,8 +1202,8 @@ function AttendedBlock({ event, ask, onChange, onPhotos }: { event: EventPage; a
       <div className="evattend">
         <p className="evattend__q">{t('Você foi?')}</p>
         <div className="evgo">
-          <Button full onClick={() => setStep('went')}>{t('Fui')}</Button>
-          <Button full variant="secondary" onClick={() => setStep('sorry')}>{t('Não fui')}</Button>
+          <Button full loading={busy} onClick={() => (event.going ? setStep('went') : void answer(true))}>{t('Fui')}</Button>
+          <Button full variant="secondary" disabled={busy} onClick={() => (event.going ? setStep('sorry') : setStep('idle'))}>{t('Não fui')}</Button>
         </div>
         {error}
       </div>
@@ -1220,6 +1249,11 @@ function AttendedBlock({ event, ask, onChange, onPhotos }: { event: EventPage; a
           </>
         ) : null}
       </p>
+      {canSayWent && !event.missed ? (
+        <div className="evgo">
+          <Button full loading={busy} onClick={() => void answer(true)}>{t('Eu fui')}</Button>
+        </div>
+      ) : null}
       {error}
     </>
   );

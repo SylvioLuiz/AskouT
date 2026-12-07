@@ -17,10 +17,13 @@ const CLOSE_DRAG = 120;
  * O "voltar" do aparelho (e do navegador) fecha a tela cheia em vez de sair da página.
  * O React (StrictMode, em desenvolvimento) monta, desmonta e monta de novo na hora: por isso o "voltar" da saída
  * espera um instante e só acontece se a foto não reabriu, e a reabertura reaproveita a entrada do histórico.
+ * `backFirst`: antes de fechar, o "voltar" desfaz outra coisa (ex.: tira o zoom); devolve true se desfez, e a foto fica aberta.
  */
-export function useCloseOnBack(onClose: () => void) {
+export function useCloseOnBack(onClose: () => void, backFirst?: () => boolean) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const backFirstRef = useRef(backFirst);
+  backFirstRef.current = backFirst;
   const mounts = useRef(0);
   useEffect(() => {
     mounts.current += 1;
@@ -31,6 +34,11 @@ export function useCloseOnBack(onClose: () => void) {
     let closedByBack = false;
     const onPop = () => {
       if (onViewerEntry()) return;
+      if (backFirstRef.current?.()) {
+        // Desfez o zoom: a foto continua aberta, então volta a ter a entrada para o próximo "voltar" fechar.
+        window.history.pushState({ photoViewer: true }, '');
+        return;
+      }
       closedByBack = true;
       closeRef.current();
     };
@@ -101,7 +109,13 @@ export function PhotoViewer({
     if (el) el.scrollLeft = first * el.clientWidth;
   }, [first]);
 
-  useCloseOnBack(onClose);
+  // Com zoom, o "voltar" (e o Esc) primeiro tira o zoom; só o seguinte fecha a foto, como nos apps de galeria.
+  const unzoom = () => {
+    if (zoom.current.scale <= 1) return false;
+    setZoom(1, 0, 0, true);
+    return true;
+  };
+  useCloseOnBack(onClose, unzoom);
 
   // Zoom de pinça (dois dedos) e toque duplo, feito aqui: no app a página não tem zoom do navegador.
   // Com zoom, um dedo anda pela foto e a troca de foto e o arrasto para fechar ficam parados.
@@ -280,7 +294,7 @@ export function PhotoViewer({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeRef.current();
+      if (event.key === 'Escape' && !unzoom()) closeRef.current();
       if (event.key === 'ArrowRight') go(index + 1);
       if (event.key === 'ArrowLeft') go(index - 1);
     };

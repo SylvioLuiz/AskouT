@@ -92,6 +92,8 @@ export interface PostEventView {
   playlistUrl: string | null;
   /** Horário máximo para entrar (ISO), ou nulo. */
   entryUntil: string | null;
+  /** Depois que acaba ainda dá para entrar (convite de quem organiza ou Eu fui). */
+  lateJoin: boolean;
   /** Adiado. Sem `postponedFrom`, a nova data ainda vai ser definida (a data guardada é a antiga). */
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
@@ -270,6 +272,7 @@ export class PostService {
     const eventExtras = event !== null ? await this.parseExtras(input.event) : [];
     const eventPlaylistUrl = event !== null && input.event !== null && typeof input.event === 'object' ? parseEventPlaylistUrl((input.event as { playlistUrl?: unknown }).playlistUrl) : null;
     const eventEntryUntil = event !== null && input.event !== null && typeof input.event === 'object' ? parseEventEntryUntil((input.event as { entryUntil?: unknown }).entryUntil, event.startsAt, event.endsAt) : null;
+    const eventLateJoin = event !== null && this.parseLateJoin(input.event) === true;
     const poll = event !== null && input.datePollId !== undefined && input.datePollId !== null ? await this.pollToLink(actorId, input.datePollId) : undefined;
     // Evento criado pela pessoa já é o próprio evento; post de local já tem o local. Os demais vinculam um evento ou um rolê.
     const linkedEvent = event === null && !venue ? await this.linkableEvent(actorId, input.linkedEventId) : undefined;
@@ -303,7 +306,7 @@ export class PostService {
     const tagIds = await this.validTags(actorId, input.tagUserIds);
     const watch = contentWatchFor(this.deps);
     const screening = await watch.screen(actorId, 'POST', [event?.title, caption], 'caption');
-    await posts.create({ id: postId, authorId: actorId, caption, placeName, placeAddress, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventPrivate, eventExtras, eventPlaylistUrl, eventEntryUntil, archivedAt: null, editedAt: null, createdAt: clock.now(), venueId: venue?.id ?? null, placeVenueId: placeVenue?.id ?? null, linkedEventId: linkedEvent?.id ?? null, originGroupId: community?.id ?? null }, images);
+    await posts.create({ id: postId, authorId: actorId, caption, placeName, placeAddress, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventPrivate, eventExtras, eventPlaylistUrl, eventEntryUntil, eventLateJoin, archivedAt: null, editedAt: null, createdAt: clock.now(), venueId: venue?.id ?? null, placeVenueId: placeVenue?.id ?? null, linkedEventId: linkedEvent?.id ?? null, originGroupId: community?.id ?? null }, images);
     await watch.record(screening, { contentId: postId, postId });
     if (tagIds.length > 0) {
       await posts.createTags(postId, tagIds, clock.now());
@@ -566,6 +569,9 @@ export class PostService {
     // `event.entryUntil` ausente mantém (se ainda couber na data nova); vazio ou nulo tira.
     const rawEntry = input.event !== undefined && input.event !== null ? (input.event as { entryUntil?: unknown }).entryUntil : undefined;
     const eventEntryUntil = event === null ? null : rawEntry === undefined ? keptEntryUntil(post.eventEntryUntil, event.startsAt, event.endsAt) : parseEventEntryUntil(rawEntry, event.startsAt, event.endsAt);
+    // `event.lateJoin` ausente mantém; virar post comum desliga.
+    const rawLateJoin = this.parseLateJoin(input.event);
+    const eventLateJoin = event === null ? false : rawLateJoin === undefined ? undefined : rawLateJoin;
     // Evento vinculado: só em post comum. `null` desvincula; ausente mantém.
     let linkedEventId: string | null = event === null ? (post.linkedEventId ?? null) : null;
     if (event === null && input.linkedEventId !== undefined) linkedEventId = input.linkedEventId === null || input.linkedEventId === '' ? null : ((await this.linkableEvent(actorId, input.linkedEventId))?.id ?? null);
@@ -584,7 +590,7 @@ export class PostService {
     const watch = contentWatchFor(this.deps);
     const changedTitle = event !== null && event.title !== post.eventTitle ? event.title : null;
     const screening = await watch.screen(actorId, 'POST', [changedTitle, caption !== post.caption ? caption : null], 'caption');
-    const patch: PostPatch = { caption, placeName, placeAddress, placeVenueId, linkedEventId, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventExtras, eventPlaylistUrl, eventEntryUntil, ...(eventPrivate === undefined ? {} : { eventPrivate }), editedAt: this.deps.clock.now() };
+    const patch: PostPatch = { caption, placeName, placeAddress, placeVenueId, linkedEventId, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventExtras, eventPlaylistUrl, eventEntryUntil, ...(eventLateJoin === undefined ? {} : { eventLateJoin }), ...(eventPrivate === undefined ? {} : { eventPrivate }), editedAt: this.deps.clock.now() };
     // Data de um evento que já tinha data: `event.postponed` diz se a mudança é um adiamento (ver event-changes.ts).
     let change: EventChange | null = null;
     if (event !== null && post.eventTitle !== null && post.eventStartsAt !== null && event.startsAt !== null) {
@@ -636,8 +642,11 @@ export class PostService {
     const { post } = await this.seeable(actorId, postId);
     if (!(await canManageEvent(this.deps, actorId, post))) throw forbidden('Só quem organiza o evento convida por aqui');
     if (!post.eventTitle) throw validationError('Esse post não é um evento', { inviteUserIds: 'Só dá para convidar para um evento' });
+    // Depois que o evento acabou, só com "Entrar depois que acabar" ligado: o convite vira "Você foi?" e a pessoa marca Eu fui.
+    const ended = post.eventEndsAt !== null && post.eventEndsAt.getTime() <= this.deps.clock.now().getTime() && !(post.eventPostponedAt && !post.eventPostponedFrom);
+    if (ended && post.eventLateJoin !== true) throw conflict('Esse evento já terminou');
     const ids = await this.validTags(actorId, userIds, 'inviteUserIds');
-    return { invited: await this.inviteFriends(actorId, post.id, post.eventTitle, ids) };
+    return { invited: await this.inviteFriends(actorId, post.id, post.eventTitle, ids, ended) };
   }
 
   /**
@@ -704,7 +713,7 @@ export class PostService {
   }
 
   /** Convida (sem duplicar) e, só para quem é novo, cria a marcação e avisa. Quem tinha recusado volta a ter o convite pendente. */
-  private async inviteFriends(actorId: string, postId: string, eventTitle: string, ids: string[]): Promise<string[]> {
+  private async inviteFriends(actorId: string, postId: string, eventTitle: string, ids: string[], ended = false): Promise<string[]> {
     if (ids.length === 0) return [];
     const now = this.deps.clock.now();
     const added = await this.deps.posts.addInvites(postId, ids, actorId, now);
@@ -713,12 +722,17 @@ export class PostService {
     for (const userId of declined) await this.deps.posts.respondTag(postId, userId, 'PENDING');
     if (added.length > 0) await this.deps.posts.createTags(postId, added, now);
     const invited = [...added, ...declined];
-    if (invited.length > 0) await this.notifyTagged(actorId, postId, eventTitle, invited);
+    if (invited.length > 0) await this.notifyTagged(actorId, postId, eventTitle, invited, new Set(), ended);
     return invited;
   }
 
-  private async notifyTagged(actorId: string, postId: string, eventTitle: string | null, userIds: string[], auto: Set<string> = new Set()): Promise<void> {
+  private async notifyTagged(actorId: string, postId: string, eventTitle: string | null, userIds: string[], auto: Set<string> = new Set(), ended = false): Promise<void> {
     const who = (await this.deps.users.findProfileById(actorId))?.username ?? 'Alguém';
+    if (ended && eventTitle !== null) {
+      // Evento que já acabou: abre a página perguntando "Você foi?".
+      for (const userId of userIds) await this.deps.notifier.notify({ userId, type: 'POST_TAG', title: `${who} marcou você no evento ${eventTitle}`, body: 'Você foi? Marque Eu fui para o evento ir para o seu perfil', url: `/eventos/${postId}?foi=1`, dedupeKey: `post-tag:${postId}`, actorId });
+      return;
+    }
     for (const userId of userIds) {
       const accepted = auto.has(userId);
       const body = accepted
@@ -1071,6 +1085,15 @@ export class PostService {
     return value;
   }
 
+  /** `event.lateJoin`: entrar depois que o evento acabou (convite ou Eu fui). Ausente/nulo: sem mudança. */
+  private parseLateJoin(raw: unknown): boolean | undefined {
+    if (raw === undefined || raw === null || typeof raw !== 'object') return undefined;
+    const value = (raw as { lateJoin?: unknown }).lateJoin;
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'boolean') throw validationError('Evento inválido', { lateJoin: 'Use sim ou não' });
+    return value;
+  }
+
   /** `event.extras`: respostas às configurações de evento cadastradas pela gestão. */
   private async parseExtras(raw: unknown): Promise<EventExtraAnswer[]> {
     const value = (raw as { extras?: unknown }).extras;
@@ -1182,7 +1205,7 @@ export class PostService {
           placeName: post.placeName,
           placeVenueId: post.venueId ? post.venueId : post.placeVenueId ? post.placeVenueId : post.placeName ? (placeVenues.get(post.placeName.trim().toLowerCase()) ?? null) : null,
           placeAddress: post.placeAddress,
-          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null } : null,
+          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null } : null,
           linkedEvent: (post.linkedEventId && !post.eventTitle ? linked.get(post.linkedEventId) : undefined) ?? null,
           createdAt: post.createdAt.toISOString(),
           mine: post.authorId === viewerId,

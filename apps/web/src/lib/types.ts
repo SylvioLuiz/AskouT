@@ -1088,6 +1088,8 @@ export interface EventPage {
   postponedFrom?: string | null;
   /** Hora máxima para entrar (evento de pessoa). */
   entryUntil?: string | null;
+  /** Depois que acaba ainda dá para entrar: quem organiza convida e quem foi marca Eu fui sem ter marcado Eu vou. */
+  lateJoin?: boolean;
   isFree: boolean;
   /** Dado de exemplo para teste, nunca um evento real. */
   sample: boolean;
@@ -1241,7 +1243,7 @@ export interface PostView {
   placeAddress: string | null;
   /** Preenchido quando o post é um evento criado pela pessoa. */
   /** `startsAt`/`endsAt` nulos: a data ainda vai ser decidida numa votação. */
-  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; postponedFrom?: string | null; entryUntil?: string | null } | null;
+  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; postponedFrom?: string | null; entryUntil?: string | null; lateJoin?: boolean } | null;
   /** Evento ao qual o post (foto, vídeo ou só texto) está vinculado; o nome leva à página do evento. */
   linkedEvent?: { id: string; source: 'PLACE' | 'USER'; title: string; startsAt: string | null } | null;
   createdAt: string;
@@ -1293,7 +1295,7 @@ export interface PostEdit {
   placeName?: string | null;
   placeAddress?: string | null;
   placeVenueId?: string | null;
-  event?: { title: string; kind?: EventKind; startsAt: string | null; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; entryUntil?: string | null } | null;
+  event?: { title: string; kind?: EventKind; startsAt: string | null; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; entryUntil?: string | null; lateJoin?: boolean } | null;
   /** Amigos para convidar ao salvar (só evento); quem já foi convidado não recebe de novo. */
   inviteUserIds?: string[];
 }
@@ -1771,6 +1773,8 @@ export interface AlbumSummary {
   id: string;
   kind: 'FLASH' | 'EVENT';
   title: string | null;
+  /** Encontro do NOW: o nome da outra pessoa ("Encontro com Fulana"). Versões antigas da API não mandam. */
+  otherName?: string | null;
   placeName: string | null;
   startedAt: string;
   /** Quem foi, sem contar você nem quem tem bloqueio com você. */
@@ -1779,15 +1783,42 @@ export interface AlbumSummary {
   coverPhotoId: string | null;
   /** Álbum de evento: o id da página do evento. Encontro do NOW: null. */
   eventId: string | null;
+  /** Na lista: você apaga para todos (NOW: os dois; evento: quem organiza). Sem isso, excluir só tira da sua lista. */
+  canDelete?: boolean;
 }
+
+/** Rolê recente na Home (foi há poucos dias e ainda tem fotos para pôr ou curtir). Contagens só das fotos que você vê. */
+export interface AlbumRecap extends AlbumSummary {
+  myPhotoCount: number;
+  othersPhotoCount: number;
+  toLikeCount: number;
+  toLikePhotoId: string | null;
+  previewPhotoIds: string[];
+  canAdd: boolean;
+}
+
+/** Quem vê a foto do álbum: público, só marcados, só amigos que foram ou só um grupo do evento. */
+export type AlbumPhotoVisibility = 'PUBLIC' | 'TAGGED' | 'FRIENDS' | 'GROUP';
+/** Limite do álbum do evento (quem organiza escolhe): sem limite, nada público ou só marcados. */
+export type AlbumLimit = 'ANY' | 'NO_PUBLIC' | 'TAGGED_ONLY';
 
 export interface AlbumPhoto {
   id: string;
+  /** Tem versão em HD (baixada só em tela cheia). Servidor antigo: sem o campo. */
+  hd?: boolean;
   author: PublicProfile;
   createdAt: string;
   mine: boolean;
   /** Aparece também nas fotos do local. Privada (padrão) fica só para quem foi. */
   isPublic?: boolean;
+  /** Quem vê (quem postou escolheu). Quem postou e os marcados sempre veem. */
+  visibility?: AlbumPhotoVisibility;
+  /** Nas suas fotos: o limite do evento está apertando a sua escolha. */
+  limitedByEvent?: boolean;
+  /** Nas suas fotos: o que você escolheu (volta a valer se o limite afrouxar). */
+  chosenVisibility?: AlbumPhotoVisibility | null;
+  /** Nas suas fotos com GROUP: o grupo que vê. */
+  group?: { id: string; name: string } | null;
   /** Marcados (só dentro do álbum, nunca no perfil). */
   tags?: PublicProfile[];
   /** Pedidos de marcação esperando você aprovar (só nas suas fotos). */
@@ -1812,6 +1843,14 @@ export interface VenueEventPhoto {
 export interface AlbumDetail extends AlbumSummary {
   /** Álbum de evento de local: as fotos podem ir também para as fotos do local. */
   photosCanBePublic?: boolean;
+  /** Você foi (está no álbum) e pode pôr fotos. Quem não foi só vê as fotos que deixam. */
+  canAdd?: boolean;
+  /** Limite de quem vê, escolhido por quem organiza. */
+  limit?: AlbumLimit;
+  /** Você organiza o evento e muda o limite. */
+  canSetLimit?: boolean;
+  /** Grupos do evento em que você está (dá para pôr foto só para um deles). */
+  groups?: { id: string; name: string }[];
   members: PublicProfile[];
   photos: AlbumPhoto[];
 }

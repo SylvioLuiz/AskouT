@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
-import { dataUrlBytes, fitWithin, groupPhotoSrc, safeGroupImage } from './image.ts';
+import { describe, it, test } from 'node:test';
+import { dataUrlBytes, differenceHash, fitWithin, groupPhotoSrc, safeGroupImage } from './image.ts';
 
 describe('image', () => {
   it('reduz mantendo a proporção e não amplia', () => {
@@ -27,4 +27,11 @@ it('foto do grupo: a própria (data URL) ou a capa do evento mandada pelo servid
   assert.equal(groupPhotoSrc('javascript:alert(1)'), null);
   assert.equal(groupPhotoSrc('/outra/coisa'), null);
   assert.equal(groupPhotoSrc(null), null);
+});
+
+test('impressão visual: 64 dígitos hex; mais claro à esquerda vira 1', () => {
+  const fading = Array.from({ length: 17 * 16 }, (_, i) => 255 - (i % 17) * 10);
+  const rising = Array.from({ length: 17 * 16 }, (_, i) => (i % 17) * 10);
+  assert.equal(differenceHash(fading), 'f'.repeat(64));
+  assert.equal(differenceHash(rising), '0'.repeat(64));
 });

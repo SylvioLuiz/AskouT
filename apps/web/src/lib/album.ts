@@ -1,8 +1,9 @@
 import { t } from './i18n/index.ts';
 import type { AlbumSummary } from './types.ts';
 
-/** Nome do álbum na lista: o evento, o lugar do encontro ou, sem nada disso, o padrão de cada tipo. */
-export function albumName(album: Pick<AlbumSummary, 'kind' | 'title' | 'placeName'>): string {
+/** Nome do álbum: no NOW, "Encontro com Fulana" (a outra pessoa); no evento, o nome dele; sem nada, o lugar ou o padrão. */
+export function albumName(album: Pick<AlbumSummary, 'kind' | 'title' | 'placeName'> & { otherName?: string | null | undefined }): string {
+  if (album.kind === 'FLASH' && album.otherName) return t('Encontro com {name}', { name: album.otherName });
   return album.title ?? album.placeName ?? (album.kind === 'FLASH' ? t('Encontro do NOW') : t('Evento'));
 }
 

@@ -82,6 +82,8 @@ export interface EventDraft {
   playlistUrl?: string;
   /** Entrada até esta hora ("23:30"), contada a partir do início. */
   entryUntil?: string;
+  /** Depois que acaba ainda dá para entrar (convite ou Eu fui). */
+  lateJoin?: boolean;
 }
 
 /** Converte o valor do campo de data/hora (hora local do aparelho) para ISO; vazio ou inválido vira null. */
@@ -163,6 +165,6 @@ export function buildPostBody(images: readonly DraftImage[], caption: string, li
     ...(place ? { placeName: place.name, ...(place.address ? { placeAddress: place.address } : {}), ...(place.venueId ? { placeVenueId: place.venueId } : {}) } : {}),
     ...(tagUserIds.length > 0 ? { tagUserIds: [...tagUserIds] } : {}),
     ...(event && datePollId ? { datePollId } : {}),
-    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}), ...(event.playlistUrl?.trim() ? { playlistUrl: event.playlistUrl.trim() } : {}), ...(event.entryUntil && !event.dateByPoll ? (() => { const iso = entryUntilIso(event.startsAt, event.entryUntil); return iso ? { entryUntil: iso } : {}; })() : {}) } } : {}),
+    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}), ...(event.playlistUrl?.trim() ? { playlistUrl: event.playlistUrl.trim() } : {}), ...(event.entryUntil && !event.dateByPoll ? (() => { const iso = entryUntilIso(event.startsAt, event.entryUntil); return iso ? { entryUntil: iso } : {}; })() : {}), ...(event.lateJoin ? { lateJoin: true } : {}) } } : {}),
   };
 }

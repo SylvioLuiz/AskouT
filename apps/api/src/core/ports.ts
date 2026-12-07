@@ -3,7 +3,7 @@ import type { LoginEventRepository } from './login-log.ts';
 import type { ReportInboxRepository } from './report-inbox.ts';
 import type { ContentAlertNotifier, ContentAlertRepository } from './content-watch.ts';
 import type { JudicialRepository } from './judicial.ts';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto, VenueReelRecord, AlbumPhotoTag, AlbumPhotoLike, AlbumTagStatus, TagSpot } from './album.ts';
+import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumRecord, PublicAlbumPhoto, VenueReelRecord, AlbumPhotoTag, AlbumPhotoLike, AlbumTagStatus, TagSpot } from './album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from './venue-story.ts';
 import type { EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
 
@@ -1529,25 +1529,39 @@ export interface InviteClickRecord {
 
 /** Álbuns dos encontros: criação a partir do NOW e dos eventos, fotos e aviso do dia seguinte. */
 export interface AlbumRepository {
-  /** Cria o álbum ou devolve o que já existe para o mesmo `kind` + `refId` (idempotente). */
+  /** Cria o álbum ou devolve o que já existe para o mesmo `kind` + `refId` (idempotente; o apagado volta com `deletedAt`). */
   ensure(album: AlbumRecord): Promise<AlbumRecord>;
   find(id: string): Promise<AlbumRecord | undefined>;
+  findByRef(kind: AlbumRecord['kind'], refId: string): Promise<AlbumRecord | undefined>;
   /** Idempotente: quem já estava continua. */
   addMembers(albumId: string, userIds: string[], at: Date): Promise<void>;
   /** Quem foi, na ordem em que entrou. */
   listMembers(albumId: string): Promise<string[]>;
   isMember(albumId: string, userId: string): Promise<boolean>;
-  /** Álbuns de que a pessoa faz parte, começados depois de `since`, o mais recente primeiro. */
+  /** Álbuns de que a pessoa faz parte (sem os apagados e os que ela tirou da lista), começados depois de `since`, o mais recente primeiro. */
   listForUser(userId: string, since: Date, limit: number): Promise<AlbumRecord[]>;
+  /** Tira o álbum da lista da pessoa (e da Home); ela continua no álbum. Falso: ela não está no álbum. */
+  hideForUser(albumId: string, userId: string, at: Date): Promise<boolean>;
+  /** Apaga o álbum para todos: as fotos somem e o álbum não volta (`ensure` devolve com `deletedAt`; `find`, `findByRef` e as listas deixam de achar). */
+  deleteAlbum(albumId: string, at: Date): Promise<void>;
   /** Álbuns começados entre `from` (exclusive) e `to` (inclusive), do mais antigo ao mais novo. */
   listStartedBetween(from: Date, to: Date, limit: number): Promise<AlbumRecord[]>;
   addPhoto(photo: AlbumPhotoRecord): Promise<void>;
   /** Sem os bytes, da mais antiga à mais nova. */
   listPhotos(albumId: string): Promise<AlbumPhotoMeta[]>;
   countPhotos(albumId: string, authorId?: string): Promise<number>;
+  /** Sem a versão em HD (só a leve). */
   findPhoto(albumId: string, photoId: string): Promise<AlbumPhotoRecord | undefined>;
+  /** Troca a imagem da foto por uma versão melhor da mesma foto. */
+  replacePhotoImage(albumId: string, photoId: string, image: AlbumPhotoImage): Promise<boolean>;
+  /** A versão em HD da foto, se houver. */
+  findPhotoHd(albumId: string, photoId: string): Promise<{ authorId: string; mime: string; data: Uint8Array } | undefined>;
   /** Só apaga se `authorId` é o autor. */
   deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean>;
+  /** Quem postou troca quem vê a foto (e se ela aparece nas fotos do local). Falso: não achou a foto dessa pessoa. */
+  /** Muda o limite do álbum e liga/desliga as fotos públicas nas fotos do local (`showPublic`). */
+  setLimit(albumId: string, limit: AlbumLimit, showPublic: boolean): Promise<void>;
+  setPhotoVisibility(albumId: string, photoId: string, authorId: string, visibility: AlbumPhotoVisibility, visibleGroupId: string | null, isPublic: boolean): Promise<boolean>;
   /** Só muda se `authorId` é o autor. */
   setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean>;
   /** Fotos públicas dos álbuns de evento com esses `refId`, da mais nova à mais antiga. */

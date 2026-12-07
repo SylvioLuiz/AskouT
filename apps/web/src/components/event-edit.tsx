@@ -3,7 +3,7 @@ import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, Loca
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { EventPlaylistRow } from './event-playlist.tsx';
-import { EventEntryRow } from './event-entry.tsx';
+import { EventEntryRow, EventLateJoinRow } from './event-entry.tsx';
 import { EventInviteSheet } from './event-invite-picker.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
 import { PostponeQuestion } from './event-dates.tsx';
@@ -47,6 +47,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const [extras, setExtras] = useState<EventExtrasDraft>(() => extrasDraftFrom(event.extras));
   const [playlist, setPlaylist] = useState(event.playlistUrl ?? '');
   const [entry, setEntry] = useState(entryUntilTime(event.entryUntil));
+  const [lateJoin, setLateJoin] = useState(event.lateJoin === true);
   const extraOptions = useAsync(() => api.eventExtras().then((r) => r.items), []);
   // Amigos novos para convidar: o convite sai ao salvar (quem já foi convidado nem aparece no seletor).
   const [invitees, setInvitees] = useState<string[]>([]);
@@ -133,6 +134,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           ...(extraOptions.data ? { extras: extrasFromDraft(extras, extraOptions.data) } : {}),
           playlistUrl: playlist.trim() || null,
           entryUntil: !dateByPoll && entry ? entryUntilIso(starts, entry) : null,
+          lateJoin,
         },
         ...(invitees.length > 0 ? { inviteUserIds: invitees } : {}),
       });
@@ -298,6 +300,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
             {moreOpen ? (
               <div className="evmore__panel" id="evedit-more">
                 {dateByPoll ? null : <EventEntryRow value={entry} onChange={setEntry} disabled={busy} />}
+                <EventLateJoinRow value={lateJoin} onChange={setLateJoin} disabled={busy} />
                 <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
               </div>
             ) : null}

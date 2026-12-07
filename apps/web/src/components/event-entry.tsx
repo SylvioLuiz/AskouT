@@ -1,4 +1,4 @@
-import { ClockIcon, XIcon } from './icons.tsx';
+import { ClockIcon, UsersIcon, XIcon } from './icons.tsx';
 import { t } from '../lib/i18n/index.ts';
 
 /**
@@ -22,5 +22,26 @@ export function EventEntryRow({ value, onChange, disabled }: { value: string; on
         </button>
       ) : null}
     </label>
+  );
+}
+
+/**
+ * "Marcar Eu fui depois do fim" do Mais detalhes (criação e edição do evento): depois do fim, quem organiza ainda convida
+ * e quem foi marca Eu fui, mesmo sem ter marcado Eu vou (convite no evento privado, botão no público).
+ */
+export function EventLateJoinRow({ value, onChange, disabled }: { value: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
+  return (
+    <div className="evextras__row evmore__entry">
+      <span className="evextras__icon" aria-hidden="true">
+        <UsersIcon />
+      </span>
+      <span className="evmore__rowtext">
+        <span className="evextras__label" id="evlate-label">{t('Marcar “Eu fui” depois do fim')}</span>
+        <span className="evmore__sub evmore__sub--wrap">{t('Quem não confirmou antes ainda pode dizer que foi, receber seu convite e ver o álbum')}</span>
+      </span>
+      <button type="button" role="switch" aria-checked={value} aria-labelledby="evlate-label" className="switch" disabled={disabled} onClick={() => onChange(!value)}>
+        <span className="switch__thumb" />
+      </button>
+    </div>
   );
 }

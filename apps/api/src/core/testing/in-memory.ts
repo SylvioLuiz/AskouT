@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
+import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -4206,6 +4206,8 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   readonly videos = new Map<string, { mime: string; data: Uint8Array }>();
   readonly tags = new Map<string, AlbumPhotoTag>();
   readonly likes = new Map<string, AlbumPhotoLike>();
+  /** `albumId|userId` de quem tirou o álbum da lista. */
+  readonly hidden = new Set<string>();
 
   async ensure(album: AlbumRecord): Promise<AlbumRecord> {
     const existing = [...this.albums.values()].find((a) => a.kind === album.kind && a.refId === album.refId);
@@ -4216,7 +4218,12 @@ export class InMemoryAlbumRepository implements AlbumRepository {
 
   async find(id: string): Promise<AlbumRecord | undefined> {
     const a = this.albums.get(id);
-    return a ? { ...a } : undefined;
+    return a && !a.deletedAt ? { ...a } : undefined;
+  }
+
+  async findByRef(kind: AlbumRecord['kind'], refId: string): Promise<AlbumRecord | undefined> {
+    const a = [...this.albums.values()].find((x) => x.kind === kind && x.refId === refId);
+    return a && !a.deletedAt ? { ...a } : undefined;
   }
 
   async addMembers(albumId: string, userIds: string[], at: Date): Promise<void> {
@@ -4236,15 +4243,34 @@ export class InMemoryAlbumRepository implements AlbumRepository {
 
   async listForUser(userId: string, since: Date, limit: number): Promise<AlbumRecord[]> {
     return [...this.albums.values()]
-      .filter((a) => a.startedAt > since && this.members.get(a.id)?.has(userId))
+      .filter((a) => a.startedAt > since && !a.deletedAt && this.members.get(a.id)?.has(userId) && !this.hidden.has(`${a.id}|${userId}`))
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
       .slice(0, limit)
       .map((a) => ({ ...a }));
   }
 
+  async hideForUser(albumId: string, userId: string, _at: Date): Promise<boolean> {
+    if (!this.members.get(albumId)?.has(userId)) return false;
+    this.hidden.add(`${albumId}|${userId}`);
+    return true;
+  }
+
+  async deleteAlbum(albumId: string, at: Date): Promise<void> {
+    const album = this.albums.get(albumId);
+    if (!album) return;
+    for (const [id, p] of this.photos) {
+      if (p.albumId !== albumId) continue;
+      this.photos.delete(id);
+      this.videos.delete(id);
+      for (const [k, tag] of this.tags) if (tag.photoId === id) this.tags.delete(k);
+      for (const [k, like] of this.likes) if (like.photoId === id) this.likes.delete(k);
+    }
+    this.albums.set(albumId, { ...album, deletedAt: at });
+  }
+
   async listStartedBetween(from: Date, to: Date, limit: number): Promise<AlbumRecord[]> {
     return [...this.albums.values()]
-      .filter((a) => a.startedAt > from && a.startedAt <= to)
+      .filter((a) => a.startedAt > from && a.startedAt <= to && !a.deletedAt)
       .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
       .slice(0, limit)
       .map((a) => ({ ...a }));
@@ -4258,7 +4284,23 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .filter((p) => p.albumId === albumId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, reel: this.videos.has(p.id), createdAt: p.createdAt }));
+      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, visibility: p.visibility ?? 'FRIENDS', visibleGroupId: p.visibleGroupId ?? null, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, perceptualHash: p.perceptualHash ?? null, width: p.width ?? null, height: p.height ?? null, hd: !!p.hdData, createdAt: p.createdAt }));
+  }
+
+  async setPhotoVisibility(albumId: string, photoId: string, authorId: string, visibility: AlbumPhotoVisibility, visibleGroupId: string | null, isPublic: boolean): Promise<boolean> {
+    const p = this.photos.get(photoId);
+    if (!p || p.albumId !== albumId || p.authorId !== authorId) return false;
+    p.visibility = visibility;
+    p.visibleGroupId = visibleGroupId;
+    p.isPublic = isPublic;
+    return true;
+  }
+
+  async replacePhotoImage(albumId: string, photoId: string, image: AlbumPhotoImage): Promise<boolean> {
+    const p = this.photos.get(photoId);
+    if (!p || p.albumId !== albumId) return false;
+    this.photos.set(photoId, { ...p, ...image });
+    return true;
   }
 
   async setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean> {
@@ -4290,7 +4332,14 @@ export class InMemoryAlbumRepository implements AlbumRepository {
 
   async findPhoto(albumId: string, photoId: string): Promise<AlbumPhotoRecord | undefined> {
     const p = this.photos.get(photoId);
-    return p && p.albumId === albumId ? { ...p } : undefined;
+    if (!p || p.albumId !== albumId) return undefined;
+    const { hdMime: _m, hdData: _d, ...rest } = p;
+    return { ...rest };
+  }
+
+  async findPhotoHd(albumId: string, photoId: string): Promise<{ authorId: string; mime: string; data: Uint8Array } | undefined> {
+    const p = this.photos.get(photoId);
+    return p && p.albumId === albumId && p.hdMime && p.hdData ? { authorId: p.authorId, mime: p.hdMime, data: new Uint8Array(p.hdData) } : undefined;
   }
 
   async deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean> {
@@ -4312,6 +4361,13 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   async setStartedAt(albumId: string, at: Date): Promise<void> {
     const album = this.albums.get(albumId);
     if (album) album.startedAt = at;
+  }
+
+  async setLimit(albumId: string, limit: AlbumLimit, showPublic: boolean): Promise<void> {
+    const album = this.albums.get(albumId);
+    if (!album) return;
+    album.limit = limit;
+    for (const p of this.photos.values()) if (p.albumId === albumId && p.visibility === 'PUBLIC') p.isPublic = showPublic;
   }
 
   async attachVideo(albumId: string, photoId: string, authorId: string, mime: string, data: Uint8Array): Promise<boolean> {

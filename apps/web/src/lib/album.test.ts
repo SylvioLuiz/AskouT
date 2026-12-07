@@ -7,6 +7,8 @@ test('nome do álbum: evento, lugar ou o padrão de cada tipo', () => {
   assert.equal(albumName({ kind: 'FLASH', title: null, placeName: 'Praça' }), 'Praça');
   assert.equal(albumName({ kind: 'FLASH', title: null, placeName: null }), 'Encontro do NOW');
   assert.equal(albumName({ kind: 'EVENT', title: null, placeName: null }), 'Evento');
+  assert.equal(albumName({ kind: 'FLASH', title: null, placeName: 'Praça', otherName: 'Bia' }), 'Encontro com Bia', 'NOW: o nome da outra pessoa');
+  assert.equal(albumName({ kind: 'EVENT', title: 'Samba', placeName: null, otherName: 'Bia' }), 'Samba');
 });
 
 test('textos de amigos e de fotos no singular e no plural', () => {

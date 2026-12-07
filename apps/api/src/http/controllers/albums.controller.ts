@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import type { Core } from '../../core/index.ts';
 import type { PostView } from '../../core/post-service.ts';
 import type { Actor } from '../../core/types.ts';
@@ -6,7 +6,7 @@ import { asBody } from '../support/parse.ts';
 import { CurrentActor } from '../decorators.ts';
 import { CORE } from '../tokens.ts';
 
-/** Álbum do encontro: tudo exige token e ser de quem foi (as fotos não são públicas, ao contrário das de post). */
+/** Álbum do encontro: tudo exige token. Quem foi põe fotos; cada foto só aparece para quem quem postou deixou ver. */
 @Controller('albums')
 export class AlbumsController {
   private readonly core: Core;
@@ -20,19 +20,38 @@ export class AlbumsController {
     return this.core.albums.list(actor.userId).then((items) => ({ items }));
   }
 
+  /** Home: rolês dos últimos dias em que você foi e que ainda têm fotos para subir ou curtir. */
+  @Get('recent')
+  recent(@CurrentActor() actor: Actor) {
+    return this.core.albums.recap(actor.userId).then((items) => ({ items }));
+  }
+
+  /** Arrastar para a esquerda e "Excluir": apaga para todos (quem pode) ou tira da sua lista. */
+  @Delete(':id')
+  remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.core.albums.remove(actor.userId, id);
+  }
+
   @Get(':id')
   get(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.core.albums.get(actor.userId, id);
   }
 
-  /** `{image: dataUrl}`: foto já reduzida pelo app (até 100 KB). */
+  /** `{image: dataUrl, hd?: dataUrl, visibility?: PUBLIC|TAGGED|FRIENDS|GROUP, groupId?}`: foto já reduzida pelo app (até 100 KB) e, se a original é grande, a versão em HD (até 800 KB); e quem vê. */
   @Post(':id/photos')
   add(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public);
+    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.hd, b.visibility, b.groupId, b.look);
   }
 
-  /** `{public: boolean}`: quem enviou decide se a foto aparece também nas fotos do local. */
+  /** `{visibility, groupId?}`: quem postou troca quem vê a foto. */
+  @Put(':id/photos/:photoId/visibility')
+  setVisibility(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.albums.setPhotoVisibility(actor.userId, id, photoId, b.visibility, b.groupId);
+  }
+
+  /** `{public: boolean}` (versão antiga do app): quem enviou decide se a foto aparece também nas fotos do local. */
   @Put(':id/photos/:photoId/public')
   setPublic(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
     return this.core.albums.setPhotoPublic(actor.userId, id, photoId, asBody(body).public);
@@ -82,14 +101,14 @@ export class AlbumsController {
   @Get(':id/photos/:photoId')
   @Header('Cache-Control', 'private, max-age=3600')
   @Header('X-Content-Type-Options', 'nosniff')
-  async photo(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
-    const media = await this.core.albums.photoMedia(actor.userId, id, photoId);
+  async photo(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Query('hd') hd?: string) {
+    const media = await this.core.albums.photoMedia(actor.userId, id, photoId, hd === '1');
     if (!media) throw new NotFoundException();
     return new StreamableFile(media.data, { type: media.mime });
   }
 
   @Delete(':id/photos/:photoId')
-  async remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
+  async removePhoto(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
     await this.core.albums.deletePhoto(actor.userId, id, photoId);
     return { ok: true };
   }

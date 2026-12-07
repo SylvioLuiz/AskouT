@@ -652,7 +652,6 @@ export class FlashService {
     // Quem aceita também já entra no mapa de quem convidou.
     const fix = optionalFix(options);
     if (fix) await flash.upsertPosition(fuzzIfApprox({ inviteId: invite.id, userId: actorId, ...fix, updatedAt: now }, options.approx === true));
-    await openFlashAlbum(this.deps, invite, now);
     const conversation = await this.deps.conversations.getOrCreateDirect(invite.fromUserId, invite.toUserId, this.deps.ids.next(), now);
     await this.deps.conversations.addMessage({ id: this.deps.ids.next(), conversationId: conversation.id, senderId: actorId, kind: 'SYSTEM', body: FLASH_MATCH_MESSAGE, suggestion: null, response: null, respondedAt: null, meetupId: null, createdAt: now });
     // O lugar do convite chega na conversa como sugestão de quem convidou: aceitar lá vira o destino do encontro.
@@ -666,15 +665,24 @@ export class FlashService {
 
   /**
    * Cancela um convite que você enviou, recusa um que recebeu ou encerra um encontro. A posição some. Idempotente.
-   * Com `cancel`, o encontro combinado não aconteceu: fica CANCELED (não conta como encontro) e o outro recebe
-   * "cancelou o encontro" em vez de "encerrou".
+   * Com `album`, quem encerra um encontro que aconteceu cria o álbum dele (os dois entram); sem isso, o encontro não
+   * ganha álbum. Pedir o álbum num encontro já encerrado também cria.
+   * Com `cancel`, o encontro combinado não aconteceu: fica CANCELED (não conta como encontro, sem álbum) e o outro
+   * recebe "cancelou o encontro" em vez de "encerrou".
    */
-  async end(actorId: string, inviteId: string, options: { cancel?: boolean } = {}): Promise<{ ended: boolean }> {
+  async end(actorId: string, inviteId: string, options: { album?: boolean; cancel?: boolean } = {}): Promise<{ ended: boolean; albumId?: string }> {
     const { flash, clock } = this.deps;
     const now = clock.now();
     const invite = await flash.getInvite(inviteId);
     if (!invite || (invite.fromUserId !== actorId && invite.toUserId !== actorId)) throw notFound('Convite não encontrado');
-    if (invite.status !== 'PENDING' && invite.status !== 'ACCEPTED') return { ended: false };
+    if (invite.status !== 'PENDING' && invite.status !== 'ACCEPTED') {
+      // Já encerrado pelo outro: quem pede o álbum ainda pode criar.
+      if (options.album === true && invite.status === 'ENDED') {
+        const albumId = await openFlashAlbum(this.deps, invite, invite.respondedAt ?? invite.endedAt ?? now);
+        if (albumId) return { ended: false, albumId };
+      }
+      return { ended: false };
+    }
 
     const canceledMatch = invite.status === 'ACCEPTED' && options.cancel === true;
     const status = canceledMatch ? 'CANCELED' : invite.status === 'ACCEPTED' ? 'ENDED' : invite.fromUserId === actorId ? 'CANCELED' : 'DECLINED';
@@ -691,6 +699,10 @@ export class FlashService {
         ? { title: `${who} cancelou o encontro`, body: 'O encontro não vai mais acontecer. A localização de vocês dois deixou de ser compartilhada', dedupeKey: `flash-canceled:${inviteId}` }
         : { title: `${who} encerrou o encontro`, body: 'A localização de vocês dois deixou de ser compartilhada', dedupeKey: `flash-ended:${inviteId}` };
       await this.deps.notifier.notify({ userId: otherId, type: 'FLASH_INVITE', url: '/now', actorId, ...note }).catch(() => undefined);
+      if (options.album === true && !canceledMatch) {
+        const albumId = await openFlashAlbum(this.deps, invite, invite.respondedAt ?? now);
+        if (albumId) return { ended: true, albumId };
+      }
     }
     return { ended: true };
   }

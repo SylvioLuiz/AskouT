@@ -15,7 +15,7 @@ export const PROFILE_MENU: { to: string; label: string }[] = [
   { to: '/amigos', label: t('Amigos') },
   { to: '/amigos/contatos', label: t('Achar amigos') },
   { to: '/interacoes', label: t('Suas interações') },
-  { to: '/albuns', label: t('Álbuns dos encontros') },
+  { to: '/albuns', label: t('Álbuns') },
   { to: '/arquivados', label: t('Arquivados') },
   { to: '/locais', label: t('Meus locais') },
 ];

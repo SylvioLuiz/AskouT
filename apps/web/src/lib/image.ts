@@ -115,6 +115,114 @@ export const POST_PHOTO_SIDE = 720;
 export const POST_PHOTO_MAX_BYTES = 95 * 1024;
 export const resizePostPhoto = (file: File) => resizePhoto(file, { side: POST_PHOTO_SIDE, maxBytes: POST_PHOTO_MAX_BYTES });
 
+/**
+ * Foto do álbum em HD, como nos apps do mercado: a versão grande tem o maior lado em até 2048 px, em WebP (bem menor que
+ * JPEG na mesma qualidade; JPEG onde o aparelho não gera WebP) e no máximo 780 KB (a API aceita até 800 KB). Uma foto
+ * de 12 MP do celular costuma ficar entre 300 e 600 KB.
+ */
+export const ALBUM_HD_SIDE = 2048;
+export const ALBUM_HD_MAX_BYTES = 780 * 1024;
+/** Só vale mandar HD se a original é bem maior que a versão leve. */
+const ALBUM_HD_MIN_SIDE = 1000;
+
+function drawn(source: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error(t('Seu navegador não conseguiu preparar a imagem'));
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, width, height);
+  return canvas;
+}
+
+/** Primeira codificação que cabe no limite: WebP primeiro, JPEG depois, baixando a qualidade aos poucos. */
+function encodeWithin(canvas: HTMLCanvasElement, maxBytes: number): string | undefined {
+  for (const type of ['image/webp', 'image/jpeg']) {
+    for (const quality of [0.82, 0.74, 0.66, 0.58]) {
+      const url = canvas.toDataURL(type, quality);
+      if (!url.startsWith(`data:${type}`)) break; // o aparelho não gera esse formato
+      if (dataUrlBytes(url) <= maxBytes) return url;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Impressão visual (dHash 16×16): para cada linha, se cada ponto é mais claro que o vizinho da direita. Muda pouco
+ * com resolução e compressão, então reconhece a mesma foto em outra qualidade. `gray` tem 17×16 tons, linha a linha.
+ */
+export function differenceHash(gray: ArrayLike<number>): string {
+  let hex = '';
+  for (let row = 0; row < 16; row += 1) {
+    for (let col = 0; col < 16; col += 4) {
+      let nibble = 0;
+      for (let k = 0; k < 4; k += 1) {
+        const i = row * 17 + col + k;
+        nibble = (nibble << 1) | ((gray[i] as number) > (gray[i + 1] as number) ? 1 : 0);
+      }
+      hex += nibble.toString(16);
+    }
+  }
+  return hex;
+}
+
+function photoHash(source: CanvasImageSource): string {
+  const tiny = drawn(source, 17, 16);
+  const ctx = tiny.getContext('2d');
+  if (!ctx) throw new Error(t('Seu navegador não conseguiu preparar a imagem'));
+  const rgba = ctx.getImageData(0, 0, 17, 16).data;
+  const gray: number[] = [];
+  for (let i = 0; i < rgba.length; i += 4) gray.push(0.299 * (rgba[i] as number) + 0.587 * (rgba[i + 1] as number) + 0.114 * (rgba[i + 2] as number));
+  return differenceHash(gray);
+}
+
+/** Impressão visual e tamanho da maior versão enviada: o servidor reconhece a mesma foto e fica com a de mais qualidade. */
+export interface AlbumPhotoLook {
+  phash: string;
+  width: number;
+  height: number;
+}
+
+/**
+ * Foto do álbum: a versão leve (720 px, até 95 KB) para o mosaico e, se a original é grande, a versão em HD para a
+ * tela cheia e para baixar. Se a HD não couber nem reduzida, vai só a leve.
+ */
+export async function resizeAlbumPhoto(file: File): Promise<{ image: string; hd?: string; look?: AlbumPhotoLook }> {
+  if (!looksLikeImage(file)) throw new Error(t('Escolha um arquivo de imagem'));
+  const bitmap = await decodeImage(file);
+  try {
+    const light = fitWithin(bitmap.width, bitmap.height, POST_PHOTO_SIDE);
+    const small = drawn(bitmap.source, light.width, light.height);
+    let image: string | undefined;
+    for (const quality of [0.85, 0.7, 0.55, 0.4, 0.3]) {
+      const url = small.toDataURL('image/jpeg', quality);
+      if (url.startsWith('data:image/jpeg') && dataUrlBytes(url) <= POST_PHOTO_MAX_BYTES) {
+        image = url;
+        break;
+      }
+    }
+    if (!image) throw new Error(t('A imagem ficou grande demais mesmo reduzida. Escolha outra.'));
+    let phash: string | undefined;
+    try {
+      phash = photoHash(small);
+    } catch {
+      // Sem impressão visual, só a cópia idêntica é reconhecida.
+    }
+    const lookOf = (size: { width: number; height: number }) => (phash ? { look: { phash, width: size.width, height: size.height } } : {});
+    if (Math.max(bitmap.width, bitmap.height) < ALBUM_HD_MIN_SIDE) return { image, ...lookOf(light) };
+    for (const side of [ALBUM_HD_SIDE, 1600]) {
+      const size = fitWithin(bitmap.width, bitmap.height, side);
+      const hd = encodeWithin(drawn(bitmap.source, size.width, size.height), ALBUM_HD_MAX_BYTES);
+      if (hd) return { image, hd, ...lookOf(size) };
+    }
+    return { image, ...lookOf(light) };
+  } finally {
+    bitmap.close();
+  }
+}
+
 /** Cópia de trabalho para recortar: até 1600 px, sem limite de bytes (só fica na memória do aparelho). */
 export const POST_SOURCE_SIDE = 1600;
 

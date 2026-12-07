@@ -151,6 +151,8 @@ export interface EventPageView {
   playlist: EventPlaylistView | null;
   /** Horário máximo para entrar (ISO). Nulo: sem limite (ou evento de local). */
   entryUntil: string | null;
+  /** Depois que acaba ainda dá para entrar: quem organiza convida e quem foi marca Eu fui sem ter marcado Eu vou. */
+  lateJoin: boolean;
   /** Confirmados, contando o dono (que está confirmado por ser dono). */
   confirmedCount: number;
   /** O visitante confirmou (o dono sempre está). */
@@ -353,13 +355,11 @@ export class EventPageService {
     };
   }
 
-  private async originGroupOf(viewerId: string, postId: string): Promise<EventPageView['originGroup']> {
-    const post = (await this.deps.posts.findById(postId))?.post;
-    return post ? originGroupFor(this.deps, viewerId, post) : null;
-  }
-
-  /** Grupo do evento em que o visitante está (só mostra conversa de que ele já faz parte) e se ele pode criar um. */
-  private async groupFor(viewerId: string, ref: EventRef, isOwner: boolean): Promise<Pick<EventPageView, 'group' | 'canCreateGroup'>> {
+  /**
+   * Grupos ligados ao evento (grupo do evento, votação da data, encontros marcados para ele) de que a pessoa faz parte.
+   * Um evento pode ter vários: num evento público, um grupo privado de amigos que vão.
+   */
+  async groupsOf(viewerId: string, ref: EventRef): Promise<{ conversationId: string; name: string }[]> {
     const { conversations, scheduling, meetups } = this.deps;
     const candidates: string[] = [];
     if (ref.source === 'USER') {
@@ -370,12 +370,25 @@ export class EventPageService {
     for (const m of await meetups.listForUser(viewerId, 50)) {
       if (m.status === 'ACTIVE' && (m.eventPostId === ref.id || m.eventId === ref.id)) candidates.push(m.conversationId);
     }
+    const out: { conversationId: string; name: string }[] = [];
     for (const id of [...new Set(candidates)]) {
       const conversation = await conversations.findById(id);
       if (conversation?.type !== 'GROUP') continue;
       if (!((await conversations.participantIds(id)) ?? []).includes(viewerId)) continue;
-      return { group: { conversationId: id, name: conversation.name ?? '' }, canCreateGroup: false };
+      out.push({ conversationId: id, name: conversation.name ?? '' });
     }
+    return out;
+  }
+
+  private async originGroupOf(viewerId: string, postId: string): Promise<EventPageView['originGroup']> {
+    const post = (await this.deps.posts.findById(postId))?.post;
+    return post ? originGroupFor(this.deps, viewerId, post) : null;
+  }
+
+  /** Grupo do evento em que o visitante está (só mostra conversa de que ele já faz parte) e se ele pode criar um. */
+  private async groupFor(viewerId: string, ref: EventRef, isOwner: boolean): Promise<Pick<EventPageView, 'group' | 'canCreateGroup'>> {
+    const first = (await this.groupsOf(viewerId, ref))[0];
+    if (first) return { group: first, canCreateGroup: false };
     const canCreateGroup = ref.source === 'USER' && isOwner && (await this.deps.posts.findById(ref.id))?.post.archivedAt === null;
     return { group: null, canCreateGroup };
   }
@@ -501,6 +514,7 @@ export class EventPageService {
           extras: [],
           playlist: null,
           entryUntil: null,
+          lateJoin: false,
         },
       };
     }
@@ -539,6 +553,7 @@ export class EventPageService {
         extras: post.eventExtras && post.eventExtras.length > 0 ? resolveEventExtras(post.eventExtras, await loadEventExtras(this.deps)) : [],
         playlist: eventPlaylistView(post.eventPlaylistUrl),
         entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null,
+        lateJoin: post.eventLateJoin === true,
       },
     };
   }
@@ -730,7 +745,9 @@ export class EventPageService {
   /**
    * Depois do evento: "Eu fui" (true) ou "Não fui" (false). Não fui tira a presença (sai do perfil) e guarda o evento
    * na lista "Não fui", onde dá para voltar atrás. Eu fui volta a presença (no perfil), mesmo com o evento já acabado,
-   * para quem tinha confirmado e disse que não foi.
+   * para quem tinha confirmado e disse que não foi. Com o evento já acabado e "Entrar depois que acabar" ligado, Eu fui
+   * vale também para quem não tinha marcado Eu vou (foi convidado ou recebeu o evento depois): entra como quem foi, no
+   * perfil, e aceita o convite pendente.
    */
   async setAttended(viewerId: string, rawId: unknown, went: unknown): Promise<EventPageView> {
     if (typeof went !== 'boolean') throw validationError('Valor inválido', { went: 'Use true ou false' });
@@ -739,15 +756,29 @@ export class EventPageService {
     const now = this.deps.clock.now();
     if (went) {
       if (!(await this.deps.eventRoom.isGoing(ref, viewerId))) {
-        if (!(await this.deps.eventRoom.isMissed(ref, viewerId))) throw conflict('Confirme presença com Eu vou antes');
+        if (!(await this.deps.eventRoom.isMissed(ref, viewerId)) && !(await this.lateJoinOpen(ref, now))) throw conflict('Confirme presença com Eu vou antes');
         await this.deps.eventRoom.addGoing(ref, viewerId, now, true);
       }
       await this.deps.eventRoom.setMissed(ref, viewerId, false, now);
+      if (ref.source === 'USER') {
+        const tag = (await this.deps.posts.tagsFor([ref.id])).find((t) => t.userId === viewerId);
+        if (tag && tag.status !== 'ACCEPTED') await this.deps.posts.respondTag(ref.id, viewerId, 'ACCEPTED');
+      }
     } else {
       await this.deps.eventRoom.removeGoing(ref, viewerId);
       await this.deps.eventRoom.setMissed(ref, viewerId, true, now);
     }
     return this.get(viewerId, ref.id);
+  }
+
+  /** Evento de pessoa que já acabou (adiado sem nova data não acaba) e que deixa entrar depois do fim. */
+  private async lateJoinOpen(ref: EventRef, now: Date): Promise<boolean> {
+    if (ref.source !== 'USER') return false;
+    const found = await this.deps.posts.findById(ref.id);
+    if (!found || found.post.eventLateJoin !== true) return false;
+    const endsAt = found.post.eventEndsAt;
+    if (!endsAt || (found.post.eventPostponedAt && !found.post.eventPostponedFrom)) return false;
+    return endsAt.getTime() <= now.getTime();
   }
 
   /** Eventos que você disse que não foi (só você vê), mais recentes primeiro. */

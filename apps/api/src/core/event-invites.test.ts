@@ -17,7 +17,7 @@ async function setup() {
   await w.core.follows.follow(bia, duda);
   await w.core.follows.follow(duda, bia);
   const start = new Date(w.clock.now().getTime() + 24 * H).toISOString();
-  const make = (priv: boolean, tagUserIds: string[] = []) => w.core.posts.create(ana, { placeName: 'Praça', tagUserIds, event: { title: priv ? 'Festa secreta' : 'Corrida', startsAt: start, private: priv } });
+  const make = (priv: boolean, tagUserIds: string[] = [], lateJoin?: boolean) => w.core.posts.create(ana, { placeName: 'Praça', tagUserIds, event: { title: priv ? 'Festa secreta' : 'Corrida', startsAt: start, private: priv, ...(lateJoin === undefined ? {} : { lateJoin }) } });
   const invitedIds = async (viewer: string, id: string) => (await w.core.eventPages.invites(viewer, id)).invites.map((i) => i.user.username).sort();
   return { w, ana, bia, caio, duda, make, invitedIds };
 }
@@ -195,4 +195,45 @@ test('cancelar convite de evento privado tira a marcação e o aviso do sino', a
   assert.equal((await tagNotes()).length, 0, 'o aviso do convite sai do sino');
   assert.equal((await w.core.posts.pendingTags(bia)).items.length, 0);
   await rejectsWith(w.core.eventPages.get(bia, post.id), 'NOT_FOUND');
+});
+
+test('depois que o evento acabou: a dona convida quem foi, a pessoa recebe "Você foi?" e marca Eu fui sem ter marcado Eu vou', async () => {
+  const { w, ana, bia, caio, make } = await setup();
+  const post = await make(true, [], true);
+  assert.equal((await w.core.eventPages.get(ana, post.id)).lateJoin, true);
+  w.clock.tick(30 * H);
+  assert.deepEqual((await w.core.posts.inviteToEvent(ana, post.id, [bia])).invited, [bia]);
+  const note = w.notifications.rows.find((n) => n.userId === bia && n.dedupeKey === `post-tag:${post.id}`);
+  assert.equal(note?.url, `/eventos/${post.id}?foi=1`);
+  assert.match(note?.body ?? '', /Você foi\?/);
+  const page = await w.core.eventPages.setAttended(bia, post.id, true);
+  assert.equal(page.going, true);
+  assert.equal(page.myTag, 'ACCEPTED', 'o convite pendente vira aceito');
+  assert.equal((await w.core.eventPages.invites(ana, post.id)).invites.find((i) => i.user.userId === bia)?.status, 'ACCEPTED');
+  assert.deepEqual((await w.core.posts.listByUsername(bia, 'bia', { kind: 'event' })).items.map((p) => p.id), [post.id], 'vai para o perfil');
+  // Quem não foi convidado não abre o evento privado.
+  await rejectsWith(w.core.eventPages.setAttended(caio, post.id, true), 'NOT_FOUND');
+});
+
+test('evento público já acabado: quem recebeu o evento marca Eu fui direto', async () => {
+  const { w, duda, make } = await setup();
+  const post = await make(false, [], true);
+  // Antes de acabar, Eu fui sem Eu vou não vale.
+  await rejectsWith(w.core.eventPages.setAttended(duda, post.id, true), 'CONFLICT');
+  w.clock.tick(30 * H);
+  const page = await w.core.eventPages.setAttended(duda, post.id, true);
+  assert.equal(page.going, true);
+});
+
+test('sem "Entrar depois que acabar" (o padrão): depois do fim não se convida nem se marca Eu fui sem Eu vou; editar liga', async () => {
+  const { w, ana, bia, duda, make } = await setup();
+  const post = await make(false);
+  assert.equal((await w.core.eventPages.get(ana, post.id)).lateJoin, false);
+  w.clock.tick(30 * H);
+  await rejectsWith(w.core.posts.inviteToEvent(ana, post.id, [bia]), 'CONFLICT');
+  await rejectsWith(w.core.eventPages.setAttended(duda, post.id, true), 'CONFLICT');
+  const edited = await w.core.posts.update(ana, post.id, { event: { title: 'Corrida', startsAt: post.event!.startsAt, endsAt: post.event!.endsAt, lateJoin: true } });
+  assert.equal(edited.event?.lateJoin, true);
+  assert.equal((await w.core.eventPages.setAttended(duda, post.id, true)).going, true);
+  assert.deepEqual((await w.core.posts.inviteToEvent(ana, post.id, [bia])).invited, [bia]);
 });

@@ -16,18 +16,18 @@ function remember(key: string, url: string) {
   }
 }
 
-/** Endereço local da foto (baixa uma vez; usa o mesmo guardado das miniaturas). */
-export async function loadAlbumPhoto(albumId: string, photoId: string): Promise<string> {
-  const key = `${albumId}/${photoId}`;
+/** Endereço local da foto (baixa uma vez; usa o mesmo guardado das miniaturas). Com `hd`, a versão grande (tela cheia). */
+export async function loadAlbumPhoto(albumId: string, photoId: string, hd = false): Promise<string> {
+  const key = `${albumId}/${photoId}${hd ? '#hd' : ''}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const made = URL.createObjectURL(await api.albumPhoto(albumId, photoId));
+  const made = URL.createObjectURL(await api.albumPhoto(albumId, photoId, hd));
   remember(key, made);
   return made;
 }
 
-export function cachedAlbumPhoto(albumId: string, photoId: string): string | undefined {
-  return cache.get(`${albumId}/${photoId}`);
+export function cachedAlbumPhoto(albumId: string, photoId: string, hd = false): string | undefined {
+  return cache.get(`${albumId}/${photoId}${hd ? '#hd' : ''}`);
 }
 
 export function useAlbumPhoto(albumId: string, photoId: string | null): { url: string | undefined; failed: boolean } {

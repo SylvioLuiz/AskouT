@@ -1192,6 +1192,8 @@ model Post {
   eventPlaylistUrl String?
   /// Horário máximo para entrar no evento (configuração a mais de quem cria).
   eventEntryUntil  DateTime?
+  /// Depois que o evento acaba ainda dá para entrar: convite de quem organiza ou o botão Eu fui (configuração a mais de quem cria).
+  eventLateJoin    Boolean @default(false)
   /// Evento adiado sem nova data: quando foi marcado. A data antiga fica guardada; marcar uma nova data tira o adiado.
   eventPostponedAt DateTime?
   /// Adiado com nova data: a data de antes (o início antigo). Nulo com `eventPostponedAt`: nova data ainda a definir.
@@ -2212,6 +2214,10 @@ model Album {
   placeName String?
   startedAt DateTime
   createdAt DateTime @default(now())
+  /// Limite de quem vê, escolhido por quem organiza: ANY (sem limite), NO_PUBLIC (nada público), TAGGED_ONLY (só marcados).
+  visibilityLimit String @default("ANY")
+  /// Apagado por quem pode (no NOW, um dos dois; no evento, quem organiza): fotos apagadas e o álbum não volta.
+  deletedAt DateTime?
 
   members AlbumMember[]
   photos  AlbumPhoto[]
@@ -2226,6 +2232,8 @@ model AlbumMember {
   joinedAt     DateTime  @default(now())
   /// Quando o aviso "Ontem em..." saiu para esta pessoa (nunca sai duas vezes).
   summarizedAt DateTime?
+  /// A pessoa tirou o álbum da lista dela (continua no álbum; só some da lista e da Home).
+  hiddenAt     DateTime?
 
   album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -2242,9 +2250,23 @@ model AlbumPhoto {
   data      Bytes
   /// Álbum de evento de local: pública aparece também nas fotos do local. Privada (padrão) fica só para quem foi.
   isPublic  Boolean  @default(false)
+  /// Quem vê: PUBLIC (todos que abrem o evento), TAGGED (só marcados), FRIENDS (quem foi e é amigo de quem postou), GROUP (só o grupo `visibleGroupId`). Quem postou e os marcados sempre veem.
+  visibility     String  @default("FRIENDS")
+  /// Com GROUP: a conversa do grupo do evento que vê a foto.
+  visibleGroupId String? @db.Uuid
   /// Reel: `mime`/`data` guardam a capa (um quadro do vídeo) e o vídeo vertical fica aqui.
   videoMime String?
   videoData Bytes?
+  /// SHA-256 (hex) dos bytes da imagem: a mesma foto não aparece duas vezes no álbum.
+  contentHash String?
+  /// Impressão visual (dHash 16×16) que o app calcula: acha a mesma foto em outra resolução.
+  perceptualHash String?
+  /// Tamanho da maior versão guardada: decide qual cópia repetida tem mais qualidade.
+  width     Int?
+  height    Int?
+  /// Versão em HD (maior lado até 2048 px), quando o app mandou. `mime`/`data` ficam com a versão leve do mosaico.
+  hdMime    String?
+  hdData    Bytes?
   createdAt DateTime @default(now())
 
   album  Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
@@ -2254,6 +2276,7 @@ model AlbumPhoto {
 
   @@index([albumId, createdAt])
   @@index([albumId, isPublic])
+  @@index([albumId, contentHash])
   @@index([authorId])
 }
 
