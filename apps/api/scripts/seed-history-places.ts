@@ -25,9 +25,11 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { PrismaClient, type EventKind } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { GooglePlaceSource } from '../src/infra/google/google-place-source.ts';
 import type { ExternalPlace } from '../src/core/types.ts';
+
+type EventKind = 'DIGITAL' | 'SHOW' | 'CINEMA' | 'THEATER' | 'EXHIBITION' | 'GASTRONOMY' | 'NIGHT' | 'OUTDOOR' | 'SPORT' | 'OTHER';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const MARK = 'seed.historyPlaces';

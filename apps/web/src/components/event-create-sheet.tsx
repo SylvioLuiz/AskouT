@@ -15,7 +15,7 @@ import { CoverCropper } from './avatar-cropper.tsx';
 import { extrasFromDraft } from '../lib/event-extras.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
-import { KINDS } from '../lib/explore.ts';
+import { kindLabel as labelOfKind } from '../lib/event-types.ts';
 import { buildPostBody, eventProblem, POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import type { DraftImage, LinkedEvent, LinkedPlace } from '../lib/post-draft.ts';
 import type { EventKind } from '../lib/types.ts';
@@ -76,7 +76,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
   const captionLength = Array.from(caption).length;
   const missing = [title.trim() ? null : t('nome'), starts ? null : t('data')].filter((m): m is string => m !== null);
   const when = whenLabel(starts, ends, new Date());
-  const kindLabel = KINDS.find((k) => k.id === kind)?.label ?? t('Outros');
+  const kindLabel = labelOfKind(kind);
   const answered = extrasFromDraft(extras, extraOptions.data ?? []).length;
 
   // A foto abre na tela de ajuste (pinça para zoom, arrasta para enquadrar) antes de virar capa.

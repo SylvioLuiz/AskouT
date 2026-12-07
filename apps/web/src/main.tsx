@@ -28,6 +28,8 @@ if (!root) throw new Error('Elemento #root não encontrado');
 // O app é importado só depois do dicionário: vários textos são traduzidos já ao carregar os módulos.
 void loadLocale().then(async () => {
   const { App } = await import('./App.tsx');
+  // Tipos de evento da gestão (nome e ícone de cada evento): pedidos já ao abrir; até chegar, valem os de origem.
+  void import('./lib/use-event-types.ts').then((m) => m.loadEventTypes());
   createRoot(root).render(
     <StrictMode>
       <App />

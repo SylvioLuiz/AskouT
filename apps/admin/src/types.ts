@@ -734,6 +734,20 @@ export interface RetentionReport {
 }
 
 /** Configuração de evento ("Pode fumar?" sim/não, "Estacionamento" texto) que quem cria evento pode responder. */
+export interface EventType {
+  /** Fica gravado nos eventos (SHOW, PARTY...): não muda depois de criado. */
+  id: string;
+  label: string;
+  icon: string;
+  active: boolean;
+}
+
+export interface EventTypeInput {
+  label: string;
+  icon: string;
+  active: boolean;
+}
+
 export interface EventExtra {
   id: string;
   icon: string;

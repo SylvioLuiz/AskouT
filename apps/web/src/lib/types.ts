@@ -806,7 +806,8 @@ export interface Suggestions {
 
 // ---------- Explorar ----------
 
-export type EventKind = 'DIGITAL' | 'SHOW' | 'CINEMA' | 'THEATER' | 'EXHIBITION' | 'GASTRONOMY' | 'NIGHT' | 'OUTDOOR' | 'SPORT' | 'OTHER';
+/** Id do tipo de evento no catálogo da gestão (SHOW, NIGHT, PARTY... ou o id de um tipo cadastrado). Ver lib/event-types.ts. */
+export type EventKind = string;
 
 /** Evento em que você confirmou presença ("Eu vou"), no formato curto da agenda. */
 export interface GoingEvent {

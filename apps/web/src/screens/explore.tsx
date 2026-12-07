@@ -1,3 +1,4 @@
+import { useEventTypes } from '../lib/use-event-types.ts';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { ExploreViews } from '../components/explore-views.tsx';
 import { ExploreSearch } from '../components/explore-search.tsx';
@@ -368,6 +369,7 @@ export function ExploreScreen() {
   const [query, setQuery] = useState(initialQuery.slice(0, 80));
   const [range, setRange] = useState<RangeId>(DEFAULT_RANGE);
   const [kind, setKind] = useState<EventKind | null>(null);
+  useEventTypes();
   const [free, setFree] = useState(false);
   const [hot, setHot] = useState(false);
   const me = useUser();

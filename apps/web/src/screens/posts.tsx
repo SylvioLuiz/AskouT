@@ -14,7 +14,7 @@ import { EventExtrasFields } from '../components/event-extras.tsx';
 import { EventPlaylistRow } from '../components/event-playlist.tsx';
 import { extrasFromDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
-import { KINDS } from '../lib/explore.ts';
+import { kindLabel as labelOfKind } from '../lib/event-types.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { PostCard, PostList } from '../components/post.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
@@ -526,7 +526,7 @@ export function CreatePostScreen() {
     const missing = [eventTitle.trim() ? null : t('nome'), eventStart || eventDateByPoll ? null : t('data')].filter((m): m is string => m !== null);
     const missingText = missing.length > 0 ? t('Falta: {what}', { what: missing.length > 1 ? `${missing.slice(0, -1).join(', ')} ${t('e')} ${missing[missing.length - 1]}` : missing[0]! }) : null;
     const when = eventDateByPoll ? t('Por votação') : whenLabel(eventStart, eventEnd, new Date());
-    const kindLabel = KINDS.find((k) => k.id === eventKind)?.label ?? t('Outros');
+    const kindLabel = labelOfKind(eventKind);
     const adjustTarget = items.find((i) => i.key === coverAdjustKey);
     const coverAdjust = adjustTarget?.kind === 'UPLOAD' && adjustTarget.source ? { key: adjustTarget.key, source: adjustTarget.source } : undefined;
     const linkedPhoto = linked?.photo && !(placePhoto && placePhoto.placeName === linked.name) ? linked.photo : null;

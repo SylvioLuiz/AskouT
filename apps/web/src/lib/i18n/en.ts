@@ -181,6 +181,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Aprovar": "Approve",
   "Aprove ou recuse em Notificações.": "Approve or decline in Notifications.",
   "Ar livre": "Outdoors",
+  "Festa": "Party",
   "Arquivado: só você vê este post.": "Archived: only you can see this post.",
   "Arquivados": "Archived",
   "Arraste a moldura e puxe os cantos para ajustar.": "Drag the frame and pull the corners to adjust.",

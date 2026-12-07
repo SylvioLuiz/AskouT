@@ -6,24 +6,15 @@ import { ActionDialog, Loadable, Modal, PageHead, RecordCount } from '../ui.tsx'
 import { Mono, RecordView, TextArea, TextInput, useRecordEditor } from '../record.tsx';
 import type { RecordSection } from '../record.tsx';
 import type { ActionSpec } from '../ui.tsx';
+import { EVENT_KIND_LABEL, EVENT_KIND_OPTIONS } from '../labels.ts';
 // Os desenhos são os mesmos do app (um arquivo só, para os dois mostrarem igual).
 import { TASTE_ICON_LABELS, TASTE_ICON_PATHS, tasteIconPaths } from '../../../web/src/lib/taste-icons.ts';
 
 const LABEL_MAX = 40;
 const HINT_MAX = 90;
-const KIND_LABELS: Record<string, string> = {
-  SHOW: 'Show',
-  NIGHT: 'Noite / balada',
-  GASTRONOMY: 'Gastronomia',
-  CINEMA: 'Cinema',
-  THEATER: 'Teatro',
-  EXHIBITION: 'Exposição',
-  OUTDOOR: 'Ao ar livre',
-  SPORT: 'Esporte',
-  DIGITAL: 'Online',
-  OTHER: 'Outro',
-};
-const KINDS = Object.keys(KIND_LABELS);
+// Tipos de evento do catálogo (página "Tipos de evento"): listas vivas, atualizadas quando o catálogo chega.
+const KIND_LABELS = EVENT_KIND_LABEL;
+const kindOptions = (): string[] => EVENT_KIND_OPTIONS.map((o) => o.value);
 const ICONS = Object.keys(TASTE_ICON_PATHS);
 
 function TasteIcon({ icon, size = 22 }: { icon: string; size?: number }) {
@@ -50,7 +41,7 @@ function TasteForm({ initial, onClose, onSaved }: { initial: Taste | null; onClo
       ...(d.keywords.trim() === '' ? { keywords: 'Informe ao menos uma palavra' } : {}),
     }),
     save: async (_changes, _note, d) => {
-      const input: TasteInput = { icon: d.icon, label: d.label.trim(), hint: d.hint.trim(), keywords: d.keywords, kinds: KINDS.filter((k) => d.kinds.includes(k)) };
+      const input: TasteInput = { icon: d.icon, label: d.label.trim(), hint: d.hint.trim(), keywords: d.keywords, kinds: Object.keys(KIND_LABELS).filter((k) => d.kinds.includes(k)) };
       if (initial) await api.updateTaste(initial.id, input);
       else await api.createTaste(input);
     },
@@ -99,9 +90,9 @@ function TasteForm({ initial, onClose, onSaved }: { initial: Taste | null; onClo
           value: initial && initial.kinds.length > 0 ? initial.kinds.map((k) => KIND_LABELS[k] ?? k).join(', ') : null,
           input: (
             <span className="record__checks">
-              {KINDS.map((kind) => (
+              {[...new Set([...kindOptions(), ...d.kinds])].map((kind) => (
                 <label key={kind} className="check">
-                  <input type="checkbox" checked={d.kinds.includes(kind)} onChange={() => toggleKind(kind)} /> {KIND_LABELS[kind]}
+                  <input type="checkbox" checked={d.kinds.includes(kind)} onChange={() => toggleKind(kind)} /> {KIND_LABELS[kind] ?? kind}
                 </label>
               ))}
             </span>

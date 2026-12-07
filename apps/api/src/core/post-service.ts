@@ -17,7 +17,8 @@ import { parseReportInput } from './report-input.ts';
 import { contentWatchFor } from './content-watch.ts';
 import { buildEventCards } from './event-card.ts';
 import type { EventCardView } from './event-card.ts';
-import { EVENT_KINDS, POST_REPORT_REASONS, toPublicProfile } from './types.ts';
+import { assertEventKind, isEventKindKey } from './event-types.ts';
+import { POST_REPORT_REASONS, toPublicProfile } from './types.ts';
 import { loadEventExtras, parseEventExtraAnswers } from './event-extras.ts';
 import type { EventExtraAnswer } from './event-extras.ts';
 import { parseEventPlaylistUrl } from './event-playlist.ts';
@@ -265,6 +266,7 @@ export class PostService {
     const placeName = venue ? venue.name : (optionalText(input.placeName, 120, 'placeName', 'Nome do local') ?? placeVenue?.name.slice(0, 120) ?? null);
     const placeAddress = venue ? venue.address : (optionalText(input.placeAddress, 200, 'placeAddress', 'Endereço') ?? placeVenue?.address?.slice(0, 200) ?? null);
     const event = this.parseEvent(input.event, placeName);
+    if (event) await assertEventKind(this.deps, event.kind);
     // Evento no grupo de amigos: só quem está no grupo cria, e nasce privado (dá para abrir ao público depois, editando).
     const community = input.groupId === undefined || input.groupId === null || input.groupId === '' ? undefined : await communityForEvent(this.deps, actorId, input.groupId);
     if (community && (event === null || venue)) throw validationError('Só eventos são criados no grupo', { groupId: 'Crie um evento para o grupo' });
@@ -559,6 +561,7 @@ export class PostService {
     } else {
       // Evento que ainda espera a votação continua sem data se a edição não trouxer uma.
       event = this.parseEvent(input.event, placeName, post.eventStartsAt, post.eventKind, post.eventTitle !== null && post.eventStartsAt === null);
+      if (event) await assertEventKind(this.deps, event.kind, post.eventKind);
     }
     // `event.extras` ausente mantém as respostas; virar post comum apaga.
     const rawExtras = input.event !== undefined && input.event !== null ? (input.event as { extras?: unknown }).extras : undefined;
@@ -1051,8 +1054,8 @@ export class PostService {
     const e = raw as { title?: unknown; startsAt?: unknown; endsAt?: unknown; kind?: unknown; dateByPoll?: unknown };
     let kind: EventKind = keepKind ?? 'OTHER';
     if (e.kind !== undefined && e.kind !== null) {
-      if (typeof e.kind !== 'string' || !(EVENT_KINDS as readonly string[]).includes(e.kind)) throw validationError('Evento inválido', { event: 'Tipo de evento inválido' });
-      kind = e.kind as EventKind;
+      if (!isEventKindKey(e.kind)) throw validationError('Evento inválido', { event: 'Tipo de evento inválido' });
+      kind = e.kind;
     }
     const title = optionalText(e.title, 120, 'event', 'Título do evento');
     if (!title) throw validationError('Evento inválido', { event: 'Dê um nome ao evento' });

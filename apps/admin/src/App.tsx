@@ -13,6 +13,8 @@ import { FeedPage } from './pages/feed.tsx';
 import { HunterPage } from './pages/hunter.tsx';
 import { PaymentsPage } from './pages/payments.tsx';
 import { EventExtrasPage } from './pages/event-extras.tsx';
+import { EventTypesPage } from './pages/event-types.tsx';
+import { useEventKinds } from './event-kinds.ts';
 import { TastesPage } from './pages/tastes.tsx';
 import { WordFilterPage } from './pages/word-filter.tsx';
 import { RetentionPage } from './pages/retention.tsx';
@@ -284,6 +286,8 @@ function Page({ route }: { route: RoutePath }) {
       return <VenuesPage />;
     case '/eventos':
       return <EventsPage />;
+    case '/tipos-evento':
+      return <EventTypesPage />;
     case '/config-eventos':
       return <EventExtrasPage />;
     case '/gostos':
@@ -388,6 +392,8 @@ function SideNav({ route, badge }: { route: RoutePath; badge: (path: RoutePath) 
 }
 
 function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
+  // Nome dos tipos de evento (catálogo da gestão) em todas as telas; redesenha quando a lista chega ou muda.
+  useEventKinds();
   const route = useRoute();
   const [pending, setPending] = useState<{ claims: number; reports: number }>({ claims: 0, reports: 0 });
   const [changingPassword, setChangingPassword] = useState(false);

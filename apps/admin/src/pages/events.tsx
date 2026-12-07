@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { api, appUrl } from '../api.ts';
 import { useAsync, useDebounced } from '../hooks.ts';
-import { EVENT_KIND_LABEL, EVENT_KIND_OPTIONS, FEED_POLICY_LABEL, eventStatus, formatCents, formatDateTime, formatDuration, formatEventWhen } from '../labels.ts';
+import { eventKindOptionsFor } from '../event-kinds.ts';
+import { EVENT_KIND_LABEL, FEED_POLICY_LABEL, eventStatus, formatCents, formatDateTime, formatDuration, formatEventWhen } from '../labels.ts';
 import type { EventDetail, FeedPolicy, PlaceEventRow } from '../types.ts';
 import { ActionDialog, Badge, Loadable, PageHead, Pager, SearchBox, SortTh } from '../ui.tsx';
 import { CheckInput, DateTimeInput, LinkedList, Mono, PersonLink, RecordLink, RecordModal, RecordView, SelectInput, TextArea, TextInput, YesNo, fromLocalInput, toLocalInput, useOpenRecord, useRecordEditor, useReloadOnChange } from '../record.tsx';
@@ -78,7 +79,7 @@ function EventRecord({ e, onClose, reload, onOpenDate }: { e: EventDetail; onClo
       title: 'Cadastro',
       fields: [
         { label: 'Nome', value: <strong>{e.title}</strong>, input: <TextInput editor={editor} k="title" maxLength={120} />, problem: p.title },
-        { label: 'Tipo', value: EVENT_KIND_LABEL[e.kind] ?? e.kind, input: <SelectInput editor={editor} k="kind" options={EVENT_KIND_OPTIONS} />, problem: p.kind },
+        { label: 'Tipo', value: EVENT_KIND_LABEL[e.kind] ?? e.kind, input: <SelectInput editor={editor} k="kind" options={eventKindOptionsFor(e.kind)} />, problem: p.kind },
         { label: 'Descrição', value: e.description ? <span className="pre">{e.description}</span> : null, input: <TextArea editor={editor} k="description" maxLength={2000} rows={4} />, wide: true, problem: p.description },
         { label: 'Hashtags', value: e.tags.length > 0 ? e.tags.map((t) => <Badge key={t}>#{t}</Badge>) : null, input: <TextInput editor={editor} k="tags" placeholder="#samba #rodadesamba" />, hint: 'Separe com espaço ou vírgula.', problem: p.tags, wide: true },
         { label: 'Capa (endereço)', value: e.imageUrl ? <a href={e.imageUrl} target="_blank" rel="noopener noreferrer" className="clip">{e.imageUrl}</a> : null, input: <TextInput editor={editor} k="imageUrl" type="url" placeholder="https://" />, hint: 'Vazio tira a capa.', problem: p.imageUrl, wide: true },

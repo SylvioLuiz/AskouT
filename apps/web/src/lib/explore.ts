@@ -16,18 +16,8 @@ export const RANGES: readonly { id: RangeId; label: string }[] = [
   { id: 'any', label: t('Próximos 30 dias') },
 ];
 
-export const KINDS: readonly { id: EventKind; label: string }[] = [
-  { id: 'DIGITAL', label: t('Digital') },
-  { id: 'SHOW', label: t('Show') },
-  { id: 'CINEMA', label: t('Cinema') },
-  { id: 'THEATER', label: t('Espetáculos') },
-  { id: 'EXHIBITION', label: t('Exposição') },
-  { id: 'GASTRONOMY', label: t('Gastronomia') },
-  { id: 'NIGHT', label: t('Noite') },
-  { id: 'OUTDOOR', label: t('Ar livre') },
-  { id: 'SPORT', label: t('Esporte') },
-  { id: 'OTHER', label: t('Outros') },
-];
+// A lista de tipos vem da gestão: ver event-types.ts. Reexportada aqui para as telas que já importavam daqui.
+export { KINDS, kindLabel } from './event-types.ts';
 
 /** Igual ao da API: quantas pessoas confirmadas para um evento de agora ser "Bombando". */
 export const HOT_MIN_GOING = 5;
@@ -38,10 +28,6 @@ export const RADIUS_DEFAULT_KM = 35;
 
 export function rangeLabel(id: RangeId): string {
   return RANGES.find((r) => r.id === id)?.label ?? 'Hoje';
-}
-
-export function kindLabel(kind: EventKind): string {
-  return KINDS.find((k) => k.id === kind)?.label ?? 'Outros';
 }
 
 /**
