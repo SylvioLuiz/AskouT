@@ -4190,4 +4190,9 @@ export const EN: Readonly<Record<string, string>> = {
   "Hora tirada: o encontro é agora.": "Time removed: the meetup is now.",
   "às {time} · em {left}": "at {time} · in {left}",
   "às {time} · esperando {name}": "at {time} · waiting for {name}",
+  "Você e seus amigos agora": "You and your friends now",
+  "Você no mapa": "You on the map",
+  "Recolher o mapa": "Collapse the map",
+  "Expandir o mapa": "Expand the map",
+  "Quando um amigo ligar o NOW, ele aparece aqui no mapa.": "When a friend turns on NOW, they show up here on the map.",
 };

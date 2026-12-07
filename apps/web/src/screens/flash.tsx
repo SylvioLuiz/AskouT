@@ -164,11 +164,10 @@ function FlashContent() {
   const [confirmOff, setConfirmOff] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>();
   const [started, setStarted] = useState<string | undefined>();
-  const [mapOpen, setMapOpen] = useState(false);
   const [mapFriend, setMapFriend] = useState<string | undefined>();
-  const [callAllOpen, setCallAllOpen] = useState(false);
-  const [callingAll, setCallingAll] = useState(false);
-  const [approxAll, setApproxAll] = useState(false);
+  // Mapa da página: aberto (grande) ou encolhido. Sem escolha da pessoa, abre grande quando há amigo no mapa.
+  const [mapExpanded, setMapExpanded] = useState<boolean | undefined>();
+  const mapRef = useRef<HTMLElement>(null);
   const [inviting, setInviting] = useState(false);
   const [asking, setAsking] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
@@ -190,10 +189,10 @@ function FlashContent() {
   const inviteStackRef = useRef<HTMLDivElement>(null);
   const pendingInvites = (invites.data?.received ?? []).map((i) => i.id).join(',');
   useEffect(() => {
-    if (!pendingInvites || pendingInvites === unfocused || mapOpen) return;
+    if (!pendingInvites || pendingInvites === unfocused) return;
     const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     inviteStackRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
-  }, [pendingInvites, unfocused, mapOpen]);
+  }, [pendingInvites, unfocused]);
 
   // O aviso de "NOW ativado" some sozinho depois de 3 segundos.
   useEffect(() => {
@@ -507,11 +506,10 @@ function FlashContent() {
   const matches = invites.data?.matches ?? [];
   const friends = available.data ?? [];
   const empty = available.data !== undefined && friends.length === 0;
-  const eligible = friends.filter((f) => f.invite === null);
   const friendById = new Map(friends.map((f) => [f.profile.userId, f] as const));
   const focusKey = received.map((i) => i.id).join(',');
   // Com o mapa aberto, o convite aparece dentro da janela do mapa (o foco da tela ficaria por baixo dela).
-  const focusing = received.length > 0 && unfocused !== focusKey && !mapOpen;
+  const focusing = received.length > 0 && unfocused !== focusKey;
 
   // Distância exata só de quem aceitou o convite e já enviou a posição.
   const exactById = new Map<string, { lat: number; lng: number; km: string }>();
@@ -521,21 +519,6 @@ function FlashContent() {
   }
   const distanceOf = (f: AvailableFriend) => exactById.get(f.profile.userId)?.km || (f.approx ? formatApprox(f.approx, true) : '');
 
-  async function callAll() {
-    setCallingAll(true);
-    setFeedback(undefined);
-    const results = await Promise.allSettled(eligible.map((f) => api.flashInvite(f.profile.userId, approxAll, recentNowFix())));
-    const sent = results.filter((r) => r.status === 'fulfilled').length;
-    const failed = results.length - sent;
-    setCallingAll(false);
-    setCallAllOpen(false);
-    setFeedback(
-      failed === 0
-        ? { tone: 'ok', text: sent === 1 ? t('Convite enviado. Vale por 15 minutos.') : t('{sent} convites enviados. Valem por 15 minutos.', { sent }) }
-        : { tone: 'error', text: t('{sent} de {length} convites enviados. Os outros não puderam ser enviados agora.', { sent, length: results.length }) },
-    );
-    reloadAll();
-  }
 
   // A linha embaixo do título diz o próximo passo, conforme o que está acontecendo.
   const nextStep =
@@ -701,6 +684,20 @@ function FlashContent() {
       {share.state.phase === 'error' ? <p className="muted nowcard__hint">{share.state.message}</p> : null}
       {confirmOff ? <Confirm question={(invites.data?.matches.length ?? 0) > 0 ? t('Parar o NOW? Convites sem resposta serão cancelados. Seus encontros em andamento continuam, com a localização, até acabarem.') : t('Parar o NOW? Convites abertos serão cancelados.')} confirmLabel={t('Parar')} onConfirm={turnOff} onCancel={() => setConfirmOff(false)} busy={busy} danger /> : null}
 
+      <NowPageMap
+        sectionRef={mapRef}
+        friends={friends}
+        me={share.mine}
+        exactById={exactById}
+        selected={mapFriend}
+        onSelect={setMapFriend}
+        expanded={mapExpanded}
+        onExpanded={setMapExpanded}
+        distanceOf={distanceOf}
+        onChanged={reloadAll}
+        onFeedback={setFeedback}
+      />
+
       <section className="nowfree" aria-labelledby="livres-titulo">
         <div className="nowfree__row">
           <h2 id="livres-titulo" className="nowfree__title">
@@ -735,7 +732,9 @@ function FlashContent() {
                       className="nowfriend"
                       onClick={() => {
                         setMapFriend(f.profile.userId);
-                        setMapOpen(true);
+                        setMapExpanded(true);
+                        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                        mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
                       }}
                     >
                       <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
@@ -748,16 +747,6 @@ function FlashContent() {
                 );
               })}
             </ul>
-            <div className="nowfree__actions">
-              <button type="button" className="nowbtn nowbtn--ghost" onClick={() => setMapOpen(true)}>
-                <MapIcon />
-                {t('Ver no mapa')}
-              </button>
-              <button type="button" className="nowbtn nowbtn--ghost" disabled={eligible.length === 0} onClick={() => setCallAllOpen(true)}>
-                <UsersIcon />
-                {t('Convidar todos')}
-              </button>
-            </div>
           </>
         ) : empty ? (
           <div className="nowempty">
@@ -779,44 +768,6 @@ function FlashContent() {
       {inviting ? <InviteSheet onClose={() => setInviting(false)} /> : null}
       {howSheet}
       {askSheet}
-      {mapOpen ? (
-        <FriendsMapSheet
-          invites={received.map((invite) => (
-            <InviteFocusCard key={invite.id} invite={invite} friend={friendById.get(invite.other.userId)} onDone={reloadAll} />
-          ))}
-          friends={friends}
-          me={share.mine}
-          exactById={exactById}
-          selected={mapFriend}
-          onSelect={setMapFriend}
-          distanceOf={distanceOf}
-          onChanged={reloadAll}
-          onFeedback={setFeedback}
-          onClose={() => {
-            setMapOpen(false);
-            setMapFriend(undefined);
-          }}
-        />
-      ) : null}
-      {callAllOpen ? (
-        <Sheet title={t('Convidar todos')} onClose={() => (callingAll ? undefined : setCallAllOpen(false))}>
-          <p>
-            {eligible.length === 1 ? t('Enviar convite para 1 amigo que está livre agora? Cada convite vale por 15 minutos. Quem já foi convidado não recebe de novo.') : t('Enviar convite para {count} amigos que estão livres agora? Cada convite vale por 15 minutos. Quem já foi convidado não recebe de novo.', { count: eligible.length })}
-          </p>
-          <ul className="flashcall">
-            {eligible.map((f) => (
-              <li key={f.profile.userId}>{f.profile.username}</li>
-            ))}
-          </ul>
-          <PrecisionPicker approx={approxAll} onChange={setApproxAll} text={t('Quem aceitar vai ver sua localização enquanto o encontro durar.')} />
-          <Button full loading={callingAll} onClick={() => callAll()}>
-            {t('Enviar convites')}
-          </Button>
-          <Button full variant="quiet" disabled={callingAll} onClick={() => setCallAllOpen(false)}>
-            {t('Cancelar')}
-          </Button>
-        </Sheet>
-      ) : null}
     </div>
   );
 }
@@ -960,30 +911,35 @@ function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f
   );
 }
 
-/** Mapa que sobe de baixo: fotos dos amigos livres (exatas para quem aceitou, aproximadas para os outros). */
-function FriendsMapSheet({
+/**
+ * Mapa na própria página do NOW: você e os amigos livres (exatos para quem aceitou, aproximados para os outros).
+ * Só com você no mapa, ele começa encolhido; o botão do canto abre e fecha. Tocar num amigo mostra o cartão dele
+ * embaixo do mapa. Sem localização ligada e sem amigo no mapa, não aparece.
+ */
+function NowPageMap({
+  sectionRef,
   friends,
   me,
   exactById,
   selected,
   onSelect,
+  expanded,
+  onExpanded,
   distanceOf,
   onChanged,
   onFeedback,
-  onClose,
-  invites,
 }: {
-  /** Convites recebidos enquanto o mapa está aberto: ficam no topo da janela, para responder sem fechar o mapa. */
-  invites?: ReactNode[];
+  sectionRef: React.RefObject<HTMLElement | null>;
   friends: readonly AvailableFriend[];
   me: { lat: number; lng: number } | undefined;
   exactById: Map<string, { lat: number; lng: number }>;
   selected: string | undefined;
   onSelect: (id: string | undefined) => void;
+  expanded: boolean | undefined;
+  onExpanded: (open: boolean) => void;
   distanceOf: (f: AvailableFriend) => string;
   onChanged: () => void;
   onFeedback: (f: Feedback) => void;
-  onClose: () => void;
 }) {
   const [mapFailed, setMapFailed] = useState(false);
   const pins: NowPin[] = [];
@@ -995,33 +951,58 @@ function FriendsMapSheet({
     const distance = distanceOf(f);
     pins.push({ id: f.profile.userId, lat: at.lat, lng: at.lng, name: f.profile.username, photo, initials: initials(f.profile.username), exact: exact !== undefined, label: exact ? f.profile.username : `${f.profile.username}${distance ? ` · ${distance}` : ''}` });
   }
+  if (mapFailed || (!me && pins.length === 0)) return null;
+  const open = expanded ?? pins.length > 0;
   const chosen = friends.find((f) => f.profile.userId === selected);
   const hidden = friends.length - pins.length;
   return (
-    <Sheet title={t('Amigos livres no mapa')} onClose={onClose}>
-      {invites && invites.length > 0 ? <div className="nowmap__invites">{invites}</div> : null}
-      <div className="nowmapwrap">
-        {!mapFailed && (pins.length > 0 || me) ? (
-          <Suspense fallback={<div className="matchmap matchmap--loading"><RingLoader size={72} label={t('Carregando o mapa')} /></div>}>
-            <NowMap me={me} pins={pins} selected={selected} onSelect={onSelect} onFail={() => setMapFailed(true)} />
-          </Suspense>
-        ) : (
-          <p className="muted">{mapFailed ? t('Não foi possível carregar o mapa agora.') : t('Ninguém ligou o NOW com localização por enquanto.')}</p>
-        )}
-        {chosen ? <MapFriendCard key={chosen.profile.userId} friend={chosen} exact={exactById.has(chosen.profile.userId)} distance={distanceOf(chosen)} onChanged={onChanged} onFeedback={onFeedback} onClose={() => onSelect(undefined)} /> : null}
+    <section ref={sectionRef} className="nowinline" aria-labelledby="nowinline-titulo">
+      <h2 id="nowinline-titulo" className="nowinline__title">
+        {pins.length > 0 ? t('Você e seus amigos agora') : t('Você no mapa')}
+      </h2>
+      <div className={`nowinline__box${open ? ' nowinline__box--open' : ''}`}>
+        <Suspense fallback={<div className="matchmap matchmap--loading"><RingLoader size={56} label={t('Carregando o mapa')} /></div>}>
+          <NowMap me={me} pins={pins} selected={selected} onSelect={onSelect} onFail={() => setMapFailed(true)} />
+        </Suspense>
+        <button type="button" className="nowinline__toggle" aria-expanded={open} aria-label={open ? t('Recolher o mapa') : t('Expandir o mapa')} onClick={() => onExpanded(!open)}>
+          {open ? <CollapseIcon /> : <ExpandIcon />}
+        </button>
       </div>
-      <p className="nowmap__legend">
-        <span>
-          <i className="nowmap__dot nowmap__dot--exact" aria-hidden="true" />
-          {t('Exata: aceitou sair com você')}
-        </span>
-        <span>
-          <i className="nowmap__dot nowmap__dot--approx" aria-hidden="true" />
-          {t('Aproximada: região de uns 3 km')}
-        </span>
-      </p>
-      {hidden > 0 ? <p className="muted">{hidden === 1 ? t('1 amigo ligou sem localização e não aparece no mapa.') : t('{count} amigos ligaram sem localização e não aparecem no mapa.', { count: hidden })}</p> : null}
-    </Sheet>
+      {chosen ? <MapFriendCard key={chosen.profile.userId} friend={chosen} exact={exactById.has(chosen.profile.userId)} distance={distanceOf(chosen)} onChanged={onChanged} onFeedback={onFeedback} onClose={() => onSelect(undefined)} /> : null}
+      {pins.length > 0 ? (
+        <p className="nowmap__legend">
+          <span>
+            <i className="nowmap__dot nowmap__dot--exact" aria-hidden="true" />
+            {t('Exata: aceitou sair com você')}
+          </span>
+          <span>
+            <i className="nowmap__dot nowmap__dot--approx" aria-hidden="true" />
+            {t('Aproximada: região de uns 3 km')}
+          </span>
+        </p>
+      ) : open ? (
+        <p className="muted nowinline__hint">{t('Quando um amigo ligar o NOW, ele aparece aqui no mapa.')}</p>
+      ) : null}
+      {hidden > 0 ? <p className="muted nowinline__hint">{hidden === 1 ? t('1 amigo ligou sem localização e não aparece no mapa.') : t('{count} amigos ligaram sem localização e não aparecem no mapa.', { count: hidden })}</p> : null}
+    </section>
+  );
+}
+
+/** Abrir em tamanho grande (quatro cantos para fora). */
+function ExpandIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </svg>
+  );
+}
+
+/** Recolher (quatro cantos para dentro). */
+function CollapseIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+    </svg>
   );
 }
 
