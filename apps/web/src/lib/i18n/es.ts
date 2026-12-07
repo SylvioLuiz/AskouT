@@ -4225,7 +4225,7 @@ export const ES: Readonly<Record<string, string>> = {
   "{n} fotos adicionadas ao álbum": "{n} fotos añadidas al álbum",
   "Baixar fotos": "Descargar fotos",
   "Todas ({n})": "Todas ({n})",
-  "Só as que não fui eu que subi ({n})": "Solo las que no subí yo ({n})",
+  "Só as fotos dos outros ({n})": "Solo las fotos de los demás ({n})",
   "Escolher fotos para baixar": "Elegir fotos para descargar",
   "Toque nas fotos": "Toca las fotos",
   "Compartilhar evento": "Compartir evento",
