@@ -4291,4 +4291,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Você organiza: nenhuma foto fica mais aberta que isso.": "Tú organizas: ninguna foto queda más abierta que esto.",
   "A escolha de cada foto fica guardada: se você afrouxar o limite, ela volta a valer.": "La elección de cada foto se guarda: si aflojas el límite, vuelve a valer.",
   "limite do evento": "límite del evento",
+  "{n} notificações": "{n} notificaciones",
+  "{n} notificações parecidas. Toque em uma para abrir.": "{n} notificaciones parecidas. Toca una para abrirla.",
+  "Marcar todas como vistas": "Marcar todas como vistas",
 };

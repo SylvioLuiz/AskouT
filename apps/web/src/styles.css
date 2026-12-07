@@ -8700,3 +8700,13 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .albumvis__item { justify-content: flex-start; }
 .albumvis__text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
 .albumvis__hint { font-size: 0.875rem; }
+/* Avisos agrupados: duas fotos sobrepostas, hora em cima da quantidade, e a lista do grupo numa folha. */
+.newsmedia--pair .newsmedia__back { position: absolute; top: 0; right: 0; z-index: 0; display: block; width: 32px; height: 32px; }
+.newsmedia--pair .newsmedia__front { position: absolute; left: 0; bottom: 0; z-index: 1; display: block; width: 32px; height: 32px; border-radius: 50%; box-shadow: 0 0 0 2px var(--bg); }
+.newsmedia--pair .newsmedia__badge { z-index: 2; }
+.newsmedia--pair .avatar { display: grid; }
+.newsrow__side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.newsrow__side .newsrow__time { margin-top: 0; }
+.newsrow__count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--brand-soft); color: var(--brand-text); font-size: 0.75rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.newslist--sheet { margin: 0 0 16px; }
+.newslist--sheet li:last-child .newsrow { border-bottom: 0; }
