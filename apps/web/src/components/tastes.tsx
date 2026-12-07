@@ -58,3 +58,44 @@ export function toggleTaste(current: ReadonlySet<string>, ids: string | readonly
   else for (const id of list) next.add(id);
   return next;
 }
+
+/** Lista com check de cada tipo (um por linha, sem juntar nenhum). Usada em Editar perfil › Personalizar o seu gosto. */
+export function TasteChecklist({ chosen, onToggle, disabled }: { chosen: ReadonlySet<ThemeId>; onToggle: (id: ThemeId) => void; disabled?: boolean }) {
+  const themes = useThemes();
+  return (
+    <ul className="checklist">
+      {tastePicks(themes, chosen, false).map((pick) => {
+        const id = pick.ids[0]!;
+        return (
+          <li key={pick.key}>
+            <label className="checklist__row">
+              <input type="checkbox" checked={chosen.has(id)} disabled={disabled} onChange={() => onToggle(id)} />
+              <span className="checklist__text">
+                <strong>{pick.label}</strong>
+                <small>{pick.hint}</small>
+              </span>
+            </label>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Lista com check dos estilos musicais. */
+export function GenreChecklist({ chosen, onToggle, disabled }: { chosen: ReadonlySet<string>; onToggle: (id: string) => void; disabled?: boolean }) {
+  return (
+    <ul className="checklist">
+      {MUSIC_GENRES.map((genre) => (
+        <li key={genre.id}>
+          <label className="checklist__row">
+            <input type="checkbox" checked={chosen.has(genre.id)} disabled={disabled} onChange={() => onToggle(genre.id)} />
+            <span className="checklist__text">
+              <strong>{t(genre.label)}</strong>
+            </span>
+          </label>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -137,6 +137,14 @@ test('GiphyGifSource: chave só no servidor, filtra hosts, pagina e nunca lança
   assert.deepEqual(await bad.search('x', { limit: 5, offset: 0, lang: 'pt' }), { items: [], nextOffset: null });
 });
 
+test('GiphyGifSource: usa o WebP animado (mais leve) quando a Giphy manda, e o GIF se o WebP vier de host estranho', async () => {
+  const make = (webp: string) => new GiphyGifSource({ apiKey: 'k', fetchFn: (async () => ({ ok: true, json: async () => ({ data: [{ id: 'abc123XYZ', title: 'x', images: { fixed_width: { url: 'https://media1.giphy.com/media/abc123XYZ/200w.gif', webp, width: '200', height: '120' } } }], pagination: { total_count: 1 } }) })) as unknown as typeof fetch });
+  const ok = await make('https://media1.giphy.com/media/abc123XYZ/200w.webp').trending({ limit: 5, offset: 0, lang: 'pt' });
+  assert.equal(ok.items[0]!.url, 'https://media1.giphy.com/media/abc123XYZ/200w.webp');
+  const odd = await make('https://evil.com/200w.webp').trending({ limit: 5, offset: 0, lang: 'pt' });
+  assert.equal(odd.items[0]!.url, 'https://media1.giphy.com/media/abc123XYZ/200w.gif');
+});
+
 test('chat: GIF vira mensagem, aparece na lista, não mistura com texto e entra na denúncia', async () => {
   const w = makeWorld({ gifs: new FakeGifSource() });
   const u = await w.signUpMany('ana', 'bia');

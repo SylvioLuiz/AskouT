@@ -160,6 +160,23 @@ export function mergeMessages(...lists: readonly (readonly ChatMessage[])[]): Ch
   return [...byId.values()].sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : a.id < b.id ? -1 : 1));
 }
 
+/**
+ * Como `mergeMessages`, mas devolve a MESMA lista (e os mesmos objetos) quando nada mudou: a conversa atualiza sozinha a cada
+ * poucos segundos e não deve redesenhar todas as bolhas à toa.
+ */
+export function mergeStableMessages(current: readonly ChatMessage[], incoming: readonly ChatMessage[]): ChatMessage[] {
+  const merged = mergeMessages(current, incoming);
+  const before = new Map(current.map((m) => [m.id, m]));
+  let same = merged.length === current.length;
+  const stable = merged.map((m, i) => {
+    const old = before.get(m.id);
+    const equal = old !== undefined && (old === m || JSON.stringify(old) === JSON.stringify(m));
+    if (!equal || current[i] !== old) same = false;
+    return equal ? old : m;
+  });
+  return same ? (current as ChatMessage[]) : stable;
+}
+
 /** Resumo para a lista de conversas. */
 export function previewOf(m: ChatMessage | null): string {
   if (!m) return t('Nenhuma mensagem ainda');

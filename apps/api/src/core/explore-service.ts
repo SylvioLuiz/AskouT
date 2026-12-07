@@ -55,6 +55,8 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
 }
 const EVENT_LIMIT = 40;
 const VENUE_LIMIT = 15;
+/** Locais trazidos pelo tipo cadastrado na busca por texto ("balada"): os mais perto primeiro. */
+const CATEGORY_VENUE_LIMIT = 80;
 const MAP_PLACE_LIMIT = 40;
 const TAG_LIMIT = 10;
 const PEOPLE_LIMIT = 10;
@@ -509,7 +511,7 @@ export class ExploreService {
   private async venuesOfTypedCategory(text: string, center: { lat: number; lng: number } | undefined, radiusM: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]> {
     if (text.length < 3) return [];
     const [catalog, rows] = await Promise.all([loadTastes(this.deps), this.deps.places.countVenuesByCategory()]);
-    return this.deps.places.listVenuesByCategories(categoriesForText(catalog, rows, text), center, radiusM, VENUE_LIMIT);
+    return this.deps.places.listVenuesByCategories(categoriesForText(catalog, rows, text), center, radiusM, CATEGORY_VENUE_LIMIT);
   }
 
   /**

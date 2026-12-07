@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EndGlow } from '../components/end-glow.tsx';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
@@ -41,7 +41,7 @@ import { useAsync, useLiveRefresh, usePolling, useTitle } from '../hooks.ts';
 import { PullRefresh } from '../components/pull-refresh.tsx';
 import { useWideDesktop } from '../lib/use-desktop.ts';
 import type { ConversationTab } from '../lib/chat.ts';
-import { allDeletable, announceChatsChanged, breakLabel, copyText, dayPillLabel, firstUnreadId, filterConversations, formatClock, inConversationTab, unreadInTab, groupAlbums, isDoubleTap, LONG_PRESS_MS, listTimeLabel, mergeMessages, previewOf, replyPreview, runPositions, seenLabel, timeBreak } from '../lib/chat.ts';
+import { allDeletable, announceChatsChanged, breakLabel, copyText, dayPillLabel, firstUnreadId, filterConversations, formatClock, inConversationTab, unreadInTab, groupAlbums, isDoubleTap, LONG_PRESS_MS, listTimeLabel, mergeMessages, mergeStableMessages, previewOf, replyPreview, runPositions, seenLabel, timeBreak } from '../lib/chat.ts';
 import type { RunPosition } from '../lib/chat.ts';
 import { CHAT_VIDEO_MAX_BYTES, mediaKind, mediaProblem, prepareImage, typingLabel } from '../lib/chat-media.ts';
 import { prepareVideoUpload, withMediaType } from '../lib/media-file.ts';
@@ -539,6 +539,17 @@ function ChatSkeleton() {
 }
 
 const POLL_MS = 5_000;
+
+/**
+ * Pedaço da tela que só redesenha quando um dos `deps` muda. A lista de mensagens fica dentro dele: digitar no campo
+ * (uma renderização por letra) não redesenha mais todas as bolhas, o que deixava o chat lento em conversa longa.
+ */
+const Frozen = memo(
+  function Frozen({ render }: { render: () => ReactNode; deps: readonly unknown[] }) {
+    return <>{render()}</>;
+  },
+  (a, b) => a.deps.length === b.deps.length && a.deps.every((d, i) => Object.is(d, b.deps[i])),
+);
 /** Quantas fotos ou vídeos dá para mandar de uma vez. */
 const STAGED_MAX = 10;
 
@@ -603,6 +614,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   usePolling(flash.reload, 10_000);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [older, setOlder] = useState<{ hasMore: boolean; loading: boolean }>({ hasMore: false, loading: false });
   const [draft, setDraft] = useState(() => readDraft(conversationId));
   const [sending, setSending] = useState(false);
@@ -813,8 +826,12 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
 
   useEffect(() => {
     if (!view.data) return;
-    announceChatsChanged(); // abrir a conversa marca como lida
-    setMessages((current) => mergeMessages(current, view.data!.messages));
+    // A atualização a cada poucos segundos só redesenha a conversa quando algo mudou de fato.
+    // Compara com a lista atual aqui fora: dentro do setMessages o React pode rodar a função só depois, e o aviso se perdia.
+    const current = messagesRef.current;
+    const merged = mergeStableMessages(current, view.data.messages);
+    if (merged !== current) setMessages(merged);
+    if (merged !== current || !loadedFirst.current) announceChatsChanged(); // abrir a conversa marca como lida
     if (!loadedFirst.current) {
       loadedFirst.current = true;
       setOlder((o) => ({ ...o, hasMore: view.data!.hasMore }));
@@ -846,9 +863,18 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
       setGlow((n) => n + 1);
     };
     let pillTimer: number | undefined;
+    let pillFrame = 0;
+    // Medir as bolhas a cada evento de rolagem travava a rolagem no celular: mede no máximo uma vez por quadro.
     const showPill = () => {
-      // Dia da primeira mensagem visível logo abaixo do topo fixo da conversa.
-      const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--chat-top')) || 72;
+      if (pillFrame) return;
+      pillFrame = requestAnimationFrame(() => {
+        pillFrame = 0;
+        measurePill();
+      });
+    };
+    const measurePill = () => {
+      // Dia da primeira mensagem visível logo abaixo do topo fixo da conversa (--chat-top fica no .chat, não no <html>).
+      const top = parseFloat(getComputedStyle(chatRef.current ?? document.documentElement).getPropertyValue('--chat-top')) || 72;
       const items = document.querySelectorAll<HTMLElement>('.chat__item[data-at]');
       let at: string | undefined;
       for (const item of items) {
@@ -895,6 +921,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
       window.clearTimeout(pillTimer);
+      cancelAnimationFrame(pillFrame);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
@@ -966,25 +993,60 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     const vv = window.visualViewport;
     if (!root || !vv) return;
     let frame = 0;
+    let wasOpen = false;
+    let fullHeight = vv.height;
+    let wantEnd = false;
+    const timers: number[] = [];
+    // Estava no fim da conversa quando tocou no campo: ao abrir o teclado, continua no fim (o teclado cobriria as últimas).
+    const onFocusIn = (e: FocusEvent) => {
+      if (e.target instanceof HTMLTextAreaElement) wantEnd = stickToEnd.current;
+    };
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const top = Math.max(0, vv.offsetTop);
         // No Android (tela de ponta a ponta), a parte visível fica uns pixels menor que a janela mesmo sem teclado (barra de
         // navegação): isso não é teclado. Tratado como teclado, a caixa subia e as mensagens apareciam embaixo dela.
         const gap = window.innerHeight - vv.height - vv.offsetTop;
         const kb = gap > 120 ? gap : 0;
+        // Sem teclado o topo nunca sai do lugar (rolar ou puxar a tela mexia o topo uns pixels); só acompanha com teclado aberto.
+        const top = kb > 0 ? Math.max(0, vv.offsetTop) : 0;
         root.style.setProperty('--chat-vv-top', `${Math.round(top)}px`);
         root.style.setProperty('--chat-kb', `${Math.round(kb)}px`);
+        // iPhone: o teclado vira `kb`. Android: a janela encolhe junto (a parte visível diminui, `kb` fica 0).
+        if (kb === 0 && vv.height > fullHeight) fullHeight = vv.height;
+        const isOpen = kb > 0 || vv.height < fullHeight - 120;
+        if (isOpen && !wasOpen && wantEnd) {
+          stickToEnd.current = true;
+          scrollToEnd();
+          // O teclado sobe animando: reafirma o fim até a animação acabar.
+          for (const ms of [80, 200, 400]) timers.push(window.setTimeout(() => stickToEnd.current && scrollToEnd(), ms));
+        }
+        if (isOpen) wantEnd = false;
+        wasOpen = isOpen;
       });
+    };
+    // O teclado fecha com animação e nem sempre avisa no fim: mede de novo um pouco depois de qualquer campo ganhar ou perder o foco.
+    // Ex.: depois de buscar um GIF, o último aviso ainda trazia o deslocamento antigo e o topo (nome) ficava fora da tela.
+    let settleTimers: number[] = [];
+    const settle = () => {
+      settleTimers.forEach((id) => window.clearTimeout(id));
+      settleTimers = [120, 400, 800].map((ms) => window.setTimeout(update, ms));
     };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    root.addEventListener('focusin', onFocusIn);
+    window.addEventListener('focusin', settle);
+    window.addEventListener('focusout', settle);
     update();
     return () => {
       cancelAnimationFrame(frame);
+      timers.forEach((id) => window.clearTimeout(id));
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
+      settleTimers.forEach((id) => window.clearTimeout(id));
+      root.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('focusin', settle);
+      window.removeEventListener('focusout', settle);
     };
   }, [hasThread]);
 
@@ -1508,7 +1570,10 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           </div>
         ) : null}
         {messages.length === 0 ? <p className="muted chat__empty">{data.other ? t('Nenhuma mensagem ainda. Diga oi para {name}.', { name: data.other.displayName }) : t('Nenhuma mensagem ainda. Diga oi para o grupo.')}</p> : null}
-        {(() => {
+        <Frozen
+          // Tudo o que as bolhas usam. O texto do campo, o GIF/fotos na fila e o envio ficam de fora de propósito.
+          deps={[messages, pendingDelete, selected, flashId, burst, unreadFrom, data, match, me, older, conversationId]}
+          render={() => {
           let prev: ChatMessage | undefined;
           const unreadLine = (group: readonly ChatMessage[]) =>
             unreadFrom && group.some((m) => m.id === unreadFrom) ? (
@@ -1553,7 +1618,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
               </div>
             );
           });
-        })()}
+          }}
+        />
         {seen ? <p className="chat__seen">{seen}</p> : null}
         {data.typing.length > 0 ? (
           <div className="msg msg--typing" role="status">
@@ -1743,11 +1809,13 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                     onChange={(e) => {
                       setDraft(e.target.value);
                       noteTyping(e.target.value);
-                      setCaret(e.target.selectionStart);
-                      setMentionIndex(0);
+                      if (isGroup) {
+                        setCaret(e.target.selectionStart);
+                        setMentionIndex(0);
+                      }
                     }}
-                    onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-                    onFocus={(e) => setCaret(e.currentTarget.selectionStart)}
+                    onSelect={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
+                    onFocus={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
                     onBlur={() => setCaret(null)}
                     onKeyDown={(e) => {
                       // Lista de @menção aberta: setas escolhem, Enter/Tab marca a pessoa, Esc fecha.
@@ -1790,6 +1858,16 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                         // Tocar em enviar não tira o foco do campo: o teclado não fecha (o botão some logo depois, e o foco iria junto).
                         onPointerDown={(e) => {
                           if (document.activeElement === inputRef.current) e.preventDefault();
+                        }}
+                        onMouseDown={(e) => {
+                          if (document.activeElement === inputRef.current) e.preventDefault();
+                        }}
+                        // iPhone: o toque tira o foco do campo antes do clique, o teclado fecha, a tela se mexe e o clique se perde.
+                        // Com o campo em foco, envia já no fim do toque e segura o clique que viria depois.
+                        onTouchEnd={(e) => {
+                          if (document.activeElement !== inputRef.current) return;
+                          e.preventDefault();
+                          void send(e as unknown as FormEvent);
                         }}
                       >
                         <ArrowUpIcon />

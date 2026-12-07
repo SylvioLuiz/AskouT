@@ -18,7 +18,7 @@ import { applyTheme, readTheme, saveTheme, syncWidgetTheme, THEME_LABELS } from 
 import { MUSIC_GENRES, saveThemes, themeLabel, THEMES, userThemes } from '../lib/themes.ts';
 import { useThemes } from '../lib/use-themes.ts';
 import type { ThemeId } from '../lib/themes.ts';
-import { GenrePicker, TastePicker, toggleTaste } from '../components/tastes.tsx';
+import { GenreChecklist, GenrePicker, TasteChecklist, TastePicker, toggleTaste } from '../components/tastes.tsx';
 import type { ThemeChoice } from '../lib/theme.ts';
 import { BIO_MAX, bioProblem, compact, displayNameProblem } from '../lib/validation.ts';
 import { InviteSheet } from '../components/invite.tsx';
@@ -221,8 +221,68 @@ export function EditProfileScreen() {
             hint={age.declared ? t('Ela não aparece para ninguém. Serve para confirmar que você tem 18 anos ou mais.') : t('Você ainda não informou. Precisamos dela para confirmar que você tem 18 anos ou mais.')}
           />
         )}
+        <Link to="/perfil/editar/gostos" className="menulist__item editlink">
+          <span className="menulist__lead" aria-hidden="true">
+            <HeartIcon />
+          </span>
+          <span className="menulist__label">{t('Personalizar o seu gosto')}</span>
+          <ChevronRightIcon />
+        </Link>
         {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
       </form>
+    </>
+  );
+}
+
+/**
+ * Editar perfil › Personalizar o seu gosto, em duas telas: primeiro a lista de tipos (um check por tipo, sem juntar) e,
+ * depois de escolher, a lista de estilos musicais. Só grava na conta ao salvar a segunda.
+ */
+export function EditTastesScreen() {
+  useTitle(t('Personalizar o seu gosto'));
+  const user = useUser();
+  const { setSessionUser } = useAuthContext();
+  useThemes();
+  const [step, setStep] = useState<0 | 1>(0);
+  const [chosen, setChosen] = useState<ReadonlySet<ThemeId>>(() => new Set(userThemes(safeLocalStorage(), user)));
+  const [genres, setGenres] = useState<ReadonlySet<string>>(() => new Set(user.musicGenres ?? []));
+  const [message, setMessage] = useState<Message>();
+  const [saving, setSaving] = useState(false);
+  async function save() {
+    setSaving(true);
+    setMessage(undefined);
+    try {
+      const saved = await api.setTastes(THEMES.map((x) => x.id).filter((x) => chosen.has(x)), MUSIC_GENRES.map((g) => g.id).filter((x) => genres.has(x)));
+      saveThemes(safeLocalStorage(), user.id, saved.tastes as ThemeId[]);
+      setSessionUser({ ...user, tastes: saved.tastes, musicGenres: saved.musicGenres ?? [] });
+      navigate('/perfil/editar');
+    } catch (failure) {
+      setMessage({ tone: 'error', text: toApiError(failure).message });
+      setSaving(false);
+    }
+  }
+  return (
+    <>
+      <PageHead title={t('Personalizar o seu gosto')} back="/perfil/editar" />
+      {step === 0 ? (
+        <>
+          <p className="setting__help">{t('Marque os tipos de rolê que você curte. O Explorar já abre filtrado por eles. Sem nenhum marcado, mostramos tudo.')}</p>
+          <TasteChecklist chosen={chosen} onToggle={(id) => setChosen((cur) => toggleTaste(cur, id) as Set<ThemeId>)} />
+          <div className="checklist__actions">
+            <Button onClick={() => setStep(1)}>{t('Continuar')}</Button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="setting__help">{t('Agora o estilo musical que você curte.')}</p>
+          <GenreChecklist chosen={genres} onToggle={(id) => setGenres((cur) => toggleTaste(cur, id))} disabled={saving} />
+          {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
+          <div className="checklist__actions">
+            <Button variant="secondary" onClick={() => setStep(0)} disabled={saving}>{t('Voltar')}</Button>
+            <Button onClick={() => void save()} disabled={saving}>{saving ? t('Salvando…') : t('Salvar')}</Button>
+          </div>
+        </>
+      )}
     </>
   );
 }

@@ -14,6 +14,8 @@ export interface GiphyOptions {
 
 interface GiphyImage {
   url?: unknown;
+  /** Versão WebP animada do mesmo GIF: bem menor, então carrega bem mais rápido no celular. */
+  webp?: unknown;
   width?: unknown;
   height?: unknown;
 }
@@ -71,14 +73,25 @@ export class GiphyGifSource implements GifSource {
     }
   }
 
+  private static mediaUrl(raw: unknown): URL | undefined {
+    if (typeof raw !== 'string') return undefined;
+    try {
+      const url = new URL(raw);
+      return url.protocol === 'https:' && GIF_HOST.test(url.hostname) ? url : undefined;
+    } catch {
+      return undefined;
+    }
+  }
+
   private static item(raw: unknown): GifItem[] {
     if (typeof raw !== 'object' || raw === null) return [];
     const d = raw as { id?: unknown; title?: unknown; images?: Record<string, GiphyImage | undefined> };
     const img = d.images?.['fixed_width'];
     if (typeof d.id !== 'string' || !/^[A-Za-z0-9]{5,40}$/.test(d.id) || !img || typeof img.url !== 'string') return [];
     try {
-      const url = new URL(img.url);
-      if (url.protocol !== 'https:' || !GIF_HOST.test(url.hostname)) return [];
+      // Prefere o WebP animado (metade do peso ou menos); se vier fora do padrão, cai no GIF.
+      const url = GiphyGifSource.mediaUrl(img.webp) ?? GiphyGifSource.mediaUrl(img.url);
+      if (!url) return [];
       const width = Number(img.width);
       const height = Number(img.height);
       return [{ id: d.id, title: typeof d.title === 'string' ? d.title.slice(0, 120) : '', url: url.toString(), width: Number.isFinite(width) && width > 0 ? width : 200, height: Number.isFinite(height) && height > 0 ? height : 200 }];

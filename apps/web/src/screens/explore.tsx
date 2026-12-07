@@ -358,6 +358,9 @@ function PlaceRow({ place }: { place: ExplorePlace }) {
 
 type Tab = 'all' | 'events' | 'places' | 'people' | 'tags';
 
+/** Sem filtro de gostos (busca por texto). */
+const NO_THEMES: ReadonlySet<ThemeId> = new Set();
+
 // ---------- Tela ----------
 
 export function ExploreScreen() {
@@ -465,21 +468,23 @@ export function ExploreScreen() {
     observer.observe(el);
     return () => observer.disconnect();
   }, [canLoadMore, more.loading, loadMore, serverCount]);
-  // Tema é filtro de tela: a API devolve tudo e aqui fica só o que é dos gostos escolhidos.
+  // Tema é filtro de tela: a API devolve tudo e aqui fica só o que é dos gostos escolhidos. Quem digitou uma busca
+  // quer o que digitou, de qualquer tipo: os gostos só filtram a lista sem busca.
+  const themeFilterNow = q === '' ? themes : NO_THEMES;
   const data = useMemo(
     () =>
       raw
         ? {
             ...raw,
-            events: liveFirst(filterByThemes([...raw.events, ...more.events], themes, themesOfEvent), new Date()),
-            places: filterByThemes(raw.places, themes, (p) => themesOfCategory(p.category)),
+            events: liveFirst(filterByThemes([...raw.events, ...more.events], themeFilterNow, themesOfEvent), new Date()),
+            places: filterByThemes(raw.places, themeFilterNow, (p) => themesOfCategory(p.category)),
           }
         : raw,
-    [raw, more.events, themes],
+    [raw, more.events, themeFilterNow],
   );
   const now = useMemo(() => new Date(), [data]);
   const searching = q !== '';
-  const filters = activeFilterCount({ range, kind, free, radiusKm, hot }) + (themes.size > 0 ? 1 : 0);
+  const filters = activeFilterCount({ range, kind, free, radiusKm, hot }) + (themeFilterNow.size > 0 ? 1 : 0);
 
   function toggleTheme(id: ThemeId) {
     setThemes((current) => {
