@@ -993,6 +993,14 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     const vv = window.visualViewport;
     if (!root || !vv) return;
     let frame = 0;
+    let wasOpen = false;
+    let fullHeight = vv.height;
+    let wantEnd = false;
+    const timers: number[] = [];
+    // Estava no fim da conversa quando tocou no campo: ao abrir o teclado, continua no fim (o teclado cobriria as últimas).
+    const onFocusIn = (e: FocusEvent) => {
+      if (e.target instanceof HTMLTextAreaElement) wantEnd = stickToEnd.current;
+    };
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -1000,21 +1008,33 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
         // navegação): isso não é teclado. Tratado como teclado, a caixa subia e as mensagens apareciam embaixo dela.
         const gap = window.innerHeight - vv.height - vv.offsetTop;
         const kb = gap > 120 ? gap : 0;
-        // Sem teclado o topo fica no 0. Ao fechar o teclado (ex.: depois de buscar um GIF), o último aviso do sistema às vezes
-        // ainda trazia o deslocamento antigo e o topo (nome da pessoa) ficava fora da tela até a próxima rolagem.
+        // Sem teclado o topo nunca sai do lugar (rolar ou puxar a tela mexia o topo uns pixels); só acompanha com teclado aberto.
         const top = kb > 0 ? Math.max(0, vv.offsetTop) : 0;
         root.style.setProperty('--chat-vv-top', `${Math.round(top)}px`);
         root.style.setProperty('--chat-kb', `${Math.round(kb)}px`);
+        // iPhone: o teclado vira `kb`. Android: a janela encolhe junto (a parte visível diminui, `kb` fica 0).
+        if (kb === 0 && vv.height > fullHeight) fullHeight = vv.height;
+        const isOpen = kb > 0 || vv.height < fullHeight - 120;
+        if (isOpen && !wasOpen && wantEnd) {
+          stickToEnd.current = true;
+          scrollToEnd();
+          // O teclado sobe animando: reafirma o fim até a animação acabar.
+          for (const ms of [80, 200, 400]) timers.push(window.setTimeout(() => stickToEnd.current && scrollToEnd(), ms));
+        }
+        if (isOpen) wantEnd = false;
+        wasOpen = isOpen;
       });
     };
     // O teclado fecha com animação e nem sempre avisa no fim: mede de novo um pouco depois de qualquer campo ganhar ou perder o foco.
-    let timers: number[] = [];
+    // Ex.: depois de buscar um GIF, o último aviso ainda trazia o deslocamento antigo e o topo (nome) ficava fora da tela.
+    let settleTimers: number[] = [];
     const settle = () => {
-      timers.forEach((id) => window.clearTimeout(id));
-      timers = [120, 400, 800].map((ms) => window.setTimeout(update, ms));
+      settleTimers.forEach((id) => window.clearTimeout(id));
+      settleTimers = [120, 400, 800].map((ms) => window.setTimeout(update, ms));
     };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    root.addEventListener('focusin', onFocusIn);
     window.addEventListener('focusin', settle);
     window.addEventListener('focusout', settle);
     update();
@@ -1023,6 +1043,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
       timers.forEach((id) => window.clearTimeout(id));
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
+      settleTimers.forEach((id) => window.clearTimeout(id));
+      root.removeEventListener('focusin', onFocusIn);
       window.removeEventListener('focusin', settle);
       window.removeEventListener('focusout', settle);
     };
