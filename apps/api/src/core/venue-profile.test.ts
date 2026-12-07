@@ -236,7 +236,7 @@ test('busca de bares traz o perfil: logo, seguidores, horários e se já segue',
   const found = await w.core.explore.search(ana, { q: 'zé' });
   const place = found.places.find((p) => p.name === 'Bar do Zé')!;
   assert.equal(place.source, 'ASKOUT');
-  assert.deepEqual(place.venue, { id: 'v1', logoUrl: 'https://img.exemplo/logo.png', hours: WEEK(), followerCount: 1, following: true, claimed: true });
+  assert.deepEqual(place.venue, { id: 'v1', logoUrl: 'https://img.exemplo/logo.png', hours: WEEK(), followerCount: 1, following: true, claimed: true, coverUrl: null });
   const dois = found.places.find((p) => p.name === 'Sem dono');
   assert.equal(dois, undefined);
   const free = (await w.core.explore.search(dono, { q: 'sem dono' })).places[0]!;

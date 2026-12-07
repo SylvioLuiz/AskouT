@@ -4535,6 +4535,14 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
   font-weight: 700;
   color: var(--text-2, #555);
 }
+.placerow__cover {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  object-fit: cover;
+  background: var(--surface-2, #eee);
+}
 .placerow--venue {
   display: flex;
   align-items: center;

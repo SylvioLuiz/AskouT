@@ -148,6 +148,8 @@ export interface ExplorePlaceVenue {
   followerCount: number;
   following: boolean;
   claimed: boolean;
+  /** Capa do local (a imagem enviada para ele); a lista mostra no card. */
+  coverUrl: string | null;
 }
 
 export interface ExploreView {
@@ -546,7 +548,7 @@ export class ExploreService {
       photoRef: venue.photoRef ?? null,
       photoAuthor: venue.photoAuthor ?? null,
       mapsUri: null,
-      venue: { id: venue.id, logoUrl: venue.logoUrl ?? null, hours: venue.hours ?? null, followerCount: profileById.get(venue.id)?.followerCount ?? 0, following: profileById.get(venue.id)?.following ?? false, claimed: (venue.ownerId ?? null) !== null },
+      venue: { id: venue.id, logoUrl: venue.logoUrl ?? null, hours: venue.hours ?? null, followerCount: profileById.get(venue.id)?.followerCount ?? 0, following: profileById.get(venue.id)?.following ?? false, claimed: (venue.ownerId ?? null) !== null, coverUrl: venue.coverUrl ?? null },
     }));
 
     {

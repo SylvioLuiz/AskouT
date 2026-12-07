@@ -1153,7 +1153,7 @@ export interface ExplorePlace {
   photoAuthor: string | null;
   mapsUri: string | null;
   /** Só em local do AskouT: dados do perfil para a lista. */
-  venue: { id: string; logoUrl: string | null; hours: VenueHours | null; followerCount: number; following: boolean; claimed: boolean } | null;
+  venue: { id: string; logoUrl: string | null; hours: VenueHours | null; followerCount: number; following: boolean; claimed: boolean; coverUrl?: string | null } | null;
   /** Anúncio pago pelo responsável do local. Sempre mostrar “Patrocinado”. */
   sponsored?: boolean;
   /** Só uma rua, sem número (busca por endereço): ao vincular, o app pede o número. */
