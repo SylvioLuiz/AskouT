@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, XIcon } from './icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
+import { EventPlaylistRow } from './event-playlist.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
 import { Button, Notice } from './ui.tsx';
 import { Sheet } from './agenda.tsx';
@@ -32,6 +33,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
   const [ends, setEnds] = useState('');
   const [kind, setKind] = useState<EventKind>('OTHER');
   const [isPrivate, setPrivate] = useState(false);
+  const [playlist, setPlaylist] = useState('');
   const [place, setPlace] = useState<LinkedPlace | null>(null);
   const [extras, setExtras] = useState<EventExtrasDraft>({});
   const extraOptions = useAsync(() => api.eventExtras().then((r) => r.items), []);
@@ -86,7 +88,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
 
   async function create() {
     setMessage(undefined);
-    const draft = { title, kind, startsAt: starts, endsAt: ends, private: isPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []) };
+    const draft = { title, kind, startsAt: starts, endsAt: ends, private: isPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: playlist };
     const problem = eventProblem(draft, place, new Date());
     if (problem) {
       setMessage(problem);
@@ -203,6 +205,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
             }
           />
           <EventRow icon={<EventKindIcon kind={kind} />} label={t('Tipo')} value={kindLabel} onClick={() => setSheet('kind')} disabled={busy} />
+          <EventPlaylistRow value={playlist} onChange={setPlaylist} disabled={busy} />
           <EventRow icon={isPrivate ? <LockIcon /> : <GlobeIcon />} label={t('Quem vê')} value={isPrivate ? t('Só convidados') : t('Público')} onClick={() => setSheet('audience')} disabled={busy} />
         </ul>
 

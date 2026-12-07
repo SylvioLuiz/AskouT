@@ -78,6 +78,8 @@ export interface EventDraft {
   private?: boolean;
   /** Respostas às configurações de evento da gestão. */
   extras?: EventExtraAnswer[];
+  /** Link da playlist (Spotify, YouTube Music, Deezer...). */
+  playlistUrl?: string;
 }
 
 /** Converte o valor do campo de data/hora (hora local do aparelho) para ISO; vazio ou inválido vira null. */
@@ -137,6 +139,6 @@ export function buildPostBody(images: readonly DraftImage[], caption: string, li
     ...(place ? { placeName: place.name, ...(place.address ? { placeAddress: place.address } : {}), ...(place.venueId ? { placeVenueId: place.venueId } : {}) } : {}),
     ...(tagUserIds.length > 0 ? { tagUserIds: [...tagUserIds] } : {}),
     ...(event && datePollId ? { datePollId } : {}),
-    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}) } } : {}),
+    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}), ...(event.playlistUrl?.trim() ? { playlistUrl: event.playlistUrl.trim() } : {}) } } : {}),
   };
 }

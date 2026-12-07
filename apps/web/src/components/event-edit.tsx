@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, UsersIcon, XIcon } from './icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
+import { EventPlaylistRow } from './event-playlist.tsx';
 import { EventInviteSheet } from './event-invite-picker.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
 import { PostponeQuestion } from './event-dates.tsx';
@@ -43,6 +44,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const [place, setPlace] = useState<LinkedPlace | null>(post.placeName ? { name: post.placeName, address: post.placeAddress ?? null, venueId: post.placeVenueId ?? null } : null);
   const [placeChanged, setPlaceChanged] = useState(false);
   const [extras, setExtras] = useState<EventExtrasDraft>(() => extrasDraftFrom(event.extras));
+  const [playlist, setPlaylist] = useState(event.playlistUrl ?? '');
   const extraOptions = useAsync(() => api.eventExtras().then((r) => r.items), []);
   // Amigos novos para convidar: o convite sai ao salvar (quem já foi convidado nem aparece no seletor).
   const [invitees, setInvitees] = useState<string[]>([]);
@@ -127,6 +129,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           ...(dateMoved && postponed !== undefined ? { postponed } : {}),
           // Sem a lista carregada, não manda `extras` e as respostas ficam como estavam.
           ...(extraOptions.data ? { extras: extrasFromDraft(extras, extraOptions.data) } : {}),
+          playlistUrl: playlist.trim() || null,
         },
         ...(invitees.length > 0 ? { inviteUserIds: invitees } : {}),
       });
@@ -256,6 +259,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
             }
           />
           <EventRow icon={<EventKindIcon kind={kind} />} label={t('Tipo')} value={kindLabel} onClick={() => setSheet('kind')} disabled={busy} />
+          <EventPlaylistRow value={playlist} onChange={setPlaylist} disabled={busy} />
           <EventRow icon={isPrivate ? <LockIcon /> : <GlobeIcon />} label={t('Quem vê')} value={isPrivate ? t('Só convidados') : t('Público')} onClick={() => setSheet('audience')} disabled={busy || !canChangeAudience} />
           <EventRow
             icon={<UsersIcon />}

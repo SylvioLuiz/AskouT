@@ -11,6 +11,7 @@ import { Sheet } from '../components/agenda.tsx';
 import { EditPostSheet } from '../components/post-actions.tsx';
 import { EventInviteSheet, PendingInvites } from '../components/event-invite-picker.tsx';
 import { EventExtrasList } from '../components/event-extras.tsx';
+import { EventPlaylistPlayer } from '../components/event-playlist.tsx';
 import { PostponeChoice } from '../components/event-dates.tsx';
 import { CalendarIcon, CalendarPlusIcon, ChatIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, EventKindIcon, LocationIcon, LockIcon, MapIcon, MoreIcon, PlusIcon, RouteIcon, ShareIcon, TicketIcon, UsersIcon } from '../components/icons.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
@@ -933,6 +934,12 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 <div className="evinfo__block">
                   <h2 className="evinfo__title">{t('Detalhes')}</h2>
                   <EventExtrasList extras={e.extras} />
+                </div>
+              ) : null}
+              {e.playlist ? (
+                <div className="evinfo__block">
+                  <h2 className="evinfo__title">{t('Playlist')}</h2>
+                  <EventPlaylistPlayer playlist={e.playlist} />
                 </div>
               ) : null}
               {e.tags.length > 0 || e.sample ? (

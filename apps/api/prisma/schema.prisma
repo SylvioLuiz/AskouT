@@ -1177,6 +1177,8 @@ model Post {
   eventPrivate     Boolean @default(false)
   /// Respostas às configurações de evento da gestão: `[{optionId, value}]` (value é true/false ou texto).
   eventExtras      Json    @default("[]")
+  /// Link da playlist do evento (Spotify, YouTube Music, Deezer...). A página mostra o player do serviço.
+  eventPlaylistUrl String?
   /// Evento adiado sem nova data: quando foi marcado. A data antiga fica guardada; marcar uma nova data tira o adiado.
   eventPostponedAt DateTime?
   /// Adiado com nova data: a data de antes (o início antigo). Nulo com `eventPostponedAt`: nova data ainda a definir.

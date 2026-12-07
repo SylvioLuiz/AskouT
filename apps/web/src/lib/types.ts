@@ -1100,6 +1100,8 @@ export interface EventPage {
   isPrivate?: boolean;
   /** Configurações de evento respondidas por quem criou (ícone, nome e resposta). */
   extras?: EventExtraView[];
+  /** Playlist colada por quem criou (Spotify, YouTube Music, Deezer...): link e player do serviço. */
+  playlist?: EventPlaylistView | null;
   confirmedCount: number;
   going: boolean;
   attendees: PublicProfile[];
@@ -1233,7 +1235,7 @@ export interface PostView {
   placeAddress: string | null;
   /** Preenchido quando o post é um evento criado pela pessoa. */
   /** `startsAt`/`endsAt` nulos: a data ainda vai ser decidida numa votação. */
-  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; postponed?: boolean; postponedFrom?: string | null } | null;
+  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; postponedFrom?: string | null } | null;
   /** Evento ao qual o post (foto, vídeo ou só texto) está vinculado; o nome leva à página do evento. */
   linkedEvent?: { id: string; source: 'PLACE' | 'USER'; title: string; startsAt: string | null } | null;
   createdAt: string;
@@ -1285,7 +1287,7 @@ export interface PostEdit {
   placeName?: string | null;
   placeAddress?: string | null;
   placeVenueId?: string | null;
-  event?: { title: string; kind?: EventKind; startsAt: string | null; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; postponed?: boolean } | null;
+  event?: { title: string; kind?: EventKind; startsAt: string | null; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean } | null;
   /** Amigos para convidar ao salvar (só evento); quem já foi convidado não recebe de novo. */
   inviteUserIds?: string[];
 }
@@ -1704,6 +1706,15 @@ export interface EventExtraAnswer {
 }
 
 /** O que a página do evento mostra. */
+/** Playlist do evento: `embedUrl` nulo (link curto, serviço sem player) mostra só o botão de abrir. */
+export interface EventPlaylistView {
+  url: string;
+  provider: string;
+  label: string;
+  embedUrl: string | null;
+  embedHeight: number;
+}
+
 export interface EventExtraView extends EventExtraOption {
   optionId: string;
   value: boolean | string;

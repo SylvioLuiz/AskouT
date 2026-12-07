@@ -604,6 +604,8 @@ export interface PostRecord {
   eventPrivate?: boolean;
   /** Respostas às configurações de evento da gestão ("Pode fumar?": sim). Só vale quando o post é um evento. */
   eventExtras?: EventExtraAnswer[];
+  /** Link da playlist do evento (Spotify, YouTube Music, Deezer...). Só vale quando o post é um evento. */
+  eventPlaylistUrl?: string | null;
   /** Evento adiado: quando foi marcado. Nulo/ausente: não está adiado. */
   eventPostponedAt?: Date | null;
   /** Adiado com nova data: o início de antes. Nulo com `eventPostponedAt`: nova data a definir (o início guardado é o antigo). */
@@ -850,6 +852,8 @@ export interface PostPatch {
   eventKind: EventKind;
   /** Sem o campo, as respostas não mudam. */
   eventExtras?: EventExtraAnswer[];
+  /** Sem o campo, a playlist não muda. */
+  eventPlaylistUrl?: string | null;
   /** Sem o campo, "quem vê" não muda. */
   eventPrivate?: boolean;
   /** Sem o campo, o adiado não muda. */

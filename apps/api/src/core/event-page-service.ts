@@ -10,6 +10,8 @@ import { DomainError, conflict, forbidden, notFound, validationError } from './e
 import { buildEventCards, eventOrigin } from './event-card.ts';
 import { loadEventExtras, resolveEventExtras } from './event-extras.ts';
 import type { EventExtraView } from './event-extras.ts';
+import { eventPlaylistView } from './event-playlist.ts';
+import type { EventPlaylistView } from './event-playlist.ts';
 import type { EventCardView } from './event-card.ts';
 import { parsePage } from './profile-event-service.ts';
 import type { CoreDeps, EventReminderSettings, NotificationRepository } from './ports.ts';
@@ -145,6 +147,8 @@ export interface EventPageView {
   isPrivate: boolean;
   /** Configurações de evento respondidas por quem criou (ícone, nome e resposta), na ordem da gestão. */
   extras: EventExtraView[];
+  /** Playlist colada por quem criou: link e player do serviço. Nula em evento de local e sem playlist. */
+  playlist: EventPlaylistView | null;
   /** Confirmados, contando o dono (que está confirmado por ser dono). */
   confirmedCount: number;
   /** O visitante confirmou (o dono sempre está). */
@@ -493,6 +497,7 @@ export class EventPageService {
           postedByMe: await this.deps.profileEvents.has(viewerId, event.id),
           isPrivate: false,
           extras: [],
+          playlist: null,
         },
       };
     }
@@ -529,6 +534,7 @@ export class EventPageService {
         postedByMe: await this.deps.profileEvents.hasPost(viewerId, post.id),
         isPrivate: post.eventPrivate === true,
         extras: post.eventExtras && post.eventExtras.length > 0 ? resolveEventExtras(post.eventExtras, await loadEventExtras(this.deps)) : [],
+        playlist: eventPlaylistView(post.eventPlaylistUrl),
       },
     };
   }

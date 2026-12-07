@@ -8500,3 +8500,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
    WebView às vezes segue com a altura da barra mesmo com o teclado aberto, e o "focado" de cima não serve: fechar o teclado
    pelo voltar mantém o foco e a caixa ficava embaixo dos botões. */
 :root[data-native="android"] { --sa-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }
+
+/* Playlist do evento: o player do serviço (Spotify, YouTube Music, Deezer...) e o botão de abrir no app de música. */
+.evplaylist { display: flex; flex-direction: column; gap: 8px; }
+.evplaylist__player { display: block; width: 100%; border: 0; border-radius: 12px; background: var(--surface-2, transparent); color-scheme: normal; }
+.evplaylist__open { gap: 8px; }
+.evplaylist__open svg { width: 18px; height: 18px; }

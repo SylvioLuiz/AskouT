@@ -543,6 +543,15 @@ export const RouteIcon = () => (
   </Line>
 );
 
+/** Música (nota dupla). */
+export const MusicIcon = () => (
+  <Line>
+    <path d="M9 18V5.5l11-2V16" />
+    <circle cx="6" cy="18" r="3" />
+    <circle cx="17" cy="16" r="3" />
+  </Line>
+);
+
 /** Link (dois elos). */
 export const LinkIcon = () => (
   <Line>

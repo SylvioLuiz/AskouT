@@ -10,6 +10,7 @@ import { CoverCropper } from '../components/avatar-cropper.tsx';
 import { EventDates } from '../components/event-dates.tsx';
 import { EventKindPicker } from '../components/event-kind-picker.tsx';
 import { EventExtrasFields } from '../components/event-extras.tsx';
+import { EventPlaylistRow } from '../components/event-playlist.tsx';
 import { extrasFromDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
 import { KINDS } from '../lib/explore.ts';
@@ -193,6 +194,7 @@ export function CreatePostScreen() {
   // Evento criado dentro de um grupo de amigos (`?grupo=<conversa>`): nasce privado e o convite vai para todos do grupo.
   const groupId = startAsEvent ? prefill.get('grupo') : null;
   const originGroup = useAsync(() => (groupId ? api.community(groupId).catch(() => null) : Promise.resolve(null)), [groupId]);
+  const [eventPlaylist, setEventPlaylist] = useState('');
   const [eventPrivate, setEventPrivate] = useState(groupId !== null || prefill.get('privado') === '1');
   // Data decidida depois, numa votação: o evento nasce sem data.
   const [eventDateByPoll, setEventDateByPoll] = useState(false);
@@ -311,7 +313,7 @@ export function CreatePostScreen() {
   async function publish() {
     setBusy(true);
     setMessage(undefined);
-    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []) } : null;
+    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: eventPlaylist } : null;
     // Evento sem foto vale: a página e o cartaz usam a capa padrão do tipo de evento.
     const problem = eventDraft ? eventProblem(eventDraft, effectivePlace(items, linked), new Date()) : postProblem({ items: items.length, caption, place: effectivePlace(items, linked), event: linkedEvent });
     if (problem) {
@@ -632,6 +634,7 @@ export function CreatePostScreen() {
             }
           />
           <EventRow icon={<EventKindIcon kind={eventKind} />} label={t('Tipo')} value={kindLabel} onClick={() => setSheet('kind')} disabled={busy} />
+          <EventPlaylistRow value={eventPlaylist} onChange={setEventPlaylist} disabled={busy} />
           {groupId ? (
             <EventRow icon={<UsersIcon />} label={t('No grupo')} value={`${originGroup.data?.name ?? t('Grupo')} · ${t('Só o grupo')}`} onClick={() => setMessage({ tone: 'ok', text: t('O evento do grupo nasce privado e o convite vai para todos do grupo. Depois de criado, dá para abrir ao público editando o evento; o grupo continua fechado.') })} disabled={busy} />
           ) : (
