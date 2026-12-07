@@ -37,8 +37,9 @@
             </intent-filter>
 
             <!--
-              Links do site abrem a mesma tela no app instalado (App Links): convite, evento, local, perfil, publicação,
-              check-in pelo QR, votação de data, álbum e encontro do NOW. A lista é a mesma do apple-app-site-association
+              Links do site abrem a mesma tela no app instalado (App Links): convite, perfil, publicação, check-in pelo
+              QR, votação de data, álbum e encontro do NOW. Evento (/eventos/) e local (/bares/, /locais/) ficam de fora de
+              propósito: abrem no navegador, que pergunta "Abrir no app" ou "Continuar no navegador" (open-in-app.tsx). A lista é a mesma do apple-app-site-association
               e do deep-link.ts. A verificação automática precisa do https://askout.com.br/.well-known/assetlinks.json com o
               SHA-256 da chave da Play (ver GOLIVE.md). Sem ela, o site oferece "Abrir no app" pelo intent://
               (br.com.askout://caminho), que abre o app instalado ou leva ao Google Play.
@@ -50,9 +51,6 @@
                 <data android:scheme="https" />
                 <data android:host="askout.com.br" />
                 <data android:pathPrefix="/convite/" />
-                <data android:pathPrefix="/eventos/" />
-                <data android:pathPrefix="/bares/" />
-                <data android:pathPrefix="/locais/" />
                 <data android:pathPrefix="/u/" />
                 <data android:pathPrefix="/posts/" />
                 <data android:pathPrefix="/checkin/" />
