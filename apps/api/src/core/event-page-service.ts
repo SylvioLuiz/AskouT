@@ -151,6 +151,8 @@ export interface EventPageView {
   playlist: EventPlaylistView | null;
   /** Horário máximo para entrar (ISO). Nulo: sem limite (ou evento de local). */
   entryUntil: string | null;
+  /** Depois que acaba ainda dá para entrar: quem organiza convida e quem foi marca Eu fui sem ter marcado Eu vou. */
+  lateJoin: boolean;
   /** Confirmados, contando o dono (que está confirmado por ser dono). */
   confirmedCount: number;
   /** O visitante confirmou (o dono sempre está). */
@@ -512,6 +514,7 @@ export class EventPageService {
           extras: [],
           playlist: null,
           entryUntil: null,
+          lateJoin: false,
         },
       };
     }
@@ -550,6 +553,7 @@ export class EventPageService {
         extras: post.eventExtras && post.eventExtras.length > 0 ? resolveEventExtras(post.eventExtras, await loadEventExtras(this.deps)) : [],
         playlist: eventPlaylistView(post.eventPlaylistUrl),
         entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null,
+        lateJoin: post.eventLateJoin === true,
       },
     };
   }
@@ -741,8 +745,9 @@ export class EventPageService {
   /**
    * Depois do evento: "Eu fui" (true) ou "Não fui" (false). Não fui tira a presença (sai do perfil) e guarda o evento
    * na lista "Não fui", onde dá para voltar atrás. Eu fui volta a presença (no perfil), mesmo com o evento já acabado,
-   * para quem tinha confirmado e disse que não foi. Com o evento já acabado, Eu fui vale também para quem não tinha
-   * marcado Eu vou (foi convidado ou recebeu o evento depois): entra como quem foi, no perfil, e aceita o convite pendente.
+   * para quem tinha confirmado e disse que não foi. Com o evento já acabado e "Entrar depois que acabar" ligado, Eu fui
+   * vale também para quem não tinha marcado Eu vou (foi convidado ou recebeu o evento depois): entra como quem foi, no
+   * perfil, e aceita o convite pendente.
    */
   async setAttended(viewerId: string, rawId: unknown, went: unknown): Promise<EventPageView> {
     if (typeof went !== 'boolean') throw validationError('Valor inválido', { went: 'Use true ou false' });
@@ -751,7 +756,7 @@ export class EventPageService {
     const now = this.deps.clock.now();
     if (went) {
       if (!(await this.deps.eventRoom.isGoing(ref, viewerId))) {
-        if (!(await this.deps.eventRoom.isMissed(ref, viewerId)) && !(await this.hasEnded(ref, now))) throw conflict('Confirme presença com Eu vou antes');
+        if (!(await this.deps.eventRoom.isMissed(ref, viewerId)) && !(await this.lateJoinOpen(ref, now))) throw conflict('Confirme presença com Eu vou antes');
         await this.deps.eventRoom.addGoing(ref, viewerId, now, true);
       }
       await this.deps.eventRoom.setMissed(ref, viewerId, false, now);
@@ -766,11 +771,11 @@ export class EventPageService {
     return this.get(viewerId, ref.id);
   }
 
-  /** O evento já acabou (adiado sem nova data não acaba). */
-  private async hasEnded(ref: EventRef, now: Date): Promise<boolean> {
-    const found = ref.source === 'PLACE' ? await this.deps.places.findEvent(ref.id) : await this.deps.posts.findById(ref.id);
-    if (!found) return false;
-    if ('event' in found) return found.event.endsAt.getTime() <= now.getTime();
+  /** Evento de pessoa que já acabou (adiado sem nova data não acaba) e que deixa entrar depois do fim. */
+  private async lateJoinOpen(ref: EventRef, now: Date): Promise<boolean> {
+    if (ref.source !== 'USER') return false;
+    const found = await this.deps.posts.findById(ref.id);
+    if (!found || found.post.eventLateJoin !== true) return false;
     const endsAt = found.post.eventEndsAt;
     if (!endsAt || (found.post.eventPostponedAt && !found.post.eventPostponedFrom)) return false;
     return endsAt.getTime() <= now.getTime();

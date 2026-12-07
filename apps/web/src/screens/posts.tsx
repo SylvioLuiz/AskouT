@@ -1,4 +1,4 @@
-import { EventEntryRow } from '../components/event-entry.tsx';
+import { EventEntryRow, EventLateJoinRow } from '../components/event-entry.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Sheet } from '../components/agenda.tsx';
@@ -197,6 +197,7 @@ export function CreatePostScreen() {
   const originGroup = useAsync(() => (groupId ? api.community(groupId).catch(() => null) : Promise.resolve(null)), [groupId]);
   const [eventPlaylist, setEventPlaylist] = useState('');
   const [eventEntry, setEventEntry] = useState('');
+  const [eventLateJoin, setEventLateJoin] = useState(false);
   const [eventPrivate, setEventPrivate] = useState(groupId !== null || prefill.get('privado') === '1');
   // Data decidida depois, numa votação: o evento nasce sem data.
   const [eventDateByPoll, setEventDateByPoll] = useState(false);
@@ -315,7 +316,7 @@ export function CreatePostScreen() {
   async function publish() {
     setBusy(true);
     setMessage(undefined);
-    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: eventPlaylist, entryUntil: eventEntry } : null;
+    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: eventPlaylist, entryUntil: eventEntry, lateJoin: eventLateJoin } : null;
     // Evento sem foto vale: a página e o cartaz usam a capa padrão do tipo de evento.
     const problem = eventDraft ? eventProblem(eventDraft, effectivePlace(items, linked), new Date()) : postProblem({ items: items.length, caption, place: effectivePlace(items, linked), event: linkedEvent });
     if (problem) {
@@ -679,6 +680,7 @@ export function CreatePostScreen() {
                 </span>
               </button>
               {eventDateByPoll ? null : <EventEntryRow value={eventEntry} onChange={setEventEntry} disabled={busy} />}
+              <EventLateJoinRow value={eventLateJoin} onChange={setEventLateJoin} disabled={busy} />
               <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
             </div>
           ) : null}

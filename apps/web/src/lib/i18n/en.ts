@@ -4273,4 +4273,6 @@ export const EN: Readonly<Record<string, string>> = {
   "Fotos de quem foi. Cada um escolhe quem vê as suas.": "Photos from those who went. Each person chooses who sees theirs.",
   "Quando quem foi postar fotos que você pode ver, elas aparecem aqui.": "When people who went post photos you can see, they'll show up here.",
   "Álbum do evento": "Event album",
+  "Entrar depois que acabar": "Join after it ends",
+  "Depois do fim, quem foi ainda entra pelo convite ou marca Eu fui": "After it ends, people who went can still join by invite or tap I went",
 };

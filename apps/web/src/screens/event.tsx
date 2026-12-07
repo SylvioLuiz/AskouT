@@ -477,8 +477,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const showStoryButton = e ? canStory || !ended : false;
   const isPosted = posted ?? e?.postedByMe ?? false;
   // Quem criou o evento (ou é admin dele) chama mais amigos direto da lista de quem vai (o mesmo seletor da criação).
-  // Vale também depois que o evento acabou: quem foi e não tinha marcado recebe o convite e marca Eu fui.
-  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER';
+  // Depois que o evento acabou, só com "Entrar depois que acabar" ligado: quem foi e não tinha marcado recebe o convite e marca Eu fui.
+  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER' && (!ended || e.lateJoin === true);
   const adminIds = new Set((e?.admins ?? []).map((a) => a.userId));
 
   return (
@@ -864,7 +864,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
             <p className="evwho__empty">{e.isOwner ? t('Ninguém confirmou ainda.') : t('Ninguém confirmou ainda. Seja o primeiro.')}</p>
           ) : null}
           {inviteNote ? <Notice tone="ok">{inviteNote}</Notice> : null}
-          {!visitor && e.source === 'USER' ? (
+          {!visitor && e.source === 'USER' && (!ended || e.lateJoin === true) ? (
             <PendingInvites
               invites={pendingInvites.data}
               eventId={e.id}
@@ -1169,8 +1169,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
  */
 function AttendedBlock({ event, ask, onChange, onPhotos, onNeedLogin }: { event: EventPage; ask: boolean; onChange: (next: EventPage) => void; onPhotos: () => void; onNeedLogin?: () => void }) {
   // Quem não tinha marcado Eu vou (convidado depois, ou recebeu o evento) também pode dizer que foi.
-  const canSayWent = !event.isOwner && !event.going;
-  const [step, setStep] = useState<'ask' | 'went' | 'sorry' | 'idle'>(ask && !event.isOwner && !onNeedLogin && (event.going || !event.missed) ? 'ask' : 'idle');
+  const canSayWent = !event.isOwner && !event.going && event.lateJoin === true;
+  const [step, setStep] = useState<'ask' | 'went' | 'sorry' | 'idle'>(ask && !event.isOwner && !onNeedLogin && (event.going || (canSayWent && !event.missed)) ? 'ask' : 'idle');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const others = Math.max(0, event.confirmedCount - 1);

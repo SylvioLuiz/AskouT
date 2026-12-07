@@ -105,3 +105,10 @@ test('entryUntilIso: no dia do início; se a hora já passou do início, no dia 
   assert.equal(entryUntilIso('', '01:00'), null);
   assert.equal(entryUntilTime(new Date('2026-12-11T01:05').toISOString()), '01:05');
 });
+
+test('buildPostBody: "Entrar depois que acabar" só vai quando ligado', async () => {
+  const { buildPostBody } = await import('./post-draft.ts');
+  const ev = { title: 'Festa', startsAt: '2026-12-10T22:00', endsAt: '' };
+  assert.equal(buildPostBody([], '', null, [], { ...ev, lateJoin: true }).event?.lateJoin, true);
+  assert.equal('lateJoin' in (buildPostBody([], '', null, [], ev).event ?? {}), false);
+});

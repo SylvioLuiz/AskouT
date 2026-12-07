@@ -4274,4 +4274,6 @@ export const ES: Readonly<Record<string, string>> = {
   "Fotos de quem foi. Cada um escolhe quem vê as suas.": "Fotos de quienes fueron. Cada uno elige quién ve las suyas.",
   "Quando quem foi postar fotos que você pode ver, elas aparecem aqui.": "Cuando quienes fueron suban fotos que puedes ver, aparecerán aquí.",
   "Álbum do evento": "Álbum del evento",
+  "Entrar depois que acabar": "Unirse después de que termine",
+  "Depois do fim, quem foi ainda entra pelo convite ou marca Eu fui": "Después del final, quien fue aún puede unirse por invitación o marcar Yo fui",
 };
