@@ -152,11 +152,21 @@ export function CommentTools({ onEmoji, onGif, disabled, closeKey, combined }: {
 export function GifImage({ url, className, alt = t('GIF'), width, height }: { url: string; className?: string; alt?: string; width?: number; height?: number }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   useEffect(() => setState('loading'), [url]);
+  // Imagem que o navegador já tinha (cache) pode ter carregado antes de o onLoad existir: confere ao montar.
+  const check = (img: HTMLImageElement | null) => {
+    if (img && img.complete && img.naturalWidth > 0) setState((s) => (s === 'loading' ? 'ready' : s));
+  };
+  // Nunca fica girando para sempre: se demorar, mostra a imagem que já chegou (o GIF segue carregando por baixo).
+  useEffect(() => {
+    if (state !== 'loading') return undefined;
+    const timer = window.setTimeout(() => setState((s) => (s === 'loading' ? 'ready' : s)), 6000);
+    return () => window.clearTimeout(timer);
+  }, [state, url]);
   if (state === 'failed') return <span className={`gifimg gifimg--failed ${className ?? ''}`}>{t('GIF indisponível')}</span>;
   return (
     <span className={`gifimg${state === 'loading' ? ' gifimg--loading' : ''} ${className ?? ''}`} role={state === 'loading' ? 'status' : undefined} aria-busy={state === 'loading' || undefined}>
       {state === 'loading' ? <span className="visually-hidden">{t('Carregando GIF…')}</span> : null}
-      <img src={url} alt={alt} width={width} height={height} loading="lazy" decoding="async" referrerPolicy="no-referrer" onLoad={() => setState('ready')} onError={() => setState('failed')} />
+      <img ref={check} src={url} alt={alt} width={width} height={height} decoding="async" referrerPolicy="no-referrer" onLoad={() => setState('ready')} onError={() => setState('failed')} />
     </span>
   );
 }
