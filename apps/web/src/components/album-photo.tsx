@@ -16,6 +16,20 @@ function remember(key: string, url: string) {
   }
 }
 
+/** Endereço local da foto (baixa uma vez; usa o mesmo guardado das miniaturas). */
+export async function loadAlbumPhoto(albumId: string, photoId: string): Promise<string> {
+  const key = `${albumId}/${photoId}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const made = URL.createObjectURL(await api.albumPhoto(albumId, photoId));
+  remember(key, made);
+  return made;
+}
+
+export function cachedAlbumPhoto(albumId: string, photoId: string): string | undefined {
+  return cache.get(`${albumId}/${photoId}`);
+}
+
 export function useAlbumPhoto(albumId: string, photoId: string | null): { url: string | undefined; failed: boolean } {
   const key = `${albumId}/${photoId ?? ''}`;
   const [url, setUrl] = useState<string | undefined>(() => cache.get(key));

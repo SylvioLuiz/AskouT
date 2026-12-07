@@ -31,6 +31,7 @@ import { ticketHost } from '../lib/venue.ts';
 import { toApiError } from '../lib/errors.ts';
 import { addToCalendar } from '../lib/ics.ts';
 import { resizePostPhoto } from '../lib/image.ts';
+import { showSuccessToast, showToast } from '../lib/toast.ts';
 import { MEETUP_ACTION_LABEL } from '../lib/meetup.ts';
 import { timeAgo } from '../lib/format.ts';
 import type { EventPage, FeedSettings, PostView } from '../lib/types.ts';
@@ -271,6 +272,36 @@ export function EventScreen({ eventId }: { eventId: string }) {
   // Abre nas informações (o que quem recebeu o evento quer ver primeiro); link de publicação abre direto no feed.
   const [tab, setTab] = useState<'feed' | 'info' | 'album'>(() => (search.get('post') || search.get('pendentes') === '1' ? 'feed' : search.get('aba') === 'album' ? 'album' : 'info'));
   const [aboutOpen, setAboutOpen] = useState(false);
+  /** Abas já abertas ficam montadas (escondidas): voltar a elas é na hora, sem carregar de novo. */
+  const [seen, setSeen] = useState<{ feed: boolean; album: boolean }>({ feed: false, album: false });
+  useEffect(() => {
+    if (tab !== 'info') setSeen((v) => (v[tab] ? v : { ...v, [tab]: true }));
+  }, [tab]);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  /** Do link no fim das informações: troca a aba e sobe até ela (a página não recarrega). */
+  function showTab(next: 'feed' | 'album') {
+    setTab(next);
+    const top = tabsRef.current?.getBoundingClientRect().top;
+    if (top !== undefined && (top < 0 || top > window.innerHeight * 0.6)) tabsRef.current?.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+  /** "Adicionar fotos" (depois do "Fui"): abre a galeria na hora, envia para o álbum do evento e mostra o álbum. */
+  const photoInput = useRef<HTMLInputElement>(null);
+  const [albumKey, setAlbumKey] = useState(0);
+  async function uploadToAlbum(files: File[]) {
+    if (!e || files.length === 0) return;
+    showTab('album');
+    showToast(t('Enviando fotos…'), 1500);
+    try {
+      const album = await api.eventAlbum(e.id);
+      if (album.state !== 'OPEN') return;
+      for (const file of files) await api.addAlbumPhoto(album.album.id, await resizePostPhoto(file));
+      setAlbumKey((k) => k + 1);
+      showSuccessToast(files.length === 1 ? t('Foto adicionada ao álbum') : t('{n} fotos adicionadas ao álbum', { n: files.length }));
+    } catch (failure) {
+      setAlbumKey((k) => k + 1);
+      showToast(failure instanceof Error && !('code' in failure) ? failure.message : toApiError(failure).message, 3000);
+    }
+  }
   const openPost = search.get('post');
   useEffect(() => {
     if (openPost) setTab('feed');
@@ -634,7 +665,23 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 </Button>
               </div>
             ) : ended ? (
-              <AttendedBlock event={e} ask={search.get('foi') === '1'} onChange={setFresh} onPhotos={() => setTab('album')} />
+              <>
+              <AttendedBlock event={e} ask={search.get('foi') === '1'} onChange={setFresh} onPhotos={() => photoInput.current?.click()} />
+              <input
+                ref={photoInput}
+                type="file"
+                accept="image/*"
+                multiple
+                className="visually-hidden"
+                tabIndex={-1}
+                aria-label={t('Adicionar fotos')}
+                onChange={(ev) => {
+                  const files = Array.from(ev.target.files ?? []);
+                  ev.target.value = '';
+                  void uploadToAlbum(files);
+                }}
+              />
+              </>
             ) : (
               <>
                 {/* "Eu vou" e "Criar encontro" lado a lado quando os dois existem. */}
@@ -853,7 +900,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           {e.source === 'USER' && !visitor ? <EventShoppingCard eventId={e.id} ended={ended} /> : null}
 
           {visitor ? null : (
-          <div className="segtabs segtabs--fill evtabs" role="tablist" aria-label={t('Seções do evento')}>
+          <div ref={tabsRef} className="segtabs segtabs--fill evtabs" role="tablist" aria-label={t('Seções do evento')}>
             <button type="button" role="tab" aria-selected={tab === 'info'} className="segtabs__tab" onClick={() => setTab('info')}>
               {t('Informações')}
             </button>
@@ -866,11 +913,17 @@ export function EventScreen({ eventId }: { eventId: string }) {
           </div>
           )}
 
-          {tab === 'album' && !visitor ? (
-            <EventAlbumTab key={String(e.going)} eventId={e.id} onGo={() => void toggleGoing()} />
-          ) : tab === 'feed' && !visitor ? (
-            <Feed where="events" targetId={e.id} openPostId={search.get('post')} openPending={search.get('pendentes') === '1'} onSettings={setFeedSettings} />
-          ) : (
+          {!visitor && (tab === 'album' || seen.album) ? (
+            <div hidden={tab !== 'album'}>
+              <EventAlbumTab key={`${String(e.going)}-${albumKey}`} eventId={e.id} onGo={() => void toggleGoing()} />
+            </div>
+          ) : null}
+          {!visitor && (tab === 'feed' || seen.feed) ? (
+            <div hidden={tab !== 'feed'}>
+              <Feed where="events" targetId={e.id} openPostId={search.get('post')} openPending={search.get('pendentes') === '1'} onSettings={setFeedSettings} />
+            </div>
+          ) : null}
+          {(tab === 'album' || tab === 'feed') && !visitor ? null : (
             <section className="evinfo" aria-label={t('Informações do evento')}>
               {e.description ? (
                 <div className="evinfo__block">
@@ -967,7 +1020,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
               ) : null}
               {e.source === 'PLACE' && !ended && !visitor ? <CloakroomCard eventId={e.id} /> : null}
               {visitor ? null : (
-              <button type="button" className="evinfo__block evinfo__feedlink" onClick={() => setTab('feed')}>
+              <button type="button" className="evinfo__block evinfo__feedlink" onClick={() => showTab('feed')}>
                 <span className="evinfo__title">{t('Publicações')}</span>
                 <span className="muted">{feedSettings ? policyNote(feedSettings) : t('Avisos, fotos e comentários de quem vai.')}</span>
                 <span className="evinfo__more">{t('Ver publicações')}</span>

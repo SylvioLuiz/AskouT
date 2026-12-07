@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { PointerEvent as ReactPointerEvent } from 'react';
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { swipeAxis } from '../lib/media-gallery.ts';
 import { createPortal } from 'react-dom';
 import { ChevronLeftIcon, ChevronRightIcon, DownloadIcon, XIcon } from './icons.tsx';
@@ -52,7 +52,27 @@ export function useCloseOnBack(onClose: () => void) {
  * Fotos do post em tela cheia: arrasta para o lado entre as fotos, pinça para dar zoom,
  * fecha no X, no Esc, arrastando para baixo ou no "voltar" do aparelho.
  */
-export function PhotoViewer({ images, start, onClose, downloadName }: { images: PostImage[]; start: number; onClose: () => void; /** Com nome: mostra o botão de baixar (só fotos enviadas, nunca as do Google). */ downloadName?: string }) {
+export function PhotoViewer({
+  images,
+  start,
+  onClose,
+  downloadName,
+  onIndex,
+  footer,
+  brand = false,
+}: {
+  images: PostImage[];
+  start: number;
+  onClose: () => void;
+  /** Com nome: mostra o botão de baixar (só fotos enviadas, nunca as do Google). */
+  downloadName?: string;
+  /** Avisa qual foto está na tela (o álbum mostra as curtidas e marcações dela). */
+  onIndex?: (index: number) => void;
+  /** Barra embaixo da foto (curtidas, marcados, menu). */
+  footer?: ReactNode;
+  /** Botões de baixar e fechar na cor do app. */
+  brand?: boolean;
+}) {
   const photos = images.filter((image) => image.path && !image.videoPath);
   const first = Math.max(0, photos.findIndex((p) => p.id === images[start]?.id));
   const [index, setIndex] = useState(first);
@@ -67,6 +87,107 @@ export function PhotoViewer({ images, start, onClose, downloadName }: { images: 
   }, [first]);
 
   useCloseOnBack(onClose);
+
+  // Zoom de pinça (dois dedos) e toque duplo, feito aqui: no app a página não tem zoom do navegador.
+  // Com zoom, um dedo anda pela foto e a troca de foto e o arrasto para fechar ficam parados.
+  const zoom = useRef({ scale: 1, x: 0, y: 0 });
+  const [zoomed, setZoomed] = useState(false);
+  const indexRef = useRef(first);
+  function currentImg(): HTMLImageElement | null {
+    return (track.current?.children[indexRef.current] as HTMLElement | undefined)?.querySelector('img') ?? null;
+  }
+  function paintZoom(animate: boolean) {
+    const img = currentImg();
+    const z = zoom.current;
+    if (!img) return;
+    img.style.transition = animate ? 'transform 180ms ease' : 'none';
+    img.style.transform = z.scale === 1 ? '' : `translate(${z.x}px, ${z.y}px) scale(${z.scale})`;
+  }
+  function clampPan() {
+    const img = currentImg();
+    const z = zoom.current;
+    if (!img) return;
+    const maxX = (img.clientWidth * (z.scale - 1)) / 2;
+    const maxY = (img.clientHeight * (z.scale - 1)) / 2;
+    z.x = Math.min(maxX, Math.max(-maxX, z.x));
+    z.y = Math.min(maxY, Math.max(-maxY, z.y));
+  }
+  function setZoom(scale: number, x: number, y: number, animate: boolean) {
+    zoom.current = { scale, x, y };
+    if (scale <= 1.01) zoom.current = { scale: 1, x: 0, y: 0 };
+    else clampPan();
+    paintZoom(animate);
+    setZoomed(zoom.current.scale > 1);
+  }
+  useEffect(() => {
+    const el = track.current;
+    if (!el) return;
+    let pinch: { dist: number; scale: number; x: number; y: number; mx: number; my: number } | undefined;
+    let pan: { x: number; y: number; zx: number; zy: number } | undefined;
+    let lastTap = 0;
+    const dist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    const onStart = (e: TouchEvent) => {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      if (a && b) {
+        pan = undefined;
+        pull.current = undefined;
+        pinch = { dist: dist(a, b), scale: zoom.current.scale, x: zoom.current.x, y: zoom.current.y, mx: (a.clientX + b.clientX) / 2, my: (a.clientY + b.clientY) / 2 };
+      } else if (a && zoom.current.scale > 1) {
+        pan = { x: a.clientX, y: a.clientY, zx: zoom.current.x, zy: zoom.current.y };
+      }
+    };
+    const onMove = (e: TouchEvent) => {
+      const [a, b] = [e.touches[0], e.touches[1]];
+      if (pinch && a && b) {
+        e.preventDefault();
+        const scale = Math.min(5, Math.max(1, (pinch.scale * dist(a, b)) / pinch.dist));
+        const mx = (a.clientX + b.clientX) / 2;
+        const my = (a.clientY + b.clientY) / 2;
+        setZoom(scale, pinch.x + (mx - pinch.mx), pinch.y + (my - pinch.my), false);
+      } else if (pan && a) {
+        e.preventDefault();
+        setZoom(zoom.current.scale, pan.zx + (a.clientX - pan.x), pan.zy + (a.clientY - pan.y), false);
+      }
+    };
+    const onEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = undefined;
+      if (e.touches.length === 0) {
+        pan = undefined;
+        // Toque duplo: aproxima onde tocou; com zoom, volta ao normal.
+        const touch = e.changedTouches[0];
+        const now = Date.now();
+        if (touch && e.changedTouches.length === 1 && now - lastTap < 280) {
+          lastTap = 0;
+          if (zoom.current.scale > 1) setZoom(1, 0, 0, true);
+          else {
+            const rect = el.getBoundingClientRect();
+            setZoom(2.5, (rect.left + rect.width / 2 - touch.clientX) * 1.5, (rect.top + rect.height / 2 - touch.clientY) * 1.5, true);
+          }
+        } else lastTap = now;
+      }
+    };
+    el.addEventListener('touchstart', onStart, { passive: true });
+    el.addEventListener('touchmove', onMove, { passive: false });
+    el.addEventListener('touchend', onEnd);
+    el.addEventListener('touchcancel', onEnd);
+    return () => {
+      el.removeEventListener('touchstart', onStart);
+      el.removeEventListener('touchmove', onMove);
+      el.removeEventListener('touchend', onEnd);
+      el.removeEventListener('touchcancel', onEnd);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Trocou de foto: a anterior volta ao normal.
+  useEffect(() => {
+    const prev = currentImg();
+    indexRef.current = index;
+    if (prev && prev !== currentImg()) prev.style.transform = '';
+    zoom.current = { scale: 1, x: 0, y: 0 };
+    setZoomed(false);
+    onIndex?.(index);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index]);
 
   // Arrastar para baixo (ou para cima) fecha, como nas fotos do chat. Com zoom de pinça, o arrasto é para andar na foto.
   const rootRef = useRef<HTMLDivElement>(null);
@@ -87,8 +208,8 @@ export function PhotoViewer({ images, start, onClose, downloadName }: { images: 
       paintPull(0, true);
       return;
     }
-    if ((window.visualViewport?.scale ?? 1) > 1.01) return;
-    if ((e.target as HTMLElement).closest('button')) return;
+    if ((window.visualViewport?.scale ?? 1) > 1.01 || zoom.current.scale > 1) return;
+    if ((e.target as HTMLElement).closest('button, a, .photoview__foot')) return;
     pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: undefined, dy: 0 };
   }
   function pullMove(e: ReactPointerEvent<HTMLDivElement>) {
@@ -150,7 +271,7 @@ export function PhotoViewer({ images, start, onClose, downloadName }: { images: 
   return createPortal(
     <div
       ref={rootRef}
-      className="photoview"
+      className={`photoview${brand ? ' photoview--brand' : ''}${zoomed ? ' photoview--zoomed' : ''}${footer ? ' photoview--foot' : ''}`}
       role="dialog"
       aria-modal="true"
       aria-label={t('Foto em tela cheia')}
@@ -169,7 +290,16 @@ export function PhotoViewer({ images, start, onClose, downloadName }: { images: 
       >
         {photos.map((photo, i) => (
           <figure key={photo.id} className="photoview__slide" aria-label={t('Foto {index} de {total}', { index: i + 1, total: photos.length })}>
-            <img src={/^(https?:|blob:|data:)/.test(photo.path!) ? photo.path! : api.assetUrl(photo.path!)} alt="" referrerPolicy="no-referrer" draggable={false} />
+            <img
+              src={/^(https?:|blob:|data:)/.test(photo.path!) ? photo.path! : api.assetUrl(photo.path!)}
+              alt=""
+              referrerPolicy="no-referrer"
+              draggable={false}
+              onDoubleClick={(e) => {
+                if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'touch') return;
+                setZoom(zoom.current.scale > 1 ? 1 : 2.5, 0, 0, true);
+              }}
+            />
             {photo.kind === 'PLACE' ? <figcaption>{t('Foto:')} {photo.photoAuthor ? `${photo.photoAuthor} · ` : ''}Google</figcaption> : null}
           </figure>
         ))}
@@ -208,6 +338,7 @@ export function PhotoViewer({ images, start, onClose, downloadName }: { images: 
           </div>
         </>
       ) : null}
+      {footer ? <div className="photoview__foot">{footer}</div> : null}
     </div>,
     document.body,
   );

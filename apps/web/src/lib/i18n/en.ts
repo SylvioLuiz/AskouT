@@ -4220,4 +4220,11 @@ export const EN: Readonly<Record<string, string>> = {
   "Pediram para ser marcados": "Asked to be tagged",
   "Pedido de marcação enviado · Cancelar": "Tag request sent · Cancel",
   "Estou nesta foto: pedir para me marcar": "I’m in this photo: ask to be tagged",
+  "Foto adicionada ao álbum": "Photo added to the album",
+  "{n} fotos adicionadas ao álbum": "{n} photos added to the album",
+  "Baixar fotos": "Download photos",
+  "Todas ({n})": "All ({n})",
+  "Só as que não fui eu que subi ({n})": "Only the ones I didn’t upload ({n})",
+  "Escolher fotos para baixar": "Select photos to download",
+  "Toque nas fotos": "Tap the photos",
 };

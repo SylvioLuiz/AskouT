@@ -85,9 +85,7 @@ function ShoppingSwitch({ eventId, onChanged }: { eventId: string; onChanged: (v
     <section className="evshop" aria-label={t('Lista de compras')}>
       <div className="evshop__setting evshop__toggle">
         <span className="evshop__settingtext">
-          <strong id="shop-on">
-            <ListIcon /> {t('Lista de compras')}
-          </strong>
+          <strong id="shop-on">{t('Lista de compras')}</strong>
           <span className="muted">{t('Monte a lista do que comprar com o pessoal do grupo e, depois do evento, divida os gastos com as notas fiscais.')}</span>
         </span>
         <button type="button" role="switch" aria-checked={false} aria-labelledby="shop-on" className="switch" aria-busy={busy} disabled={busy} onClick={() => void turnOn()}>

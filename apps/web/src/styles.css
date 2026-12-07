@@ -6294,7 +6294,7 @@ button.reactlist__row { cursor: pointer; }
 .poster--event .poster__info a, .poster--event .poster__info button { pointer-events: auto; }
 .photoview { position: fixed; inset: 0; z-index: 1000; background: #000; color: #fff; animation: photoview-in 180ms ease-out; }
 @keyframes photoview-in { from { opacity: 0; } to { opacity: 1; } }
-.photoview__track { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x pinch-zoom; }
+.photoview__track { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; }
 .photoview__track::-webkit-scrollbar { display: none; }
 .photoview__slide { position: relative; flex: 0 0 100%; height: 100%; margin: 0; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; }
 .photoview__slide img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; }
@@ -6314,6 +6314,15 @@ button.reactlist__row { cursor: pointer; }
 .photoview__dot { width: 6px; height: 6px; border-radius: 50%; background: rgb(255 255 255 / 0.4); transition: background-color 160ms ease; }
 .photoview__dot--on { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .photoview { animation: none; } }
+/* Zoom de pinça: a foto fica parada no lugar (sem trocar de foto) e um dedo anda por ela. */
+.photoview--zoomed .photoview__track { overflow-x: hidden; touch-action: none; }
+.photoview__slide img { transform-origin: center; will-change: transform; }
+.photoview--zoomed .photoview__foot, .photoview--zoomed .photoview__dots { opacity: 0; pointer-events: none; }
+/* Álbum: baixar e fechar na cor do app. */
+.photoview--brand .photoview__btn { background: var(--brand); color: #fff; }
+.photoview--brand .photoview__btn:active { background: var(--brand-text); }
+.photoview--foot .photoview__dots { bottom: calc(max(16px, var(--sa-bottom)) + 108px); }
+.photoview__foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 28px 12px max(14px, var(--sa-bottom)); background: linear-gradient(to top, rgb(0 0 0 / 0.75), transparent); transition: opacity 160ms ease; }
 
 /* Mapa do NOW (na página e na janela "Ver no mapa"): respiro entre texto, mapa e botões. */
 .flashmap { display: flex; flex-direction: column; gap: 12px; }
@@ -8611,3 +8620,29 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .albumpick__box { width: 24px; height: 24px; flex-shrink: 0; border: 2px solid var(--line); border-radius: 50%; }
 .albumpick__box.is-on { border-color: var(--brand); background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 16px no-repeat; }
 @media (prefers-reduced-motion: reduce) { .albumcard__heart.is-on svg { animation: none; } }
+
+/* Barra do álbum na foto em tela cheia. */
+.albumfoot { display: flex; flex-direction: column; gap: 8px; color: #fff; }
+.albumfoot__row { display: flex; align-items: center; gap: 4px; }
+.albumfoot__author { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin-right: auto; color: #fff; text-decoration: none; font-weight: 700; }
+.albumfoot__author span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.albumfoot__btn { display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.albumfoot__btn svg { width: 26px; height: 26px; }
+.albumfoot__btn.is-on { color: var(--brand); }
+.albumfoot__count { min-height: 44px; padding: 0 4px; border: 0; background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.albumfoot__count:disabled { opacity: 0.7; cursor: default; }
+.albumfoot__tags { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+.albumfoot__tags::-webkit-scrollbar { display: none; }
+.albumfoot__tag { display: inline-flex; flex-shrink: 0; align-items: center; gap: 6px; min-height: 32px; padding: 3px 10px 3px 4px; border-radius: 999px; background: rgb(255 255 255 / 0.16); color: #fff; font-size: 0.8125rem; font-weight: 600; text-decoration: none; }
+.albumfoot__tag svg { width: 16px; height: 16px; }
+
+/* Abas abertas a partir da foto em tela cheia ficam por cima dela. */
+body:has(.photoview) .sheet { z-index: 1001; }
+
+/* Escolher fotos do álbum para baixar. */
+.albumgrid__item.is-picked::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--brand); border-radius: inherit; background: rgb(250 114 201 / 0.18); pointer-events: none; }
+.albumgrid__check { position: absolute; top: 6px; right: 6px; z-index: 1; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: rgb(0 0 0 / 0.3); box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
+.albumgrid__check.is-on { border-color: var(--brand); background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 14px no-repeat; }
+.albumpickbar { position: sticky; top: calc(var(--sa-top) + 8px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 6px 6px 6px 14px; border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.albumpickbar__text { font-weight: 600; }
+.albumpickbar__acts { display: inline-flex; gap: 6px; }

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Sheet } from '../components/agenda.tsx';
-import { useAlbumPhoto } from '../components/album-photo.tsx';
+import { cachedAlbumPhoto, loadAlbumPhoto, useAlbumPhoto } from '../components/album-photo.tsx';
 import { useOptionalUser } from '../auth.tsx';
 import { saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
-import { DownloadIcon, HeartIcon, PhotoIcon, PlusIcon, TagIcon } from '../components/icons.tsx';
+import { DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon } from '../components/icons.tsx';
 import { ReasonSheet } from '../components/post-actions.tsx';
-import { AvatarViewer } from '../components/photo-viewer.tsx';
+import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -25,12 +25,19 @@ const albumHref = (album: Pick<AlbumSummary, 'id' | 'eventId'>) => (album.eventI
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
-function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withMe = false }: { albumId: string; photoId: string; onOpen?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean }) {
+function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withMe = false, picked }: { albumId: string; photoId: string; onOpen?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean; /** Escolhendo fotos para baixar: marcada ou não. */ picked?: boolean }) {
   const { url, failed } = useAlbumPhoto(albumId, photoId);
   const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} loading="lazy" /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
   return onOpen ? (
-    <button type="button" className={`albumgrid__item${featured ? ' albumgrid__item--featured' : ''}`} onClick={onOpen} aria-label={mine ? t('Ver sua foto') : t('Ver foto')}>
+    <button
+      type="button"
+      className={`albumgrid__item${featured ? ' albumgrid__item--featured' : ''}${picked ? ' is-picked' : ''}`}
+      onClick={onOpen}
+      aria-label={picked === undefined ? (mine ? t('Ver sua foto') : t('Ver foto')) : t('Escolher foto')}
+      {...(picked === undefined ? {} : { 'aria-pressed': picked })}
+    >
       {face}
+      {picked === undefined ? null : <span className={`albumgrid__check${picked ? ' is-on' : ''}`} aria-hidden="true" />}
       {mine ? <span className="albumgrid__mine">{t('Sua')}</span> : withMe ? <span className="albumgrid__mine">{t('Você')}</span> : null}
     </button>
   ) : (
@@ -178,15 +185,14 @@ function TagPicker({ album, photo, onChanged, onClose }: { album: AlbumDetail; p
  * Foto aberta: quem postou, curtidas (toque no número para ver quem curtiu), quem está marcado (cada um leva ao perfil),
  * pedidos de marcação (só nas suas) e as ações. Denunciar fica nas fotos dos outros.
  */
-function PhotoCard({ album, photo, meId, onClose, onFull, onDeleted, onChanged }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onClose: () => void; onFull: () => void; onDeleted: () => void; onChanged: (p: AlbumPhoto) => void }) {
-  const { url } = useAlbumPhoto(album.id, photo.id);
-  const [sub, setSub] = useState<'post' | 'tags' | 'likes' | 'report' | undefined>();
+function PhotoCard({ album, photo, meId, start, onClose, onDeleted, onChanged }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; /** Abre direto numa parte (curtidas, marcar). */ start?: 'tags' | 'likes'; onClose: () => void; onDeleted: () => void; onChanged: (p: AlbumPhoto) => void }) {
+  const [sub, setSub] = useState<'post' | 'tags' | 'likes' | 'report' | undefined>(start);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   if (sub === 'post') return <PostSheet albumId={album.id} photo={photo} onClose={onClose} />;
-  if (sub === 'tags') return <TagPicker album={album} photo={photo} onChanged={onChanged} onClose={() => setSub(undefined)} />;
-  if (sub === 'likes') return <LikersSheet albumId={album.id} photoId={photo.id} onClose={() => setSub(undefined)} />;
+  if (sub === 'tags') return <TagPicker album={album} photo={photo} onChanged={onChanged} onClose={start ? onClose : () => setSub(undefined)} />;
+  if (sub === 'likes') return <LikersSheet albumId={album.id} photoId={photo.id} onClose={start ? onClose : () => setSub(undefined)} />;
   if (sub === 'report') {
     return (
       <ReasonSheet
@@ -226,20 +232,6 @@ function PhotoCard({ album, photo, meId, onClose, onFull, onDeleted, onChanged }
   const requests = photo.tagRequests ?? [];
   return (
     <Sheet title={photo.mine ? t('Sua foto') : t('Foto de {name}', { name: photo.author.displayName || `@${photo.author.username}` })} onClose={onClose}>
-      <button type="button" className="albumcard__img" onClick={onFull} aria-label={t('Ver em tela cheia')}>
-        {url ? <img src={url} alt={t('Foto do álbum')} /> : <span className="albumgrid__img albumgrid__img--empty" />}
-      </button>
-      <div className="albumcard__row">
-        <PersonLink profile={photo.author} size={32} />
-        <span className="albumcard__likes">
-          <button type="button" className={`albumcard__heart${photo.liked ? ' is-on' : ''}`} aria-pressed={photo.liked === true} aria-label={photo.liked ? t('Descurtir') : t('Curtir')} disabled={busy} onClick={() => void act(() => api.likeAlbumPhoto(album.id, photo.id, !photo.liked))}>
-            <HeartIcon filled={photo.liked === true} />
-          </button>
-          <button type="button" className="albumcard__count" disabled={likes === 0} onClick={() => setSub('likes')}>
-            {likes === 1 ? t('1 curtida') : t('{n} curtidas', { n: likes })}
-          </button>
-        </span>
-      </div>
       {tags.length > 0 ? (
         <div className="albumcard__tags" aria-label={t('Marcados')}>
           <TagIcon />
@@ -324,22 +316,126 @@ function PhotoCard({ album, photo, meId, onClose, onFull, onDeleted, onChanged }
   );
 }
 
-function ViewOnly({ albumId, photoId, name, onClose }: { albumId: string; photoId: string; name: string; onClose: () => void }) {
-  const { url } = useAlbumPhoto(albumId, photoId);
-  return url ? <AvatarViewer url={url} onClose={onClose} downloadName={name} /> : null;
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+
+/**
+ * Foto do álbum em tela cheia (abre ao tocar): desliza para as do lado, puxa para baixo para fechar, pinça para dar zoom.
+ * Embaixo: quem postou, curtir (o número mostra quem curtiu), quem está marcado e o menu.
+ */
+function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { album: AlbumDetail; startId: string; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onDeleted: () => void }) {
+  const [urls, setUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = cachedAlbumPhoto(album.id, p.id); return u ? [[p.id, u]] : []; })));
+  const [index, setIndex] = useState(() => Math.max(0, album.photos.findIndex((p) => p.id === startId)));
+  const [sheet, setSheet] = useState<'menu' | 'tags' | 'likes' | undefined>();
+  const [busy, setBusy] = useState(false);
+  const photo = album.photos[index];
+  // Baixa a foto aberta e as vizinhas primeiro, depois o resto.
+  useEffect(() => {
+    let alive = true;
+    const order = album.photos.map((p, i) => ({ p, d: Math.abs(i - index) })).sort((a, b) => a.d - b.d).map((x) => x.p);
+    void (async () => {
+      for (const p of order) {
+        if (!alive) return;
+        if (urls[p.id]) continue;
+        try {
+          const u = await loadAlbumPhoto(album.id, p.id);
+          if (alive) setUrls((all) => ({ ...all, [p.id]: u }));
+        } catch {
+          // Fica em branco; as outras continuam.
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [album.id, index]);
+  if (!photo) return null;
+  const startIndex = Math.max(0, album.photos.findIndex((p) => p.id === startId));
+  const images = album.photos.map((p) => ({ id: p.id, kind: 'UPLOAD' as const, path: urls[p.id] ?? BLANK, photoAuthor: null }));
+  const likes = photo.likeCount ?? 0;
+  const tags = photo.tags ?? [];
+  async function like() {
+    if (!photo || busy) return;
+    setBusy(true);
+    try {
+      onChanged(await api.likeAlbumPhoto(album.id, photo.id, !photo.liked));
+    } catch (failure) {
+      showToast(toApiError(failure).message, 2500);
+    }
+    setBusy(false);
+  }
+  const footer = (
+    <div className="albumfoot">
+      <div className="albumfoot__row">
+        <Link to={`/u/${encodeURIComponent(photo.author.username)}`} className="albumfoot__author">
+          <Avatar profile={photo.author} size={32} />
+          <span>{photo.mine ? t('Você') : photo.author.displayName || `@${photo.author.username}`}</span>
+        </Link>
+        <button type="button" className={`albumfoot__btn${photo.liked ? ' is-on' : ''}`} aria-pressed={photo.liked === true} aria-label={photo.liked ? t('Descurtir') : t('Curtir')} disabled={busy} onClick={() => void like()}>
+          <HeartIcon filled={photo.liked === true} />
+        </button>
+        <button type="button" className="albumfoot__count" disabled={likes === 0} onClick={() => setSheet('likes')} aria-label={likes === 1 ? t('1 curtida') : t('{n} curtidas', { n: likes })}>
+          {likes}
+        </button>
+        {photo.mine ? (
+          <button type="button" className="albumfoot__btn" aria-label={t('Marcar pessoas')} onClick={() => setSheet('tags')}>
+            <TagIcon />
+          </button>
+        ) : null}
+        <button type="button" className="albumfoot__btn" aria-label={t('Mais opções')} onClick={() => setSheet('menu')}>
+          <MoreIcon />
+        </button>
+      </div>
+      {tags.length > 0 ? (
+        <div className="albumfoot__tags" aria-label={t('Marcados')}>
+          {tags.map((p) => (
+            <Link key={p.userId} to={`/u/${encodeURIComponent(p.username)}`} className="albumfoot__tag">
+              <Avatar profile={p} size={22} />
+              {p.displayName || `@${p.username}`}
+            </Link>
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
+  return (
+    <>
+      <PhotoViewer images={images} start={startIndex} onClose={onClose} downloadName={`askout-${albumName(album)}`} onIndex={setIndex} footer={footer} brand />
+      {sheet ? (
+        <PhotoCard
+          key={`${photo.id}-${sheet}`}
+          album={album}
+          photo={photo}
+          meId={meId}
+          start={sheet === 'menu' ? undefined : sheet}
+          onClose={() => setSheet(undefined)}
+          onDeleted={onDeleted}
+          onChanged={onChanged}
+        />
+      ) : null}
+    </>
+  );
 }
 
-/** Baixa todas as fotos do álbum de uma vez (no celular, um só menu com "Salvar imagens"). */
-function DownloadAll({ album }: { album: AlbumDetail }) {
+/** Baixa as fotos escolhidas de uma vez (no celular, um só menu com "Salvar imagens"). */
+async function downloadPhotos(album: AlbumDetail, photos: AlbumPhoto[]): Promise<void> {
+  const base = `askout-${albumName(album)}`;
+  const images = await Promise.all(photos.map(async (photo) => ({ blob: await api.albumPhoto(album.id, photo.id), name: `${base}-${album.photos.findIndex((p) => p.id === photo.id) + 1}` })));
+  if (await saveImages(images)) showToast(photos.length === 1 ? t('Foto salva') : t('Fotos salvas'), 1400);
+}
+
+/** "Baixar": todas, só as dos outros (as suas você já tem) ou escolher quais. */
+function DownloadAll({ album, onPick }: { album: AlbumDetail; onPick: () => void }) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  async function run() {
+  const others = album.photos.filter((p) => !p.mine);
+  async function run(list: AlbumPhoto[]) {
+    setOpen(false);
     setBusy(true);
     setError(undefined);
     try {
-      const base = `askout-${albumName(album)}`;
-      const images = await Promise.all(album.photos.map(async (photo, i) => ({ blob: await api.albumPhoto(album.id, photo.id), name: `${base}-${i + 1}` })));
-      if (await saveImages(images)) showToast(album.photos.length === 1 ? t('Foto salva') : t('Fotos salvas'), 1400);
+      await downloadPhotos(album, list);
     } catch (failure) {
       setError(failure instanceof Error && !('code' in failure) ? t('Não foi possível baixar as fotos.') : toApiError(failure).message);
     }
@@ -347,11 +443,41 @@ function DownloadAll({ album }: { album: AlbumDetail }) {
   }
   return (
     <>
-      <button type="button" className="albumdl" disabled={busy} aria-busy={busy || undefined} onClick={() => void run()}>
+      <button type="button" className="albumdl" disabled={busy} aria-busy={busy || undefined} onClick={() => (album.photos.length === 1 ? void run(album.photos) : setOpen(true))}>
         <DownloadIcon />
-        {busy ? t('Baixando…') : album.photos.length === 1 ? t('Baixar') : t('Baixar todas')}
+        {busy ? t('Baixando…') : t('Baixar')}
       </button>
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {open ? (
+        <Sheet title={t('Baixar fotos')} onClose={() => setOpen(false)}>
+          <ul className="menulist">
+            <li>
+              <button type="button" className="menulist__item" onClick={() => void run(album.photos)}>
+                <span>{t('Todas ({n})', { n: album.photos.length })}</span>
+              </button>
+            </li>
+            {others.length > 0 && others.length < album.photos.length ? (
+              <li>
+                <button type="button" className="menulist__item" onClick={() => void run(others)}>
+                  <span>{t('Só as que não fui eu que subi ({n})', { n: others.length })}</span>
+                </button>
+              </li>
+            ) : null}
+            <li>
+              <button
+                type="button"
+                className="menulist__item"
+                onClick={() => {
+                  setOpen(false);
+                  onPick();
+                }}
+              >
+                <span>{t('Escolher fotos')}</span>
+              </button>
+            </li>
+          </ul>
+        </Sheet>
+      ) : null}
     </>
   );
 }
@@ -368,6 +494,9 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const me = useOptionalUser();
+  /** Escolhendo fotos para baixar. */
+  const [picking, setPicking] = useState<Set<string> | undefined>();
+  const [downloading, setDownloading] = useState(false);
   /** Foto aberta (o cartão com curtidas, marcações e ações). */
   const [openId, setOpenId] = useState<string | undefined>();
   /** Fotos que mudaram (curtida, marcação) desde a última leitura do álbum. */
@@ -382,7 +511,6 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   }, [fotoParam, album.data]);
   // Privada é o padrão: o álbum é lembrança de quem foi. Pública aparece também nas fotos do local.
   const [uploadPublic, setUploadPublic] = useState(false);
-  const [viewing, setViewing] = useState<string | undefined>();
   // Link antigo (notificação, lista) de um álbum de evento: mostra a página do evento na aba Álbum, igual à do evento.
   const eventId = embedded ? null : (album.data?.eventId ?? null);
   useEffect(() => {
@@ -440,7 +568,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
           {data.members.length > 6 ? <span className="albumpeople__more">+{data.members.length - 6}</span> : null}
         </div>
         <div className="albumbar__acts">
-          {data.photos.length > 0 ? <DownloadAll album={data} /> : null}
+          {data.photos.length > 0 ? <DownloadAll album={data} onPick={() => setPicking(new Set())} /> : null}
           <button type="button" className="albumadd" disabled={busy} aria-busy={busy || undefined} aria-label={busy ? t('Enviando fotos…') : t('Adicionar fotos')} title={t('Adicionar fotos')} onClick={() => fileRef.current?.click()}>
             <PlusIcon />
           </button>
@@ -449,25 +577,57 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
       <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={(e) => void pick(e)} />
       {data.photosCanBePublic ? <PhotoPrivacy isPublic={uploadPublic} onChange={setUploadPublic} disabled={busy} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
+      {picking ? (
+        <div className="albumpickbar" role="toolbar" aria-label={t('Escolher fotos para baixar')}>
+          <span className="albumpickbar__text">{picking.size === 0 ? t('Toque nas fotos') : picking.size === 1 ? t('1 foto') : t('{n} fotos', { n: picking.size })}</span>
+          <span className="albumpickbar__acts">
+            <Button small variant="quiet" onClick={() => setPicking(undefined)}>
+              {t('Cancelar')}
+            </Button>
+            <Button
+              small
+              loading={downloading}
+              disabled={picking.size === 0}
+              onClick={async () => {
+                setDownloading(true);
+                try {
+                  await downloadPhotos(data, data.photos.filter((p) => picking.has(p.id)));
+                  setPicking(undefined);
+                } catch (failure) {
+                  setError(failure instanceof Error && !('code' in failure) ? t('Não foi possível baixar as fotos.') : toApiError(failure).message);
+                }
+                setDownloading(false);
+              }}
+            >
+              <DownloadIcon /> {t('Baixar')}
+            </Button>
+          </span>
+        </div>
+      ) : null}
       {data.photos.length === 0 ? (
         <EmptyState title={t('Nenhuma foto ainda')}>{t('Seja o primeiro a adicionar uma foto do encontro.')}</EmptyState>
       ) : (
         <div className={`albumgrid${data.photos.length >= 3 ? ' albumgrid--mosaic' : ''}`}>
           {data.photos.map((photo, i) => (
-            <Thumb key={photo.id} albumId={data.id} photoId={photo.id} mine={photo.mine} featured={i === 0 && data.photos.length >= 3} withMe={photo.myTag === 'TAGGED'} onOpen={() => setOpenId(photo.id)} />
+            <Thumb key={photo.id} albumId={data.id} photoId={photo.id} mine={photo.mine} featured={i === 0 && data.photos.length >= 3} withMe={photo.myTag === 'TAGGED'}
+              picked={picking ? picking.has(photo.id) : undefined}
+              onOpen={() => {
+                if (!picking) return setOpenId(photo.id);
+                const next = new Set(picking);
+                if (next.has(photo.id)) next.delete(photo.id);
+                else next.add(photo.id);
+                setPicking(next);
+              }}
+            />
           ))}
         </div>
       )}
       {openPhoto ? (
-        <PhotoCard
+        <AlbumViewer
           album={data}
-          photo={openPhoto}
+          startId={openPhoto.id}
           meId={me?.id}
           onClose={() => setOpenId(undefined)}
-          onFull={() => {
-            setViewing(openPhoto.id);
-            setOpenId(undefined);
-          }}
           onDeleted={() => {
             setOpenId(undefined);
             setPatched({});
@@ -476,7 +636,6 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
           onChanged={(p) => setPatched((all) => ({ ...all, [p.id]: p }))}
         />
       ) : null}
-      {viewing ? <ViewOnly albumId={data.id} photoId={viewing} name={`askout-${albumName(data)}-${data.photos.findIndex((p) => p.id === viewing) + 1}`} onClose={() => setViewing(undefined)} /> : null}
     </>
   );
 }
