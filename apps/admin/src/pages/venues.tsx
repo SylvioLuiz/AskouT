@@ -379,6 +379,22 @@ function mergeAction(from: VenueRow, others: VenueRow[]): ActionSpec {
   };
 }
 
+function deleteAction(v: VenueRow): ActionSpec {
+  return {
+    title: `Apagar ${v.name}`,
+    description: (
+      <p>
+        <strong>{v.name}</strong> ({v.address ?? 'sem endereço'}) é apagado de vez, e isso não tem como desfazer. Não apaga se tiver responsável, seguidores, equipe, eventos ou atividade.
+      </p>
+    ),
+    confirmLabel: 'Apagar este local',
+    danger: true,
+    noteLabel: 'Motivo',
+    noteRequired: true,
+    run: (note) => api.deleteVenue(v.id, note),
+  };
+}
+
 function removeOwnerAction(id: string, name: string, username: string): ActionSpec {
   return {
     title: `Tirar o responsável de ${name}`,
@@ -726,6 +742,11 @@ export function VenuesPage() {
                       {!v.owner ? (
                         <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => setAction(mergeAction(v, list.data?.items.filter((o) => o.id !== v.id) ?? []))}>
                           Unir a outro
+                        </button>
+                      ) : null}{' '}
+                      {!v.owner && v.eventsCount === 0 ? (
+                        <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => setAction(deleteAction(v))}>
+                          Apagar
                         </button>
                       ) : null}{' '}
                       {v.owner ? (

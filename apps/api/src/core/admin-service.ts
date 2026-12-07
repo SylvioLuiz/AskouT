@@ -990,11 +990,7 @@ export class AdminService {
     const from = await places.findVenue(fromId);
     const into = await places.findVenue(intoId);
     if (!from || !into) throw notFound('Local não encontrado');
-    const extras = await this.deps.admin.venueExtras(from.id);
-    const followers = await places.countVenueFollowers(from.id);
-    const c = extras?.counts;
-    const busy = from.ownerId ? 'tem responsável' : followers > 0 ? 'tem seguidores' : (extras?.managers.length ?? 0) > 0 ? 'tem equipe' : (extras?.claims.length ?? 0) > 0 ? 'tem pedidos de dono'
-      : c && (c.checkins || c.posts || c.feedPosts || c.stories || c.conversations || c.offers || c.boosts) ? 'tem posts, check-ins, stories, conversas, ofertas ou impulsionamentos' : undefined;
+    const busy = await this.venueBusyReason(from.id, from.ownerId);
     if (busy) throw conflict(`Não dá para unir: o local de origem ${busy}, e isso não é movido. Resolva isso antes ou una na outra direção`);
 
     const dayOf = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
@@ -1024,6 +1020,30 @@ export class AdminService {
     if (!(await places.deleteVenue(from.id))) throw notFound('Local não encontrado');
     await this.log(actor.userId, 'VENUES_MERGED', 'VENUE', into.id, `${note ?? ''} (unido a partir de ${from.name} [${from.id}]: ${moved} evento(s) movido(s), ${mine.length - toMove.length} repetido(s) descartado(s))`.slice(0, 400), { targetLabel: into.name });
     return { moved, skipped: mine.length - toMove.length, venue: await this.venueDetail(actor, into.id) };
+  }
+
+  /** Por que um local não pode ser apagado sem perder dados (responsável, seguidores, equipe, pedidos de dono ou atividade). */
+  private async venueBusyReason(venueId: string, ownerId: string | null | undefined): Promise<string | undefined> {
+    const extras = await this.deps.admin.venueExtras(venueId);
+    const followers = await this.deps.places.countVenueFollowers(venueId);
+    const c = extras?.counts;
+    return ownerId ? 'tem responsável' : followers > 0 ? 'tem seguidores' : (extras?.managers.length ?? 0) > 0 ? 'tem equipe' : (extras?.claims.length ?? 0) > 0 ? 'tem pedidos de dono'
+      : c && (c.checkins || c.posts || c.feedPosts || c.stories || c.conversations || c.offers || c.boosts) ? 'tem posts, check-ins, stories, conversas, ofertas ou impulsionamentos' : undefined;
+  }
+
+  /** Apaga um local sem responsável, seguidores, equipe, atividade nem eventos. Não tem como desfazer. */
+  async deleteVenue(actor: Actor, venueId: unknown, note: unknown): Promise<{ deleted: true }> {
+    this.assertAdmin(actor);
+    const reason = noteText(note, true);
+    const venue = typeof venueId === 'string' && venueId.length > 0 && venueId.length <= 64 ? await this.deps.places.findVenue(venueId) : undefined;
+    if (!venue) throw notFound('Local não encontrado');
+    const busy = await this.venueBusyReason(venue.id, venue.ownerId);
+    if (busy) throw conflict(`Não dá para apagar: o local ${busy}`);
+    const events = await this.deps.places.listVenueEvents(venue.id);
+    if (events.length > 0) throw conflict('Não dá para apagar: o local tem eventos. Apague ou una os eventos antes');
+    if (!(await this.deps.places.deleteVenue(venue.id))) throw notFound('Local não encontrado');
+    await this.log(actor.userId, 'VENUE_DELETED', 'VENUE', venue.id, `${reason ?? ''} (apagado: ${venue.name})`.slice(0, 400), { targetLabel: venue.name });
+    return { deleted: true };
   }
 
   /** Tira o responsável de um local (ele volta a poder ser reivindicado). */

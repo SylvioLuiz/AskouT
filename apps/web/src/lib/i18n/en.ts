@@ -1829,7 +1829,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Ver o flash de {username}": "View {username}'s flash",
   "Ver os horários da semana": "View the week's hours",
   "Ver os próximos 30 dias": "View the next 30 days",
-  "Nada para hoje. Mostrando: {periodo}.": "Nothing for today. Showing: {periodo}.",
+  "Nada para esta semana. Mostrando: {periodo}.": "Nothing for this week. Showing: {periodo}.",
   "Ver perfil de {displayName}": "View {displayName}'s profile",
   "Ver página": "View page",
   "Ver quem está no NOW": "See who's on NOW",

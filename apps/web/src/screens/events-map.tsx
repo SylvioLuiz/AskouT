@@ -190,7 +190,10 @@ function PlaceCard({ place, selected, index, onSelect }: { place: ExplorePlace; 
     }
   }
 
-  const photo = failed || !place.photoPath ? null : api.assetUrl(place.photoPath);
+  // Capa enviada para o local (a imagem que temos baixada) primeiro; sem ela, a foto do Google.
+  const cover = failed ? null : safeImage(place.venue?.coverUrl ?? null);
+  const google = failed || !place.photoPath ? null : api.assetUrl(place.photoPath);
+  const photo = cover ?? google;
 
   return (
     <li ref={adRef} className={`evmap__slide${selected ? ' evmap__slide--on' : ''}`} data-id={`p:${place.key}`} style={enterDelay(index)} onClick={selectOnTap(`p:${place.key}`, onSelect)}>
@@ -213,7 +216,7 @@ function PlaceCard({ place, selected, index, onSelect }: { place: ExplorePlace; 
           </OpenInMaps>
         </div>
         {problem ? <p className="field__error">{problem}</p> : null}
-        {photo && place.photoAuthor ? <span className="evmapplace__credit">{t('Foto: {author}', { author: place.photoAuthor })}</span> : null}
+        {!cover && google && place.photoAuthor ? <span className="evmapplace__credit">{t('Foto: {author}', { author: place.photoAuthor })}</span> : null}
       </article>
     </li>
   );

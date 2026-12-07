@@ -31,6 +31,25 @@ const NEAR_ENOUGH_M = 30_000;
 export const EXPLORE_HOT_MIN_GOING = 5;
 /** Raio máximo para a busca de lugares em fontes externas (OpenStreetMap/Google). */
 export const EXPLORE_EXTERNAL_MAX_RADIUS_M = 10_000;
+/** Quanto a lista espera as fontes de fora (Google/OpenStreetMap) por perto; passou disso, mostra só os locais do AskouT. */
+export const EXPLORE_EXTERNAL_DEADLINE_MS = 1500;
+
+/** Espera `p` até `ms`; se demorar ou falhar, devolve `fallback` (a resposta atrasada ainda alimenta o cache da fonte). */
+function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    p.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
 const EVENT_LIMIT = 40;
 const VENUE_LIMIT = 15;
 const MAP_PLACE_LIMIT = 40;
@@ -148,6 +167,8 @@ export interface ExplorePlaceVenue {
   followerCount: number;
   following: boolean;
   claimed: boolean;
+  /** Capa do local (a imagem enviada para ele); a lista mostra no card. */
+  coverUrl: string | null;
 }
 
 export interface ExploreView {
@@ -527,6 +548,11 @@ export class ExploreService {
   ): Promise<{ placeItems: ExplorePlaceItem[]; placesAvailable: boolean; canSearchGoogle: boolean; googlePaused: boolean }> {
     const { places, placeSource } = this.deps;
     const { center, radiusM, now, needle } = opts;
+    // A busca por perto nas fontes de fora começa já, junto com o perfil dos locais, e não segura a lista além do prazo.
+    const nearbyPromise =
+      center && (needle !== undefined || opts.all)
+        ? withDeadline(placeSource.nearby(center, Math.min(radiusM, EXPLORE_EXTERNAL_MAX_RADIUS_M), opts.all ? 80 : 60), EXPLORE_EXTERNAL_DEADLINE_MS, { available: false, places: [] as ExternalPlace[] })
+        : undefined;
     const profiles = await Promise.all(
       venues.map(async ({ venue }) => ({ id: venue.id, followerCount: await places.countVenueFollowers(venue.id), following: await places.isFollowingVenue(actorId, venue.id), rating: await places.venueRating(venue.id, actorId) })),
     );
@@ -546,7 +572,7 @@ export class ExploreService {
       photoRef: venue.photoRef ?? null,
       photoAuthor: venue.photoAuthor ?? null,
       mapsUri: null,
-      venue: { id: venue.id, logoUrl: venue.logoUrl ?? null, hours: venue.hours ?? null, followerCount: profileById.get(venue.id)?.followerCount ?? 0, following: profileById.get(venue.id)?.following ?? false, claimed: (venue.ownerId ?? null) !== null },
+      venue: { id: venue.id, logoUrl: venue.logoUrl ?? null, hours: venue.hours ?? null, followerCount: profileById.get(venue.id)?.followerCount ?? 0, following: profileById.get(venue.id)?.following ?? false, claimed: (venue.ownerId ?? null) !== null, coverUrl: venue.coverUrl ?? null },
     }));
 
     {
@@ -569,8 +595,8 @@ export class ExploreService {
       const add = (list: ExternalPlace[]) => {
         for (const p of list) if (wanted(p) && !extra.some((e) => e.p.externalId === p.externalId && e.p.source === p.source)) extra.push({ p, d: dist(p) });
       };
-      if (near) {
-        const ext = await placeSource.nearby(center, Math.min(radiusM, EXPLORE_EXTERNAL_MAX_RADIUS_M), opts.all ? 80 : 60);
+      if (near && nearbyPromise) {
+        const ext = await nearbyPromise;
         placesAvailable = ext.available;
         add(ext.places);
       }

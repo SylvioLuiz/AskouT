@@ -1828,7 +1828,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Ver o flash de {username}": "Ver el flash de {username}",
   "Ver os horários da semana": "Ver los horarios de la semana",
   "Ver os próximos 30 dias": "Ver los próximos 30 días",
-  "Nada para hoje. Mostrando: {periodo}.": "Nada para hoy. Mostrando: {periodo}.",
+  "Nada para esta semana. Mostrando: {periodo}.": "Nada para esta semana. Mostrando: {periodo}.",
   "Ver perfil de {displayName}": "Ver el perfil de {displayName}",
   "Ver quem está no NOW": "Ver quién está en NOW",
   "Ver só as 3 melhores": "Ver solo las 3 mejores",

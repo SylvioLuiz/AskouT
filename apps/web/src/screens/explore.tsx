@@ -37,6 +37,7 @@ import {
   effectiveQuery,
   kindLabel,
   rangeFor,
+  DEFAULT_RANGE,
   rangeLabel,
   widenSteps,
   safeImage,
@@ -233,6 +234,14 @@ function tappedControl(target: EventTarget): boolean {
   return target instanceof Element && target.closest('a, button, input, label') !== null;
 }
 
+/** Capa do local no card do Explorar; sem capa (ou se falhar), o logo, e sem nenhum, as iniciais. */
+function PlaceCover({ name, coverUrl, logoUrl }: { name: string; coverUrl: string | null; logoUrl: string | null }) {
+  const [failed, setFailed] = useState(false);
+  const src = failed ? null : safeImage(coverUrl);
+  if (!src) return <VenueLogo name={name} logoUrl={logoUrl} size={64} />;
+  return <img className="placerow__cover" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
+}
+
 function PlaceRow({ place }: { place: ExplorePlace }) {
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
@@ -279,7 +288,7 @@ function PlaceRow({ place }: { place: ExplorePlace }) {
     return (
       <li className="placerow placerow--venue placerow--tap" ref={adRef} onClick={(ev) => { if (!tappedControl(ev.target)) { if (place.sponsored) trackSponsoredOpen('EXPLORE', { venueId: venue.id }); void openPage(); } }}>
         <button type="button" className="placerow__profile" onClick={() => { if (place.sponsored) trackSponsoredOpen('EXPLORE', { venueId: venue.id }); void openPage(); }} aria-label={t('Abrir página de {name}', { name: place.name })}>
-          <VenueLogo name={place.name} logoUrl={venue.logoUrl} size={48} />
+          <PlaceCover name={place.name} coverUrl={venue.coverUrl ?? null} logoUrl={venue.logoUrl} />
           <span className="placerow__info">
             <span className="placerow__name">{place.name}{place.sponsored ? <span className="tag-sponsored">{t('Patrocinado')}</span> : null}</span>
             <span className="placerow__line">
@@ -347,7 +356,7 @@ export function ExploreScreen() {
   useTitle(t('Explorar'));
   const initialQuery = useSearch().get('q') ?? '';
   const [query, setQuery] = useState(initialQuery.slice(0, 80));
-  const [range, setRange] = useState<RangeId>('today');
+  const [range, setRange] = useState<RangeId>(DEFAULT_RANGE);
   const [kind, setKind] = useState<EventKind | null>(null);
   const [free, setFree] = useState(false);
   const [hot, setHot] = useState(false);
@@ -474,7 +483,7 @@ export function ExploreScreen() {
 
   function clearFilters() {
     setThemes(new Set());
-    setRange('today');
+    setRange(DEFAULT_RANGE);
     setKind(null);
     setFree(false);
     setHot(false);
@@ -487,7 +496,7 @@ export function ExploreScreen() {
     inputRef.current?.focus();
   }
 
-  // Abriu sem nada para hoje: procura sozinho o primeiro filtro mais amplo que tenha evento e já deixa selecionado (uma vez só, e só se a pessoa ainda não mexeu em nada).
+  // Abriu sem nada nesta semana: procura sozinho o primeiro filtro mais amplo que tenha evento e já deixa selecionado (uma vez só, e só se a pessoa ainda não mexeu em nada).
   const autoTried = useRef(false);
   const alive = useRef(true);
   const [autoRange, setAutoRange] = useState<RangeId | null>(null);
@@ -495,7 +504,7 @@ export function ExploreScreen() {
   // 'found': achou e trocou os filtros; segue buscando até o resultado novo chegar (o antigo, vazio, ainda está em `raw`).
   const [widening, setWidening] = useState<false | 'searching' | 'found'>(false);
   const staleRaw = useRef<ExploreResult | null | undefined>(undefined);
-  const untouched = q === '' && range === 'today' && kind === null && !free && !hot && radiusKm === RADIUS_DEFAULT_KM;
+  const untouched = q === '' && range === DEFAULT_RANGE && kind === null && !free && !hot && radiusKm === RADIUS_DEFAULT_KM;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -668,7 +677,7 @@ export function ExploreScreen() {
         <button type="button" className={`fchip fchip--hot${hot ? ' fchip--on' : ''}`} aria-pressed={hot} onClick={() => setHot((v) => !v)}>
           {t('Bombando')}
         </button>
-        <button type="button" className={`fchip${range !== 'today' && !hot ? ' fchip--on' : ''}`} onClick={() => setSheet('range')} aria-haspopup="dialog" disabled={hot}>
+        <button type="button" className={`fchip${range !== DEFAULT_RANGE && !hot ? ' fchip--on' : ''}`} onClick={() => setSheet('range')} aria-haspopup="dialog" disabled={hot}>
           {rangeLabel(range)} <span aria-hidden="true">▾</span>
         </button>
         <button type="button" className={`fchip${kind ? ' fchip--on' : ''}`} onClick={() => setSheet('kind')} aria-haspopup="dialog">
@@ -733,7 +742,7 @@ export function ExploreScreen() {
               </>
             ) : (
               <>
-                {autoRange !== null && range === autoRange ? <p className="muted explore__auto" role="status">{t('Nada para hoje. Mostrando: {periodo}.', { periodo: rangeLabel(autoRange) })}</p> : null}
+                {autoRange !== null && range === autoRange ? <p className="muted explore__auto" role="status">{t('Nada para esta semana. Mostrando: {periodo}.', { periodo: rangeLabel(autoRange) })}</p> : null}
                 <p className="muted explore__count" aria-live="polite">
                   {pluralize(data.events.length, t('evento'), t('eventos'))} {hot ? t('bombando agora') : data.located ? t('a até {km} km', { km: data.radiusKm }) : t('no período')}
                 </p>

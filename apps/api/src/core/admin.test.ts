@@ -825,3 +825,24 @@ test('gestão: unir locais move eventos sem repetir, leva horários e capa e apa
   assert.ok(await w.places.findVenueCover('keep'));
   assert.equal(kept?.category, 'night_club', 'o que o destino já tinha fica');
 });
+
+test('gestão: apagar local recusa quem tem seguidor ou evento e apaga o vazio', async () => {
+  const { w, A, U, ana } = await setup();
+  await w.places.createVenue({ id: 'v1', name: 'Salão de Festas X', address: 'Rua A, 1', category: null, lat: -23.5, lng: -46.6, isSample: false });
+  await rejectsWith(w.core.admin.deleteVenue(U(ana), 'v1', 'x'), 'FORBIDDEN');
+  await rejectsWith(w.core.admin.deleteVenue(A, 'v1', undefined), 'VALIDATION');
+  await rejectsWith(w.core.admin.deleteVenue(A, 'nao-existe', 'x'), 'NOT_FOUND');
+  await w.places.followVenue(ana, 'v1', w.clock.now());
+  await rejectsWith(w.core.admin.deleteVenue(A, 'v1', 'x'), 'CONFLICT');
+  await w.places.unfollowVenue(ana, 'v1');
+  await w.places.createEvent({ id: 'e1', venueId: 'v1', title: 'Festa', description: null, startsAt: new Date(Date.UTC(2026, 11, 20, 3)), endsAt: new Date(Date.UTC(2026, 11, 20, 8)), kind: 'NIGHT', isFree: false, imageUrl: null, tags: [], isSample: false });
+  await rejectsWith(w.core.admin.deleteVenue(A, 'v1', 'x'), 'CONFLICT');
+  assert.ok(await w.places.findVenue('v1'));
+});
+
+test('gestão: apagar local sem nada ligado a ele', async () => {
+  const { w, A } = await setup();
+  await w.places.createVenue({ id: 'v2', name: 'Aluguel Y', address: null, category: null, lat: -23.5, lng: -46.6, isSample: false });
+  assert.deepEqual(await w.core.admin.deleteVenue(A, 'v2', 'aluguel, fora do escopo'), { deleted: true });
+  assert.equal(await w.places.findVenue('v2'), undefined);
+});
