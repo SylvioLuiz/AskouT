@@ -411,3 +411,15 @@ test('"balada" traz todos os locais do tipo (não só os 15 mais perto), em vez 
   assert.equal(names.length, 41);
   assert.ok(names.includes('Tokyo 东京'.replace('东', '東')));
 });
+
+test('buscar uma palavra de tipo ("balada") traz também os eventos dos locais com esse tipo, mesmo sem a palavra no título', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await w.places.createVenue({ id: 'v1', name: 'Sampa Club', address: null, category: 'Balada', lat: HERE.lat, lng: HERE.lng, isSample: false });
+  await w.places.createVenue({ id: 'v2', name: 'Padaria Boa', address: null, category: 'Padaria', lat: HERE.lat, lng: HERE.lng, isSample: false });
+  const at = (h: number) => new Date(w.clock.now().getTime() + h * H);
+  await w.places.createEvent({ id: 'e1', venueId: 'v1', title: 'Sexta Eletrônica', description: null, kind: 'NIGHT', isFree: false, imageUrl: null, tags: [], startsAt: at(5), endsAt: at(9), isSample: false });
+  await w.places.createEvent({ id: 'e2', venueId: 'v2', title: 'Café da manhã', description: null, kind: 'OTHER', isFree: false, imageUrl: null, tags: [], startsAt: at(5), endsAt: at(9), isSample: false });
+  const v = await w.core.explore.search(ana!, { q: 'balada', lat: HERE.lat, lng: HERE.lng });
+  assert.deepEqual(v.events.map((e) => e.id), ['e1']);
+});

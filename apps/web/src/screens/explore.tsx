@@ -358,6 +358,11 @@ function PlaceRow({ place }: { place: ExplorePlace }) {
 
 type Tab = 'all' | 'events' | 'places' | 'people' | 'tags';
 
+/** Com gostos marcados, a tela busca mais páginas até ter pelo menos isto de eventos... */
+const THEME_FILL_MIN = 20;
+/** ...ou até ter olhado tantos eventos do servidor. */
+const THEME_FILL_MAX_SCAN = 600;
+
 /** Sem filtro de gostos (busca por texto). */
 const NO_THEMES: ReadonlySet<ThemeId> = new Set();
 
@@ -482,6 +487,12 @@ export function ExploreScreen() {
         : raw,
     [raw, more.events, themeFilterNow],
   );
+  // Os gostos filtram aqui uma página de 40 eventos do servidor: sobrando poucos, já busca as próximas páginas sozinho
+  // (antes a lista parava em 2 ou 3 eventos, ou aparecia vazia, mesmo com muitos outros dos gostos mais adiante).
+  const filling = !!data && themeFilterNow.size > 0 && canLoadMore && data.events.length < THEME_FILL_MIN && serverCount < THEME_FILL_MAX_SCAN;
+  useEffect(() => {
+    if (filling && !more.loading) void loadMore();
+  }, [filling, more.loading, loadMore]);
   const now = useMemo(() => new Date(), [data]);
   const searching = q !== '';
   const filters = activeFilterCount({ range, kind, free, radiusKm, hot }) + (themeFilterNow.size > 0 ? 1 : 0);
@@ -528,7 +539,8 @@ export function ExploreScreen() {
   useEffect(() => {
     if (autoTried.current || waiting || result.loading || !raw) return;
     autoTried.current = true;
-    if (!untouched || filterByThemes(raw.events, themes, themesOfEvent).length > 0) return;
+    // Tem mais páginas: os eventos dos gostos podem estar nelas (a tela já vai buscá-las), então não troca o período.
+    if (!untouched || raw.hasMore || filterByThemes(raw.events, themes, themesOfEvent).length > 0) return;
     setWidening('searching');
     void (async () => {
       for (const step of widenSteps({ hasThemes: themes.size > 0, located: position !== undefined })) {
@@ -569,8 +581,8 @@ export function ExploreScreen() {
   }, [widening, result.loading, raw]);
   // Primeiro desenho com o vazio de hoje, antes de o efeito acima começar a procurar: já conta como buscando.
   const autoPending =
-    !autoTried.current && !waiting && !result.loading && !!raw && untouched && filterByThemes(raw.events, themes, themesOfEvent).length === 0;
-  const busy = waiting || result.loading || widening !== false || autoPending;
+    !autoTried.current && !waiting && !result.loading && !!raw && untouched && !raw.hasMore && filterByThemes(raw.events, themes, themesOfEvent).length === 0;
+  const busy = waiting || result.loading || widening !== false || autoPending || (filling && data?.events.length === 0);
 
   const hasResults = data !== undefined && data !== null && data.events.length + data.places.length + data.people.length > 0;
   // Buscou, achou e ficou na tela: entra nas recentes (sem salvar cada letra digitada).

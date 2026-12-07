@@ -1008,13 +1008,15 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
         // navegação): isso não é teclado. Tratado como teclado, a caixa subia e as mensagens apareciam embaixo dela.
         const gap = window.innerHeight - vv.height - vv.offsetTop;
         const kb = gap > 120 ? gap : 0;
-        // Sem teclado o topo nunca sai do lugar (rolar ou puxar a tela mexia o topo uns pixels); só acompanha com teclado aberto.
-        const top = kb > 0 ? Math.max(0, vv.offsetTop) : 0;
+        // iPhone: o teclado vira `kb`. Android: a janela encolhe junto (a parte visível diminui, `kb` fica 0).
+        // Teclado aberto = a parte visível ficou bem menor que a janela. Não depende de `offsetTop`: com o teclado aberto, rolar
+        // muda o `offsetTop`, e o cálculo de `kb` (que desconta o `offsetTop`) caía a 0 e o topo sumia da tela.
+        if (window.innerHeight - vv.height <= 120 && vv.height > fullHeight) fullHeight = vv.height;
+        const isOpen = window.innerHeight - vv.height > 120 || vv.height < fullHeight - 120;
+        // Sem teclado o topo nunca sai do lugar (rolar ou puxar a tela mexia o topo uns pixels); com teclado aberto acompanha a parte visível.
+        const top = isOpen ? Math.max(0, vv.offsetTop) : 0;
         root.style.setProperty('--chat-vv-top', `${Math.round(top)}px`);
         root.style.setProperty('--chat-kb', `${Math.round(kb)}px`);
-        // iPhone: o teclado vira `kb`. Android: a janela encolhe junto (a parte visível diminui, `kb` fica 0).
-        if (kb === 0 && vv.height > fullHeight) fullHeight = vv.height;
-        const isOpen = kb > 0 || vv.height < fullHeight - 120;
         if (isOpen && !wasOpen && wantEnd) {
           stickToEnd.current = true;
           scrollToEnd();

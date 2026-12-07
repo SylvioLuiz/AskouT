@@ -1366,6 +1366,24 @@ export function defineRepositoryContract(
         assert.equal(await h.places.findEvent('nao-existe'), undefined);
       });
 
+      it('searchEvents: texto, # e tipo do local acham o evento mesmo depois de 600 outros, e a página passa dos 500', async () => {
+        const bar = venue('Bar Comum', -23.5515, -46.6333);
+        const club = { ...venue('Sampa Club', -23.5515, -46.6333), category: 'Balada' };
+        await h.places.createVenue(bar);
+        await h.places.createVenue(club);
+        for (let i = 0; i < 600; i++) await h.places.createEvent(event(bar.id, `Happy hour ${i}`, 60 + i, 2 * H + i));
+        await h.places.createEvent({ ...event(bar.id, 'Noite do Forró', 3 * H, 5 * H), tags: ['forrozeiro'] });
+        await h.places.createEvent(event(club.id, 'Sexta Eletrônica', 4 * H, 6 * H));
+        const q = (over: object) => ({ from: at(0), to: at(24 * H), limit: 20, ...over });
+        const titles = async (over: object) => (await h.places.searchEvents(q(over))).map((r) => r.event.title);
+        assert.deepEqual(await titles({ text: 'forro' }), ['Noite do Forró']);
+        assert.deepEqual(await titles({ tagPrefix: 'forroz' }), ['Noite do Forró']);
+        assert.deepEqual(await titles({ text: 'balada', venueCategories: ['Balada'] }), ['Sexta Eletrônica']);
+        assert.deepEqual(await titles({ text: 'balada' }), []);
+        assert.deepEqual(await titles({ text: '100%' }), []);
+        assert.equal((await h.places.searchEvents(q({ offset: 590, limit: 20 }))).length, 12);
+      });
+
       it('listTags conta por prefixo só de eventos ativos e searchVenues acha por nome', async () => {
         const a = venue('Bar Alfa', -23.5515, -46.6333);
         const b = venue('Boteco Beta', -23.7505, -46.6333); // ~22 km

@@ -480,8 +480,10 @@ export class ExploreService {
 
     // Texto livre: eventos, hashtags, lugares e pessoas, em qualquer distância.
     const foldedTag = normalizeTag(text);
+    // Palavra de tipo ("balada"): os tipos de local que ela cobre trazem os locais e também os eventos desses locais.
+    const categories = await this.categoriesOfText(text);
     const [found, tags, venues, people] = await Promise.all([
-      places.searchEvents({ ...base, text }),
+      places.searchEvents({ ...base, text, venueCategories: categories }),
       first && foldedTag ? places.listTags(foldedTag, from, to, TAG_LIMIT) : Promise.resolve([]),
       first ? places.searchVenues(text, center, searchRadiusM, VENUE_LIMIT) : Promise.resolve([]),
       first && withPeople && text.length >= 2 ? this.profiles.search(actorId, text, PEOPLE_LIMIT).catch(() => []) : Promise.resolve([]),
@@ -489,7 +491,7 @@ export class ExploreService {
     const page = slicePage(found);
     if (!first) return { ...empty, events: await toItems(page.rows), hasMore: page.hasMore };
     // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
-    const byCategory = await this.venuesOfTypedCategory(text, center, searchRadiusM);
+    const byCategory = categories.length > 0 ? await places.listVenuesByCategories(categories, center, searchRadiusM, CATEGORY_VENUE_LIMIT) : [];
     const named = new Set(venues.map((v) => v.venue.id));
     venues.push(...byCategory.filter((v) => !named.has(v.venue.id)));
 
@@ -507,11 +509,11 @@ export class ExploreService {
     return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
   }
 
-  /** Locais cujo tipo cadastrado tem a palavra digitada (ou é de um gosto que usa essa palavra). */
-  private async venuesOfTypedCategory(text: string, center: { lat: number; lng: number } | undefined, radiusM: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]> {
+  /** Tipos de local cadastrados que têm a palavra digitada (ou são de um gosto que usa essa palavra). */
+  private async categoriesOfText(text: string): Promise<string[]> {
     if (text.length < 3) return [];
     const [catalog, rows] = await Promise.all([loadTastes(this.deps), this.deps.places.countVenuesByCategory()]);
-    return this.deps.places.listVenuesByCategories(categoriesForText(catalog, rows, text), center, radiusM, CATEGORY_VENUE_LIMIT);
+    return categoriesForText(catalog, rows, text);
   }
 
   /**
