@@ -29,7 +29,8 @@ export function matchEvent(event: PlaceEventRecord, venue: VenueRecord, q: Event
   if (q.text) {
     const needle = fold(q.text);
     const hay = [event.title, venue.name, ...event.tags].map(fold);
-    if (!hay.some((h) => h.includes(needle))) return undefined;
+    const byCategory = venue.category !== null && (q.venueCategories?.includes(venue.category) ?? false);
+    if (!byCategory && !hay.some((h) => h.includes(needle))) return undefined;
   }
   let distanceM: number | null = null;
   if (q.center) {
