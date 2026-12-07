@@ -101,6 +101,7 @@ import type {
   AlbumPhotoVisibility,
   AlbumLimit,
   VenueEventPhoto,
+  AlbumRecap,
   AlbumSummary,
   NotificationCategory,
   NotificationList,
@@ -1042,6 +1043,8 @@ export function createApi(deps: ApiDeps) {
 
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
+    /** Home: rolês dos últimos dias em que você foi, com fotos para pôr ou curtir. */
+    recentAlbums: () => request<{ items: AlbumRecap[] }>('GET', '/albums/recent'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
     /** Foto nova no álbum com quem vê (com GROUP, o grupo do evento). */
     addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }, hd?: string, look?: { phash: string; width: number; height: number }) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}), ...(hd ? { hd } : {}), ...(look ? { look } : {}) } }),

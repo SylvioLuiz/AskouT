@@ -20,6 +20,12 @@ export class AlbumsController {
     return this.core.albums.list(actor.userId).then((items) => ({ items }));
   }
 
+  /** Home: rolês dos últimos dias em que você foi e que ainda têm fotos para subir ou curtir. */
+  @Get('recent')
+  recent(@CurrentActor() actor: Actor) {
+    return this.core.albums.recap(actor.userId).then((items) => ({ items }));
+  }
+
   @Get(':id')
   get(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.core.albums.get(actor.userId, id);

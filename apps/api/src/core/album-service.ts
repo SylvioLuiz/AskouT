@@ -14,6 +14,10 @@ import { toPublicProfile } from './types.ts';
 
 /** Os álbuns ficam na lista por este tempo depois que o encontro começou. */
 export const ALBUM_LIST_DAYS = 30;
+/** Na Home, o rolê em que a pessoa foi continua aparecendo por este tempo depois de começar (fotos para subir e curtir). */
+export const ALBUM_RECAP_DAYS = 3;
+/** No máximo tantos rolês recentes na Home. */
+const RECAP_MAX = 5;
 /** Cada pessoa põe até tantas fotos num álbum. */
 export const ALBUM_PHOTOS_PER_USER = 30;
 /** Versão em HD de cada foto (o app manda em WebP ou JPEG, maior lado até 2048 px). */
@@ -68,6 +72,26 @@ export interface AlbumPhotoView {
   liked: boolean;
   /** Tem versão em HD (`?hd=1` na rota da foto). */
   hd: boolean;
+}
+
+/**
+ * Rolê recente na Home: um evento (ou encontro do NOW) em que a pessoa foi, que começou há pouco e ainda tem o que
+ * fazer: pôr as próprias fotos ou curtir as dos outros. As contagens só olham as fotos que ela vê (as regras de quem
+ * vê cada foto e o limite do evento valem aqui também).
+ */
+export interface AlbumRecapView extends AlbumSummaryView {
+  /** Fotos que você pôs. */
+  myPhotoCount: number;
+  /** Fotos dos outros que você vê. */
+  othersPhotoCount: number;
+  /** Dessas, as que você ainda não curtiu. */
+  toLikeCount: number;
+  /** Primeira foto dos outros que você ainda não curtiu: o cartão abre nela. */
+  toLikePhotoId: string | null;
+  /** Até 3 fotos dos outros para a prévia (as não curtidas primeiro). */
+  previewPhotoIds: string[];
+  /** Ainda cabe foto sua no álbum. */
+  canAdd: boolean;
 }
 
 /** O álbum visto de dentro da página do evento. */
@@ -197,6 +221,46 @@ export class AlbumService {
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     const out: AlbumSummaryView[] = [];
     for (const album of rows) out.push(await this.summary(album, viewerId, blocked, await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked)));
+    return out;
+  }
+
+  /**
+   * Home: rolês dos últimos dias em que a pessoa foi e que ainda têm o que fazer (pôr fotos, curtir as dos outros).
+   * Fica de fora o evento em que ela disse "Não fui" e o rolê em que ela já pôs fotos e curtiu tudo. Mais recente primeiro.
+   */
+  async recap(viewerId: string): Promise<AlbumRecapView[]> {
+    const { albums, clock, eventRoom } = this.deps;
+    const now = clock.now();
+    const since = new Date(now.getTime() - ALBUM_RECAP_DAYS * DAY);
+    const rows = (await albums.listForUser(viewerId, since, 20)).filter((a) => a.startedAt <= now && a.startedAt >= since);
+    if (rows.length === 0) return [];
+    const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
+    const out: AlbumRecapView[] = [];
+    for (const album of rows) {
+      if (out.length >= RECAP_MAX) break;
+      if (album.kind === 'EVENT') {
+        const [source, id] = album.refId.split(':');
+        if ((source === 'PLACE' || source === 'USER') && id && (await eventRoom.isMissed({ source, id }, viewerId))) continue;
+      }
+      const visible = await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked);
+      const mine = visible.filter((p) => p.authorId === viewerId);
+      const others = visible.filter((p) => p.authorId !== viewerId);
+      const liked = new Set((await albums.listLikes(others.map((p) => p.id))).filter((l) => l.userId === viewerId).map((l) => l.photoId));
+      // Mais novas primeiro: quem abre quer ver o que acabou de chegar.
+      const toLike = others.filter((p) => !liked.has(p.id)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      const canAdd = mine.length < ALBUM_PHOTOS_PER_USER;
+      if (!(canAdd && mine.length === 0) && toLike.length === 0) continue;
+      const rest = others.filter((p) => liked.has(p.id)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      out.push({
+        ...(await this.summary(album, viewerId, blocked, visible)),
+        myPhotoCount: mine.length,
+        othersPhotoCount: others.length,
+        toLikeCount: toLike.length,
+        toLikePhotoId: toLike[0]?.id ?? null,
+        previewPhotoIds: [...toLike, ...rest].slice(0, 3).map((p) => p.id),
+        canAdd,
+      });
+    }
     return out;
   }
 
