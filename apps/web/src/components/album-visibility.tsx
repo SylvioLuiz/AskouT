@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Sheet } from './agenda.tsx';
-import { CheckIcon, ChevronRightIcon, GlobeIcon, LockIcon, TagIcon, UserIcon, UsersIcon } from './icons.tsx';
+import { CheckIcon, GearIcon, GlobeIcon, LockIcon, TagIcon, UserIcon, UsersIcon } from './icons.tsx';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
 import { t } from '../lib/i18n/index.ts';
@@ -111,19 +111,11 @@ export function AlbumLimitControl({ eventId, limit, onChanged }: { eventId: stri
   }
   return (
     <>
-      <ul className="menulist albumlimit">
-        <li>
-          <button type="button" className="menulist__item" disabled={busy} aria-busy={busy || undefined} onClick={() => setOpen(true)}>
-            <span className="menulist__lead"><LockIcon /></span>
-            <span className="albumvis__text">
-              <span>{t('Limite do álbum')}</span>
-              <span className="muted albumvis__hint">{t('Você organiza: nenhuma foto fica mais aberta que isso.')}</span>
-            </span>
-            <span className="muted">{albumLimitLabel(limit)}</span>
-            <ChevronRightIcon />
-          </button>
-        </li>
-      </ul>
+      {/* Configuração do álbum (engrenagem ao lado do Selecionar): mostra o limite quando há um. */}
+      <button type="button" className="albumdl" disabled={busy} aria-busy={busy || undefined} aria-label={t('Limite do álbum: {limit}', { limit: albumLimitLabel(limit) })} title={t('Limite do álbum')} onClick={() => setOpen(true)}>
+        <GearIcon />
+        {limit === 'ANY' ? null : albumLimitLabel(limit)}
+      </button>
       {open ? (
         <Sheet title={t('Limite do álbum')} onClose={() => setOpen(false)}>
           <ul className="menulist albumvis" role="radiogroup" aria-label={t('Limite do álbum')}>
@@ -139,7 +131,7 @@ export function AlbumLimitControl({ eventId, limit, onChanged }: { eventId: stri
               </li>
             ))}
           </ul>
-          <p className="muted">{t('A escolha de cada foto fica guardada: se você afrouxar o limite, ela volta a valer.')}</p>
+          <p className="muted">{t('Você organiza: nenhuma foto fica mais aberta que isso.')} {t('A escolha de cada foto fica guardada: se você afrouxar o limite, ela volta a valer.')}</p>
         </Sheet>
       ) : null}
     </>
