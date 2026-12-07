@@ -6991,6 +6991,10 @@ div.evrow__main { cursor: default; }
 .evmore--open .evmore__chev { transform: rotate(180deg); }
 .evmore__panel { border-top: 1px solid var(--line); }
 .evmore__panel .evextras__list { border-top: 1px solid var(--line); }
+/* Entrada até e Entrar depois que acabar: mesmo recuo e divisória das outras linhas do Mais detalhes. */
+.evmore__panel > .evextras__row { padding: 8px 14px; border-top: 1px solid var(--line); }
+.evmore__panel > .evextras__row:first-child { border-top: 0; }
+.evmore__sub--wrap { white-space: normal; }
 .evmore__row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 8px 14px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .evmore__rowtext { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .evmissing { margin: 6px 0 0; text-align: center; color: var(--muted); font-size: 0.8125rem; }
