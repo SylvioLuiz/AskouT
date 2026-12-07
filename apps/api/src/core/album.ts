@@ -43,10 +43,16 @@ export interface AlbumPhotoRecord {
   reel?: boolean;
   /** SHA-256 (hex) dos bytes da imagem: a mesma foto não entra duas vezes no álbum. */
   contentHash?: string | null;
+  /** Versão em HD (maior lado até 2048 px), quando o app mandou. Os bytes acima são a versão leve, para o mosaico. */
+  hdMime?: string | null;
+  hdData?: Uint8Array | null;
   createdAt: Date;
 }
 
-export type AlbumPhotoMeta = Omit<AlbumPhotoRecord, 'data' | 'mime'>;
+export type AlbumPhotoMeta = Omit<AlbumPhotoRecord, 'data' | 'mime' | 'hdMime' | 'hdData'> & {
+  /** Tem versão em HD. */
+  hd?: boolean;
+};
 
 /** Marcação numa foto do álbum: `TAGGED` (quem postou marcou ou aprovou) ou `REQUESTED` (a pessoa pediu, falta aprovar). Só vale dentro do álbum, nunca no perfil. */
 export type AlbumTagStatus = 'TAGGED' | 'REQUESTED';

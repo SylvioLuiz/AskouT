@@ -115,6 +115,71 @@ export const POST_PHOTO_SIDE = 720;
 export const POST_PHOTO_MAX_BYTES = 95 * 1024;
 export const resizePostPhoto = (file: File) => resizePhoto(file, { side: POST_PHOTO_SIDE, maxBytes: POST_PHOTO_MAX_BYTES });
 
+/**
+ * Foto do álbum em HD, como nos apps do mercado: a versão grande tem o maior lado em até 2048 px, em WebP (bem menor que
+ * JPEG na mesma qualidade; JPEG onde o aparelho não gera WebP) e no máximo 780 KB (a API aceita até 800 KB). Uma foto
+ * de 12 MP do celular costuma ficar entre 300 e 600 KB.
+ */
+export const ALBUM_HD_SIDE = 2048;
+export const ALBUM_HD_MAX_BYTES = 780 * 1024;
+/** Só vale mandar HD se a original é bem maior que a versão leve. */
+const ALBUM_HD_MIN_SIDE = 1000;
+
+function drawn(source: CanvasImageSource, width: number, height: number): HTMLCanvasElement {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error(t('Seu navegador não conseguiu preparar a imagem'));
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(source, 0, 0, width, height);
+  return canvas;
+}
+
+/** Primeira codificação que cabe no limite: WebP primeiro, JPEG depois, baixando a qualidade aos poucos. */
+function encodeWithin(canvas: HTMLCanvasElement, maxBytes: number): string | undefined {
+  for (const type of ['image/webp', 'image/jpeg']) {
+    for (const quality of [0.82, 0.74, 0.66, 0.58]) {
+      const url = canvas.toDataURL(type, quality);
+      if (!url.startsWith(`data:${type}`)) break; // o aparelho não gera esse formato
+      if (dataUrlBytes(url) <= maxBytes) return url;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Foto do álbum: a versão leve (720 px, até 95 KB) para o mosaico e, se a original é grande, a versão em HD para a
+ * tela cheia e para baixar. Se a HD não couber nem reduzida, vai só a leve.
+ */
+export async function resizeAlbumPhoto(file: File): Promise<{ image: string; hd?: string }> {
+  if (!looksLikeImage(file)) throw new Error(t('Escolha um arquivo de imagem'));
+  const bitmap = await decodeImage(file);
+  try {
+    const light = fitWithin(bitmap.width, bitmap.height, POST_PHOTO_SIDE);
+    const small = drawn(bitmap.source, light.width, light.height);
+    let image: string | undefined;
+    for (const quality of [0.85, 0.7, 0.55, 0.4, 0.3]) {
+      const url = small.toDataURL('image/jpeg', quality);
+      if (url.startsWith('data:image/jpeg') && dataUrlBytes(url) <= POST_PHOTO_MAX_BYTES) {
+        image = url;
+        break;
+      }
+    }
+    if (!image) throw new Error(t('A imagem ficou grande demais mesmo reduzida. Escolha outra.'));
+    if (Math.max(bitmap.width, bitmap.height) < ALBUM_HD_MIN_SIDE) return { image };
+    for (const side of [ALBUM_HD_SIDE, 1600]) {
+      const size = fitWithin(bitmap.width, bitmap.height, side);
+      const hd = encodeWithin(drawn(bitmap.source, size.width, size.height), ALBUM_HD_MAX_BYTES);
+      if (hd) return { image, hd };
+    }
+    return { image };
+  } finally {
+    bitmap.close();
+  }
+}
+
 /** Cópia de trabalho para recortar: até 1600 px, sem limite de bytes (só fica na memória do aparelho). */
 export const POST_SOURCE_SIDE = 1600;
 

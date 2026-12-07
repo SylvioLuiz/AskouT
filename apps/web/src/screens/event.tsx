@@ -33,7 +33,7 @@ import { formatDistance } from '../lib/flash.ts';
 import { ticketHost } from '../lib/venue.ts';
 import { toApiError } from '../lib/errors.ts';
 import { addToCalendar } from '../lib/ics.ts';
-import { resizePostPhoto } from '../lib/image.ts';
+import { resizeAlbumPhoto } from '../lib/image.ts';
 import { showSuccessToast, showToast } from '../lib/toast.ts';
 import { MEETUP_ACTION_LABEL } from '../lib/meetup.ts';
 import { timeAgo } from '../lib/format.ts';
@@ -311,7 +311,10 @@ export function EventScreen({ eventId }: { eventId: string }) {
     setAlbumUpload(undefined);
     showToast(t('Enviando fotos…'), 1500);
     try {
-      for (const file of files) await api.addAlbumPhoto(album.id, await resizePostPhoto(file), choice);
+      for (const file of files) {
+        const { image, hd } = await resizeAlbumPhoto(file);
+        await api.addAlbumPhoto(album.id, image, choice, hd);
+      }
       setAlbumKey((k) => k + 1);
       showSuccessToast(files.length === 1 ? t('Foto adicionada ao álbum') : t('{n} fotos adicionadas ao álbum', { n: files.length }));
     } catch (failure) {

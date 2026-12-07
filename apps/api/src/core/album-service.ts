@@ -16,6 +16,8 @@ import { toPublicProfile } from './types.ts';
 export const ALBUM_LIST_DAYS = 30;
 /** Cada pessoa põe até tantas fotos num álbum. */
 export const ALBUM_PHOTOS_PER_USER = 30;
+/** Versão em HD de cada foto (o app manda em WebP ou JPEG, maior lado até 2048 px). */
+export const ALBUM_HD_MAX_BYTES = 800 * 1024;
 /** O aviso do dia seguinte sai a partir desta hora (no fuso de São Paulo). */
 export const ALBUM_SUMMARY_HOUR = 10;
 /** Só olha eventos e álbuns que começaram nas últimas horas: depois disso o aviso perde a graça. */
@@ -60,6 +62,8 @@ export interface AlbumPhotoView {
   tagSpots: { userId: string; x: number; y: number }[];
   likeCount: number;
   liked: boolean;
+  /** Tem versão em HD (`?hd=1` na rota da foto). */
+  hd: boolean;
 }
 
 /** O álbum visto de dentro da página do evento. */
@@ -283,6 +287,7 @@ export class AlbumService {
         tagSpots: list.flatMap((t) => (t.status === 'TAGGED' && t.x !== null && t.y !== null && (t.userId === viewerId || !blocked.has(t.userId)) && byId.has(t.userId) ? [{ userId: t.userId, x: t.x, y: t.y }] : [])),
         likeCount: photoLikes.length,
         liked: photoLikes.some((l) => l.userId === viewerId),
+        hd: p.hd === true,
       };
     });
   }
@@ -419,11 +424,15 @@ export class AlbumService {
     return found;
   }
 
-  /** Foto do álbum (já reduzida pelo app, até 100 KB, como no post). */
-  async addPhoto(viewerId: string, albumId: string, image: unknown, isPublic: unknown = false, visibility?: unknown, groupId?: unknown): Promise<AlbumPhotoView> {
+  /**
+   * Foto do álbum: a versão leve (reduzida pelo app, até 100 KB, como no post) vai no mosaico; a versão em HD
+   * (opcional, até 800 KB) só é baixada quando a foto abre em tela cheia ou é baixada.
+   */
+  async addPhoto(viewerId: string, albumId: string, image: unknown, isPublic: unknown = false, hdImage?: unknown, visibility?: unknown, groupId?: unknown): Promise<AlbumPhotoView> {
     const album = await this.memberAlbum(viewerId, albumId);
     const { albums, ids, clock } = this.deps;
     const decoded = decodeImageDataUrl(image, POST_IMAGE_MAX_BYTES, '100 KB');
+    const hd = hdImage === undefined || hdImage === null ? undefined : decodeImageDataUrl(hdImage, ALBUM_HD_MAX_BYTES, '800 KB');
     const contentHash = createHash('sha256').update(decoded.bytes).digest('hex');
     // A mesma imagem já está no álbum (enviada de novo, ou por outra pessoa): não grava outra cópia, devolve a que já existe.
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
@@ -436,13 +445,13 @@ export class AlbumService {
     // Quem postou escolhe quem vê. Pública em evento de local aparece também nas fotos do local.
     const chosen = await this.parseVisibility(viewerId, album, visibility, groupId, isPublic);
     const shown = chosen.visibility === 'PUBLIC' && canBePublic(album);
-    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, isPublic: shown, visibility: chosen.visibility, visibleGroupId: chosen.groupId, createdAt: clock.now() };
+    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, ...(hd ? { hdMime: hd.mime, hdData: new Uint8Array(hd.bytes) } : {}), isPublic: shown, visibility: chosen.visibility, visibleGroupId: chosen.groupId, createdAt: clock.now() };
     await albums.addPhoto(photo);
     const me = (await this.deps.users.findProfilesByIds([viewerId]))[0];
     if (!me) throw notFound('Álbum não encontrado');
     await this.notifyNewPhotos(viewerId, album, me.displayName || `@${me.username}`, chosen.visibility, chosen.groupId);
     const group = chosen.groupId ? { id: chosen.groupId, name: (await this.groupsFor(viewerId, album)).find((g) => g.id === chosen.groupId)?.name ?? 'Grupo' } : null;
-    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, visibility: chosen.visibility, group, tags: [], tagRequests: [], myTag: null, tagSpots: [], likeCount: 0, liked: false };
+    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, visibility: chosen.visibility, group, tags: [], tagRequests: [], myTag: null, tagSpots: [], likeCount: 0, liked: false, hd: hd !== undefined };
   }
 
   /**
@@ -497,12 +506,16 @@ export class AlbumService {
     return album && canBePublic(album) ? { mime: photo.mime, data: photo.data } : undefined;
   }
 
-  /** Bytes da foto. Só quem vê a foto (pela escolha de quem postou) baixa; quem tem bloqueio com o autor não vê. */
-  async photoMedia(viewerId: string, albumId: string, photoId: string): Promise<{ mime: string; data: Uint8Array }> {
+  /** Bytes da foto (com `hd`, a versão em HD quando existe; senão, a leve). Só quem vê a foto (pela escolha de quem postou) baixa; quem tem bloqueio com o autor não vê. */
+  async photoMedia(viewerId: string, albumId: string, photoId: string, hd = false): Promise<{ mime: string; data: Uint8Array }> {
     const { album, member } = await this.access(viewerId, albumId);
-    const photo = await this.deps.albums.findPhoto(album.id, typeof photoId === 'string' ? photoId : '');
-    if (!photo || (photo.authorId !== viewerId && (await this.deps.blocks.existsEitherWay(viewerId, photo.authorId)))) throw notFound('Foto não encontrada');
-    if (!(await this.canSee({ viewerId, member, groups: new Map() }, photo, await this.deps.albums.listTags([photo.id])))) throw notFound('Foto não encontrada');
+    const id = typeof photoId === 'string' ? photoId : '';
+    const meta = (await this.deps.albums.listPhotos(album.id)).find((p) => p.id === id);
+    if (!meta || (meta.authorId !== viewerId && (await this.deps.blocks.existsEitherWay(viewerId, meta.authorId)))) throw notFound('Foto não encontrada');
+    if (!(await this.canSee({ viewerId, member, groups: new Map() }, meta, await this.deps.albums.listTags([meta.id])))) throw notFound('Foto não encontrada');
+    const big = hd ? await this.deps.albums.findPhotoHd(album.id, id) : undefined;
+    const photo = big ?? (await this.deps.albums.findPhoto(album.id, id));
+    if (!photo) throw notFound('Foto não encontrada');
     return { mime: photo.mime, data: photo.data };
   }
 

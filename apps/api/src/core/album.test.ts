@@ -74,7 +74,7 @@ test('evento de pessoa: o dono também faz parte do álbum', async () => {
 
 test('fotos: quem foi envia, vê e apaga a própria; foto inválida e excesso são recusados', async () => {
   const { w, bia, caio, albumId } = await openedAlbum();
-  const photo = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'PUBLIC');
+  const photo = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC');
   assert.equal(photo.mine, true);
   const seen = await w.core.albums.get(caio, albumId);
   assert.equal(seen.photos.length, 1);
@@ -192,7 +192,7 @@ test('aba Álbum do evento: antes de começar avisa; depois abre só para quem v
   if (mine.state !== 'OPEN') return;
   assert.equal(mine.album.title, 'Noite de samba');
   assert.equal(mine.album.canAdd, true);
-  await w.core.albums.addPhoto(bia, mine.album.id, newJpeg(), false, 'PUBLIC');
+  await w.core.albums.addPhoto(bia, mine.album.id, newJpeg(), false, undefined, 'PUBLIC');
   assert.equal(await w.core.albums.syncEvents(), 1, 'o job usa o mesmo álbum');
   const other = await w.core.albums.forEvent(caio, 'e1');
   assert.ok(other.state === 'OPEN' && other.album.id === mine.album.id && other.album.photoCount === 1);
@@ -231,7 +231,7 @@ test('fotos novas: quem foi mas não é amigo não recebe aviso', async () => {
 
 test('marcação: quem postou marca quem foi; a pessoa pede e quem postou aprova; só no álbum', async () => {
   const { w, bia, caio, dani, albumId } = await openedAlbum();
-  const photo = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'PUBLIC');
+  const photo = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC');
   await rejectsWith(w.core.albums.tagPhoto(bia, albumId, photo.id, dani), 'VALIDATION', 'quem não foi não é marcado');
   await rejectsWith(w.core.albums.tagPhoto(caio, albumId, photo.id, caio), 'FORBIDDEN', 'só quem postou marca');
 
@@ -264,7 +264,7 @@ test('marcação: quem postou marca quem foi; a pessoa pede e quem postou aprova
 
 test('curtidas: quem foi curte, vê quem curtiu e denuncia foto dos outros', async () => {
   const { w, bia, caio, albumId } = await openedAlbum();
-  const photo = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'PUBLIC');
+  const photo = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC');
   const liked = await w.core.albums.likePhoto(caio, albumId, photo.id, true);
   assert.deepEqual([liked.likeCount, liked.liked], [1, true]);
   await w.core.albums.likePhoto(caio, albumId, photo.id, true);
@@ -280,12 +280,12 @@ test('curtidas: quem foi curte, vê quem curtiu e denuncia foto dos outros', asy
 test('a mesma foto não aparece duas vezes: enviar de novo devolve a que já está, e cópias antigas ficam escondidas', async () => {
   const { w, bia, caio, albumId } = await openedAlbum();
   const image = newJpeg();
-  const first = await w.core.albums.addPhoto(bia, albumId, image, false, 'PUBLIC');
-  const again = await w.core.albums.addPhoto(bia, albumId, image, false, 'PUBLIC');
+  const first = await w.core.albums.addPhoto(bia, albumId, image, false, undefined, 'PUBLIC');
+  const again = await w.core.albums.addPhoto(bia, albumId, image, false, undefined, 'PUBLIC');
   assert.equal(again.id, first.id, 'a mesma pessoa envia de novo: não cria outra');
-  const fromCaio = await w.core.albums.addPhoto(caio, albumId, image, false, 'PUBLIC');
+  const fromCaio = await w.core.albums.addPhoto(caio, albumId, image, false, undefined, 'PUBLIC');
   assert.equal(fromCaio.id, first.id, 'outra pessoa envia a mesma imagem: também não repete');
-  await w.core.albums.addPhoto(caio, albumId, newJpeg(), false, 'PUBLIC');
+  await w.core.albums.addPhoto(caio, albumId, newJpeg(), false, undefined, 'PUBLIC');
   assert.equal((await w.core.albums.get(caio, albumId)).photos.length, 2);
   // Cópias gravadas antes da regra (mesmos bytes, ids diferentes) aparecem uma vez só.
   const old = await w.albums.findPhoto(albumId, first.id);
@@ -303,13 +303,13 @@ test('quem vê: pública para todos do evento; só marcados; só amigos que fora
     await w.core.follows.follow(a, b);
     await w.core.follows.follow(b, a);
   }
-  const pub = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'PUBLIC');
-  const friends = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'FRIENDS');
-  const tagged = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'TAGGED');
+  const pub = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC');
+  const friends = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'FRIENDS');
+  const tagged = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'TAGGED');
   assert.deepEqual([pub.visibility, pub.isPublic], ['PUBLIC', true], 'pública em evento de local vai para as fotos do local');
   assert.equal(friends.isPublic, false);
-  await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'QUALQUER'), 'VALIDATION');
-  await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, 'GROUP', 'nao-existe'), 'VALIDATION', 'grupo tem que ser do evento e seu');
+  await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'QUALQUER'), 'VALIDATION');
+  await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'GROUP', 'nao-existe'), 'VALIDATION', 'grupo tem que ser do evento e seu');
 
   const ids = async (who: string) => (await w.core.albums.get(who, albumId)).photos.map((p) => p.id).sort();
   assert.deepEqual(await ids(bia), [pub.id, friends.id, tagged.id].sort(), 'quem postou vê todas');
@@ -332,7 +332,7 @@ test('quem vê: pública para todos do evento; só marcados; só amigos que fora
   assert.deepEqual(await ids(ana), []);
   await rejectsWith(w.core.albums.setPhotoVisibility(caio, albumId, pub.id, 'PUBLIC'), 'NOT_FOUND', 'só quem postou troca');
   // Quem não foi não põe foto nem pede marcação.
-  await rejectsWith(w.core.albums.addPhoto(dani, albumId, newJpeg(), false, 'PUBLIC'), 'NOT_FOUND');
+  await rejectsWith(w.core.albums.addPhoto(dani, albumId, newJpeg(), false, undefined, 'PUBLIC'), 'NOT_FOUND');
   const back = await w.core.albums.setPhotoVisibility(bia, albumId, pub.id, 'PUBLIC');
   await rejectsWith(w.core.albums.requestTag(dani, albumId, back.id), 'FORBIDDEN');
 });
@@ -352,11 +352,29 @@ test('quem vê: só um grupo do evento (um evento pode ter vários grupos)', asy
   assert.ok(opened.state === 'OPEN');
   if (opened.state !== 'OPEN') return;
   assert.deepEqual(opened.album.groups, [{ id: group.id, name: 'Turma da Bia' }]);
-  const photo = await w.core.albums.addPhoto(bia!, opened.album.id, newJpeg(), false, 'GROUP', group.id);
+  const photo = await w.core.albums.addPhoto(bia!, opened.album.id, newJpeg(), false, undefined, 'GROUP', group.id);
   assert.deepEqual(photo.group, { id: group.id, name: 'Turma da Bia' });
-  await rejectsWith(w.core.albums.addPhoto(dani!, opened.album.id, newJpeg(), false, 'GROUP', group.id), 'VALIDATION', 'só um grupo em que você está');
+  await rejectsWith(w.core.albums.addPhoto(dani!, opened.album.id, newJpeg(), false, undefined, 'GROUP', group.id), 'VALIDATION', 'só um grupo em que você está');
   const sees = async (who: string) => (await w.core.albums.get(who, opened.album.id)).photos.some((p) => p.id === photo.id);
   assert.equal(await sees(caio!), true, 'quem está no grupo vê');
   assert.equal(await sees(dani!), false, 'quem foi mas não está no grupo não vê');
   assert.equal(await sees(ana!), false, 'nem o dono do evento');
+});
+
+test('HD: a versão leve vai no mosaico e a grande só sai com hd; sem HD, devolve a leve', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  const small = newJpeg();
+  const big = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(300 * 1024, 7)]).toString('base64')}`;
+  const photo = await w.core.albums.addPhoto(bia, albumId, small, false, big, 'PUBLIC');
+  assert.equal(photo.hd, true);
+  assert.equal((await w.core.albums.get(caio, albumId)).photos[0]?.hd, true);
+  assert.equal((await w.core.albums.photoMedia(caio, albumId, photo.id)).mime, 'image/jpeg');
+  const hd = await w.core.albums.photoMedia(caio, albumId, photo.id, true);
+  assert.equal(hd.mime, 'image/webp');
+  assert.equal(hd.data.length, 12 + 300 * 1024);
+  const plain = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC');
+  assert.equal(plain.hd, false);
+  assert.equal((await w.core.albums.photoMedia(caio, albumId, plain.id, true)).mime, 'image/jpeg');
+  const huge = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(900 * 1024, 7)]).toString('base64')}`;
+  await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, huge), 'VALIDATION');
 });

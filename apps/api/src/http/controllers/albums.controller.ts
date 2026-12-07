@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import type { Core } from '../../core/index.ts';
 import type { PostView } from '../../core/post-service.ts';
 import type { Actor } from '../../core/types.ts';
@@ -25,11 +25,11 @@ export class AlbumsController {
     return this.core.albums.get(actor.userId, id);
   }
 
-  /** `{image: dataUrl, visibility?: PUBLIC|TAGGED|FRIENDS|GROUP, groupId?}`: foto já reduzida pelo app (até 100 KB) e quem vê. */
+  /** `{image: dataUrl, hd?: dataUrl, visibility?: PUBLIC|TAGGED|FRIENDS|GROUP, groupId?}`: foto já reduzida pelo app (até 100 KB) e, se a original é grande, a versão em HD (até 800 KB); e quem vê. */
   @Post(':id/photos')
   add(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.visibility, b.groupId);
+    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.hd, b.visibility, b.groupId);
   }
 
   /** `{visibility, groupId?}`: quem postou troca quem vê a foto. */
@@ -89,8 +89,8 @@ export class AlbumsController {
   @Get(':id/photos/:photoId')
   @Header('Cache-Control', 'private, max-age=3600')
   @Header('X-Content-Type-Options', 'nosniff')
-  async photo(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
-    const media = await this.core.albums.photoMedia(actor.userId, id, photoId);
+  async photo(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Query('hd') hd?: string) {
+    const media = await this.core.albums.photoMedia(actor.userId, id, photoId, hd === '1');
     if (!media) throw new NotFoundException();
     return new StreamableFile(media.data, { type: media.mime });
   }

@@ -1041,7 +1041,7 @@ export function createApi(deps: ApiDeps) {
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
     /** Foto nova no álbum com quem vê (com GROUP, o grupo do evento). */
-    addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}) } }),
+    addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }, hd?: string) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}), ...(hd ? { hd } : {}) } }),
     setAlbumPhotoVisibility: (albumId: string, photoId: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/visibility`, { body: { visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}) } }),
     setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),
@@ -1053,11 +1053,12 @@ export function createApi(deps: ApiDeps) {
     reportAlbumPhoto: (albumId: string, photoId: string, reason: ReportReason, details?: string) => request<{ reported: true }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/report`, { body: { reason, ...(details ? { details } : {}) } }),
     postAlbumPhoto: (albumId: string, photoId: string, caption?: string) => request<{ id: string }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/post`, { body: caption === undefined || caption.trim() === '' ? {} : { caption } }),
     /** Baixa a foto do álbum (a rota exige o token, então não dá para usar <img src>). */
-    albumPhoto: async (albumId: string, photoId: string): Promise<Blob> => {
+    /** Com `hd`, a versão em HD (quando a foto tem; senão vem a leve). */
+    albumPhoto: async (albumId: string, photoId: string, hd = false): Promise<Blob> => {
       const token = deps.getToken();
       let response;
       try {
-        response = await deps.fetch(`${deps.baseUrl}/albums/${id(albumId)}/photos/${id(photoId)}`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
+        response = await deps.fetch(`${deps.baseUrl}/albums/${id(albumId)}/photos/${id(photoId)}${hd ? '?hd=1' : ''}`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
       } catch {
         throw networkError();
       }
