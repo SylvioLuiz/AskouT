@@ -182,6 +182,7 @@ test('NOW: o encontro só ganha álbum se quem encerra pedir; o álbum é só do
   assert.equal(album?.canDelete, true);
   assert.deepEqual(await w.core.albums.list(caio), []);
   await w.core.albums.addPhoto(bia, album!.id, newJpeg());
+  assert.deepEqual(await w.core.albums.recap(ana), [], 'encontro do NOW não entra nos últimos rolês da Home');
   await rejectsWith(w.core.albums.get(caio, album!.id), 'NOT_FOUND');
   // O convite do NOW some do banco em 24 h; o álbum continua.
   w.clock.tick(27 * HOUR);

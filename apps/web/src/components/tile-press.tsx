@@ -106,10 +106,26 @@ export interface TileAction {
 
 /** Opções que aparecem ao segurar um cartão da grade do perfil. */
 export function TileMenu({ title, actions, onClose }: { title: string; actions: TileAction[]; onClose: () => void }) {
-  // O toque que abriu o menu ainda pode chegar ao fundo da folha ao soltar o dedo: nesse instante, não fecha.
-  const openedAt = useRef(Date.now());
+  // O dedo que segurou o cartão ainda está na tela quando o menu aparece. Ao soltar (não importa depois de quanto tempo),
+  // o navegador pode mandar um toque/clique para o fundo da folha. Como nos apps nativos, o menu só fecha pelo fundo
+  // num gesto novo: um toque, clique ou tecla que comece depois de ele abrir.
+  const armed = useRef(false);
+  useEffect(() => {
+    const arm = () => {
+      armed.current = true;
+    };
+    const opts = { capture: true, passive: true } as const;
+    window.addEventListener('pointerdown', arm, opts);
+    window.addEventListener('touchstart', arm, opts);
+    window.addEventListener('keydown', arm, opts);
+    return () => {
+      window.removeEventListener('pointerdown', arm, opts);
+      window.removeEventListener('touchstart', arm, opts);
+      window.removeEventListener('keydown', arm, opts);
+    };
+  }, []);
   const closeFromSheet = () => {
-    if (Date.now() - openedAt.current > 500) onClose();
+    if (armed.current) onClose();
   };
   return createPortal(
     <Sheet title={title} onClose={closeFromSheet}>

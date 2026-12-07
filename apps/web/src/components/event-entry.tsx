@@ -26,7 +26,7 @@ export function EventEntryRow({ value, onChange, disabled }: { value: string; on
 }
 
 /**
- * "Entrar depois que acabar" do Mais detalhes (criação e edição do evento): depois do fim, quem organiza ainda convida
+ * "Marcar Eu fui depois do fim" do Mais detalhes (criação e edição do evento): depois do fim, quem organiza ainda convida
  * e quem foi marca Eu fui, mesmo sem ter marcado Eu vou (convite no evento privado, botão no público).
  */
 export function EventLateJoinRow({ value, onChange, disabled }: { value: boolean; onChange: (on: boolean) => void; disabled?: boolean }) {
@@ -36,8 +36,8 @@ export function EventLateJoinRow({ value, onChange, disabled }: { value: boolean
         <UsersIcon />
       </span>
       <span className="evmore__rowtext">
-        <span className="evextras__label" id="evlate-label">{t('Entrar depois que acabar')}</span>
-        <span className="evmore__sub">{t('Depois do fim, quem foi ainda entra pelo convite ou marca Eu fui')}</span>
+        <span className="evextras__label" id="evlate-label">{t('Marcar “Eu fui” depois do fim')}</span>
+        <span className="evmore__sub evmore__sub--wrap">{t('Quem não confirmou antes ainda pode dizer que foi, receber seu convite e ver o álbum')}</span>
       </span>
       <button type="button" role="switch" aria-checked={value} aria-labelledby="evlate-label" className="switch" disabled={disabled} onClick={() => onChange(!value)}>
         <span className="switch__thumb" />
