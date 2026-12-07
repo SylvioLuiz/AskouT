@@ -8,7 +8,7 @@ import { showToast } from '../lib/toast.ts';
 import { CheckCircleIcon, DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
-import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
+import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import { albumName, albumPhotosText, albumWith } from '../lib/album.ts';
@@ -178,9 +178,8 @@ function PeoplePicker({ album, photo, meId, onPick, onClose }: { album: AlbumDet
  * Menu ⋯ da foto: nas suas, marcar pessoas, postar no perfil, pública/privada e apagar, mais os pedidos de marcação
  * para aprovar; nas dos outros, marcar você (vira pedido para quem postou) e denunciar.
  */
-function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMode, onLikes }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onClose: () => void; onDeleted: () => void; onChanged: (p: AlbumPhoto) => void; onTagMode: () => void; onLikes: () => void }) {
+function PhotoMenu({ album, photo, meId, onClose, onChanged, onTagMode, onLikes }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onTagMode: () => void; onLikes: () => void }) {
   const [sub, setSub] = useState<'post' | 'report' | 'visibility' | undefined>();
-  const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   if (sub === 'post') return <PostSheet albumId={album.id} photo={photo} onClose={onClose} />;
@@ -211,17 +210,6 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
       setError(toApiError(failure).message);
     }
     setBusy(false);
-  }
-  async function remove() {
-    setBusy(true);
-    try {
-      await api.deleteAlbumPhoto(album.id, photo.id);
-      onDeleted();
-    } catch (failure) {
-      setError(toApiError(failure).message);
-      setBusy(false);
-      setAsking(false);
-    }
   }
   const tags = photo.tags ?? [];
   const requests = photo.tagRequests ?? [];
@@ -306,13 +294,8 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
             </button>
           </li>
         ) : null}
-        {photo.mine ? (
-          <li>
-            <button type="button" className="menulist__item menulist__item--danger" onClick={() => setAsking(true)}>
-              <span>{t('Apagar do álbum')}</span>
-            </button>
-          </li>
-        ) : (
+        {/* Apagar a sua foto fica na lixeira do topo da tela cheia. */}
+        {photo.mine ? null : (
           <li>
             <button type="button" className="menulist__item menulist__item--danger" onClick={() => setSub('report')}>
               <span>{t('Denunciar foto')}</span>
@@ -320,7 +303,6 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
           </li>
         )}
       </ul>
-      {asking ? <Confirm danger question={t('Apagar esta foto do álbum? Ela some para todos que veem o álbum e não dá para desfazer.')} confirmLabel={t('Apagar')} busy={busy} onConfirm={() => void remove()} onCancel={() => setAsking(false)} /> : null}
     </Sheet>
   );
 }
@@ -557,7 +539,6 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
           photo={photo}
           meId={meId}
           onClose={() => setSheet(undefined)}
-          onDeleted={onDeleted}
           onChanged={onChanged}
           onLikes={() => setSheet('likes')}
           onTagMode={() => {
@@ -766,7 +747,6 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   return (
     <>
       {embedded ? <p className="muted">{data.canAdd === false ? t('Fotos de quem foi. Você vê as que quem postou deixou ver.') : t('Fotos de quem foi. Cada um escolhe quem vê as suas.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
-      {data.canSetLimit && data.eventId ? <AlbumLimitControl eventId={data.eventId} limit={data.limit ?? 'ANY'} onChanged={() => { setPatched({}); album.reload(); }} /> : null}
       <div className="albumbar">
         <div className="albumpeople albumpeople--stack">
           {data.members.slice(0, 6).map((m) => (
@@ -777,6 +757,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
           {data.members.length > 6 ? <span className="albumpeople__more">+{data.members.length - 6}</span> : null}
         </div>
         <div className="albumbar__acts">
+          {data.canSetLimit && data.eventId ? <AlbumLimitControl eventId={data.eventId} limit={data.limit ?? 'ANY'} onChanged={() => { setPatched({}); album.reload(); }} /> : null}
           {data.photos.some((p) => p.mine) && !picking ? (
             <button type="button" className="albumdl" onClick={() => setPicking(new Set())}>
               <CheckCircleIcon />
