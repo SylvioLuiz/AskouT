@@ -378,3 +378,68 @@ test('HD: a versão leve vai no mosaico e a grande só sai com hd; sem HD, devol
   const huge = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(900 * 1024, 7)]).toString('base64')}`;
   await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, huge), 'VALIDATION');
 });
+
+test('limite do evento: quem organiza aperta quem vê; a escolha de cada foto fica guardada e volta se afrouxar', async () => {
+  const w = makeWorld();
+  const { ana, bia, caio, dani } = await w.signUpMany('ana', 'bia', 'caio', 'dani');
+  const start = new Date(w.clock.now().getTime() + 60 * MIN).toISOString();
+  const ev = await w.core.posts.create(ana!, { images: [newJpeg()], placeName: 'Praça', event: { title: 'Corrida', startsAt: start, kind: 'SPORT' } });
+  for (const id of [bia!, caio!]) await w.core.eventPages.go(id, ev.id);
+  // Antes de começar, quem organiza já deixa o limite pronto; convidado não muda.
+  const soon = await w.core.albums.forEvent(ana!, ev.id);
+  assert.ok(soon.state === 'SOON' && soon.canSetLimit && soon.limit === 'ANY');
+  await rejectsWith(w.core.albums.setEventLimit(bia!, ev.id, 'ANY'), 'FORBIDDEN');
+  await rejectsWith(w.core.albums.setEventLimit(ana!, ev.id, 'TUDO'), 'VALIDATION');
+  assert.deepEqual(await w.core.albums.setEventLimit(ana!, ev.id, 'NO_PUBLIC'), { limit: 'NO_PUBLIC' });
+  w.clock.tick(2 * HOUR);
+  await w.core.albums.syncEvents();
+  const opened = await w.core.albums.forEvent(bia!, ev.id);
+  assert.ok(opened.state === 'OPEN');
+  if (opened.state !== 'OPEN') return;
+  assert.deepEqual([opened.album.limit, opened.album.canSetLimit], ['NO_PUBLIC', false]);
+  const albumId = opened.album.id;
+  await rejectsWith(w.core.albums.addPhoto(bia!, albumId, newJpeg(), false, undefined, 'PUBLIC'), 'VALIDATION', 'nada público: a pública é recusada');
+  const tagged = await w.core.albums.addPhoto(bia!, albumId, newJpeg(), false, undefined, 'TAGGED');
+
+  // Afrouxa: Bia deixa uma pública; quem não foi vê.
+  await w.core.albums.setEventLimit(ana!, ev.id, 'ANY');
+  const pub = await w.core.albums.addPhoto(bia!, albumId, newJpeg(), false, undefined, 'PUBLIC');
+  const ids = async (who: string) => (await w.core.albums.get(who, albumId)).photos.map((p) => p.id);
+  assert.deepEqual(await ids(dani!), [pub.id]);
+
+  // Aperta para só marcados: a pública some para quem não está marcado, mas a escolha fica guardada.
+  await w.core.albums.setEventLimit(ana!, ev.id, 'TAGGED_ONLY');
+  assert.deepEqual(await ids(dani!), []);
+  assert.deepEqual(await ids(caio!), []);
+  const mine = (await w.core.albums.get(bia!, albumId)).photos.find((p) => p.id === pub.id)!;
+  assert.deepEqual([mine.visibility, mine.limitedByEvent, mine.chosenVisibility], ['TAGGED', true, 'PUBLIC'], 'quem postou vê que o limite do evento está valendo');
+  assert.equal((await w.core.albums.get(bia!, albumId)).photos.find((p) => p.id === tagged.id)?.limitedByEvent, false);
+  assert.equal((await w.core.albums.get(ana!, albumId)).canSetLimit, true);
+
+  // Afrouxa de novo: volta a valer a escolha.
+  await w.core.albums.setEventLimit(ana!, ev.id, 'ANY');
+  assert.deepEqual(await ids(dani!), [pub.id]);
+});
+
+test('a mesma foto em mais qualidade troca a que já está, mantendo curtidas e marcações; em menos qualidade, fica a que já está', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  const phash = 'a5'.repeat(32);
+  const nearly = `a4${'a5'.repeat(31)}`; // 1 bit diferente
+  const first = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash, width: 720, height: 960 });
+  await w.core.albums.likePhoto(caio, albumId, first.id, true);
+  const hdBytes = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(2000, 3)]).toString('base64')}`;
+  const better = await w.core.albums.addPhoto(caio, albumId, newJpeg(), false, hdBytes, 'PUBLIC', undefined, { phash: nearly, width: 1536, height: 2048 });
+  assert.equal(better.id, first.id, 'não cria outra');
+  const view = await w.core.albums.get(bia, albumId);
+  assert.equal(view.photos.length, 1);
+  assert.equal(view.photos[0]?.hd, true, 'ficou a versão em HD');
+  assert.equal(view.photos[0]?.likeCount, 1, 'curtidas ficam');
+  assert.equal(view.photos[0]?.author.userId, bia, 'autor fica');
+  const worse = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash, width: 360, height: 480 });
+  assert.equal(worse.id, first.id);
+  assert.equal((await w.core.albums.photoMedia(bia, albumId, first.id, true)).mime, 'image/webp', 'a menor não troca a HD');
+  // Outra foto (impressão bem diferente, ou outra proporção) entra normalmente.
+  await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash: '5a'.repeat(32), width: 720, height: 960 });
+  await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash, width: 960, height: 720 });
+  assert.equal((await w.core.albums.get(bia, albumId)).photos.length, 3);
+});

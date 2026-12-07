@@ -5,7 +5,7 @@ import { cachedAlbumPhoto, loadAlbumPhoto, useAlbumPhoto } from '../components/a
 import { useOptionalUser } from '../auth.tsx';
 import { saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
-import { DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, UserIcon } from '../components/icons.tsx';
+import { CheckCircleIcon, DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
@@ -18,7 +18,7 @@ import type { AlbumDetail, AlbumPhoto, AlbumSummary, PublicProfile } from '../li
 import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
-import { AlbumVisibilityIcon, AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
+import { AlbumLimitControl, AlbumVisibilityIcon, AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
 import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 
 /** Álbum de evento abre na página do evento, já na aba Álbum; o do NOW tem página própria. */
@@ -189,7 +189,8 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
       <AlbumVisibilitySheet
         groups={album.groups ?? []}
         photosCanBePublic={album.photosCanBePublic === true}
-        current={{ visibility: photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
+        limit={album.limit}
+        current={{ visibility: photo.chosenVisibility ?? photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
         onClose={() => setSub(undefined)}
         onPick={(choice) => {
           setSub(undefined);
@@ -281,7 +282,7 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
             <li>
               <button type="button" className="menulist__item" disabled={busy} onClick={() => setSub('visibility')}>
                 <span>{t('Quem vê')}</span>
-                <span className="muted">{albumVisibilityLabel(photo.visibility, photo.group?.name)}</span>
+                <span className="muted">{albumVisibilityLabel(photo.visibility, photo.group?.name)}{photo.limitedByEvent ? ` · ${t('limite do evento')}` : ''}</span>
               </button>
             </li>
           </>
@@ -337,7 +338,7 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
   const [hdUrls, setHdUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = p.hd ? cachedAlbumPhoto(album.id, p.id, true) : undefined; return u ? [[p.id, u]] : []; })));
   const [startIndex] = useState(() => Math.max(0, album.photos.findIndex((p) => p.id === startId)));
   const [index, setIndex] = useState(startIndex);
-  const [sheet, setSheet] = useState<'menu' | 'likes' | 'visibility' | undefined>();
+  const [sheet, setSheet] = useState<'menu' | 'likes' | 'visibility' | 'delete' | undefined>();
   const [showTags, setShowTags] = useState(false);
   /** Marcando: esperando o toque no ponto; depois, o ponto escolhido (abre a lista de pessoas). */
   const [tagging, setTagging] = useState(false);
@@ -472,9 +473,10 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
       </div>
       {photo.mine ? (
         // Só quem postou vê o nível da foto aberta; tocar troca.
-        <button type="button" className="albumfoot__vis" aria-label={t('Quem vê: {who}. Toque para mudar', { who: albumVisibilityLabel(photo.visibility, photo.group?.name) })} disabled={busy} onClick={() => setSheet('visibility')}>
+        <button type="button" className="albumfoot__vis" aria-label={t('Quem vê: {who}. Toque para mudar', { who: albumVisibilityLabel(photo.visibility, photo.group?.name) + (photo.limitedByEvent ? ` (${t('limite do evento')})` : '') })} disabled={busy} onClick={() => setSheet('visibility')}>
           <AlbumVisibilityIcon visibility={photo.visibility} />
           <span>{albumVisibilityLabel(photo.visibility, photo.group?.name)}</span>
+          {photo.limitedByEvent ? <span className="albumfoot__vissrc">{t('limite do evento')}</span> : null}
           <span className="albumfoot__vischange">{t('Mudar')}</span>
         </button>
       ) : null}
@@ -510,16 +512,36 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
         footer={footer}
         brand
         actions={
-          <button type="button" className="photoview__btn" aria-label={t('Mais opções')} onClick={() => setSheet('menu')}>
-            <MoreIcon />
-          </button>
+          <>
+            {photo.mine ? (
+              // Apagar a própria foto direto da tela cheia, sem passar pelo menu.
+              <button type="button" className="photoview__btn" aria-label={t('Apagar foto')} onClick={() => setSheet('delete')}>
+                <TrashIcon />
+              </button>
+            ) : null}
+            <button type="button" className="photoview__btn" aria-label={t('Mais opções')} onClick={() => setSheet('menu')}>
+              <MoreIcon />
+            </button>
+          </>
         }
       />
+      {sheet === 'delete' ? (
+        <DeleteSheet
+          count={1}
+          onClose={() => setSheet(undefined)}
+          onConfirm={async () => {
+            await api.deleteAlbumPhoto(album.id, photo.id);
+            showToast(t('Foto apagada'), 1600);
+            onDeleted();
+          }}
+        />
+      ) : null}
       {sheet === 'visibility' ? (
         <AlbumVisibilitySheet
           groups={album.groups ?? []}
           photosCanBePublic={album.photosCanBePublic === true}
-          current={{ visibility: photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
+          limit={album.limit}
+          current={{ visibility: photo.chosenVisibility ?? photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
           onClose={() => setSheet(undefined)}
           onPick={(choice) => {
             setSheet(undefined);
@@ -559,6 +581,36 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
         />
       ) : null}
     </>
+  );
+}
+
+/** "Apagar?" numa folha (cabe por cima da tela cheia): some para todos e não dá para desfazer. */
+function DeleteSheet({ count, onConfirm, onClose }: { count: number; onConfirm: () => Promise<void>; onClose: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  async function go() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await onConfirm();
+    } catch (failure) {
+      setError(toApiError(failure).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={count === 1 ? t('Apagar esta foto?') : t('Apagar {n} fotos?', { n: count })} onClose={onClose}>
+      <p className="muted">{count === 1 ? t('Ela some do álbum para todo mundo. Não dá para desfazer.') : t('Elas somem do álbum para todo mundo. Não dá para desfazer.')}</p>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <div className="albumdelete">
+        <Button full variant="danger" loading={busy} onClick={() => void go()}>
+          <TrashIcon /> {count === 1 ? t('Apagar foto') : t('Apagar {n} fotos', { n: count })}
+        </Button>
+        <Button full variant="quiet" disabled={busy} onClick={onClose}>
+          {t('Cancelar')}
+        </Button>
+      </div>
+    </Sheet>
   );
 }
 
@@ -642,6 +694,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   /** Escolhendo fotos para baixar. */
   const [picking, setPicking] = useState<Set<string> | undefined>();
   const [downloading, setDownloading] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   /** Foto aberta (o cartão com curtidas, marcações e ações). */
   const [openId, setOpenId] = useState<string | undefined>();
   /** Fotos que mudaram (curtida, marcação) desde a última leitura do álbum. */
@@ -684,6 +737,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   if (!loaded) return null;
   const data: AlbumDetail = { ...loaded, photos: loaded.photos.map((p) => patched[p.id] ?? p) };
   const openPhoto = openId ? data.photos.find((p) => p.id === openId) : undefined;
+  /** Das escolhidas, as suas (só essas dá para apagar). */
+  const pickedMine = picking ? data.photos.filter((p) => p.mine && picking.has(p.id)) : [];
 
   function pick(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
@@ -698,8 +753,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
     setError(undefined);
     try {
       for (const file of files) {
-        const { image, hd } = await resizeAlbumPhoto(file);
-        await api.addAlbumPhoto(albumId, image, choice, hd);
+        const { image, hd, look } = await resizeAlbumPhoto(file);
+        await api.addAlbumPhoto(albumId, image, choice, hd, look);
       }
       album.reload();
     } catch (failure) {
@@ -711,6 +766,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   return (
     <>
       {embedded ? <p className="muted">{data.canAdd === false ? t('Fotos de quem foi. Você vê as que quem postou deixou ver.') : t('Fotos de quem foi. Cada um escolhe quem vê as suas.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
+      {data.canSetLimit && data.eventId ? <AlbumLimitControl eventId={data.eventId} limit={data.limit ?? 'ANY'} onChanged={() => { setPatched({}); album.reload(); }} /> : null}
       <div className="albumbar">
         <div className="albumpeople albumpeople--stack">
           {data.members.slice(0, 6).map((m) => (
@@ -721,6 +777,12 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
           {data.members.length > 6 ? <span className="albumpeople__more">+{data.members.length - 6}</span> : null}
         </div>
         <div className="albumbar__acts">
+          {data.photos.some((p) => p.mine) && !picking ? (
+            <button type="button" className="albumdl" onClick={() => setPicking(new Set())}>
+              <CheckCircleIcon />
+              {t('Selecionar')}
+            </button>
+          ) : null}
           {data.photos.length > 0 ? <DownloadAll album={data} onPick={() => setPicking(new Set())} /> : null}
           {data.canAdd === false ? null : (
             <button type="button" className="albumadd" disabled={busy} aria-busy={busy || undefined} aria-label={busy ? t('Enviando fotos…') : t('Adicionar fotos')} title={t('Adicionar fotos')} onClick={() => fileRef.current?.click()}>
@@ -730,10 +792,10 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         </div>
       </div>
       <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={pick} />
-      {pending ? <AlbumVisibilitySheet count={pending.length} groups={data.groups ?? []} photosCanBePublic={data.photosCanBePublic === true} onClose={() => setPending(undefined)} onPick={(choice) => void upload(pending, choice)} /> : null}
+      {pending ? <AlbumVisibilitySheet count={pending.length} limit={data.limit} groups={data.groups ?? []} photosCanBePublic={data.photosCanBePublic === true} onClose={() => setPending(undefined)} onPick={(choice) => void upload(pending, choice)} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       {picking ? (
-        <div className="albumpickbar" role="toolbar" aria-label={t('Escolher fotos para baixar')}>
+        <div className="albumpickbar" role="toolbar" aria-label={t('Escolher fotos')}>
           <span className="albumpickbar__text">{picking.size === 0 ? t('Toque nas fotos') : picking.size === 1 ? t('1 foto') : t('{n} fotos', { n: picking.size })}</span>
           <span className="albumpickbar__acts">
             <Button small variant="quiet" onClick={() => setPicking(undefined)}>
@@ -756,8 +818,28 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
             >
               <DownloadIcon /> {t('Baixar')}
             </Button>
+            {data.photos.some((p) => p.mine) ? (
+              <Button small variant="danger" disabled={pickedMine.length === 0} aria-label={t('Apagar as suas fotos escolhidas')} onClick={() => setDeleting(true)}>
+                <TrashIcon />
+              </Button>
+            ) : null}
           </span>
         </div>
+      ) : null}
+      {picking && pickedMine.length > 0 && pickedMine.length < picking.size ? <p className="muted">{t('Só as suas fotos são apagadas; as dos outros ficam.')}</p> : null}
+      {deleting && pickedMine.length > 0 ? (
+        <DeleteSheet
+          count={pickedMine.length}
+          onClose={() => setDeleting(false)}
+          onConfirm={async () => {
+            for (const p of pickedMine) await api.deleteAlbumPhoto(albumId, p.id);
+            showToast(pickedMine.length === 1 ? t('Foto apagada') : t('{n} fotos apagadas', { n: pickedMine.length }), 1600);
+            setDeleting(false);
+            setPicking(undefined);
+            setPatched({});
+            album.reload();
+          }}
+        />
       ) : null}
       {data.photos.length === 0 ? (
         <EmptyState title={t('Nenhuma foto ainda')}>{data.canAdd === false ? t('Quando quem foi postar fotos que você pode ver, elas aparecem aqui.') : t('Seja o primeiro a adicionar uma foto do encontro.')}</EmptyState>

@@ -19,7 +19,7 @@ import { ShareEventSheet } from '../components/share-event.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice } from '../components/ui.tsx';
 import { AlbumContent } from './albums.tsx';
-import { AlbumVisibilitySheet } from '../components/album-visibility.tsx';
+import { AlbumLimitControl, AlbumVisibilitySheet } from '../components/album-visibility.tsx';
 import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 import { api, session } from '../client.ts';
 import { useIsVisitor, useOptionalUser } from '../auth.tsx';
@@ -201,9 +201,12 @@ function EventAlbumTab({ eventId }: { eventId: string }) {
   if (!data) return null;
   if (data.state === 'OPEN') return <section className="evalbum" aria-label={t('Álbum do evento')}><AlbumContent albumId={data.album.id} embedded /></section>;
   return (
-    <EmptyState title={t('O álbum abre quando o evento começar')}>
-      {t('A partir de {when}, quem confirmou presença coloca as fotos do rolê aqui.', { when: eventLongDate(data.startsAt, data.startsAt) })}
-    </EmptyState>
+    <>
+      <EmptyState title={t('O álbum abre quando o evento começar')}>
+        {t('A partir de {when}, quem confirmou presença coloca as fotos do rolê aqui.', { when: eventLongDate(data.startsAt, data.startsAt) })}
+      </EmptyState>
+      {data.canSetLimit ? <AlbumLimitControl eventId={eventId} limit={data.limit ?? 'ANY'} onChanged={() => album.reload()} /> : null}
+    </>
   );
 }
 
@@ -312,8 +315,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
     showToast(t('Enviando fotos…'), 1500);
     try {
       for (const file of files) {
-        const { image, hd } = await resizeAlbumPhoto(file);
-        await api.addAlbumPhoto(album.id, image, choice, hd);
+        const { image, hd, look } = await resizeAlbumPhoto(file);
+        await api.addAlbumPhoto(album.id, image, choice, hd, look);
       }
       setAlbumKey((k) => k + 1);
       showSuccessToast(files.length === 1 ? t('Foto adicionada ao álbum') : t('{n} fotos adicionadas ao álbum', { n: files.length }));
@@ -948,7 +951,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           {!visitor && (tab === 'album' || seen.album) ? (
             <div hidden={tab !== 'album'}>
               <EventAlbumTab key={`${String(e.going)}-${albumKey}`} eventId={e.id} />
-              {albumUpload ? <AlbumVisibilitySheet count={albumUpload.files.length} groups={albumUpload.album.groups ?? []} photosCanBePublic={albumUpload.album.photosCanBePublic === true} onClose={() => setAlbumUpload(undefined)} onPick={(choice) => void sendToAlbum(albumUpload.files, albumUpload.album, choice)} /> : null}
+              {albumUpload ? <AlbumVisibilitySheet count={albumUpload.files.length} limit={albumUpload.album.limit} groups={albumUpload.album.groups ?? []} photosCanBePublic={albumUpload.album.photosCanBePublic === true} onClose={() => setAlbumUpload(undefined)} onPick={(choice) => void sendToAlbum(albumUpload.files, albumUpload.album, choice)} /> : null}
             </div>
           ) : null}
           {!visitor && (tab === 'feed' || seen.feed) ? (

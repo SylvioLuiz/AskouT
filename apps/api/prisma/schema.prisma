@@ -2210,6 +2210,8 @@ model Album {
   placeName String?
   startedAt DateTime
   createdAt DateTime @default(now())
+  /// Limite de quem vê, escolhido por quem organiza: ANY (sem limite), NO_PUBLIC (nada público), TAGGED_ONLY (só marcados).
+  visibilityLimit String @default("ANY")
 
   members AlbumMember[]
   photos  AlbumPhoto[]
@@ -2249,6 +2251,11 @@ model AlbumPhoto {
   videoData Bytes?
   /// SHA-256 (hex) dos bytes da imagem: a mesma foto não aparece duas vezes no álbum.
   contentHash String?
+  /// Impressão visual (dHash 16×16) que o app calcula: acha a mesma foto em outra resolução.
+  perceptualHash String?
+  /// Tamanho da maior versão guardada: decide qual cópia repetida tem mais qualidade.
+  width     Int?
+  height    Int?
   /// Versão em HD (maior lado até 2048 px), quando o app mandou. `mime`/`data` ficam com a versão leve do mosaico.
   hdMime    String?
   hdData    Bytes?

@@ -114,6 +114,12 @@ export class ExploreController {
     return this.core.albums.forEvent(actor.userId, id);
   }
 
+  /** `{limit: ANY|NO_PUBLIC|TAGGED_ONLY}`: quem organiza limita quem vê as fotos do álbum do evento. */
+  @Put('events/:id/album/limit')
+  eventAlbumLimit(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.albums.setEventLimit(actor.userId, id, asBody(body).limit);
+  }
+
   /** Stories no ar do evento, agrupados por pessoa. */
   @Get('events/:id/stories')
   stories(@CurrentActor() actor: Actor, @Param('id') id: string) {
