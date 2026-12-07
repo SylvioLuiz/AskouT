@@ -143,6 +143,19 @@ export class FlashController {
     return this.core.flash.chooseDestination(actor.userId, inviteId, { name: b.name, lat: b.lat, lng: b.lng });
   }
 
+  /** Hora do encontro: `{at}` (ISO) marca ou troca; `{at: null}` tira. O outro é avisado. */
+  @Put('flash/matches/:inviteId/meet-at')
+  proposeMeetAt(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string, @Body() body: unknown) {
+    return this.core.flash.proposeMeetAt(actor.userId, inviteId, { at: asBody(body).at });
+  }
+
+  /** O outro aceita a hora proposta. */
+  @Post('flash/matches/:inviteId/meet-at/confirm')
+  @HttpCode(200)
+  confirmMeetAt(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string) {
+    return this.core.flash.confirmMeetAt(actor.userId, inviteId);
+  }
+
   @Delete('flash/matches/:inviteId/destination')
   clearDestination(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string) {
     return this.core.flash.clearDestination(actor.userId, inviteId);

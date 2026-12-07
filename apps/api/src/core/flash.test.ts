@@ -756,3 +756,39 @@ test('invite sem lugar: nada de sugestão na conversa', async () => {
   const chat = await w.core.conversations.messages(bia, conversationId!);
   assert.ok(!chat.messages.some((m: { kind: string }) => m.kind === 'SUGGESTION'));
 });
+
+test('hora do encontro: um propõe, o outro é avisado e aceita; estica o encontro; sem aceite a hora vale', async () => {
+  const { w, ana, bia, caio, inviteId } = await matched();
+  const now = w.clock.now().getTime();
+  const before = (await w.core.flash.getMatch(ana, inviteId)).expiresAt;
+  assert.equal((await w.core.flash.getMatch(ana, inviteId)).meetAt, null);
+  await rejectsWith(w.core.flash.proposeMeetAt(caio, inviteId, { at: new Date(now + 3_600_000).toISOString() }), 'NOT_FOUND');
+  await rejectsWith(w.core.flash.proposeMeetAt(ana, inviteId, { at: 'amanhã' }), 'VALIDATION');
+  await rejectsWith(w.core.flash.proposeMeetAt(ana, inviteId, { at: new Date(now - 3_600_000).toISOString() }), 'VALIDATION');
+  await rejectsWith(w.core.flash.proposeMeetAt(ana, inviteId, { at: new Date(now + 7 * 3_600_000).toISOString() }), 'VALIDATION');
+
+  // 4 h à frente: passa do fim (3 h), então o encontro estica até 1 h 30 depois da hora.
+  const at = new Date(now + 4 * 3_600_000);
+  await w.core.flash.proposeMeetAt(ana, inviteId, { at: at.toISOString() });
+  const mine = await w.core.flash.getMatch(ana, inviteId);
+  assert.deepEqual(mine.meetAt, { at: at.toISOString(), byMe: true, confirmed: false });
+  assert.equal(mine.expiresAt, new Date(at.getTime() + 90 * 60_000).toISOString());
+  assert.ok(mine.expiresAt > before);
+  const theirs = await w.core.flash.getMatch(bia, inviteId);
+  assert.deepEqual(theirs.meetAt, { at: at.toISOString(), byMe: false, confirmed: false }, 'sem aceite, a hora já vale');
+  assert.ok((await w.core.notifications.list(bia)).items.some((n) => n.title.startsWith('ana consegue chegar às')));
+
+  await rejectsWith(w.core.flash.confirmMeetAt(ana, inviteId), 'CONFLICT');
+  await w.core.flash.confirmMeetAt(bia, inviteId);
+  assert.equal((await w.core.flash.getMatch(ana, inviteId)).meetAt?.confirmed, true);
+  assert.ok((await w.core.notifications.list(ana)).items.some((n) => n.title.startsWith('bia topou às')));
+
+  // Propor outra hora volta a esperar o aceite; hora dentro do tempo não encolhe o encontro.
+  const sooner = new Date(now + 30 * 60_000);
+  await w.core.flash.proposeMeetAt(bia, inviteId, { at: sooner.toISOString() });
+  const again = await w.core.flash.getMatch(ana, inviteId);
+  assert.deepEqual(again.meetAt, { at: sooner.toISOString(), byMe: false, confirmed: false });
+  assert.equal(again.expiresAt, mine.expiresAt);
+  await w.core.flash.proposeMeetAt(ana, inviteId, { at: null });
+  assert.equal((await w.core.flash.getMatch(bia, inviteId)).meetAt, null);
+});

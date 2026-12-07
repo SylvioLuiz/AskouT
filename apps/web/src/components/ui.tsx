@@ -1,6 +1,7 @@
 import { api } from '../client.ts';
 import { groupPhotoSrc } from '../lib/image.ts';
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { ButtonHTMLAttributes, HTMLInputTypeAttribute, MouseEvent, ReactNode } from 'react';
 import { initials, tintIndex } from '../lib/avatar.ts';
 import type { PublicProfile } from '../lib/types.ts';
@@ -167,7 +168,37 @@ export function PasswordField(props: Omit<FieldProps, 'type' | 'trailing'>) {
 
 // ---------- Avisos e estados ----------
 
+/** Quanto tempo o aviso de sucesso fica na tela. */
+export const OK_TOAST_MS = 3500;
+
+/**
+ * Aviso de sucesso: pílula escura que flutua no pé da tela, com o check no degradê da marca, e some sozinha. Vale para
+ * o app todo (todo `<Notice tone="ok">`). Um texto novo mostra de novo.
+ */
+function OkToast({ children }: { children: ReactNode }) {
+  const [shown, setShown] = useState(true);
+  const signature = typeof children === 'string' || typeof children === 'number' ? String(children) : 'node';
+  useEffect(() => {
+    setShown(true);
+    const id = window.setTimeout(() => setShown(false), OK_TOAST_MS);
+    return () => window.clearTimeout(id);
+  }, [signature]);
+  if (!shown || typeof document === 'undefined') return null;
+  return createPortal(
+    <div className="toast toast--ok" role="status">
+      <span className="toast__check" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="m5 12 5 5L19 8" />
+        </svg>
+      </span>
+      <span className="toast__text">{children}</span>
+    </div>,
+    document.body,
+  );
+}
+
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'error' | 'ok'; children: ReactNode }) {
+  if (tone === 'ok') return <OkToast>{children}</OkToast>;
   return (
     <div className={`notice notice--${tone}`} role={tone === 'error' ? 'alert' : 'status'}>
       {children}

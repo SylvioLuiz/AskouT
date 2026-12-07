@@ -692,6 +692,11 @@ model FlashInvite {
   // Cada um escolhe durante o encontro: true = o outro acompanha a chegada dele nas notificações do celular.
   fromArrival Boolean @default(false)
   toArrival   Boolean @default(false)
+  // Hora do encontro: um dos dois diz a hora em que consegue chegar. O outro aceita (meetAtConfirmedAt); sem resposta,
+  // a hora vale do mesmo jeito. O encontro estica para durar até um tempo depois dela.
+  meetAt            DateTime?
+  meetAtBy          String?   @db.Uuid
+  meetAtConfirmedAt DateTime?
 
   from      User            @relation("FlashInviteFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
   to        User            @relation("FlashInviteTo", fields: [toUserId], references: [id], onDelete: Cascade)

@@ -508,6 +508,9 @@ export function createApi(deps: ApiDeps) {
 
     flashChooseDestination: (inviteId: string, place: { name: string; lat: number; lng: number }) => request<{ ok: true }>('PUT', `/flash/matches/${id(inviteId)}/destination`, { body: place }),
     flashClearDestination: (inviteId: string) => request<{ ok: true }>('DELETE', `/flash/matches/${id(inviteId)}/destination`),
+    /** Hora do encontro: marca/troca (ISO) ou tira (null). */
+    flashProposeMeetAt: (inviteId: string, at: string | null) => request<{ ok: true }>('PUT', `/flash/matches/${id(inviteId)}/meet-at`, { body: { at } }),
+    flashConfirmMeetAt: (inviteId: string) => request<{ ok: true }>('POST', `/flash/matches/${id(inviteId)}/meet-at/confirm`),
     flashRoutes: (inviteId: string, mode: 'foot' | 'driving') => request<FlashRoutes>('GET', `/flash/matches/${id(inviteId)}/routes?modo=${mode === 'driving' ? 'carro' : 'a-pe'}`),
     flashSuggestions: (inviteId: string, radiusKm?: number | null, innerKm?: number) =>
       request<Suggestions>('GET', `/flash/matches/${id(inviteId)}/suggestions${radiusKm ? `?raioKm=${radiusKm}${innerKm ? `&desdeKm=${innerKm}` : ''}` : ''}`),

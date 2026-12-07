@@ -27,6 +27,9 @@ type InviteRow = {
   toApprox?: boolean;
   fromArrival?: boolean;
   toArrival?: boolean;
+  meetAt?: Date | null;
+  meetAtBy?: string | null;
+  meetAtConfirmedAt?: Date | null;
 };
 type PositionRow = { inviteId: string; userId: string; lat: number; lng: number; accuracyM: number | null; updatedAt: Date };
 
@@ -57,6 +60,7 @@ const toInvite = (r: InviteRow): FlashInviteRecord => ({
   toApprox: r.toApprox === true,
   fromArrival: r.fromArrival === true,
   toArrival: r.toArrival === true,
+  meetAt: r.meetAt && r.meetAtBy ? { at: r.meetAt, by: r.meetAtBy, confirmedAt: r.meetAtConfirmedAt ?? null } : null,
 });
 const toPosition = (r: PositionRow): FlashPositionRecord => ({
   inviteId: r.inviteId,
@@ -226,6 +230,9 @@ export class PrismaFlashRepository implements FlashRepository {
           toApprox: invite.toApprox === true,
           fromArrival: invite.fromArrival === true,
           toArrival: invite.toArrival === true,
+          meetAt: invite.meetAt?.at ?? null,
+          meetAtBy: invite.meetAt?.by ?? null,
+          meetAtConfirmedAt: invite.meetAt?.confirmedAt ?? null,
         },
       });
       // Só encontro aceito compartilha posição: em qualquer outro estado ela é apagada.

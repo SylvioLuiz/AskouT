@@ -249,6 +249,8 @@ export interface FlashInviteRecord {
   fromArrival?: boolean;
   /** Quem foi convidado liberou o outro a acompanhar a chegada dele nas notificações do celular. */
   toArrival?: boolean;
+  /** Hora do encontro proposta por um dos dois (`by`). `confirmedAt`: o outro aceitou; sem aceite, vale do mesmo jeito. */
+  meetAt?: { at: Date; by: string; confirmedAt: Date | null } | null;
 }
 
 /** Lugar escolhido no mapa do encontro Flash. */

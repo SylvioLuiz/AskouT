@@ -390,6 +390,8 @@ export interface FlashMatch {
   meArrival?: boolean;
   /** A outra pessoa liberou você a acompanhar a chegada dela. */
   themArrival?: boolean;
+  /** Hora do encontro ("consigo chegar às…"). `confirmed`: o outro topou; sem resposta, a hora vale do mesmo jeito. */
+  meetAt?: { at: string; byMe: boolean; confirmed: boolean } | null;
 }
 
 /** Rota de cada um até o lugar escolhido. `line` nulo: sem trajeto, o mapa desenha uma linha reta. */

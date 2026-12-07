@@ -6637,6 +6637,10 @@ div.optrow__main { cursor: default; }
 .toast { position: fixed; left: 50%; bottom: calc(24px + var(--sa-bottom)); z-index: 90; max-width: min(90vw, 420px); padding: 12px 18px; border-radius: 999px; background: rgba(20,20,22,.92); color: #fff; font-size: 15px; font-weight: 600; text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.4); transform: translateX(-50%); animation: toast-in .15s ease-out; pointer-events: none; }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+/* Aviso de sucesso (Notice tone="ok"): a mesma pílula, com o check no degradê da marca. Acima da barra de abas. */
+.toast--ok { display: flex; align-items: center; gap: 10px; width: max-content; padding: 8px 18px 8px 8px; bottom: calc(84px + var(--sa-bottom)); background: #15162a; text-align: left; font-size: 14px; line-height: 1.3; }
+.toast__check { flex: none; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--brand-grad); color: #fff; }
+.toast__text { min-width: 0; }
 .comment__gif { display: block; max-width: min(220px, 100%); max-height: 220px; margin-top: 6px; border-radius: 12px; background: var(--bg); }
 /* GIF: "carregando" até a imagem chegar. */
 .gifimg { position: relative; display: block; overflow: hidden; }
@@ -8243,6 +8247,19 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .herocard__legs span { color: var(--muted); }
 .herocard__mode { color: var(--muted); }
 .herocard__modes { align-self: flex-start; }
+.herocard__left--meet { color: var(--brand-text); font-weight: 700; }
+/* Hora do encontro ("consigo chegar às…"), na página do encontro. */
+.meetat { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--radius-panel, 16px); background: var(--surface); }
+.meetat__h { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 1.0625rem; }
+.meetat__h svg { width: 20px; height: 20px; color: var(--brand-text); }
+.meetat__now { display: flex; flex-direction: column; gap: 2px; }
+.meetat__time { font-size: 1.75rem; font-weight: 800; color: var(--brand-text); font-variant-numeric: tabular-nums; }
+.meetat__sub { color: var(--muted); font-size: 0.875rem; }
+.meetat__hint { margin: 4px 0 0; font-size: 0.8125rem; }
+.meetat__edit { display: flex; flex-direction: column; gap: 10px; }
+.meetat__label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 600; }
+.meetat__input { width: auto; min-width: 120px; font-size: 1.125rem; }
+.meetat__acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .herocard__act { display: flex; gap: 8px; }
 .herocard__main { flex: 1; justify-content: center; }
 .herocard__chat { flex: none; width: 44px; padding: 0; justify-content: center; background: var(--surface); }

@@ -51,6 +51,7 @@ import { intlLocale, t } from '../lib/i18n/index.ts';
 import { NowSkeleton } from '../components/skeletons.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { useRouteMode } from '../lib/route-mode.ts';
+import { MeetAtCard, meetClock, minutesUntil } from '../components/meet-at.tsx';
 import { useOnline } from '../components/online-presence.tsx';
 
 const POLL_MS = 10_000;
@@ -1302,7 +1303,15 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
     <li className="herocard">
       <div className="herocard__top">
         <LiveBadge />
-        <span className="herocard__left">{t('acaba em {left}', { left: formatRemaining(left) })}</span>
+        {view?.meetAt && minutesUntil(view.meetAt.at) > 0 ? (
+          <span className="herocard__left herocard__left--meet">
+            {view.meetAt.confirmed || !view.meetAt.byMe
+              ? t('às {time} · em {left}', { time: meetClock(view.meetAt.at), left: formatRemaining(minutesUntil(view.meetAt.at)) })
+              : t('às {time} · esperando {name}', { time: meetClock(view.meetAt.at), name })}
+          </span>
+        ) : (
+          <span className="herocard__left">{t('acaba em {left}', { left: formatRemaining(left) })}</span>
+        )}
       </div>
       <Link to={`/now/encontro/${invite.id}`} className="herocard__who">
         <span className="herocard__faces">
@@ -2348,6 +2357,8 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         )}
         <MeetupSteps step={step} />
       </section>
+
+      <MeetAtCard match={data} otherName={name} onChanged={match.reload} onFeedback={setFeedback} />
 
       {!mapFailed && (them || myPoint) ? (
         <Suspense fallback={<div className="matchmap matchmap--loading"><RingLoader size={72} label={t('Carregando o mapa')} /></div>}>

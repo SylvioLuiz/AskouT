@@ -1,5 +1,6 @@
 import { openFlashAlbum } from './album-service.ts';
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
+import { DEFAULT_TIME_ZONE } from './availability-service.ts';
 import type { CoreDeps, RouteResult } from './ports.ts';
 import { distanceMeters, midpoint } from './geo.ts';
 import { ArrivalTracker, estimateArrival, formatArrivalDistance, type ArrivalEstimate } from './arrival.ts';
@@ -31,6 +32,10 @@ export const INVITE_TTL_MINUTES = 15;
  * a localização e a chegada continuam até o encontro acabar.
  */
 export const MATCH_TTL_MINUTES = 180;
+/** Hora do encontro: até quantas horas à frente dá para marcar. */
+export const MEET_AT_MAX_AHEAD_MINUTES = 6 * 60;
+/** Depois da hora marcada, o encontro dura pelo menos isto (estica se precisar). */
+export const MEET_AT_GRACE_MINUTES = 90;
 /** Quanto dá para estender o NOW de uma vez. O total que falta nunca passa de FLASH_MAX_MINUTES. */
 export const FLASH_EXTEND_MINUTES: readonly number[] = [30, 60];
 /** Depois disso a última posição conhecida é tratada como "sem sinal". */
@@ -197,6 +202,11 @@ export interface MatchView {
   meArrival: boolean;
   /** A outra pessoa liberou você a acompanhar a chegada dela. */
   themArrival: boolean;
+  /**
+   * Hora do encontro: um dos dois disse a hora em que consegue chegar. `confirmed`: o outro aceitou. Sem aceite, a hora
+   * vale do mesmo jeito; o outro pode aceitar ou propor outra. Nula: ninguém marcou hora (o encontro é agora).
+   */
+  meetAt: { at: string; byMe: boolean; confirmed: boolean } | null;
 }
 
 /** Rota de cada um até o lugar escolhido. `line` nulo: sem trajeto (o app desenha uma linha reta). */
@@ -965,7 +975,49 @@ export class FlashService {
       themApprox: approxFor(invite, otherId),
       meArrival: arrivalFor(invite, actorId),
       themArrival: arrivalFor(invite, otherId),
+      meetAt: invite.meetAt ? { at: invite.meetAt.at.toISOString(), byMe: invite.meetAt.by === actorId, confirmed: invite.meetAt.confirmedAt !== null } : null,
     };
+  }
+
+  /**
+   * "Consigo chegar às 19:30": um dos dois marca (ou troca) a hora do encontro. O outro é avisado e pode aceitar ou
+   * propor outra; sem resposta, a hora vale. Se a hora fica perto ou depois do fim, o encontro estica para durar até
+   * {@link MEET_AT_GRACE_MINUTES} minutos depois dela. `at` nulo tira a hora (o encontro volta a ser "agora").
+   */
+  async proposeMeetAt(actorId: string, inviteId: string, input: { at?: unknown }): Promise<{ ok: true }> {
+    const { flash, notifier, users, clock } = this.deps;
+    const now = clock.now();
+    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
+    const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
+    if (input.at === null) {
+      await flash.saveInvite({ ...invite, meetAt: null });
+      return { ok: true };
+    }
+    const at = typeof input.at === 'string' ? new Date(input.at) : undefined;
+    if (!at || Number.isNaN(at.getTime())) throw validationError('Hora inválida', { at: 'Escolha a hora do encontro' });
+    if (at.getTime() < now.getTime() - MINUTE_MS) throw validationError('Hora inválida', { at: 'Escolha uma hora que ainda não passou' });
+    if (at.getTime() > now.getTime() + MEET_AT_MAX_AHEAD_MINUTES * MINUTE_MS) throw validationError('Hora inválida', { at: `Dá para marcar até ${MEET_AT_MAX_AHEAD_MINUTES / 60} horas para frente` });
+    const minEnd = new Date(at.getTime() + MEET_AT_GRACE_MINUTES * MINUTE_MS);
+    const saved: FlashInviteRecord = { ...invite, meetAt: { at, by: actorId, confirmedAt: null }, expiresAt: invite.expiresAt < minEnd ? minEnd : invite.expiresAt };
+    await flash.saveInvite(saved);
+    const who = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
+    await notifier.notify({ userId: otherId, type: 'FLASH_INVITE', title: `${who} consegue chegar às ${clockLabel(at)}`, body: 'Toque para aceitar a hora ou propor outra', url: `/now/encontro/${inviteId}`, dedupeKey: `flash-meet-at:${inviteId}`, actorId });
+    return { ok: true };
+  }
+
+  /** O outro aceita a hora proposta: a partir dela o encontro começa a contar. Quem propôs é avisado. */
+  async confirmMeetAt(actorId: string, inviteId: string): Promise<{ ok: true }> {
+    const { flash, notifier, users, clock } = this.deps;
+    const now = clock.now();
+    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
+    const meet = invite.meetAt;
+    if (!meet) throw conflict('Ninguém marcou hora para este encontro');
+    if (meet.by === actorId) throw conflict('Quem aceita a hora é a outra pessoa');
+    if (meet.confirmedAt) return { ok: true };
+    await flash.saveInvite({ ...invite, meetAt: { ...meet, confirmedAt: now } });
+    const who = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
+    await notifier.notify({ userId: meet.by, type: 'FLASH_INVITE', title: `${who} topou às ${clockLabel(meet.at)}`, body: 'O encontro está marcado', url: `/now/encontro/${inviteId}`, dedupeKey: `flash-meet-at-ok:${inviteId}`, actorId });
+    return { ok: true };
   }
 
   /** Um dos dois escolhe (ou troca) o lugar do encontro. O outro é avisado e pode escolher outro. */
@@ -1163,4 +1215,9 @@ export const ARRIVED_LINGER_MS = 10 * 60_000;
 function arrivalUntil(invite: FlashInviteRecord, arrived: boolean, now: Date): number {
   const end = invite.expiresAt.getTime();
   return arrived ? Math.min(end, now.getTime() + ARRIVED_LINGER_MS) : end;
+}
+
+/** "19:30" no horário de Brasília (o aviso sai do servidor, sem o fuso do aparelho). */
+function clockLabel(at: Date): string {
+  return new Intl.DateTimeFormat('pt-BR', { timeZone: DEFAULT_TIME_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(at);
 }
