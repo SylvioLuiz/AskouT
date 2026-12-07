@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto, VenueReelRecord } from '../album.ts';
+import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, VenueReelRecord } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -4185,6 +4185,8 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   readonly photos = new Map<string, AlbumPhotoRecord>();
   readonly summarized = new Set<string>();
   readonly videos = new Map<string, { mime: string; data: Uint8Array }>();
+  readonly tags = new Map<string, AlbumPhotoTag>();
+  readonly likes = new Map<string, AlbumPhotoLike>();
 
   async ensure(album: AlbumRecord): Promise<AlbumRecord> {
     const existing = [...this.albums.values()].find((a) => a.kind === album.kind && a.refId === album.refId);
@@ -4276,6 +4278,8 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     const p = this.photos.get(photoId);
     if (!p || p.albumId !== albumId || p.authorId !== authorId) return false;
     this.photos.delete(photoId);
+    for (const [k, v] of this.tags) if (v.photoId === photoId) this.tags.delete(k);
+    for (const [k, v] of this.likes) if (v.photoId === photoId) this.likes.delete(k);
     return true;
   }
 
@@ -4303,6 +4307,35 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     const v = this.videos.get(photoId);
     if (!p || !v || (publicOnly && p.isPublic !== true)) return undefined;
     return { albumId: p.albumId, authorId: p.authorId, mime: v.mime, data: v.data };
+  }
+
+  async setTag(photoId: string, userId: string, status: AlbumTagStatus, at: Date): Promise<void> {
+    if (!this.photos.has(photoId)) return;
+    const key = `${photoId}|${userId}`;
+    const old = this.tags.get(key);
+    this.tags.set(key, { photoId, userId, status, createdAt: old?.createdAt ?? at });
+  }
+
+  async removeTag(photoId: string, userId: string): Promise<boolean> {
+    return this.tags.delete(`${photoId}|${userId}`);
+  }
+
+  async listTags(photoIds: string[]): Promise<AlbumPhotoTag[]> {
+    const wanted = new Set(photoIds);
+    return [...this.tags.values()].filter((t) => wanted.has(t.photoId)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.userId < b.userId ? -1 : 1)).map((t) => ({ ...t }));
+  }
+
+  async setLike(photoId: string, userId: string, liked: boolean, at: Date): Promise<boolean> {
+    const key = `${photoId}|${userId}`;
+    if (!liked) return this.likes.delete(key);
+    if (this.likes.has(key) || !this.photos.has(photoId)) return false;
+    this.likes.set(key, { photoId, userId, createdAt: at });
+    return true;
+  }
+
+  async listLikes(photoIds: string[]): Promise<AlbumPhotoLike[]> {
+    const wanted = new Set(photoIds);
+    return [...this.likes.values()].filter((l) => wanted.has(l.photoId)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.userId < b.userId ? -1 : 1)).map((l) => ({ ...l }));
   }
 }
 

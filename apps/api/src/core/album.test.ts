@@ -204,3 +204,61 @@ test('depois do evento: "Não fui" tira a presença e guarda na lista; "Eu fui" 
   assert.deepEqual([went.going, went.missed], [true, undefined]);
   assert.equal((await w.core.eventPages.listMissed(bia)).length, 0);
 });
+
+test('fotos novas: amigos que foram junto recebem um aviso (várias fotos de uma vez, um aviso só)', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  await w.core.follows.follow(bia, caio);
+  await w.core.follows.follow(caio, bia);
+  await w.core.albums.addPhoto(bia, albumId, JPEG);
+  await w.core.albums.addPhoto(bia, albumId, JPEG);
+  const toCaio = w.notifications.rows.filter((n) => n.userId === caio && n.dedupeKey?.startsWith('album-photos:'));
+  assert.equal(toCaio.length, 1);
+  assert.match(toCaio[0]!.url, /^\/eventos\/e1\?aba=album$/);
+  assert.equal(w.notifications.rows.filter((n) => n.userId === bia && n.dedupeKey?.startsWith('album-photos:')).length, 0, 'quem postou não é avisado');
+});
+
+test('fotos novas: quem foi mas não é amigo não recebe aviso', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  await w.core.albums.addPhoto(bia, albumId, JPEG);
+  assert.equal(w.notifications.rows.filter((n) => n.userId === caio && n.dedupeKey?.startsWith('album-photos:')).length, 0);
+});
+
+test('marcação: quem postou marca quem foi; a pessoa pede e quem postou aprova; só no álbum', async () => {
+  const { w, bia, caio, dani, albumId } = await openedAlbum();
+  const photo = await w.core.albums.addPhoto(bia, albumId, JPEG);
+  await rejectsWith(w.core.albums.tagPhoto(bia, albumId, photo.id, dani), 'VALIDATION', 'quem não foi não é marcado');
+  await rejectsWith(w.core.albums.tagPhoto(caio, albumId, photo.id, caio), 'FORBIDDEN', 'só quem postou marca');
+
+  const asked = await w.core.albums.requestTag(caio, albumId, photo.id);
+  assert.equal(asked.myTag, 'REQUESTED');
+  assert.deepEqual(asked.tags, []);
+  assert.deepEqual(asked.tagRequests, [], 'só quem postou vê os pedidos');
+  const forBia = (await w.core.albums.get(bia, albumId)).photos[0]!;
+  assert.deepEqual(forBia.tagRequests.map((p) => p.userId), [caio]);
+  assert.ok(w.notifications.rows.some((n) => n.userId === bia && n.dedupeKey?.startsWith('album-tag-request:')));
+
+  const approved = await w.core.albums.tagPhoto(bia, albumId, photo.id, caio);
+  assert.deepEqual(approved.tags.map((p) => p.userId), [caio]);
+  assert.deepEqual(approved.tagRequests, []);
+  assert.ok(w.notifications.rows.some((n) => n.userId === caio && n.title.includes('aprovou')));
+  assert.equal((await w.core.albums.get(caio, albumId)).photos[0]!.myTag, 'TAGGED');
+
+  await rejectsWith(w.core.albums.untagPhoto(caio, albumId, photo.id, bia), 'FORBIDDEN');
+  const removed = await w.core.albums.untagPhoto(caio, albumId, photo.id, caio);
+  assert.equal(removed.myTag, null);
+});
+
+test('curtidas: quem foi curte, vê quem curtiu e denuncia foto dos outros', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  const photo = await w.core.albums.addPhoto(bia, albumId, JPEG);
+  const liked = await w.core.albums.likePhoto(caio, albumId, photo.id, true);
+  assert.deepEqual([liked.likeCount, liked.liked], [1, true]);
+  await w.core.albums.likePhoto(caio, albumId, photo.id, true);
+  assert.equal(w.notifications.rows.filter((n) => n.userId === bia && n.dedupeKey === `album-like:${photo.id}`).length, 1);
+  assert.deepEqual((await w.core.albums.photoLikes(bia, albumId, photo.id)).map((p) => p.userId), [caio]);
+  const unliked = await w.core.albums.likePhoto(caio, albumId, photo.id, false);
+  assert.deepEqual([unliked.likeCount, unliked.liked], [0, false]);
+
+  assert.deepEqual(await w.core.albums.reportPhoto(caio, albumId, photo.id, 'SPAM'), { reported: true });
+  await rejectsWith(w.core.albums.reportPhoto(bia, albumId, photo.id, 'SPAM'), 'FORBIDDEN');
+});

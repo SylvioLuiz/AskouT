@@ -1041,6 +1041,12 @@ export function createApi(deps: ApiDeps) {
     addAlbumPhoto: (albumId: string, image: string, isPublic = false) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, ...(isPublic ? { public: true } : {}) } }),
     setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),
+    tagAlbumPhoto: (albumId: string, photoId: string, userId: string) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/tags/${id(userId)}`),
+    untagAlbumPhoto: (albumId: string, photoId: string, userId: string) => request<AlbumPhoto>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}/tags/${id(userId)}`),
+    requestAlbumTag: (albumId: string, photoId: string) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/tag-request`),
+    likeAlbumPhoto: (albumId: string, photoId: string, liked: boolean) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/like`, { body: { liked } }),
+    albumPhotoLikes: (albumId: string, photoId: string) => request<{ items: PublicProfile[] }>('GET', `/albums/${id(albumId)}/photos/${id(photoId)}/likes`),
+    reportAlbumPhoto: (albumId: string, photoId: string, reason: ReportReason, details?: string) => request<{ reported: true }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/report`, { body: { reason, ...(details ? { details } : {}) } }),
     postAlbumPhoto: (albumId: string, photoId: string, caption?: string) => request<{ id: string }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/post`, { body: caption === undefined || caption.trim() === '' ? {} : { caption } }),
     /** Baixa a foto do álbum (a rota exige o token, então não dá para usar <img src>). */
     albumPhoto: async (albumId: string, photoId: string): Promise<Blob> => {

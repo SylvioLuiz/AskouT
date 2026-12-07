@@ -38,6 +38,44 @@ export class AlbumsController {
     return this.core.albums.setPhotoPublic(actor.userId, id, photoId, asBody(body).public);
   }
 
+  /** Quem postou marca alguém que foi (ou aprova o pedido). Só vale dentro do álbum. */
+  @Put(':id/photos/:photoId/tags/:userId')
+  tag(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.core.albums.tagPhoto(actor.userId, id, photoId, userId);
+  }
+
+  /** Tira a marcação (quem postou: qualquer uma ou recusa o pedido; a pessoa: a própria). */
+  @Delete(':id/photos/:photoId/tags/:userId')
+  untag(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Param('userId', new ParseUUIDPipe()) userId: string) {
+    return this.core.albums.untagPhoto(actor.userId, id, photoId, userId);
+  }
+
+  /** "Me marca": pede para ser marcado numa foto de outra pessoa. */
+  @Post(':id/photos/:photoId/tag-request')
+  @HttpCode(200)
+  requestTag(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
+    return this.core.albums.requestTag(actor.userId, id, photoId);
+  }
+
+  /** `{liked: boolean}`. */
+  @Put(':id/photos/:photoId/like')
+  like(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
+    return this.core.albums.likePhoto(actor.userId, id, photoId, asBody(body).liked);
+  }
+
+  @Get(':id/photos/:photoId/likes')
+  likes(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
+    return this.core.albums.photoLikes(actor.userId, id, photoId).then((items) => ({ items }));
+  }
+
+  /** `{reason, details?}`. */
+  @Post(':id/photos/:photoId/report')
+  @HttpCode(200)
+  report(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.albums.reportPhoto(actor.userId, id, photoId, b.reason, b.details);
+  }
+
   /** Bytes da foto. O app busca com o token e mostra como imagem local; nada de cache compartilhado. */
   @Get(':id/photos/:photoId')
   @Header('Cache-Control', 'private, max-age=3600')

@@ -1786,6 +1786,13 @@ export interface AlbumPhoto {
   mine: boolean;
   /** Aparece também nas fotos do local. Privada (padrão) fica só para quem foi. */
   isPublic?: boolean;
+  /** Marcados (só dentro do álbum, nunca no perfil). */
+  tags?: PublicProfile[];
+  /** Pedidos de marcação esperando você aprovar (só nas suas fotos). */
+  tagRequests?: PublicProfile[];
+  myTag?: 'TAGGED' | 'REQUESTED' | null;
+  likeCount?: number;
+  liked?: boolean;
 }
 
 /** Foto pública de um evento do local (aba "Dos eventos"). */

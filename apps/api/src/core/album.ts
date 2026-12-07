@@ -32,6 +32,21 @@ export interface AlbumPhotoRecord {
 
 export type AlbumPhotoMeta = Omit<AlbumPhotoRecord, 'data' | 'mime'>;
 
+/** Marcação numa foto do álbum: `TAGGED` (quem postou marcou ou aprovou) ou `REQUESTED` (a pessoa pediu, falta aprovar). Só vale dentro do álbum, nunca no perfil. */
+export type AlbumTagStatus = 'TAGGED' | 'REQUESTED';
+export interface AlbumPhotoTag {
+  photoId: string;
+  userId: string;
+  status: AlbumTagStatus;
+  createdAt: Date;
+}
+
+export interface AlbumPhotoLike {
+  photoId: string;
+  userId: string;
+  createdAt: Date;
+}
+
 /** Reel do perfil de um local: vídeo vertical que quem administra o local publica. */
 export interface VenueReelRecord {
   id: string;

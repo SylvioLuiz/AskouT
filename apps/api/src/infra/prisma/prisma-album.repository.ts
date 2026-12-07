@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { AlbumPhotoMeta, AlbumPhotoRecord, AlbumRecord, PublicAlbumPhoto } from '../../core/album.ts';
+import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto } from '../../core/album.ts';
 import type { AlbumRepository } from '../../core/ports.ts';
 import { isUuid } from './helpers.ts';
 
@@ -128,5 +128,37 @@ export class PrismaAlbumRepository implements AlbumRepository {
     if (!isUuid(photoId)) return undefined;
     const row = await this.prisma.albumPhoto.findFirst({ where: { id: photoId, videoMime: { not: null }, ...(publicOnly ? { isPublic: true } : {}) }, select: { albumId: true, authorId: true, videoMime: true, videoData: true } });
     return row && row.videoMime && row.videoData ? { albumId: row.albumId, authorId: row.authorId, mime: row.videoMime, data: new Uint8Array(row.videoData) } : undefined;
+  }
+
+  async setTag(photoId: string, userId: string, status: AlbumTagStatus, at: Date): Promise<void> {
+    if (!isUuid(photoId) || !isUuid(userId)) return;
+    if (!(await this.prisma.albumPhoto.findUnique({ where: { id: photoId }, select: { id: true } }))) return;
+    await this.prisma.albumPhotoTag.upsert({ where: { photoId_userId: { photoId, userId } }, create: { photoId, userId, status, createdAt: at }, update: { status } });
+  }
+
+  async removeTag(photoId: string, userId: string): Promise<boolean> {
+    if (!isUuid(photoId) || !isUuid(userId)) return false;
+    return (await this.prisma.albumPhotoTag.deleteMany({ where: { photoId, userId } })).count > 0;
+  }
+
+  async listTags(photoIds: string[]): Promise<AlbumPhotoTag[]> {
+    const ids = photoIds.filter(isUuid);
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.albumPhotoTag.findMany({ where: { photoId: { in: ids } }, orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }] });
+    return rows.map((r) => ({ photoId: r.photoId, userId: r.userId, status: r.status as AlbumTagStatus, createdAt: r.createdAt }));
+  }
+
+  async setLike(photoId: string, userId: string, liked: boolean, at: Date): Promise<boolean> {
+    if (!isUuid(photoId) || !isUuid(userId)) return false;
+    if (!liked) return (await this.prisma.albumPhotoLike.deleteMany({ where: { photoId, userId } })).count > 0;
+    if (!(await this.prisma.albumPhoto.findUnique({ where: { id: photoId }, select: { id: true } }))) return false;
+    return (await this.prisma.albumPhotoLike.createMany({ data: [{ photoId, userId, createdAt: at }], skipDuplicates: true })).count > 0;
+  }
+
+  async listLikes(photoIds: string[]): Promise<AlbumPhotoLike[]> {
+    const ids = photoIds.filter(isUuid);
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.albumPhotoLike.findMany({ where: { photoId: { in: ids } }, orderBy: [{ createdAt: 'desc' }, { userId: 'asc' }] });
+    return rows.map((r) => ({ photoId: r.photoId, userId: r.userId, createdAt: r.createdAt }));
   }
 }

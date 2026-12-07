@@ -8584,3 +8584,30 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowinline__toggle { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--surface); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); cursor: pointer; }
 .nowinline__hint { margin: 0; font-size: 0.8125rem; }
 @media (prefers-reduced-motion: reduce) { .nowinline__box { transition: none; } }
+
+/* Foto do álbum aberta: curtidas, marcados e ações. */
+.albumcard__img { display: block; width: 100%; padding: 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--line); cursor: zoom-in; }
+.albumcard__img img { display: block; width: 100%; max-height: 52vh; object-fit: contain; background: #000; }
+.albumcard__row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 4px; }
+.albumcard__likes { display: inline-flex; align-items: center; gap: 2px; flex-shrink: 0; }
+.albumcard__heart { display: inline-grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.albumcard__heart svg { width: 26px; height: 26px; }
+.albumcard__heart.is-on { color: var(--brand); }
+.albumcard__heart.is-on svg { animation: albumcard-pop 260ms ease; }
+@keyframes albumcard-pop { 50% { transform: scale(1.25); } }
+.albumcard__count { min-height: 44px; padding: 0 6px; border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 600; font-size: 0.9375rem; cursor: pointer; }
+.albumcard__count:disabled { color: var(--muted); cursor: default; }
+.albumcard__tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; color: var(--muted); }
+.albumcard__tags > svg { width: 18px; height: 18px; }
+.albumcard__tag { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 3px 10px 3px 4px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-text); font-size: 0.875rem; font-weight: 600; text-decoration: none; }
+.albumcard__subtitle { margin: 12px 0 4px; font-size: 0.9375rem; }
+.albumcard__request { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.albumcard__reqacts { display: inline-flex; gap: 6px; flex-shrink: 0; }
+.albumpeoplelist { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.albumperson { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; min-width: 0; color: var(--ink); text-decoration: none; }
+.albumperson__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.albumpick { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; padding: 6px 4px; border: 0; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.albumpick .albumperson__name { flex: 1; }
+.albumpick__box { width: 24px; height: 24px; flex-shrink: 0; border: 2px solid var(--line); border-radius: 50%; }
+.albumpick__box.is-on { border-color: var(--brand); background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 16px no-repeat; }
+@media (prefers-reduced-motion: reduce) { .albumcard__heart.is-on svg { animation: none; } }

@@ -1,7 +1,8 @@
 import { eventRefId } from './album.ts';
-import type { AlbumRecord } from './album.ts';
+import type { AlbumPhotoMeta, AlbumPhotoTag, AlbumRecord } from './album.ts';
 import { DEFAULT_TIME_ZONE } from './availability-service.ts';
-import { notFound, validationError } from './errors.ts';
+import { forbidden, notFound, validationError } from './errors.ts';
+import { parseReportInput } from './report-input.ts';
 import { decodeImageDataUrl } from './image.ts';
 import type { CoreDeps } from './ports.ts';
 import { POST_IMAGE_MAX_BYTES } from './post-service.ts';
@@ -44,6 +45,14 @@ export interface AlbumPhotoView {
   mine: boolean;
   /** Aparece também nas fotos do local. Privada (padrão) fica só para quem foi. */
   isPublic: boolean;
+  /** Quem está marcado (só dentro do álbum; não vai para o perfil de ninguém). */
+  tags: PublicProfile[];
+  /** Quem pediu para ser marcado e espera aprovação. Só quem postou vê; para os outros, vazio. */
+  tagRequests: PublicProfile[];
+  /** Você nesta foto: marcado, pediu, ou nada. */
+  myTag: 'TAGGED' | 'REQUESTED' | null;
+  likeCount: number;
+  liked: boolean;
 }
 
 /** O álbum visto de dentro da página do evento. */
@@ -132,8 +141,160 @@ export class AlbumService {
       ...(await this.summary(album, viewerId, blocked)),
       photosCanBePublic: canBePublic(album),
       members: memberIds.flatMap((id) => byId.get(id) ?? []),
-      photos: photos.map((p) => ({ id: p.id, author: byId.get(p.authorId) as PublicProfile, createdAt: p.createdAt.toISOString(), mine: p.authorId === viewerId, isPublic: p.isPublic === true })),
+      photos: await this.photoViews(viewerId, photos, byId, blocked),
     };
+  }
+
+  /** Marcações e curtidas de cada foto, sem quem tem bloqueio com você. */
+  private async photoViews(viewerId: string, photos: AlbumPhotoMeta[], byId: Map<string, PublicProfile>, blocked: Set<string>): Promise<AlbumPhotoView[]> {
+    const ids = photos.map((p) => p.id);
+    const tags = await this.deps.albums.listTags(ids);
+    const likes = (await this.deps.albums.listLikes(ids)).filter((l) => !blocked.has(l.userId));
+    const tagsOf = new Map<string, AlbumPhotoTag[]>();
+    for (const tag of tags) tagsOf.set(tag.photoId, [...(tagsOf.get(tag.photoId) ?? []), tag]);
+    return photos.map((p) => {
+      const mine = p.authorId === viewerId;
+      const list = tagsOf.get(p.id) ?? [];
+      const shown = (status: 'TAGGED' | 'REQUESTED') => list.filter((t) => t.status === status && (t.userId === viewerId || !blocked.has(t.userId))).flatMap((t) => byId.get(t.userId) ?? []);
+      const photoLikes = likes.filter((l) => l.photoId === p.id);
+      return {
+        id: p.id,
+        author: byId.get(p.authorId) as PublicProfile,
+        createdAt: p.createdAt.toISOString(),
+        mine,
+        isPublic: p.isPublic === true,
+        tags: shown('TAGGED'),
+        tagRequests: mine ? shown('REQUESTED') : [],
+        myTag: list.find((t) => t.userId === viewerId)?.status ?? null,
+        likeCount: photoLikes.length,
+        liked: photoLikes.some((l) => l.userId === viewerId),
+      };
+    });
+  }
+
+  /** A foto de um álbum de que você faz parte, de alguém sem bloqueio com você. */
+  private async memberPhoto(viewerId: string, albumId: string, photoId: string): Promise<{ album: AlbumRecord; photo: AlbumPhotoMeta; blocked: Set<string> }> {
+    const album = await this.memberAlbum(viewerId, albumId);
+    const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
+    const photo = typeof photoId === 'string' ? (await this.deps.albums.listPhotos(album.id)).find((p) => p.id === photoId) : undefined;
+    if (!photo || blocked.has(photo.authorId)) throw notFound('Foto não encontrada');
+    return { album, photo, blocked };
+  }
+
+  private albumUrl(album: AlbumRecord, photoId?: string): string {
+    const foto = photoId ? `foto=${encodeURIComponent(photoId)}` : '';
+    if (album.kind === 'EVENT') return `/eventos/${album.refId.slice(album.refId.indexOf(':') + 1)}?aba=album${foto ? `&${foto}` : ''}`;
+    return `/albuns/${album.id}${foto ? `?${foto}` : ''}`;
+  }
+
+  private albumPlace(album: AlbumRecord): string {
+    return album.placeName ?? album.title ?? (album.kind === 'FLASH' ? 'o encontro do NOW' : 'o evento');
+  }
+
+  private async nameOf(userId: string): Promise<string> {
+    const p = (await this.deps.users.findProfilesByIds([userId]))[0];
+    return p ? p.displayName || `@${p.username}` : 'Alguém';
+  }
+
+  /**
+   * Quem postou marca alguém que foi (ou aprova o pedido dessa pessoa). A marcação fica só no álbum: ajuda a pessoa
+   * a achar a foto e os outros a irem ao perfil dela.
+   */
+  async tagPhoto(viewerId: string, albumId: string, photoId: string, userId: unknown): Promise<AlbumPhotoView> {
+    const { album, photo, blocked } = await this.memberPhoto(viewerId, albumId, photoId);
+    if (photo.authorId !== viewerId) throw forbidden('Só quem postou a foto marca pessoas nela');
+    if (typeof userId !== 'string' || blocked.has(userId) || !(await this.deps.albums.isMember(album.id, userId))) {
+      throw validationError('Não dá para marcar', { userId: 'Só dá para marcar quem também foi' });
+    }
+    const before = (await this.deps.albums.listTags([photo.id])).find((t) => t.userId === userId);
+    if (before?.status !== 'TAGGED') {
+      await this.deps.albums.setTag(photo.id, userId, 'TAGGED', this.deps.clock.now());
+      if (userId !== viewerId) {
+        const who = await this.nameOf(viewerId);
+        await this.deps.notifier.notify({
+          userId,
+          type: 'POST_TAG',
+          actorId: viewerId,
+          title: before?.status === 'REQUESTED' ? `${who} aprovou sua marcação` : `${who} marcou você numa foto`,
+          body: `No álbum de ${this.albumPlace(album)}`,
+          url: this.albumUrl(album, photo.id),
+          dedupeKey: `album-tag:${photo.id}`,
+        });
+      }
+    }
+    return this.onePhoto(viewerId, album, photo.id);
+  }
+
+  /** Tira a marcação: quem postou tira qualquer uma (ou recusa um pedido); a pessoa tira a própria (ou desiste do pedido). */
+  async untagPhoto(viewerId: string, albumId: string, photoId: string, userId: unknown): Promise<AlbumPhotoView> {
+    const { album, photo } = await this.memberPhoto(viewerId, albumId, photoId);
+    if (typeof userId !== 'string' || (photo.authorId !== viewerId && userId !== viewerId)) throw forbidden('Você não pode tirar esta marcação');
+    await this.deps.albums.removeTag(photo.id, userId);
+    return this.onePhoto(viewerId, album, photo.id);
+  }
+
+  /** "Me marca": a pessoa pede para ser marcada numa foto de outra; quem postou aprova ou recusa. */
+  async requestTag(viewerId: string, albumId: string, photoId: string): Promise<AlbumPhotoView> {
+    const { album, photo } = await this.memberPhoto(viewerId, albumId, photoId);
+    if (photo.authorId === viewerId) return this.tagPhoto(viewerId, albumId, photoId, viewerId);
+    const before = (await this.deps.albums.listTags([photo.id])).find((t) => t.userId === viewerId);
+    if (!before) {
+      await this.deps.albums.setTag(photo.id, viewerId, 'REQUESTED', this.deps.clock.now());
+      await this.deps.notifier.notify({
+        userId: photo.authorId,
+        type: 'POST_TAG',
+        actorId: viewerId,
+        title: `${await this.nameOf(viewerId)} pediu para ser marcado(a) na sua foto`,
+        body: `No álbum de ${this.albumPlace(album)}. Toque para aprovar ou recusar.`,
+        url: this.albumUrl(album, photo.id),
+        dedupeKey: `album-tag-request:${photo.id}:${viewerId}`,
+      });
+    }
+    return this.onePhoto(viewerId, album, photo.id);
+  }
+
+  async likePhoto(viewerId: string, albumId: string, photoId: string, liked: unknown): Promise<AlbumPhotoView> {
+    if (typeof liked !== 'boolean') throw validationError('Dados inválidos', { liked: 'Use true ou false' });
+    const { album, photo } = await this.memberPhoto(viewerId, albumId, photoId);
+    const changed = await this.deps.albums.setLike(photo.id, viewerId, liked, this.deps.clock.now());
+    if (changed && liked && photo.authorId !== viewerId) {
+      await this.deps.notifier.notify({
+        userId: photo.authorId,
+        type: 'POST_LIKE',
+        actorId: viewerId,
+        title: `${await this.nameOf(viewerId)} curtiu sua foto`,
+        body: `No álbum de ${this.albumPlace(album)}`,
+        url: this.albumUrl(album, photo.id),
+        dedupeKey: `album-like:${photo.id}`,
+      });
+    }
+    return this.onePhoto(viewerId, album, photo.id);
+  }
+
+  /** Quem curtiu, mais recente primeiro (sem quem tem bloqueio com você). */
+  async photoLikes(viewerId: string, albumId: string, photoId: string): Promise<PublicProfile[]> {
+    const { photo, blocked } = await this.memberPhoto(viewerId, albumId, photoId);
+    const ids = (await this.deps.albums.listLikes([photo.id])).map((l) => l.userId).filter((id) => !blocked.has(id));
+    const byId = new Map((await this.deps.users.findProfilesByIds(ids)).map((p) => [p.userId, toPublicProfile(p)]));
+    return ids.flatMap((id) => byId.get(id) ?? []);
+  }
+
+  /** Denunciar uma foto do álbum: vai para a equipe como denúncia de quem postou, com o id da foto para achar. */
+  async reportPhoto(viewerId: string, albumId: string, photoId: string, reason: unknown, details?: unknown): Promise<{ reported: true }> {
+    const { album, photo } = await this.memberPhoto(viewerId, albumId, photoId);
+    if (photo.authorId === viewerId) throw forbidden('Você não pode denunciar a sua própria foto');
+    const input = parseReportInput(reason, details);
+    const author = (await this.deps.users.findProfilesByIds([photo.authorId]))[0];
+    const evidence = `Foto do álbum de ${this.albumPlace(album)} enviada por ${author ? `${author.displayName} (@${author.username})` : 'alguém'} — álbum ${album.id}, foto ${photo.id}`.slice(0, 600);
+    await this.deps.users.addReport({ id: this.deps.ids.next(), kind: 'PROFILE', variant: `album-photo:${photo.id}`, reporterId: viewerId, reportedUserId: photo.authorId, commentId: null, evidence, reason: input.reason, details: input.details, createdAt: this.deps.clock.now() });
+    return { reported: true };
+  }
+
+  private async onePhoto(viewerId: string, album: AlbumRecord, photoId: string): Promise<AlbumPhotoView> {
+    const view = await this.get(viewerId, album.id);
+    const found = view.photos.find((p) => p.id === photoId);
+    if (!found) throw notFound('Foto não encontrada');
+    return found;
   }
 
   /** Foto do álbum (já reduzida pelo app, até 100 KB, como no post). */
@@ -150,7 +311,29 @@ export class AlbumService {
     await albums.addPhoto(photo);
     const me = (await this.deps.users.findProfilesByIds([viewerId]))[0];
     if (!me) throw notFound('Álbum não encontrado');
-    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown };
+    await this.notifyNewPhotos(viewerId, album, me.displayName || `@${me.username}`);
+    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, tags: [], tagRequests: [], myTag: null, likeCount: 0, liked: false };
+  }
+
+  /**
+   * Amigos que foram junto ficam sabendo das fotos novas. Várias fotos de uma vez viram um aviso só (enquanto o
+   * anterior não foi lido, não repete).
+   */
+  private async notifyNewPhotos(authorId: string, album: AlbumRecord, authorName: string): Promise<void> {
+    const friends = new Set(await this.deps.follows.listFriendIds(authorId));
+    const blocked = new Set(await this.deps.blocks.listRelatedIds(authorId));
+    const members = (await this.deps.albums.listMembers(album.id)).filter((id) => id !== authorId && friends.has(id) && !blocked.has(id));
+    for (const userId of members) {
+      await this.deps.notifier.notify({
+        userId,
+        type: 'ALBUM_SUMMARY',
+        actorId: authorId,
+        title: `${authorName} colocou fotos no álbum`,
+        body: `De ${this.albumPlace(album)}, que vocês foram juntos`,
+        url: this.albumUrl(album),
+        dedupeKey: `album-photos:${album.id}:${authorId}`,
+      });
+    }
   }
 
   /** Quem enviou decide se a foto aparece também nas fotos do local (só em álbum de evento de local). */

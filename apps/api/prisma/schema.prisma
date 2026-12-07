@@ -256,6 +256,8 @@ model User {
   eventsMissed      EventMissed[]
   albumMembers      AlbumMember[]
   albumPhotos       AlbumPhoto[]
+  albumPhotoTags    AlbumPhotoTag[]  @relation("AlbumPhotoTags")
+  albumPhotoLikes   AlbumPhotoLike[] @relation("AlbumPhotoLikes")
   venueReels        VenueReel[]  @relation("VenueReelAuthor")
   venueStories      VenueStory[]       @relation("VenueStoryAuthor")
   venueStoryReports VenueStoryReport[] @relation("VenueStoryReports")
@@ -2241,10 +2243,39 @@ model AlbumPhoto {
 
   album  Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
   author User  @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  tags   AlbumPhotoTag[]
+  likes  AlbumPhotoLike[]
 
   @@index([albumId, createdAt])
   @@index([albumId, isPublic])
   @@index([authorId])
+}
+
+/// Marcação numa foto do álbum (só dentro do álbum, nunca no perfil). `TAGGED`: marcada; `REQUESTED`: a pessoa pediu e quem postou ainda não aprovou.
+model AlbumPhotoTag {
+  photoId   String   @db.Uuid
+  userId    String   @db.Uuid
+  status    String
+  createdAt DateTime @default(now())
+
+  photo AlbumPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  user  User       @relation("AlbumPhotoTags", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, userId])
+  @@index([userId])
+}
+
+/// Curtida numa foto do álbum (só quem foi vê e curte).
+model AlbumPhotoLike {
+  photoId   String   @db.Uuid
+  userId    String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  photo AlbumPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)
+  user  User       @relation("AlbumPhotoLikes", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([photoId, userId])
+  @@index([userId])
 }
 
 /// Story público de um local verificado (com responsável): foto ou vídeo, 24 h. Quem segue vê na Home; o Explorar mostra na faixa "Rolando agora".
