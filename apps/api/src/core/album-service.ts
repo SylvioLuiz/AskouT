@@ -225,14 +225,15 @@ export class AlbumService {
   }
 
   /**
-   * Home: rolês dos últimos dias em que a pessoa foi e que ainda têm o que fazer (pôr fotos, curtir as dos outros).
+   * Home: eventos dos últimos dias (encontros do NOW não) em que a pessoa foi e que ainda têm o que fazer (pôr fotos, curtir as dos outros).
    * Fica de fora o evento em que ela disse "Não fui" e o rolê em que ela já pôs fotos e curtiu tudo. Mais recente primeiro.
    */
   async recap(viewerId: string): Promise<AlbumRecapView[]> {
     const { albums, clock, eventRoom } = this.deps;
     const now = clock.now();
     const since = new Date(now.getTime() - ALBUM_RECAP_DAYS * DAY);
-    const rows = (await albums.listForUser(viewerId, since, 20)).filter((a) => a.startedAt <= now && a.startedAt >= since);
+    // Só eventos: os encontros do NOW ficam fora desta seção.
+    const rows = (await albums.listForUser(viewerId, since, 20)).filter((a) => a.kind === 'EVENT' && a.startedAt <= now && a.startedAt >= since);
     if (rows.length === 0) return [];
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
     const out: AlbumRecapView[] = [];

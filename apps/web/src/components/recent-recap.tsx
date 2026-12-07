@@ -11,7 +11,7 @@ import { Link } from '../router.tsx';
 import { useAlbumPhoto } from './album-photo.tsx';
 import { AlbumVisibilitySheet } from './album-visibility.tsx';
 import type { AlbumVisibilityChoice } from './album-visibility.tsx';
-import { HeartIcon, PhotoIcon, PlusIcon, XIcon } from './icons.tsx';
+import { CalendarIcon, PhotoIcon, PlusIcon, XIcon } from './icons.tsx';
 
 const HIDDEN_KEY = 'askout:recap-hidden';
 /** Quem fechou o cartão não vê de novo; depois de uma semana o rolê já saiu da Home de qualquer jeito. */
@@ -145,15 +145,19 @@ function RecapCard({ recap: r, now, onDone, onHide }: { recap: AlbumRecap; now: 
         <XIcon />
       </button>
       <div className="recap__actions">
-        {r.canAdd ? (
-          <button type="button" className={`btn btn--small ${r.myPhotoCount === 0 ? 'btn--primary' : 'btn--secondary'}`} onClick={() => input.current?.click()}>
-            <PlusIcon /> {r.myPhotoCount === 0 ? t('Subir fotos') : t('Subir mais')}
-          </button>
-        ) : null}
-        {r.toLikeCount > 0 ? (
-          <Link to={albumHref(r, r.toLikePhotoId)} className={`btn btn--small ${r.myPhotoCount === 0 && r.canAdd ? 'btn--secondary' : 'btn--primary'}`}>
-            <HeartIcon /> {t('Ver e curtir')}
+        {r.eventId ? (
+          <Link to={`/eventos/${encodeURIComponent(r.eventId)}`} className="btn btn--small btn--secondary">
+            <CalendarIcon /> {t('Ver evento')}
           </Link>
+        ) : null}
+        {r.myPhotoCount + r.othersPhotoCount > 0 ? (
+          <Link to={albumHref(r, r.toLikePhotoId)} className="btn btn--small btn--primary">
+            <PhotoIcon /> {t('Ver fotos')}
+          </Link>
+        ) : r.canAdd ? (
+          <button type="button" className="btn btn--small btn--primary" onClick={() => input.current?.click()}>
+            <PlusIcon /> {t('Subir fotos')}
+          </button>
         ) : null}
       </div>
       <input
