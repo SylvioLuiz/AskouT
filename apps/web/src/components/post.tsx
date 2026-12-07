@@ -143,7 +143,7 @@ export function Carousel({ images, onOpen }: { images: PostImage[]; onOpen?: (in
 }
 
 /** Evento publicado como post, em formato de cartaz: foto, nome, lugar, horário e "Eu vou". */
-function EventPostCard({ post, event }: { post: PostView; event: NonNullable<PostView['event']> }) {
+function EventPostCard({ post, event, onShare }: { post: PostView; event: NonNullable<PostView['event']>; onShare?: () => void }) {
   const first = post.images[0];
   return (
     <PosterEvent
@@ -156,6 +156,7 @@ function EventPostCard({ post, event }: { post: PostView; event: NonNullable<Pos
       image={first?.path ? api.assetUrl(first.path) : null}
       fallback={<span className="poster__kind" aria-hidden="true">{t('Evento')}</span>}
       hideGoing={post.mine}
+      {...(onShare ? { onShare } : {})}
     />
   );
 }
@@ -296,7 +297,7 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
           </div>
         </div>
       ) : null}
-      {post.event && eventCard ? <EventPostCard post={post} event={post.event} /> : null}
+      {post.event && eventCard ? <EventPostCard post={post} event={post.event} onShare={() => setSheet('share')} /> : null}
       {post.event && !eventCard && !eventInTitle ? (
         <p className="post__event">
           <span className="post__eventbadge">{t('Evento')}</span> <strong>{post.event.title}</strong>

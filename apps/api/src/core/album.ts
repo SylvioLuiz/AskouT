@@ -38,7 +38,16 @@ export interface AlbumPhotoTag {
   photoId: string;
   userId: string;
   status: AlbumTagStatus;
+  /** Ponto da foto onde a pessoa está (0 a 1, da esquerda e do topo). Sem ponto: só na lista de marcados. */
+  x: number | null;
+  y: number | null;
   createdAt: Date;
+}
+
+/** Ponto da marcação na foto. */
+export interface TagSpot {
+  x: number;
+  y: number;
 }
 
 export interface AlbumPhotoLike {

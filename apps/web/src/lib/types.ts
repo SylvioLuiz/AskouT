@@ -1791,6 +1791,8 @@ export interface AlbumPhoto {
   /** Pedidos de marcação esperando você aprovar (só nas suas fotos). */
   tagRequests?: PublicProfile[];
   myTag?: 'TAGGED' | 'REQUESTED' | null;
+  /** Onde cada marcado está na foto (0 a 1). */
+  tagSpots?: { userId: string; x: number; y: number }[];
   likeCount?: number;
   liked?: boolean;
 }

@@ -195,6 +195,8 @@ function EventPreview({ event, now }: { event: ExploreEvent; now: Date }) {
 function PosterEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
   // Também aparece na Home de quem não entrou (sem usuário): aí o "Eu vou" sempre aparece e pede login.
   const me = useOptionalUser();
+  const [sharing, setSharing] = useState(false);
+  const [posted, setPosted] = useState(event.postedByMe === true);
   const dwellRef = useDwell<HTMLLIElement>('EVENT', event.id, 'FEED');
   // O cartaz patrocinado aparece na Home ("Locais em destaque").
   useSponsoredView<HTMLLIElement>(event.sponsored === true, 'HOME', { eventId: event.id }, dwellRef);
@@ -216,6 +218,7 @@ function PosterEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
         }
         count={event.goingCount}
         hideGoing={me !== undefined && event.author?.userId === me.id}
+        onShare={() => setSharing(true)}
         tags={
           <>
             {isLiveNow(event, now) ? <LiveTag /> : null}
@@ -225,6 +228,10 @@ function PosterEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
           </>
         }
       />
+      {sharing ? (
+        // Sem conta: só os atalhos de fora do app (WhatsApp, copiar link...).
+        <ShareEventSheet eventId={event.id} title={event.title} posted={posted} onPostedChange={setPosted} inApp={me !== undefined} onClose={() => setSharing(false)} />
+      ) : null}
     </li>
   );
 }

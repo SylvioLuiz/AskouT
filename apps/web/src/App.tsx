@@ -12,7 +12,7 @@ import { PhonePrompt } from './components/phone-prompt.tsx';
 import { ReportReplyPrompt } from './components/report-reply-prompt.tsx';
 import { PositionAutoAsk } from './components/position-auto-ask.tsx';
 import { RingLoader } from './components/ring-loader.tsx';
-import { VisitorCityGate, VisitorHomeScreen, VisitorShell } from './components/visitor.tsx';
+import { VisitorHomeScreen, VisitorShell } from './components/visitor.tsx';
 import { takeLoginReturn } from './lib/visitor-city.ts';
 import { Button, EmptyState } from './components/ui.tsx';
 import { useTitle } from './hooks.ts';
@@ -148,12 +148,13 @@ const GUEST_ROUTES: RouteDef[] = [
 /**
  * Modo visitante (sem conta): só a Home com os eventos dos locais da cidade escolhida, a página do evento (de local, ou de pessoa
  * quando é público e o perfil dela também) e a do local.
- * Sem cidade escolhida à mão, nada carrega (pede a cidade ou o login). Qualquer outra tela leva ao login.
+ * Na Home, sem cidade escolhida à mão, nada carrega (pede a cidade ou o login); evento e local abrem direto. Qualquer outra tela leva ao login.
  */
 const VISITOR_ROUTES: RouteDef[] = [
   { path: '/', render: () => <VisitorHomeScreen /> },
-  { path: '/eventos/:id', render: (p) => <VisitorCityGate><EventScreen key={p['id']} eventId={p['id'] ?? ''} /></VisitorCityGate> },
-  { path: '/bares/:id', render: (p) => <VisitorCityGate><VenuePageScreen key={p['id']} venueId={p['id'] ?? ''} /></VisitorCityGate> },
+  // Link de evento ou local aberto sem conta: mostra direto, sem pedir cidade nem localização.
+  { path: '/eventos/:id', render: (p) => <EventScreen key={p['id']} eventId={p['id'] ?? ''} /> },
+  { path: '/bares/:id', render: (p) => <VenuePageScreen key={p['id']} venueId={p['id'] ?? ''} /> },
   { path: '/locais/:id', render: (p) => <Redirect to={`/bares/${encodeURIComponent(p['id'] ?? '')}`} /> },
 ];
 

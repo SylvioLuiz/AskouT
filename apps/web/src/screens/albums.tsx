@@ -5,7 +5,7 @@ import { cachedAlbumPhoto, loadAlbumPhoto, useAlbumPhoto } from '../components/a
 import { useOptionalUser } from '../auth.tsx';
 import { saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
-import { DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon } from '../components/icons.tsx';
+import { DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, UserIcon } from '../components/icons.tsx';
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
@@ -144,73 +144,53 @@ function PersonLink({ profile, size = 36 }: { profile: PublicProfile; size?: num
   );
 }
 
-/** Quem postou marca quem foi: toque para marcar ou desmarcar. */
-function TagPicker({ album, photo, onChanged, onClose }: { album: AlbumDetail; photo: AlbumPhoto; onChanged: (p: AlbumPhoto) => void; onClose: () => void }) {
-  const [busy, setBusy] = useState<string | undefined>();
-  const [error, setError] = useState<string | undefined>();
-  const tagged = new Set((photo.tags ?? []).map((p) => p.userId));
-  async function toggle(person: PublicProfile) {
-    setBusy(person.userId);
-    setError(undefined);
-    try {
-      onChanged(tagged.has(person.userId) ? await api.untagAlbumPhoto(album.id, photo.id, person.userId) : await api.tagAlbumPhoto(album.id, photo.id, person.userId));
-    } catch (failure) {
-      setError(toApiError(failure).message);
-    }
-    setBusy(undefined);
-  }
+/** Quem marcar no ponto tocado: digita o nome ou escolhe da lista de quem foi (você não entra: na sua foto não se marca). */
+function PeoplePicker({ album, photo, meId, onPick, onClose }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onPick: (person: PublicProfile) => void; onClose: () => void }) {
+  const [query, setQuery] = useState('');
+  const tagged = new Set((photo.tags ?? []).filter((p) => (photo.tagSpots ?? []).some((s) => s.userId === p.userId)).map((p) => p.userId));
+  const q = query.trim().toLowerCase().replace(/^@/, '');
+  const people = album.members.filter((m) => m.userId !== meId && (q === '' || m.username.toLowerCase().includes(q) || (m.displayName ?? '').toLowerCase().includes(q)));
   return (
-    <Sheet title={t('Marcar pessoas')} onClose={onClose}>
-      <p className="muted">{t('Só quem foi pode ser marcado. A marcação fica só no álbum, não vai para o perfil de ninguém.')}</p>
-      {error ? <Notice tone="error">{error}</Notice> : null}
+    <Sheet title={t('Quem está aqui?')} onClose={onClose}>
+      <Field label={t('Buscar quem foi')} value={query} onChange={setQuery} placeholder={t('Nome ou @usuário')} />
+      {people.length === 0 ? <p className="muted">{t('Ninguém com esse nome entre quem foi.')}</p> : null}
       <ul className="albumpeoplelist">
-        {album.members.map((m) => (
+        {people.map((m) => (
           <li key={m.userId}>
-            <button type="button" className="albumpick" role="checkbox" aria-checked={tagged.has(m.userId)} disabled={busy !== undefined} onClick={() => void toggle(m)}>
-              <Avatar profile={m} size={36} />
-              <span className="albumperson__name">{m.displayName || `@${m.username}`}</span>
-              <span className={`albumpick__box${tagged.has(m.userId) ? ' is-on' : ''}`} aria-hidden="true" />
+            <button type="button" className="albumpick" onClick={() => onPick(m)}>
+              <Avatar profile={m} size={40} />
+              <span className="albumpick__text">
+                <span className="albumperson__name">{m.displayName || `@${m.username}`}</span>
+                <span className="muted">@{m.username}</span>
+              </span>
+              {tagged.has(m.userId) ? <span className="albumpick__note">{t('Mudar o lugar')}</span> : null}
             </button>
           </li>
         ))}
       </ul>
-      <Button full onClick={onClose}>
-        {t('Pronto')}
-      </Button>
+      <p className="muted">{t('Só dá para marcar quem também foi. A marcação fica só no álbum.')}</p>
     </Sheet>
   );
 }
 
 /**
- * Foto aberta: quem postou, curtidas (toque no número para ver quem curtiu), quem está marcado (cada um leva ao perfil),
- * pedidos de marcação (só nas suas) e as ações. Denunciar fica nas fotos dos outros.
+ * Menu ⋯ da foto: nas suas, marcar pessoas, postar no perfil, pública/privada e apagar, mais os pedidos de marcação
+ * para aprovar; nas dos outros, marcar você (vira pedido para quem postou) e denunciar.
  */
-function PhotoCard({ album, photo, meId, start, onClose, onDeleted, onChanged }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; /** Abre direto numa parte (curtidas, marcar). */ start?: 'tags' | 'likes'; onClose: () => void; onDeleted: () => void; onChanged: (p: AlbumPhoto) => void }) {
-  const [sub, setSub] = useState<'post' | 'tags' | 'likes' | 'report' | undefined>(start);
+function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMode, onLikes }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onClose: () => void; onDeleted: () => void; onChanged: (p: AlbumPhoto) => void; onTagMode: () => void; onLikes: () => void }) {
+  const [sub, setSub] = useState<'post' | 'report' | undefined>();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   if (sub === 'post') return <PostSheet albumId={album.id} photo={photo} onClose={onClose} />;
-  if (sub === 'tags') return <TagPicker album={album} photo={photo} onChanged={onChanged} onClose={start ? onClose : () => setSub(undefined)} />;
-  if (sub === 'likes') return <LikersSheet albumId={album.id} photoId={photo.id} onClose={start ? onClose : () => setSub(undefined)} />;
   if (sub === 'report') {
-    return (
-      <ReasonSheet
-        title={t('Denunciar foto')}
-        doneText={t('Obrigado por avisar. A equipe vai analisar.')}
-        submit={(reason, details) => api.reportAlbumPhoto(album.id, photo.id, reason, details)}
-        onClose={() => setSub(undefined)}
-        onDone={onClose}
-      />
-    );
+    return <ReasonSheet title={t('Denunciar foto')} doneText={t('Obrigado por avisar. A equipe vai analisar.')} submit={(reason, details) => api.reportAlbumPhoto(album.id, photo.id, reason, details)} onClose={() => setSub(undefined)} onDone={onClose} />;
   }
-
-  async function act(job: () => Promise<AlbumPhoto | void>) {
+  async function act(job: () => Promise<AlbumPhoto>) {
     setBusy(true);
     setError(undefined);
     try {
-      const next = await job();
-      if (next) onChanged(next);
+      onChanged(await job());
     } catch (failure) {
       setError(toApiError(failure).message);
     }
@@ -227,22 +207,11 @@ function PhotoCard({ album, photo, meId, start, onClose, onDeleted, onChanged }:
       setAsking(false);
     }
   }
-  const likes = photo.likeCount ?? 0;
   const tags = photo.tags ?? [];
   const requests = photo.tagRequests ?? [];
+  const likes = photo.likeCount ?? 0;
   return (
     <Sheet title={photo.mine ? t('Sua foto') : t('Foto de {name}', { name: photo.author.displayName || `@${photo.author.username}` })} onClose={onClose}>
-      {tags.length > 0 ? (
-        <div className="albumcard__tags" aria-label={t('Marcados')}>
-          <TagIcon />
-          {tags.map((p) => (
-            <Link key={p.userId} to={`/u/${encodeURIComponent(p.username)}`} className="albumcard__tag">
-              <Avatar profile={p} size={22} />
-              {p.displayName || `@${p.username}`}
-            </Link>
-          ))}
-        </div>
-      ) : null}
       {requests.length > 0 ? (
         <div className="albumcard__requests">
           <h3 className="albumcard__subtitle">{t('Pediram para ser marcados')}</h3>
@@ -263,13 +232,30 @@ function PhotoCard({ album, photo, meId, start, onClose, onDeleted, onChanged }:
           </ul>
         </div>
       ) : null}
+      {tags.length > 0 ? (
+        <div className="albumcard__requests">
+          <h3 className="albumcard__subtitle">{t('Marcados')}</h3>
+          <ul className="albumpeoplelist">
+            {tags.map((p) => (
+              <li key={p.userId} className="albumcard__request">
+                <PersonLink profile={p} />
+                {photo.mine || p.userId === meId ? (
+                  <Button small variant="quiet" disabled={busy} onClick={() => void act(() => api.untagAlbumPhoto(album.id, photo.id, p.userId))}>
+                    {t('Tirar')}
+                  </Button>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       <ul className="menulist">
         {photo.mine ? (
           <>
             <li>
-              <button type="button" className="menulist__item" onClick={() => setSub('tags')}>
-                <span>{tags.length > 0 ? t('Marcar pessoas ({n})', { n: tags.length }) : t('Marcar pessoas')}</span>
+              <button type="button" className="menulist__item" onClick={onTagMode}>
+                <span>{t('Marcar pessoas')}</span>
               </button>
             </li>
             <li>
@@ -284,31 +270,39 @@ function PhotoCard({ album, photo, meId, start, onClose, onDeleted, onChanged }:
                 </button>
               </li>
             ) : null}
-            <li>
-              <button type="button" className="menulist__item menulist__item--danger" onClick={() => setAsking(true)}>
-                <span>{t('Apagar do álbum')}</span>
-              </button>
-            </li>
           </>
         ) : (
-          <>
-            <li>
-              {photo.myTag === 'TAGGED' || photo.myTag === 'REQUESTED' ? (
-                <button type="button" className="menulist__item" disabled={busy || !meId} onClick={() => meId && void act(() => api.untagAlbumPhoto(album.id, photo.id, meId))}>
-                  <span>{photo.myTag === 'TAGGED' ? t('Tirar minha marcação') : t('Pedido de marcação enviado · Cancelar')}</span>
-                </button>
-              ) : (
-                <button type="button" className="menulist__item" disabled={busy} onClick={() => void act(() => api.requestAlbumTag(album.id, photo.id))}>
-                  <span>{t('Estou nesta foto: pedir para me marcar')}</span>
-                </button>
-              )}
-            </li>
-            <li>
-              <button type="button" className="menulist__item menulist__item--danger" onClick={() => setSub('report')}>
-                <span>{t('Denunciar foto')}</span>
+          <li>
+            {photo.myTag === 'REQUESTED' ? (
+              <button type="button" className="menulist__item" disabled={busy || !meId} onClick={() => meId && void act(() => api.untagAlbumPhoto(album.id, photo.id, meId))}>
+                <span>{t('Pedido de marcação enviado · Cancelar')}</span>
               </button>
-            </li>
-          </>
+            ) : photo.myTag === 'TAGGED' ? null : (
+              <button type="button" className="menulist__item" onClick={onTagMode}>
+                <span>{t('Me marcar nesta foto')}</span>
+              </button>
+            )}
+          </li>
+        )}
+        {likes > 0 ? (
+          <li>
+            <button type="button" className="menulist__item" onClick={onLikes}>
+              <span>{likes === 1 ? t('Ver quem curtiu (1)') : t('Ver quem curtiu ({n})', { n: likes })}</span>
+            </button>
+          </li>
+        ) : null}
+        {photo.mine ? (
+          <li>
+            <button type="button" className="menulist__item menulist__item--danger" onClick={() => setAsking(true)}>
+              <span>{t('Apagar do álbum')}</span>
+            </button>
+          </li>
+        ) : (
+          <li>
+            <button type="button" className="menulist__item menulist__item--danger" onClick={() => setSub('report')}>
+              <span>{t('Denunciar foto')}</span>
+            </button>
+          </li>
         )}
       </ul>
       {asking ? <Confirm danger question={t('Apagar esta foto do álbum? Ela some para todos que veem o álbum e não dá para desfazer.')} confirmLabel={t('Apagar')} busy={busy} onConfirm={() => void remove()} onCancel={() => setAsking(false)} /> : null}
@@ -320,12 +314,18 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
 
 /**
  * Foto do álbum em tela cheia (abre ao tocar): desliza para as do lado, puxa para baixo para fechar, pinça para dar zoom.
- * Embaixo: quem postou, curtir (o número mostra quem curtiu), quem está marcado e o menu.
+ * Toque rápido mostra (ou esconde) quem está marcado, como no Instagram. No topo, o menu ⋯; embaixo, quem postou e curtir.
+ * Marcar: toca no ponto da foto e escolhe a pessoa (nas fotos dos outros, você se marca e quem postou aprova).
  */
 function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { album: AlbumDetail; startId: string; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onDeleted: () => void }) {
   const [urls, setUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = cachedAlbumPhoto(album.id, p.id); return u ? [[p.id, u]] : []; })));
-  const [index, setIndex] = useState(() => Math.max(0, album.photos.findIndex((p) => p.id === startId)));
-  const [sheet, setSheet] = useState<'menu' | 'tags' | 'likes' | undefined>();
+  const [startIndex] = useState(() => Math.max(0, album.photos.findIndex((p) => p.id === startId)));
+  const [index, setIndex] = useState(startIndex);
+  const [sheet, setSheet] = useState<'menu' | 'likes' | undefined>();
+  const [showTags, setShowTags] = useState(false);
+  /** Marcando: esperando o toque no ponto; depois, o ponto escolhido (abre a lista de pessoas). */
+  const [tagging, setTagging] = useState(false);
+  const [spot, setSpot] = useState<{ x: number; y: number } | undefined>();
   const [busy, setBusy] = useState(false);
   const photo = album.photos[index];
   // Baixa a foto aberta e as vizinhas primeiro, depois o resto.
@@ -349,46 +349,94 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [album.id, index]);
+  // Trocou de foto: sai do modo de marcar e esconde as marcações.
+  useEffect(() => {
+    setTagging(false);
+    setSpot(undefined);
+    setShowTags(false);
+  }, [index]);
   if (!photo) return null;
-  const startIndex = Math.max(0, album.photos.findIndex((p) => p.id === startId));
   const images = album.photos.map((p) => ({ id: p.id, kind: 'UPLOAD' as const, path: urls[p.id] ?? BLANK, photoAuthor: null }));
   const likes = photo.likeCount ?? 0;
-  const tags = photo.tags ?? [];
-  async function like() {
-    if (!photo || busy) return;
+  const byId = new Map((photo.tags ?? []).map((p) => [p.userId, p]));
+
+  async function run(job: () => Promise<AlbumPhoto>, done?: string) {
     setBusy(true);
     try {
-      onChanged(await api.likeAlbumPhoto(album.id, photo.id, !photo.liked));
+      onChanged(await job());
+      if (done) showToast(done, 1800);
     } catch (failure) {
       showToast(toApiError(failure).message, 2500);
     }
     setBusy(false);
   }
-  const footer = (
+
+  function tapped(i: number, point: { x: number; y: number } | null) {
+    if (i !== index) return;
+    if (tagging) {
+      if (!point) return;
+      if (photo!.mine) setSpot(point);
+      else {
+        // Na foto de outra pessoa você só marca você: vira pedido para quem postou aprovar.
+        setTagging(false);
+        void run(() => api.requestAlbumTag(album.id, photo!.id, point), t('Pedido enviado para {name}', { name: photo!.author.displayName || `@${photo!.author.username}` }));
+      }
+      return;
+    }
+    setShowTags((v) => !v);
+  }
+
+  const overlay = (i: number) => {
+    const p = album.photos[i];
+    if (!p || i !== index) return null;
+    const spots = p.tagSpots ?? [];
+    return (
+      <span className="tagspots">
+        {(showTags || tagging) &&
+          spots.map((s) => {
+            const who = byId.get(s.userId);
+            if (!who) return null;
+            return (
+              <Link key={s.userId} to={`/u/${encodeURIComponent(who.username)}`} className={`tagspot${s.y > 0.8 ? ' tagspot--up' : ''}`} style={{ left: `${s.x * 100}%`, top: `${s.y * 100}%` }}>
+                {who.displayName || `@${who.username}`}
+              </Link>
+            );
+          })}
+        {spot && tagging ? <span className="tagspot tagspot--new" style={{ left: `${spot.x * 100}%`, top: `${spot.y * 100}%` }} aria-hidden="true">?</span> : null}
+        {!showTags && !tagging && spots.length > 0 ? (
+          <button type="button" className="tagspots__hint" aria-label={t('Ver quem está marcado')} onClick={() => setShowTags(true)}>
+            <UserIcon />
+          </button>
+        ) : null}
+      </span>
+    );
+  };
+
+  const footer = tagging ? (
+    <div className="albumfoot albumfoot--tagging">
+      <p className="albumfoot__hint">{photo.mine ? t('Toque onde a pessoa está na foto') : t('Toque onde você está na foto')}</p>
+      <Button small variant="secondary" onClick={() => { setTagging(false); setSpot(undefined); }}>
+        {t('Concluir')}
+      </Button>
+    </div>
+  ) : (
     <div className="albumfoot">
       <div className="albumfoot__row">
         <Link to={`/u/${encodeURIComponent(photo.author.username)}`} className="albumfoot__author">
           <Avatar profile={photo.author} size={32} />
           <span>{photo.mine ? t('Você') : photo.author.displayName || `@${photo.author.username}`}</span>
         </Link>
-        <button type="button" className={`albumfoot__btn${photo.liked ? ' is-on' : ''}`} aria-pressed={photo.liked === true} aria-label={photo.liked ? t('Descurtir') : t('Curtir')} disabled={busy} onClick={() => void like()}>
+        <button type="button" className={`albumfoot__btn${photo.liked ? ' is-on' : ''}`} aria-pressed={photo.liked === true} aria-label={photo.liked ? t('Descurtir') : t('Curtir')} disabled={busy} onClick={() => void run(() => api.likeAlbumPhoto(album.id, photo.id, !photo.liked))}>
           <HeartIcon filled={photo.liked === true} />
         </button>
         <button type="button" className="albumfoot__count" disabled={likes === 0} onClick={() => setSheet('likes')} aria-label={likes === 1 ? t('1 curtida') : t('{n} curtidas', { n: likes })}>
           {likes}
         </button>
-        {photo.mine ? (
-          <button type="button" className="albumfoot__btn" aria-label={t('Marcar pessoas')} onClick={() => setSheet('tags')}>
-            <TagIcon />
-          </button>
-        ) : null}
-        <button type="button" className="albumfoot__btn" aria-label={t('Mais opções')} onClick={() => setSheet('menu')}>
-          <MoreIcon />
-        </button>
       </div>
-      {tags.length > 0 ? (
+      {(photo.tags ?? []).length > 0 ? (
         <div className="albumfoot__tags" aria-label={t('Marcados')}>
-          {tags.map((p) => (
+          <TagIcon />
+          {(photo.tags ?? []).map((p) => (
             <Link key={p.userId} to={`/u/${encodeURIComponent(p.username)}`} className="albumfoot__tag">
               <Avatar profile={p} size={22} />
               {p.displayName || `@${p.username}`}
@@ -396,21 +444,61 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
           ))}
         </div>
       ) : null}
+      {photo.mine && (photo.tagRequests ?? []).length > 0 ? (
+        <button type="button" className="albumfoot__req" onClick={() => setSheet('menu')}>
+          {(photo.tagRequests ?? []).length === 1 ? t('1 pedido de marcação') : t('{n} pedidos de marcação', { n: (photo.tagRequests ?? []).length })}
+        </button>
+      ) : null}
     </div>
   );
+
   return (
     <>
-      <PhotoViewer images={images} start={startIndex} onClose={onClose} downloadName={`askout-${albumName(album)}`} onIndex={setIndex} footer={footer} brand />
-      {sheet ? (
-        <PhotoCard
-          key={`${photo.id}-${sheet}`}
+      <PhotoViewer
+        images={images}
+        start={startIndex}
+        onClose={onClose}
+        downloadName={`askout-${albumName(album)}`}
+        onIndex={setIndex}
+        onTap={tapped}
+        overlay={overlay}
+        footer={footer}
+        brand
+        actions={
+          <button type="button" className="photoview__btn" aria-label={t('Mais opções')} onClick={() => setSheet('menu')}>
+            <MoreIcon />
+          </button>
+        }
+      />
+      {sheet === 'likes' ? <LikersSheet albumId={album.id} photoId={photo.id} onClose={() => setSheet(undefined)} /> : null}
+      {sheet === 'menu' ? (
+        <PhotoMenu
+          key={photo.id}
           album={album}
           photo={photo}
           meId={meId}
-          start={sheet === 'menu' ? undefined : sheet}
           onClose={() => setSheet(undefined)}
           onDeleted={onDeleted}
           onChanged={onChanged}
+          onLikes={() => setSheet('likes')}
+          onTagMode={() => {
+            setSheet(undefined);
+            setTagging(true);
+            setShowTags(true);
+          }}
+        />
+      ) : null}
+      {spot && tagging ? (
+        <PeoplePicker
+          album={album}
+          photo={photo}
+          meId={meId}
+          onClose={() => setSpot(undefined)}
+          onPick={(person) => {
+            const at = spot;
+            setSpot(undefined);
+            void run(() => api.tagAlbumPhoto(album.id, photo.id, person.userId, at));
+          }}
         />
       ) : null}
     </>

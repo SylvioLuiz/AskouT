@@ -1,5 +1,5 @@
 import type { PrismaClient } from '@prisma/client';
-import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto } from '../../core/album.ts';
+import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot } from '../../core/album.ts';
 import type { AlbumRepository } from '../../core/ports.ts';
 import { isUuid } from './helpers.ts';
 
@@ -130,10 +130,11 @@ export class PrismaAlbumRepository implements AlbumRepository {
     return row && row.videoMime && row.videoData ? { albumId: row.albumId, authorId: row.authorId, mime: row.videoMime, data: new Uint8Array(row.videoData) } : undefined;
   }
 
-  async setTag(photoId: string, userId: string, status: AlbumTagStatus, at: Date): Promise<void> {
+  async setTag(photoId: string, userId: string, status: AlbumTagStatus, at: Date, spot?: TagSpot): Promise<void> {
     if (!isUuid(photoId) || !isUuid(userId)) return;
     if (!(await this.prisma.albumPhoto.findUnique({ where: { id: photoId }, select: { id: true } }))) return;
-    await this.prisma.albumPhotoTag.upsert({ where: { photoId_userId: { photoId, userId } }, create: { photoId, userId, status, createdAt: at }, update: { status } });
+    const where = spot ? { x: spot.x, y: spot.y } : {};
+    await this.prisma.albumPhotoTag.upsert({ where: { photoId_userId: { photoId, userId } }, create: { photoId, userId, status, createdAt: at, ...where }, update: { status, ...where } });
   }
 
   async removeTag(photoId: string, userId: string): Promise<boolean> {
@@ -145,7 +146,7 @@ export class PrismaAlbumRepository implements AlbumRepository {
     const ids = photoIds.filter(isUuid);
     if (ids.length === 0) return [];
     const rows = await this.prisma.albumPhotoTag.findMany({ where: { photoId: { in: ids } }, orderBy: [{ createdAt: 'asc' }, { userId: 'asc' }] });
-    return rows.map((r) => ({ photoId: r.photoId, userId: r.userId, status: r.status as AlbumTagStatus, createdAt: r.createdAt }));
+    return rows.map((r) => ({ photoId: r.photoId, userId: r.userId, status: r.status as AlbumTagStatus, x: r.x, y: r.y, createdAt: r.createdAt }));
   }
 
   async setLike(photoId: string, userId: string, liked: boolean, at: Date): Promise<boolean> {

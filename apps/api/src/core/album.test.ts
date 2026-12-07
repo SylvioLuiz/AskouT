@@ -229,8 +229,13 @@ test('marcação: quem postou marca quem foi; a pessoa pede e quem postou aprova
   await rejectsWith(w.core.albums.tagPhoto(bia, albumId, photo.id, dani), 'VALIDATION', 'quem não foi não é marcado');
   await rejectsWith(w.core.albums.tagPhoto(caio, albumId, photo.id, caio), 'FORBIDDEN', 'só quem postou marca');
 
-  const asked = await w.core.albums.requestTag(caio, albumId, photo.id);
+  await rejectsWith(w.core.albums.tagPhoto(bia, albumId, photo.id, bia), 'VALIDATION', 'na própria foto não se marca');
+  await rejectsWith(w.core.albums.requestTag(bia, albumId, photo.id), 'VALIDATION');
+  await rejectsWith(w.core.albums.requestTag(caio, albumId, photo.id, 2, 0.5), 'VALIDATION', 'ponto fora da foto');
+
+  const asked = await w.core.albums.requestTag(caio, albumId, photo.id, 0.25, 0.75);
   assert.equal(asked.myTag, 'REQUESTED');
+  assert.deepEqual(asked.tagSpots, [], 'pedido ainda não aparece na foto');
   assert.deepEqual(asked.tags, []);
   assert.deepEqual(asked.tagRequests, [], 'só quem postou vê os pedidos');
   const forBia = (await w.core.albums.get(bia, albumId)).photos[0]!;
@@ -239,6 +244,9 @@ test('marcação: quem postou marca quem foi; a pessoa pede e quem postou aprova
 
   const approved = await w.core.albums.tagPhoto(bia, albumId, photo.id, caio);
   assert.deepEqual(approved.tags.map((p) => p.userId), [caio]);
+  assert.deepEqual(approved.tagSpots, [{ userId: caio, x: 0.25, y: 0.75 }], 'aprovar mantém o ponto que a pessoa escolheu');
+  const moved = await w.core.albums.tagPhoto(bia, albumId, photo.id, caio, 0.5, 0.5);
+  assert.deepEqual(moved.tagSpots, [{ userId: caio, x: 0.5, y: 0.5 }]);
   assert.deepEqual(approved.tagRequests, []);
   assert.ok(w.notifications.rows.some((n) => n.userId === caio && n.title.includes('aprovou')));
   assert.equal((await w.core.albums.get(caio, albumId)).photos[0]!.myTag, 'TAGGED');

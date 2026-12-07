@@ -60,6 +60,9 @@ export function PhotoViewer({
   onIndex,
   footer,
   brand = false,
+  actions,
+  onTap,
+  overlay,
 }: {
   images: PostImage[];
   start: number;
@@ -72,6 +75,12 @@ export function PhotoViewer({
   footer?: ReactNode;
   /** Botões de baixar e fechar na cor do app. */
   brand?: boolean;
+  /** Botões a mais no topo, antes de baixar e fechar (ex.: menu ⋯). */
+  actions?: ReactNode;
+  /** Toque rápido na foto (não o duplo): ponto tocado na foto, de 0 a 1; nulo se caiu fora dela. */
+  onTap?: (index: number, point: { x: number; y: number } | null) => void;
+  /** Por cima da foto, no tamanho dela (marcações). */
+  overlay?: (index: number) => ReactNode;
 }) {
   const photos = images.filter((image) => image.path && !image.videoPath);
   const first = Math.max(0, photos.findIndex((p) => p.id === images[start]?.id));
@@ -125,9 +134,12 @@ export function PhotoViewer({
     let pinch: { dist: number; scale: number; x: number; y: number; mx: number; my: number } | undefined;
     let pan: { x: number; y: number; zx: number; zy: number } | undefined;
     let lastTap = 0;
+    let tapTimer: number | undefined;
+    let tapStart: { x: number; y: number; t: number } | undefined;
     const dist = (a: Touch, b: Touch) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
     const onStart = (e: TouchEvent) => {
       const [a, b] = [e.touches[0], e.touches[1]];
+      tapStart = a && !b ? { x: a.clientX, y: a.clientY, t: Date.now() } : undefined;
       if (a && b) {
         pan = undefined;
         pull.current = undefined;
@@ -156,14 +168,23 @@ export function PhotoViewer({
         // Toque duplo: aproxima onde tocou; com zoom, volta ao normal.
         const touch = e.changedTouches[0];
         const now = Date.now();
+        const quick = touch && tapStart && now - tapStart.t < 300 && Math.hypot(touch.clientX - tapStart.x, touch.clientY - tapStart.y) < 10;
         if (touch && e.changedTouches.length === 1 && now - lastTap < 280) {
           lastTap = 0;
+          window.clearTimeout(tapTimer);
           if (zoom.current.scale > 1) setZoom(1, 0, 0, true);
           else {
             const rect = el.getBoundingClientRect();
             setZoom(2.5, (rect.left + rect.width / 2 - touch.clientX) * 1.5, (rect.top + rect.height / 2 - touch.clientY) * 1.5, true);
           }
-        } else lastTap = now;
+        } else {
+          lastTap = now;
+          if (quick && touch && zoom.current.scale === 1) {
+            const at = { x: touch.clientX, y: touch.clientY };
+            window.clearTimeout(tapTimer);
+            tapTimer = window.setTimeout(() => tapRef.current(at.x, at.y), 280);
+          }
+        }
       }
     };
     el.addEventListener('touchstart', onStart, { passive: true });
@@ -171,6 +192,7 @@ export function PhotoViewer({
     el.addEventListener('touchend', onEnd);
     el.addEventListener('touchcancel', onEnd);
     return () => {
+      window.clearTimeout(tapTimer);
       el.removeEventListener('touchstart', onStart);
       el.removeEventListener('touchmove', onMove);
       el.removeEventListener('touchend', onEnd);
@@ -178,6 +200,16 @@ export function PhotoViewer({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  /** Toque rápido: diz onde caiu na foto aberta. */
+  const tapRef = useRef((x: number, y: number) => {});
+  tapRef.current = (x: number, y: number) => {
+    if (!onTap) return;
+    const img = currentImg();
+    const rect = img?.getBoundingClientRect();
+    const inside = rect && rect.width > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+    onTap(indexRef.current, inside && rect ? { x: (x - rect.left) / rect.width, y: (y - rect.top) / rect.height } : null);
+  };
+  const mouseTap = useRef<number | undefined>(undefined);
   // Trocou de foto: a anterior volta ao normal.
   useEffect(() => {
     const prev = currentImg();
@@ -290,16 +322,28 @@ export function PhotoViewer({
       >
         {photos.map((photo, i) => (
           <figure key={photo.id} className="photoview__slide" aria-label={t('Foto {index} de {total}', { index: i + 1, total: photos.length })}>
-            <img
-              src={/^(https?:|blob:|data:)/.test(photo.path!) ? photo.path! : api.assetUrl(photo.path!)}
-              alt=""
-              referrerPolicy="no-referrer"
-              draggable={false}
-              onDoubleClick={(e) => {
-                if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'touch') return;
-                setZoom(zoom.current.scale > 1 ? 1 : 2.5, 0, 0, true);
-              }}
-            />
+            <span className="photoview__imgbox">
+              <img
+                src={/^(https?:|blob:|data:)/.test(photo.path!) ? photo.path! : api.assetUrl(photo.path!)}
+                alt=""
+                referrerPolicy="no-referrer"
+                draggable={false}
+                onClick={(e) => {
+                  // Mouse: um clique é toque rápido; dois, zoom (o toque do dedo é tratado acima).
+                  if (!onTap || (e.nativeEvent as PointerEvent).pointerType === 'touch' || e.detail === 0) return;
+                  window.clearTimeout(mouseTap.current);
+                  if (e.detail !== 1) return;
+                  const { clientX, clientY } = e;
+                  mouseTap.current = window.setTimeout(() => tapRef.current(clientX, clientY), 250);
+                }}
+                onDoubleClick={(e) => {
+                  window.clearTimeout(mouseTap.current);
+                  if (e.nativeEvent instanceof PointerEvent && e.nativeEvent.pointerType === 'touch') return;
+                  setZoom(zoom.current.scale > 1 ? 1 : 2.5, 0, 0, true);
+                }}
+              />
+              {overlay && !zoomed ? overlay(i) : null}
+            </span>
             {photo.kind === 'PLACE' ? <figcaption>{t('Foto:')} {photo.photoAuthor ? `${photo.photoAuthor} · ` : ''}Google</figcaption> : null}
           </figure>
         ))}
@@ -313,6 +357,7 @@ export function PhotoViewer({
           <span />
         )}
         <span className="photoview__actions">
+          {actions}
           {canDownload ? (
             <button type="button" className="photoview__btn" onClick={() => void download()} disabled={saving} aria-label={t('Baixar foto')}>
               <DownloadIcon />

@@ -1,5 +1,5 @@
 import { eventRefId } from './album.ts';
-import type { AlbumPhotoMeta, AlbumPhotoTag, AlbumRecord } from './album.ts';
+import type { AlbumPhotoMeta, AlbumPhotoTag, AlbumRecord, TagSpot } from './album.ts';
 import { DEFAULT_TIME_ZONE } from './availability-service.ts';
 import { forbidden, notFound, validationError } from './errors.ts';
 import { parseReportInput } from './report-input.ts';
@@ -51,6 +51,8 @@ export interface AlbumPhotoView {
   tagRequests: PublicProfile[];
   /** Você nesta foto: marcado, pediu, ou nada. */
   myTag: 'TAGGED' | 'REQUESTED' | null;
+  /** Onde cada marcado está na foto (só os que têm ponto). */
+  tagSpots: { userId: string; x: number; y: number }[];
   likeCount: number;
   liked: boolean;
 }
@@ -67,6 +69,15 @@ export interface AlbumView extends AlbumSummaryView {
   /** Quem foi (você incluído), sem quem tem bloqueio com você. */
   members: PublicProfile[];
   photos: AlbumPhotoView[];
+}
+
+/** Ponto da marcação (0 a 1); sem os dois números, sem ponto. */
+function parseSpot(x: unknown, y: unknown): TagSpot | undefined {
+  if (x === undefined && y === undefined) return undefined;
+  if (typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1) {
+    throw validationError('Ponto inválido', { spot: 'Toque num ponto da foto' });
+  }
+  return { x: Math.round(x * 1000) / 1000, y: Math.round(y * 1000) / 1000 };
 }
 
 /** Só álbum de evento de um local tem para onde ir: as fotos do local. Encontro do NOW e evento de pessoa ficam privados. */
@@ -166,6 +177,7 @@ export class AlbumService {
         tags: shown('TAGGED'),
         tagRequests: mine ? shown('REQUESTED') : [],
         myTag: list.find((t) => t.userId === viewerId)?.status ?? null,
+        tagSpots: list.flatMap((t) => (t.status === 'TAGGED' && t.x !== null && t.y !== null && (t.userId === viewerId || !blocked.has(t.userId)) && byId.has(t.userId) ? [{ userId: t.userId, x: t.x, y: t.y }] : [])),
         likeCount: photoLikes.length,
         liked: photoLikes.some((l) => l.userId === viewerId),
       };
@@ -200,27 +212,30 @@ export class AlbumService {
    * Quem postou marca alguém que foi (ou aprova o pedido dessa pessoa). A marcação fica só no álbum: ajuda a pessoa
    * a achar a foto e os outros a irem ao perfil dela.
    */
-  async tagPhoto(viewerId: string, albumId: string, photoId: string, userId: unknown): Promise<AlbumPhotoView> {
+  async tagPhoto(viewerId: string, albumId: string, photoId: string, userId: unknown, x?: unknown, y?: unknown): Promise<AlbumPhotoView> {
     const { album, photo, blocked } = await this.memberPhoto(viewerId, albumId, photoId);
     if (photo.authorId !== viewerId) throw forbidden('Só quem postou a foto marca pessoas nela');
+    if (userId === viewerId) throw validationError('Não dá para marcar', { userId: 'Você não se marca na sua própria foto' });
+    const spot = parseSpot(x, y);
     if (typeof userId !== 'string' || blocked.has(userId) || !(await this.deps.albums.isMember(album.id, userId))) {
       throw validationError('Não dá para marcar', { userId: 'Só dá para marcar quem também foi' });
     }
     const before = (await this.deps.albums.listTags([photo.id])).find((t) => t.userId === userId);
-    if (before?.status !== 'TAGGED') {
-      await this.deps.albums.setTag(photo.id, userId, 'TAGGED', this.deps.clock.now());
-      if (userId !== viewerId) {
-        const who = await this.nameOf(viewerId);
-        await this.deps.notifier.notify({
-          userId,
-          type: 'POST_TAG',
-          actorId: viewerId,
-          title: before?.status === 'REQUESTED' ? `${who} aprovou sua marcação` : `${who} marcou você numa foto`,
-          body: `No álbum de ${this.albumPlace(album)}`,
-          url: this.albumUrl(album, photo.id),
-          dedupeKey: `album-tag:${photo.id}`,
-        });
-      }
+    if (before?.status === 'TAGGED') {
+      // Já marcada: só muda o ponto.
+      if (spot) await this.deps.albums.setTag(photo.id, userId, 'TAGGED', this.deps.clock.now(), spot);
+    } else {
+      await this.deps.albums.setTag(photo.id, userId, 'TAGGED', this.deps.clock.now(), spot);
+      const who = await this.nameOf(viewerId);
+      await this.deps.notifier.notify({
+        userId,
+        type: 'POST_TAG',
+        actorId: viewerId,
+        title: before?.status === 'REQUESTED' ? `${who} aprovou sua marcação` : `${who} marcou você numa foto`,
+        body: `No álbum de ${this.albumPlace(album)}`,
+        url: this.albumUrl(album, photo.id),
+        dedupeKey: `album-tag:${photo.id}`,
+      });
     }
     return this.onePhoto(viewerId, album, photo.id);
   }
@@ -234,12 +249,14 @@ export class AlbumService {
   }
 
   /** "Me marca": a pessoa pede para ser marcada numa foto de outra; quem postou aprova ou recusa. */
-  async requestTag(viewerId: string, albumId: string, photoId: string): Promise<AlbumPhotoView> {
+  async requestTag(viewerId: string, albumId: string, photoId: string, x?: unknown, y?: unknown): Promise<AlbumPhotoView> {
     const { album, photo } = await this.memberPhoto(viewerId, albumId, photoId);
-    if (photo.authorId === viewerId) return this.tagPhoto(viewerId, albumId, photoId, viewerId);
+    if (photo.authorId === viewerId) throw validationError('Não dá para marcar', { userId: 'Você não se marca na sua própria foto' });
+    const spot = parseSpot(x, y);
     const before = (await this.deps.albums.listTags([photo.id])).find((t) => t.userId === viewerId);
+    if (before && spot && before.status === 'REQUESTED') await this.deps.albums.setTag(photo.id, viewerId, 'REQUESTED', this.deps.clock.now(), spot);
     if (!before) {
-      await this.deps.albums.setTag(photo.id, viewerId, 'REQUESTED', this.deps.clock.now());
+      await this.deps.albums.setTag(photo.id, viewerId, 'REQUESTED', this.deps.clock.now(), spot);
       await this.deps.notifier.notify({
         userId: photo.authorId,
         type: 'POST_TAG',
@@ -312,7 +329,7 @@ export class AlbumService {
     const me = (await this.deps.users.findProfilesByIds([viewerId]))[0];
     if (!me) throw notFound('Álbum não encontrado');
     await this.notifyNewPhotos(viewerId, album, me.displayName || `@${me.username}`);
-    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, tags: [], tagRequests: [], myTag: null, likeCount: 0, liked: false };
+    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, tags: [], tagRequests: [], myTag: null, tagSpots: [], likeCount: 0, liked: false };
   }
 
   /**

@@ -40,8 +40,9 @@ export class AlbumsController {
 
   /** Quem postou marca alguém que foi (ou aprova o pedido). Só vale dentro do álbum. */
   @Put(':id/photos/:photoId/tags/:userId')
-  tag(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Param('userId', new ParseUUIDPipe()) userId: string) {
-    return this.core.albums.tagPhoto(actor.userId, id, photoId, userId);
+  tag(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Param('userId', new ParseUUIDPipe()) userId: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.albums.tagPhoto(actor.userId, id, photoId, userId, b.x, b.y);
   }
 
   /** Tira a marcação (quem postou: qualquer uma ou recusa o pedido; a pessoa: a própria). */
@@ -53,8 +54,9 @@ export class AlbumsController {
   /** "Me marca": pede para ser marcado numa foto de outra pessoa. */
   @Post(':id/photos/:photoId/tag-request')
   @HttpCode(200)
-  requestTag(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
-    return this.core.albums.requestTag(actor.userId, id, photoId);
+  requestTag(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.albums.requestTag(actor.userId, id, photoId, b.x, b.y);
   }
 
   /** `{liked: boolean}`. */

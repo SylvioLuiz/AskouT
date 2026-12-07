@@ -2256,6 +2256,9 @@ model AlbumPhotoTag {
   photoId   String   @db.Uuid
   userId    String   @db.Uuid
   status    String
+  /// Ponto da foto onde a pessoa está (0 a 1). Nulo: só na lista de marcados.
+  x         Float?
+  y         Float?
   createdAt DateTime @default(now())
 
   photo AlbumPhoto @relation(fields: [photoId], references: [id], onDelete: Cascade)

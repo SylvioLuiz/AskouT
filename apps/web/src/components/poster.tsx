@@ -8,6 +8,7 @@ import { GoingChoiceSheet } from './going-choice.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { useIsVisitor } from '../auth.tsx';
 import { askLogin } from './visitor.tsx';
+import { ShareIcon } from './icons.tsx';
 
 /** Termina em outro dia do calendário (e passa de 12 h: festa das 22h às 4h segue com um dia só). */
 function isMultiDay(startsAt: string, endsAt: string): boolean {
@@ -63,6 +64,7 @@ export function PosterEvent({
   tags,
   className,
   hideGoing = false,
+  onShare,
 }: {
   eventId: string;
   title: string;
@@ -79,6 +81,8 @@ export function PosterEvent({
   className?: string;
   /** Quem criou o evento já participa dele: sem o botão "Eu vou". */
   hideGoing?: boolean;
+  /** Botão de compartilhar ao lado do "Eu vou" (manda o evento sem abrir a página). */
+  onShare?: () => void;
 }) {
   const [failed, setFailed] = useState(false);
   const [going, setGoing] = useState(false);
@@ -141,11 +145,18 @@ export function PosterEvent({
         {problem ? <p className="poster__problem" role="alert">{problem}</p> : null}
         <div className="poster__row">
           {label ? <span className="poster__glass">{label}</span> : <span />}
-          {over || hideGoing ? null : (
-            <button type="button" className="poster__cta" onClick={() => void toggle()} aria-pressed={going} disabled={busy}>
-              {going ? t('Confirmado') : t('Eu vou')}
-            </button>
-          )}
+          <span className="poster__acts">
+            {over || hideGoing ? null : (
+              <button type="button" className="poster__cta" onClick={() => void toggle()} aria-pressed={going} disabled={busy}>
+                {going ? t('Confirmado') : t('Eu vou')}
+              </button>
+            )}
+            {onShare ? (
+              <button type="button" className="poster__round" onClick={onShare} aria-label={t('Compartilhar evento')}>
+                <ShareIcon />
+              </button>
+            ) : null}
+          </span>
         </div>
       </div>
       {choosing ? <GoingChoiceSheet {...(startsAt ? { event: { id: eventId, startsAt, ...(endsAt ? { endsAt } : {}) } } : {})} busy={busy} onChoose={(onProfile) => void toggle(onProfile)} onClose={() => setChoosing(false)} /> : null}

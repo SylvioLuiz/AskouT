@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, VenueReelRecord } from '../album.ts';
+import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -4309,11 +4309,11 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return { albumId: p.albumId, authorId: p.authorId, mime: v.mime, data: v.data };
   }
 
-  async setTag(photoId: string, userId: string, status: AlbumTagStatus, at: Date): Promise<void> {
+  async setTag(photoId: string, userId: string, status: AlbumTagStatus, at: Date, spot?: TagSpot): Promise<void> {
     if (!this.photos.has(photoId)) return;
     const key = `${photoId}|${userId}`;
     const old = this.tags.get(key);
-    this.tags.set(key, { photoId, userId, status, createdAt: old?.createdAt ?? at });
+    this.tags.set(key, { photoId, userId, status, x: spot ? spot.x : (old?.x ?? null), y: spot ? spot.y : (old?.y ?? null), createdAt: old?.createdAt ?? at });
   }
 
   async removeTag(photoId: string, userId: string): Promise<boolean> {

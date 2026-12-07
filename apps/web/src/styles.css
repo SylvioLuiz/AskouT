@@ -5714,6 +5714,7 @@ select option:checked { color: var(--brand-ink); background-color: var(--brand);
 .poster__link:focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 6px; }
 .poster__problem { margin: 0; padding: 6px 10px; border-radius: 10px; background: rgb(215 0 21 / 0.85); font-size: 0.8125rem; position: relative; z-index: 2; }
 .poster__row { position: relative; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.poster__acts { display: inline-flex; align-items: center; gap: 8px; }
 .poster__glass { padding: 9px 14px; border-radius: 999px; background: rgb(20 20 35 / 0.6); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 0.8125rem; font-weight: 600; }
 .poster__cta { min-height: 44px; padding: 0 22px; border: 0; border-radius: 999px; background: #fff; color: var(--ink); font: inherit; font-size: 0.9375rem; font-weight: 700; cursor: pointer; }
 .poster__cta[aria-pressed='true'] { background: rgb(255 255 255 / 0.22); color: #fff; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); }
@@ -8646,3 +8647,24 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .albumpickbar { position: sticky; top: calc(var(--sa-top) + 8px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 6px 6px 6px 14px; border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
 .albumpickbar__text { font-weight: 600; }
 .albumpickbar__acts { display: inline-flex; gap: 6px; }
+
+/* Foto em tela cheia: a caixa tem o tamanho da foto, para as marcações caírem no ponto certo. */
+.photoview__imgbox { position: relative; display: inline-block; line-height: 0; max-width: 100%; max-height: 100%; }
+.photoview__imgbox img { display: block; max-width: 100vw; max-height: 100vh; max-height: 100dvh; }
+.tagspots { position: absolute; inset: 0; line-height: normal; pointer-events: none; }
+.tagspots > * { pointer-events: auto; }
+.tagspot { position: absolute; transform: translate(-50%, 10px); padding: 6px 10px; border-radius: 8px; background: rgb(0 0 0 / 0.78); color: #fff; font-size: 0.8125rem; font-weight: 700; white-space: nowrap; text-decoration: none; animation: tagspot-in 160ms ease-out; }
+.tagspot::before { content: ''; position: absolute; left: 50%; top: -6px; margin-left: -6px; border: 6px solid transparent; border-top: 0; border-bottom-color: rgb(0 0 0 / 0.78); }
+.tagspot--up { transform: translate(-50%, calc(-100% - 10px)); }
+.tagspot--up::before { top: auto; bottom: -6px; border-bottom: 0; border-top: 6px solid rgb(0 0 0 / 0.78); }
+.tagspot--new { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 2px solid #fff; border-radius: 50%; background: var(--brand); transform: translate(-50%, -50%); }
+.tagspot--new::before { display: none; }
+@keyframes tagspot-in { from { opacity: 0; } }
+.tagspots__hint { position: absolute; left: 10px; bottom: 10px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: rgb(0 0 0 / 0.6); color: #fff; cursor: pointer; }
+.tagspots__hint svg { width: 16px; height: 16px; }
+.albumfoot--tagging { flex-direction: row; align-items: center; justify-content: space-between; }
+.albumfoot__hint { margin: 0; font-weight: 700; }
+.albumfoot__req { align-self: flex-start; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: pointer; }
+.albumpick__text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.2; }
+.albumpick__note { flex-shrink: 0; color: var(--brand-text); font-size: 0.8125rem; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .tagspot { animation: none; } }
