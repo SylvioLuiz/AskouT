@@ -4277,4 +4277,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Depois do fim, quem foi ainda entra pelo convite ou marca Eu fui": "After it ends, people who went can still join by invite or tap I went",
   "Quem vê: {who}. Toque para mudar": "Who sees it: {who}. Tap to change",
   "Pronto, quem vê mudou": "Done, who sees it changed",
+  "{n} notificações": "{n} notifications",
+  "{n} notificações parecidas. Toque em uma para abrir.": "{n} similar notifications. Tap one to open it.",
+  "Marcar todas como vistas": "Mark all as read",
 };

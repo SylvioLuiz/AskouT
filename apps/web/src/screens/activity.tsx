@@ -3,6 +3,8 @@ import { EndGlow } from '../components/end-glow.tsx';
 import { PushCard } from '../components/notifications.tsx';
 import { listTimeLabel } from '../lib/chat.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
+import { groupActors, groupNotifications, groupText, type NotificationGroup } from '../lib/notification-groups.ts';
+import { Sheet } from '../components/agenda.tsx';
 import { announceNotificationsChanged, readActivitySeen, writeActivitySeen } from '../lib/notifications.ts';
 import { useUser } from '../auth.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Loading, Notice, PageHead, PersonRow } from '../components/ui.tsx';
@@ -113,6 +115,27 @@ function NewsMedia({ item }: { item: NotificationItem }) {
   return (
     <span className={`newsmedia newsmedia__icon newscat--${category}`} aria-hidden="true">
       <CategoryIcon type={item.type} />
+    </span>
+  );
+}
+
+/** Grupo com duas pessoas ou mais: duas fotos sobrepostas, como no Instagram, com o selo da categoria. */
+function GroupMedia({ group }: { group: NotificationGroup }) {
+  const first = group.items[0] as NotificationItem;
+  const actors = groupActors(group);
+  if (actors.length < 2) return <NewsMedia item={first} />;
+  const [a, b] = actors as [NonNullable<NotificationItem['actor']>, NonNullable<NotificationItem['actor']>];
+  return (
+    <span className="newsmedia newsmedia--pair">
+      <span className="newsmedia__back">
+        <Avatar profile={{ ...b, displayName: b.username }} size={32} />
+      </span>
+      <span className="newsmedia__front">
+        <Avatar profile={{ ...a, displayName: a.username }} size={32} />
+      </span>
+      <span className={`newsmedia__badge newscat--${categoryOf(first.type)}`} aria-hidden="true">
+        <CategoryIcon type={first.type} />
+      </span>
     </span>
   );
 }
@@ -257,22 +280,26 @@ export function ActivityScreen() {
     setSelected(new Set());
   }
 
-  function toggleSelected(id: string) {
+  /** Marca/desmarca um aviso ou um grupo inteiro (o grupo conta como marcado quando todos os avisos dele estão). */
+  function toggleSelected(ids: readonly string[]) {
     setSelected((prev) => {
       const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
+      const all = ids.every((id) => next.has(id));
+      for (const id of ids) {
+        if (all) next.delete(id);
+        else next.add(id);
+      }
       return next;
     });
   }
 
-  function startPress(id: string) {
+  function startPress(ids: readonly string[]) {
     if (selecting) return;
     clearTimeout(pressTimer.current);
     pressTimer.current = setTimeout(() => {
       skipClick.current = true;
       setSelecting(true);
-      setSelected(new Set([id]));
+      setSelected(new Set(ids));
     }, 500);
   }
 
@@ -280,13 +307,47 @@ export function ActivityScreen() {
     clearTimeout(pressTimer.current);
   }
 
-  function rowClick(item: NotificationItem) {
+  // Avisos parecidos viram uma linha só; tocar nela abre a lista com cada um (a lista é lida da tela, então acompanha a recarga).
+  const groups = groupNotifications(news.data?.items ?? []);
+  const [openGroupKey, setOpenGroupKey] = useState<string | undefined>();
+  const openGroup = openGroupKey ? groups.find((g) => g.key === openGroupKey && g.items.length > 1) : undefined;
+  const [markingGroup, setMarkingGroup] = useState(false);
+  useEffect(() => {
+    setOpenGroupKey(undefined);
+  }, [filter, tab]);
+
+  function rowClick(group: NotificationGroup) {
     if (skipClick.current) {
       skipClick.current = false;
       return;
     }
-    if (selecting) toggleSelected(item.id);
-    else void open(item);
+    if (selecting) toggleSelected(group.items.map((i) => i.id));
+    else if (group.items.length > 1) setOpenGroupKey(group.key);
+    else void open(group.items[0] as NotificationItem);
+  }
+
+  function markLocallyRead(ids: readonly string[]) {
+    if (!newsState.data) return;
+    const marked = new Set(ids);
+    const list = newsState.data.list;
+    const newlyRead = list.items.filter((n) => marked.has(n.id) && !n.read).length;
+    newsState.setData({ ...newsState.data, list: { items: list.items.map((n) => (marked.has(n.id) ? { ...n, read: true } : n)), unread: Math.max(0, list.unread - newlyRead) } });
+  }
+
+  async function readGroup(group: NotificationGroup) {
+    const ids = group.items.filter((i) => !i.read).map((i) => i.id);
+    if (ids.length === 0) return;
+    setMarkingGroup(true);
+    setMessage(undefined);
+    try {
+      await api.markNotificationsRead(ids);
+      markLocallyRead(ids);
+      announceNotificationsChanged();
+    } catch (failure) {
+      setMessage({ tone: 'error', text: toApiError(failure).message });
+    } finally {
+      setMarkingGroup(false);
+    }
   }
 
   async function readSelected() {
@@ -295,12 +356,7 @@ export function ActivityScreen() {
     setMessage(undefined);
     try {
       await api.markNotificationsRead(chosen);
-      if (newsState.data) {
-        const marked = new Set(chosen);
-        const list = newsState.data.list;
-        const newlyRead = list.items.filter((n) => marked.has(n.id) && !n.read).length;
-        newsState.setData({ ...newsState.data, list: { items: list.items.map((n) => (marked.has(n.id) ? { ...n, read: true } : n)), unread: Math.max(0, list.unread - newlyRead) } });
-      }
+      markLocallyRead(chosen);
       announceNotificationsChanged();
       stopSelecting();
       news.reload();
@@ -377,17 +433,23 @@ export function ActivityScreen() {
             </div>
           )}
           <ul className="newslist">
-            {news.data.items.map((n) => {
-              const isChosen = selecting && selected.has(n.id);
-              const tagActions = !selecting && n.type === 'POST_TAG' && !!n.postId && pendingTagIds.has(n.postId);
+            {groups.map((group) => {
+              const n = group.items[0] as NotificationItem;
+              const ids = group.items.map((i) => i.id);
+              const count = group.items.length;
+              const unread = group.items.some((i) => !i.read);
+              const text = count > 1 ? groupText(group) : { title: n.title, body: n.body };
+              const isChosen = selecting && ids.every((id) => selected.has(id));
+              const tagActions = !selecting && count === 1 && n.type === 'POST_TAG' && !!n.postId && pendingTagIds.has(n.postId);
               return (
-                <li key={n.id}>
+                <li key={group.key}>
                   <button
                     type="button"
-                    className={`newsrow${n.read ? '' : ' newsrow--unread'}${selecting ? ' newsrow--selecting' : ''}${isChosen ? ' newsrow--chosen' : ''}${tagActions ? ' newsrow--withactions' : ''}`}
+                    className={`newsrow${unread ? ' newsrow--unread' : ''}${selecting ? ' newsrow--selecting' : ''}${isChosen ? ' newsrow--chosen' : ''}${tagActions ? ' newsrow--withactions' : ''}`}
                     aria-pressed={selecting ? isChosen : undefined}
-                    onClick={() => rowClick(n)}
-                    onPointerDown={() => startPress(n.id)}
+                    aria-haspopup={!selecting && count > 1 ? 'dialog' : undefined}
+                    onClick={() => rowClick(group)}
+                    onPointerDown={() => startPress(ids)}
                     onPointerUp={cancelPress}
                     onPointerLeave={cancelPress}
                     onPointerCancel={cancelPress}
@@ -396,14 +458,21 @@ export function ActivityScreen() {
                     }}
                   >
                     {selecting ? <span className="newsrow__check" aria-hidden="true" /> : null}
-                    <NewsMedia item={n} />
+                    {count > 1 ? <GroupMedia group={group} /> : <NewsMedia item={n} />}
                     <span className="newsrow__body">
-                      <span className="newsrow__title">{n.title}</span>
-                      <span className="newsrow__text">{n.body}</span>
+                      <span className="newsrow__title">{text.title}</span>
+                      <span className="newsrow__text">{text.body}</span>
                     </span>
-                    <span className="newsrow__time">{listTimeLabel(n.createdAt, now)}</span>
+                    <span className="newsrow__side">
+                      <span className="newsrow__time">{listTimeLabel(n.createdAt, now)}</span>
+                      {count > 1 ? (
+                        <span className="newsrow__count" aria-label={t('{n} notificações', { n: count })}>
+                          {count > 99 ? '99+' : count}
+                        </span>
+                      ) : null}
+                    </span>
                     <span className="newsrow__dot" aria-hidden="true" />
-                    {n.read ? null : <span className="visually-hidden">{t('não lido')}</span>}
+                    {unread ? <span className="visually-hidden">{t('não lido')}</span> : null}
                   </button>
                   {tagActions && n.postId ? (
                     <div className="row-actions newsrow__actions">
@@ -422,6 +491,39 @@ export function ActivityScreen() {
               );
             })}
           </ul>
+          {openGroup ? (
+            <Sheet title={groupText(openGroup).title} onClose={() => setOpenGroupKey(undefined)}>
+              <p className="sheet__lead muted">{t('{n} notificações parecidas. Toque em uma para abrir.', { n: openGroup.items.length })}</p>
+              <ul className="newslist newslist--sheet">
+                {openGroup.items.map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={`newsrow${item.read ? '' : ' newsrow--unread'}`}
+                      onClick={() => {
+                        setOpenGroupKey(undefined);
+                        void open(item);
+                      }}
+                    >
+                      <NewsMedia item={item} />
+                      <span className="newsrow__body">
+                        <span className="newsrow__title">{item.title}</span>
+                        <span className="newsrow__text">{item.body}</span>
+                      </span>
+                      <span className="newsrow__time">{listTimeLabel(item.createdAt, now)}</span>
+                      <span className="newsrow__dot" aria-hidden="true" />
+                      {item.read ? null : <span className="visually-hidden">{t('não lido')}</span>}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              {openGroup.items.some((i) => !i.read) ? (
+                <Button variant="secondary" loading={markingGroup} onClick={() => readGroup(openGroup)}>
+                  {t('Marcar todas como vistas')}
+                </Button>
+              ) : null}
+            </Sheet>
+          ) : null}
         </>
       ) : null}
       {news.data && news.data.items.length === 0 ? (
