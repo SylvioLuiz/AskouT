@@ -714,6 +714,8 @@ export interface PlaceRepository {
   listTags(prefix: string, from: Date, to: Date, limit: number): Promise<{ tag: string; count: number }[]>;
   /** Locais do AskouT pelo nome (qualquer parte), os mais perto primeiro. Sem `center` ou com `radiusM` 0, não filtra por distância. */
   searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]>;
+  /** Locais do AskouT de qualquer um destes tipos (texto como cadastrado), os mais perto primeiro. Raio 0 = sem limite de distância. */
+  listVenuesByCategories(categories: readonly string[], center: { lat: number; lng: number } | undefined, radiusM: number, limit: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]>;
   /** Quantos locais públicos há em cada tipo (texto livre do local), para o cadastro esconder tipos quase vazios. */
   countVenuesByCategory(): Promise<{ category: string | null; count: number }[]>;
   findVenue(id: string): Promise<VenueRecord | undefined>;

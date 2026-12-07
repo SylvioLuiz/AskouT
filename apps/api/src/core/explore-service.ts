@@ -5,7 +5,7 @@ import { notFound, validationError } from './errors.ts';
 import { fold, nameMatches, normalizeTag, placeMatchesQuery } from './explore-match.ts';
 import { distanceMeters } from './geo.ts';
 import { VISITOR_ID } from './visitor.ts';
-import { loadTastes, tasteIdsOfEvent } from './tastes.ts';
+import { categoriesForText, loadTastes, tasteIdsOfEvent } from './tastes.ts';
 import type { CoreDeps } from './ports.ts';
 import type { BoostService } from './boost-service.ts';
 import type { ProfileService } from './profile-service.ts';
@@ -486,6 +486,10 @@ export class ExploreService {
     ]);
     const page = slicePage(found);
     if (!first) return { ...empty, events: await toItems(page.rows), hasMore: page.hasMore };
+    // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
+    const byCategory = await this.venuesOfTypedCategory(text, center, searchRadiusM);
+    const named = new Set(venues.map((v) => v.venue.id));
+    venues.push(...byCategory.filter((v) => !named.has(v.venue.id)));
 
     const { placeItems, placesAvailable, canSearchGoogle, googlePaused } = await this.collectPlaces(actorId, venues, {
       center,
@@ -499,6 +503,13 @@ export class ExploreService {
 
     const fromPeople = hot || !withPeople ? [] : await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text) });
     return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
+  }
+
+  /** Locais cujo tipo cadastrado tem a palavra digitada (ou é de um gosto que usa essa palavra). */
+  private async venuesOfTypedCategory(text: string, center: { lat: number; lng: number } | undefined, radiusM: number): Promise<{ venue: VenueRecord; distanceM: number | null }[]> {
+    if (text.length < 3) return [];
+    const [catalog, rows] = await Promise.all([loadTastes(this.deps), this.deps.places.countVenuesByCategory()]);
+    return this.deps.places.listVenuesByCategories(categoriesForText(catalog, rows, text), center, radiusM, VENUE_LIMIT);
   }
 
   /**

@@ -382,3 +382,20 @@ test('"Veja mais" põe primeiro os eventos dos tipos escolhidos e os outros depo
   await w.core.auth.setTastes({ userId: ana! } as never, every);
   assert.deepEqual((await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, others: 'hide' })).events.map((e) => e.id), ['e1', 'e2', 'e3']);
 });
+
+test('buscar uma palavra de tipo ("balada") traz também os locais com esse tipo cadastrado, depois os que têm a palavra no nome', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  const venue = (id: string, name: string, category: string | null) => w.places.createVenue({ id, name, address: null, category, lat: HERE.lat, lng: HERE.lng, isSample: false });
+  await venue('v1', 'Sampa Club', 'Balada');
+  await venue('v2', 'Balada do Zé', 'Bar');
+  await venue('v3', 'Pista Neon', 'night_club');
+  await venue('v4', 'Padaria Boa', 'Padaria');
+  const v = await w.core.explore.search(ana!, { q: 'balada', lat: HERE.lat, lng: HERE.lng });
+  const names = v.places.filter((p) => p.source === 'ASKOUT').map((p) => p.name);
+  assert.equal(names[0], 'Balada do Zé');
+  assert.deepEqual([...names].sort(), ['Balada do Zé', 'Pista Neon', 'Sampa Club']);
+  // Texto curto não puxa tipo.
+  const short = await w.core.explore.search(ana!, { q: 'ba', lat: HERE.lat, lng: HERE.lng });
+  assert.ok(!short.places.some((p) => p.name === 'Pista Neon'));
+});

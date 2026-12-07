@@ -2055,6 +2055,18 @@ export class InMemoryPlaceRepository implements PlaceRepository {
     return countTags(live, prefix, limit);
   }
 
+  async listVenuesByCategories(categories: readonly string[], center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {
+    const out: { venue: VenueRecord; distanceM: number | null }[] = [];
+    for (const venue of this.venues.values()) {
+      if (!venue.category || !categories.includes(venue.category)) continue;
+      if ((venue.isOrganization || venue.isUserCreated) && !venue.ownerId) continue;
+      const distanceM = center ? distanceMeters(center, venue) : null;
+      if (center && radiusM > 0 && (distanceM ?? 0) > radiusM) continue;
+      out.push({ venue: { ...venue }, distanceM });
+    }
+    return out.sort((a, b) => (a.distanceM ?? 0) - (b.distanceM ?? 0) || (a.venue.id < b.venue.id ? -1 : 1)).slice(0, limit);
+  }
+
   async countVenuesByCategory() {
     const counts = new Map<string | null, number>();
     for (const v of this.venues.values()) {

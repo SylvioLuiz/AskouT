@@ -89,6 +89,33 @@ function matcher(keywords: readonly string[]): RegExp {
   return parts.length === 0 ? /$^/ : new RegExp(parts.join('|'));
 }
 
+/** O texto digitado é uma das palavras do gosto ("balada" em "balada*", "bar" em "bar"); a partir de 3 letras vale o começo da palavra. */
+function tasteMatchesText(taste: TasteOption, text: string): boolean {
+  return taste.keywords.some((raw) => {
+    const stem = raw.trim().endsWith('*');
+    const word = normalizeText(raw.replace(/\*+$/, ''));
+    return word !== '' && (word === text || (text.length >= 3 && word.startsWith(text)) || (stem && text.startsWith(word)));
+  });
+}
+
+/**
+ * Tipos de local (como estão cadastrados) que a busca por texto também deve trazer: os que têm a palavra digitada e os
+ * dos gostos que usam essa palavra ("balada" traz Balada, night_club, Boate... pelo gosto Baladas). Texto curto não vale.
+ */
+export function categoriesForText(catalog: readonly TasteOption[], rows: readonly { category: string | null }[], rawText: string): string[] {
+  const text = normalizeText(rawText);
+  if (text.length < 3) return [];
+  const own = new RegExp(`(?<![a-z0-9])${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`);
+  const byTaste = catalog.filter((taste) => tasteMatchesText(taste, text)).map((taste) => matcher(taste.keywords));
+  const out: string[] = [];
+  for (const { category } of rows) {
+    if (category === null || out.includes(category)) continue;
+    const norm = normalizeText(category);
+    if (own.test(norm) || byTaste.some((re) => re.test(norm))) out.push(category);
+  }
+  return out;
+}
+
 /** Gostos de um tipo de local (mesma regra do app: palavras do catálogo contra o tipo, sem acento). */
 export function tasteIdsOfCategory(catalog: readonly TasteOption[], category: string | null | undefined): string[] {
   const text = normalizeText(category ?? '');
