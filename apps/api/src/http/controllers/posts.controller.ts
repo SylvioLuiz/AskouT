@@ -150,6 +150,13 @@ export class PostsController {
     return { items: await this.core.eventExtras.list() };
   }
 
+  /** Tipos de evento cadastrados pela gestão, na ordem das telas, com os desativados (eventos antigos ainda os usam). */
+  @Public()
+  @Get('event-types')
+  async eventTypes() {
+    return { items: await this.core.eventTypes.list() };
+  }
+
   /** Gostos de rolê cadastrados pela gestão, na ordem das telas (a lista não é sigilosa: o app a carrega ao abrir). */
   @Public()
   @Get('tastes')

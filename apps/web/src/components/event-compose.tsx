@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { Sheet } from './agenda.tsx';
 import { ChevronRightIcon, EventKindIcon, GlobeIcon, LockIcon } from './icons.tsx';
 import { Button, Field } from './ui.tsx';
-import { KINDS } from '../lib/explore.ts';
+import { kindsFor } from '../lib/event-types.ts';
+import { useEventTypes } from '../lib/use-event-types.ts';
 import { addHoursLocal, followStart, joinLocal, QUICK_TIMES, splitLocal, upcomingDays } from '../lib/event-when.ts';
 import type { EventKind } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
@@ -128,10 +129,11 @@ export function EventWhenSheet({ starts, ends, dateByPoll = false, allowPoll = f
 
 /** Folha "Tipo": os tipos em botões com ícone, um toque escolhe e fecha. */
 export function EventKindSheet({ value, onPick, onClose }: { value: EventKind; onPick: (kind: EventKind) => void; onClose: () => void }) {
+  useEventTypes();
   return (
     <Sheet title={t('Tipo do evento')} onClose={onClose}>
       <div className="evkinds" role="group" aria-label={t('Tipo do evento')}>
-        {KINDS.map((k) => (
+        {kindsFor(value).map((k) => (
           <button key={k.id} type="button" className={`evkind${value === k.id ? ' evkind--on' : ''}`} aria-pressed={value === k.id} onClick={() => onPick(k.id)}>
             <EventKindIcon kind={k.id} />
             <span>{k.label}</span>

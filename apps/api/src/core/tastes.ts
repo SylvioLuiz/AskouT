@@ -1,6 +1,6 @@
 import { conflict, notFound, validationError } from './errors.ts';
 import type { CoreDeps } from './ports.ts';
-import { EVENT_KINDS } from './types.ts';
+import { isEventKindKey, loadEventTypes } from './event-types.ts';
 import type { EventKind } from './types.ts';
 
 /**
@@ -77,7 +77,7 @@ export async function loadTastes(deps: Pick<CoreDeps, 'settings'>): Promise<Tast
           label: o.label,
           hint: o.hint,
           keywords: o.keywords.filter((k): k is string => typeof k === 'string'),
-          kinds: o.kinds.filter((k): k is EventKind => (EVENT_KINDS as readonly unknown[]).includes(k)),
+          kinds: o.kinds.filter((k): k is EventKind => isEventKindKey(k)),
         }));
         if (items.length > 0) return items;
       }
@@ -136,8 +136,8 @@ function parseInput(input: TasteInput): Omit<TasteOption, 'id'> {
   const keywords = parseKeywords(input.keywords, fields);
   let kinds: EventKind[] = [];
   if (input.kinds !== undefined && input.kinds !== null) {
-    if (!Array.isArray(input.kinds) || input.kinds.some((k) => !(EVENT_KINDS as readonly unknown[]).includes(k))) fields['kinds'] = 'Tipo de evento inválido';
-    else kinds = EVENT_KINDS.filter((k) => (input.kinds as unknown[]).includes(k));
+    if (!Array.isArray(input.kinds) || input.kinds.some((k) => !isEventKindKey(k))) fields['kinds'] = 'Tipo de evento inválido';
+    else kinds = [...new Set(input.kinds as string[])];
   }
   if (!icon || Object.keys(fields).length > 0) throw validationError('Dados inválidos', fields);
   return { icon, label, hint, keywords, kinds };
@@ -160,13 +160,21 @@ export class TastesCatalog {
     return items;
   }
 
+  /** Tipos de evento do gosto: só os do catálogo, na ordem do catálogo. */
+  private async withKnownKinds(parsed: Omit<TasteOption, 'id'>): Promise<Omit<TasteOption, 'id'>> {
+    if (parsed.kinds.length === 0) return parsed;
+    const order = (await loadEventTypes(this.deps)).map((t) => t.id);
+    if (parsed.kinds.some((k) => !order.includes(k))) throw validationError('Dados inválidos', { kinds: 'Tipo de evento inválido' });
+    return { ...parsed, kinds: order.filter((k) => parsed.kinds.includes(k)) };
+  }
+
   private static assertUnique(items: readonly TasteOption[], label: string, exceptId?: string): void {
     const key = label.toLocaleLowerCase('pt-BR');
     if (items.some((o) => o.id !== exceptId && o.label.toLocaleLowerCase('pt-BR') === key)) throw conflict('Já existe um gosto com esse nome', { label: 'Já existe um gosto com esse nome' });
   }
 
   async create(input: TasteInput, adminId: string): Promise<{ taste: TasteOption; items: TasteOption[] }> {
-    const parsed = parseInput(input);
+    const parsed = await this.withKnownKinds(parseInput(input));
     const items = await this.list();
     if (items.length >= TASTES_MAX) throw conflict(`Dá para cadastrar até ${TASTES_MAX} gostos`);
     TastesCatalog.assertUnique(items, parsed.label);
@@ -175,7 +183,7 @@ export class TastesCatalog {
   }
 
   async update(id: unknown, input: TasteInput, adminId: string): Promise<{ before: TasteOption; taste: TasteOption; items: TasteOption[] }> {
-    const parsed = parseInput(input);
+    const parsed = await this.withKnownKinds(parseInput(input));
     const items = await this.list();
     const before = items.find((o) => o.id === id);
     if (!before) throw notFound('Gosto não encontrado');

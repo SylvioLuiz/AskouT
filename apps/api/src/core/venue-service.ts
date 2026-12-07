@@ -7,7 +7,8 @@ import { decidePostponed, notifyEventChange, samePostponed, type PostponedState 
 import { distanceMeters } from './geo.ts';
 import type { CoreDeps } from './ports.ts';
 import type { ClaimDocumentMime, ClaimStatus, EventKind, EventRef, ExternalPlace, PlaceEventRecord, Profile, PublicProfile, VenueClaimRecord, VenueHours, VenueRecord } from './types.ts';
-import { EVENT_KINDS, toPublicProfile } from './types.ts';
+import { toPublicProfile } from './types.ts';
+import { assertEventKind, isEventKindKey } from './event-types.ts';
 import { canManageVenue, venueRoleOf, type VenueRole } from './venue-access.ts';
 
 export const CLAIM_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
@@ -543,6 +544,7 @@ export class VenueService {
   async createEvent(userId: string, venueId: unknown, input: VenueEventInput): Promise<VenueEventView> {
     const venue = await this.managedOrThrow(userId, venueId);
     const { cover, ...fields } = this.parseEvent(input);
+    await assertEventKind(this.deps, fields.kind, null, 'kind');
     const id = this.deps.ids.next();
     const event: PlaceEventRecord = { id, venueId: venue.id, ...fields, imageUrl: cover.mode === 'url' ? cover.url : null, isSample: false };
     if (cover.mode === 'upload') event.imageUrl = eventCoverPath(id, this.deps.clock.now().getTime());
@@ -616,6 +618,7 @@ export class VenueService {
     const current = { event: currentEvent };
     if (input.postponed !== undefined && input.postponed !== null && typeof input.postponed !== 'boolean') throw validationError('Escolha se o evento está adiado', { postponed: 'Use true ou false' });
     const { cover, ...fields } = this.parseEvent(input, current.event.startsAt, current.event);
+    await assertEventKind(this.deps, fields.kind, current.event.kind, 'kind');
     const event: PlaceEventRecord = { ...current.event, ...fields };
     if (cover.mode === 'url') event.imageUrl = cover.url;
     else if (cover.mode === 'none') event.imageUrl = null;
@@ -1131,8 +1134,8 @@ export class VenueService {
     const description = text(input.description, VENUE_EVENT_DESCRIPTION_MAX, 'description', 'Descrição');
     let kind: EventKind = 'OTHER';
     if (input.kind !== undefined && input.kind !== null) {
-      if (typeof input.kind !== 'string' || !(EVENT_KINDS as readonly string[]).includes(input.kind)) throw validationError('Evento inválido', { kind: 'Tipo de evento inválido' });
-      kind = input.kind as EventKind;
+      if (!isEventKindKey(input.kind)) throw validationError('Evento inválido', { kind: 'Tipo de evento inválido' });
+      kind = input.kind;
     }
     if (input.isFree !== undefined && typeof input.isFree !== 'boolean') throw validationError('Evento inválido', { isFree: 'Informe se é grátis ou não' });
     const isFree = input.isFree === true;

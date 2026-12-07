@@ -40,6 +40,7 @@ import { OfferService } from './offer-service.ts';
 import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
 import { TastesCatalog } from './tastes.ts';
+import { EventTypesCatalog } from './event-types.ts';
 import { ConsentService } from './consent-service.ts';
 import { CloakroomService } from './cloakroom-service.ts';
 import { RecoExperiment } from './reco-experiment.ts';
@@ -143,6 +144,7 @@ export function createCore(input: CoreInput) {
     posts,
     eventExtras: new EventExtrasCatalog(deps),
     tastes: new TastesCatalog(deps),
+    eventTypes: new EventTypesCatalog(deps),
     albums: new AlbumService(deps, posts, eventPages),
     venueEventPhotos: new VenueEventPhotosService(deps),
     venueStories,

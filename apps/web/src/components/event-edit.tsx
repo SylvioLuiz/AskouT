@@ -16,7 +16,7 @@ import { CoverCropper } from './avatar-cropper.tsx';
 import { extrasDraftFrom, extrasFromDraft } from '../lib/event-extras.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
-import { KINDS } from '../lib/explore.ts';
+import { kindLabel as labelOfKind } from '../lib/event-types.ts';
 import { entryUntilIso, entryUntilTime, eventProblem, isoToLocalInput, localToIso, POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import type { LinkedPlace } from '../lib/post-draft.ts';
 import type { EventKind, PostView } from '../lib/types.ts';
@@ -85,7 +85,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const missing = [title.trim() ? null : t('nome'), starts || dateByPoll ? null : t('data')].filter((m): m is string => m !== null);
   const when = dateByPoll ? t('Por votação') : whenLabel(starts, ends, new Date());
   const dateMoved = event.startsAt !== null && !dateByPoll && starts !== '' && starts !== isoToLocalInput(event.startsAt);
-  const kindLabel = KINDS.find((k) => k.id === kind)?.label ?? t('Outros');
+  const kindLabel = labelOfKind(kind);
   const cover = post.images.find((i) => i.path);
   const answered = extrasFromDraft(extras, extraOptions.data ?? []).length;
 

@@ -74,6 +74,9 @@ export const ACTION_LABEL: Record<string, string> = {
   CLAIM_DOCUMENT_VIEWED: 'Abriu o documento de um pedido de dono',
   EVENT_EXTRA_MOVED: 'Mudou a ordem das configurações de evento',
   TASTE_MOVED: 'Mudou a ordem dos gostos de rolê',
+  EVENT_TYPE_CREATED: 'Cadastrou tipo de evento',
+  EVENT_TYPE_UPDATED: 'Editou tipo de evento',
+  EVENT_TYPE_MOVED: 'Mudou a ordem dos tipos de evento',
   HUNTER_SYNC_RUN: 'Buscou eventos no Hunter agora',
   ACCOUNT_DELETED: 'Apagou a própria conta',
   ACCOUNT_DATA_EXPORTED: 'Baixou a cópia dos próprios dados',
@@ -98,7 +101,7 @@ export const ACTION_GROUPS: { label: string; actions: string[] }[] = [
   { label: 'Moderação', actions: ['POST_REMOVED', 'COMMENT_REMOVED', 'STORY_REMOVED', 'FEED_POST_REMOVED', 'FEED_COMMENT_REMOVED', 'PLACE_EVENT_REMOVED', 'REPORT_DISMISSED', 'REPORT_ACTIONED', 'REPORT_REPLIED'] },
   { label: 'Locais e eventos', actions: ['CLAIM_APPROVED', 'CLAIM_REJECTED', 'CLAIM_DOCUMENT_VIEWED', 'VENUE_CREATED', 'VENUES_IMPORTED', 'VENUE_EDITED', 'VENUES_MERGED', 'VENUE_DELETED', 'VENUE_OWNER_REMOVED', 'PLACE_EVENT_EDITED'] },
   { label: 'Impulsionamento', actions: ['BOOST_ORDERED', 'BOOST_CANCELLED', 'BOOST_PAID', 'BOOST_PAYMENT_REFUSED', 'PAYMENTS_ENABLED', 'PAYMENTS_DISABLED', 'BOOST_PACKAGES_UPDATED'] },
-  { label: 'Configurações', actions: ['EVENT_EXTRA_CREATED', 'EVENT_EXTRA_UPDATED', 'EVENT_EXTRA_MOVED', 'EVENT_EXTRA_REMOVED', 'TASTE_CREATED', 'TASTE_UPDATED', 'TASTE_MOVED', 'TASTE_REMOVED', 'ALERT_WORD_CREATED', 'ALERT_WORD_UPDATED', 'ALERT_WORD_REMOVED', 'RECO_EXPERIMENT_ENABLED', 'RECO_EXPERIMENT_CHANGED', 'RECO_EXPERIMENT_DISABLED'] },
+  { label: 'Configurações', actions: ['EVENT_EXTRA_CREATED', 'EVENT_EXTRA_UPDATED', 'EVENT_EXTRA_MOVED', 'EVENT_EXTRA_REMOVED', 'TASTE_CREATED', 'TASTE_UPDATED', 'TASTE_MOVED', 'TASTE_REMOVED', 'EVENT_TYPE_CREATED', 'EVENT_TYPE_UPDATED', 'EVENT_TYPE_MOVED', 'ALERT_WORD_CREATED', 'ALERT_WORD_UPDATED', 'ALERT_WORD_REMOVED', 'RECO_EXPERIMENT_ENABLED', 'RECO_EXPERIMENT_CHANGED', 'RECO_EXPERIMENT_DISABLED'] },
   { label: 'Hunter', actions: ['HUNTER_ENABLED', 'HUNTER_DISABLED', 'HUNTER_EVENT_REMOVED', 'HUNTER_EVENTS_REMOVED_ALL', 'HUNTER_SYNC_RUN'] },
   { label: 'Proteção judicial', actions: ['JUDICIAL_EXPORT', 'LEGAL_HOLD_ON', 'LEGAL_HOLD_OFF', 'LEGAL_HOLD_PRESERVED'] },
   { label: 'Acesso à gestão', actions: ['ADMIN_LOGIN', 'ADMIN_PASSWORD_CHANGED'] },
@@ -132,9 +135,10 @@ export const TARGET_LABEL: Record<string, string> = {
   HUNTER: 'Hunter',
 };
 
+/** Nome de cada tipo de evento. Lista viva: começa com os de origem e é trocada pelo catálogo da gestão (event-kinds.ts). */
 export const EVENT_KIND_LABEL: Record<string, string> = {
-  SHOW: 'Show', NIGHT: 'Balada', GASTRONOMY: 'Gastronomia', CINEMA: 'Cinema', THEATER: 'Teatro', EXHIBITION: 'Exposição',
-  OUTDOOR: 'Ar livre', SPORT: 'Esporte', OTHER: 'Outros',
+  DIGITAL: 'Digital', SHOW: 'Show', CINEMA: 'Cinema', THEATER: 'Espetáculos', EXHIBITION: 'Exposição', GASTRONOMY: 'Gastronomia',
+  NIGHT: 'Noite', PARTY: 'Festa', OUTDOOR: 'Ar livre', SPORT: 'Esporte', OTHER: 'Outros',
 };
 
 const dateTime = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -231,12 +235,8 @@ export const FEED_POLICY_LABEL: Record<'OPEN' | 'MODERATED' | 'OWNER_ONLY', stri
   OWNER_ONLY: 'Só quem administra',
 };
 
-/** Tipos de evento para escolher na edição (inclui os que a lista abrevia). */
-export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = [
-  { value: 'SHOW', label: 'Show' }, { value: 'NIGHT', label: 'Balada' }, { value: 'GASTRONOMY', label: 'Gastronomia' }, { value: 'CINEMA', label: 'Cinema' },
-  { value: 'THEATER', label: 'Teatro' }, { value: 'EXHIBITION', label: 'Exposição' }, { value: 'OUTDOOR', label: 'Ar livre' }, { value: 'SPORT', label: 'Esporte' },
-  { value: 'DIGITAL', label: 'Online' }, { value: 'OTHER', label: 'Outros' },
-];
+/** Tipos de evento para escolher na edição (os ativos). Lista viva, trocada pelo catálogo da gestão (event-kinds.ts). */
+export const EVENT_KIND_OPTIONS: { value: string; label: string }[] = Object.entries(EVENT_KIND_LABEL).map(([value, label]) => ({ value, label }));
 
 /** Centavos como R$ 12,50. */
 export function formatCents(cents: number | null | undefined): string {

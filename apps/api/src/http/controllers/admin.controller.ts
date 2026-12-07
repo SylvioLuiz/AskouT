@@ -102,6 +102,32 @@ export class AdminController {
     return this.core.admin.deleteEventExtra(actor, id);
   }
 
+  /** Tipos de evento cadastrados (a ordem é a das telas do app) e os ícones disponíveis. */
+  @Get('event-types')
+  eventTypes(@CurrentActor() actor: Actor) {
+    return this.core.admin.eventTypes(actor);
+  }
+
+  /** `{label, icon, active?: boolean}` */
+  @Post('event-types')
+  createEventType(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.admin.createEventType(actor, { label: b.label, icon: b.icon, active: b.active });
+  }
+
+  @Put('event-types/:id')
+  updateEventType(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.admin.updateEventType(actor, id, { label: b.label, icon: b.icon, active: b.active });
+  }
+
+  /** `{direction: 'up' | 'down'}` */
+  @Post('event-types/:id/move')
+  @HttpCode(200)
+  moveEventType(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.admin.moveEventType(actor, id, asBody(body).direction);
+  }
+
   /** Gostos de rolê cadastrados (a ordem é a das telas do app). */
   @Get('tastes')
   tastes(@CurrentActor() actor: Actor) {

@@ -9,7 +9,7 @@ import type { CoreDeps } from './ports.ts';
 import type { BoostService } from './boost-service.ts';
 import type { ProfileService } from './profile-service.ts';
 import type { EventKind, ExternalPlace, PlaceEventRecord, VenueHours, VenueRecord } from './types.ts';
-import { EVENT_KINDS } from './types.ts';
+import { isEventKindKey, loadEventTypes } from './event-types.ts';
 
 export const EXPLORE_DEFAULT_RADIUS_KM = 10;
 export const EXPLORE_MAX_RADIUS_KM = 200;
@@ -399,8 +399,8 @@ export class ExploreService {
 
     let kind: EventKind | undefined;
     if (input.kind !== undefined && input.kind !== null && input.kind !== '') {
-      if (typeof input.kind !== 'string' || !EVENT_KINDS.includes(input.kind as EventKind)) throw validationError('Tipo de evento inválido', { kind: 'Tipo desconhecido' });
-      kind = input.kind as EventKind;
+      if (!isEventKindKey(input.kind) || !(await loadEventTypes(this.deps)).some((t) => t.id === input.kind)) throw validationError('Tipo de evento inválido', { kind: 'Tipo desconhecido' });
+      kind = input.kind;
     }
     const freeOnly = parseBool(input.free);
 

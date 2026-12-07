@@ -15,6 +15,8 @@ import type { PaymentsState, PaymentsSwitch } from './payments-switch.ts';
 import { EVENT_EXTRA_ICONS, EventExtrasCatalog } from './event-extras.ts';
 import type { EventExtraInput, EventExtraOption } from './event-extras.ts';
 import { TastesCatalog } from './tastes.ts';
+import { EVENT_TYPE_ICONS, EventTypesCatalog } from './event-types.ts';
+import type { EventTypeInput, EventTypeOption } from './event-types.ts';
 import type { TasteInput, TasteOption } from './tastes.ts';
 import { contentWatchFor } from './content-watch.ts';
 import type { AlertWord, AlertWordInput, ContentAlertView } from './content-watch.ts';
@@ -340,6 +342,7 @@ export const RETENTION_MAX_ROWS = 200_000;
 const STATUS_LABEL: Record<UserStatus, string> = { ACTIVE: 'ativa', SUSPENDED: 'suspensa', DELETION_REQUESTED: 'exclusão pedida' };
 const EXTRA_FIELDS = { label: 'nome', icon: 'ícone', type: 'tipo' };
 const ALERT_WORD_MODE_LABEL = { BLOCK: 'Bloquear', ALERT: 'Só alertar' } as const;
+const EVENT_TYPE_FIELDS = { label: 'nome', icon: 'ícone', active: 'ativo' };
 const TASTE_FIELDS = { label: 'nome', icon: 'ícone', hint: 'dica', keywords: 'palavras-chave', kinds: 'tipos de evento' };
 
 export interface ReportDecisionView {
@@ -765,6 +768,45 @@ export class AdminService {
     this.assertAdmin(actor);
     const { option, items } = await this.eventExtrasCatalog.remove(id, actor.userId);
     await this.log(actor.userId, 'EVENT_EXTRA_REMOVED', 'SETTING', option.id, option.label, { targetLabel: option.label, changes: diffOf(EXTRA_FIELDS, { ...option }, {}) });
+    return { items };
+  }
+
+  // ---------- Tipos de evento (Show, Festa, Gastronomia...) ----------
+
+  private get eventTypesCatalog(): EventTypesCatalog {
+    return new EventTypesCatalog(this.deps);
+  }
+
+  async eventTypes(actor: Actor): Promise<{ items: EventTypeOption[]; icons: readonly string[] }> {
+    this.assertAdmin(actor);
+    return { items: await this.eventTypesCatalog.list(), icons: EVENT_TYPE_ICONS };
+  }
+
+  async createEventType(actor: Actor, input: EventTypeInput): Promise<{ items: EventTypeOption[] }> {
+    this.assertAdmin(actor);
+    const { type, items } = await this.eventTypesCatalog.create(input, actor.userId);
+    await this.log(actor.userId, 'EVENT_TYPE_CREATED', 'SETTING', type.id, type.label, { targetLabel: type.label, changes: diffOf(EVENT_TYPE_FIELDS, {}, { ...type }) });
+    return { items };
+  }
+
+  async updateEventType(actor: Actor, id: unknown, input: EventTypeInput): Promise<{ items: EventTypeOption[] }> {
+    this.assertAdmin(actor);
+    const { before, type, items } = await this.eventTypesCatalog.update(id, input, actor.userId);
+    const note = before.label === type.label ? type.label : `${before.label} → ${type.label}`;
+    await this.log(actor.userId, 'EVENT_TYPE_UPDATED', 'SETTING', type.id, note.slice(0, 300), { targetLabel: type.label, changes: diffOf(EVENT_TYPE_FIELDS, { ...before }, { ...type }) });
+    return { items };
+  }
+
+  async moveEventType(actor: Actor, id: unknown, direction: unknown): Promise<{ items: EventTypeOption[] }> {
+    this.assertAdmin(actor);
+    const before = (await this.eventTypesCatalog.list()).findIndex((o) => o.id === id);
+    const { type, items } = await this.eventTypesCatalog.move(id, direction, actor.userId);
+    const after = items.findIndex((o) => o.id === type.id);
+    if (after !== before) {
+      await this.log(actor.userId, 'EVENT_TYPE_MOVED', 'SETTING', type.id, direction === 'up' ? 'Subiu na lista' : 'Desceu na lista', {
+        targetLabel: type.label, changes: [{ field: 'posição', before: String(before + 1), after: String(after + 1) }],
+      });
+    }
     return { items };
   }
 

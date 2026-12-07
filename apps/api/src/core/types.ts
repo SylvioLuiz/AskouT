@@ -463,8 +463,11 @@ export interface VenueClaimRecord {
   createdAt: Date;
 }
 
-export type EventKind = 'DIGITAL' | 'SHOW' | 'CINEMA' | 'THEATER' | 'EXHIBITION' | 'GASTRONOMY' | 'NIGHT' | 'OUTDOOR' | 'SPORT' | 'OTHER';
-export const EVENT_KINDS: readonly EventKind[] = ['DIGITAL', 'SHOW', 'CINEMA', 'THEATER', 'EXHIBITION', 'GASTRONOMY', 'NIGHT', 'OUTDOOR', 'SPORT', 'OTHER'];
+/** Id de um tipo de evento do catálogo da gestão (`event-types.ts`). Tipos novos têm ids novos, então é um texto. */
+export type EventKind = string;
+/** Os tipos de origem do app: os que o código conhece pelo nome (importação de agendas, prioridades do Explorar...). */
+export type BuiltinEventKind = 'DIGITAL' | 'SHOW' | 'CINEMA' | 'THEATER' | 'EXHIBITION' | 'GASTRONOMY' | 'NIGHT' | 'PARTY' | 'OUTDOOR' | 'SPORT' | 'OTHER';
+export const EVENT_KINDS: readonly BuiltinEventKind[] = ['DIGITAL', 'SHOW', 'CINEMA', 'THEATER', 'EXHIBITION', 'GASTRONOMY', 'NIGHT', 'PARTY', 'OUTDOOR', 'SPORT', 'OTHER'];
 
 export interface PlaceEventRecord {
   id: string;
@@ -1347,6 +1350,9 @@ export type AuditAction =
   | 'CLAIM_DOCUMENT_VIEWED'
   | 'EVENT_EXTRA_MOVED'
   | 'TASTE_MOVED'
+  | 'EVENT_TYPE_CREATED'
+  | 'EVENT_TYPE_UPDATED'
+  | 'EVENT_TYPE_MOVED'
   | 'HUNTER_ENABLED'
   | 'HUNTER_DISABLED'
   | 'HUNTER_EVENT_REMOVED'

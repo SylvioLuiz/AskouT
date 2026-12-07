@@ -81,19 +81,6 @@ enum ConversationType {
   GROUP
 }
 
-enum EventKind {
-  DIGITAL
-  SHOW
-  CINEMA
-  THEATER
-  EXHIBITION
-  GASTRONOMY
-  NIGHT
-  OUTDOOR
-  SPORT
-  OTHER
-}
-
 enum SuggestionResponse {
   ACCEPTED
   DECLINED
@@ -1129,7 +1116,8 @@ model PlaceEvent {
   description String?
   startsAt    DateTime
   endsAt      DateTime
-  kind        EventKind @default(OTHER)
+  /// Id do tipo no catálogo da gestão (AppSetting `event.types`).
+  kind        String @default("OTHER")
   isFree      Boolean   @default(false)
   /// Endereço https de uma imagem fornecida por quem criou o evento (nunca copiada do Google).
   imageUrl    String?
@@ -1177,7 +1165,8 @@ model Post {
   eventTitle    String?
   eventStartsAt DateTime?
   eventEndsAt   DateTime?
-  eventKind     EventKind @default(OTHER)
+  /// Id do tipo no catálogo da gestão (AppSetting `event.types`): SHOW, NIGHT, PARTY... ou o id de um tipo cadastrado.
+  eventKind     String @default("OTHER")
   /// Evento criado pela pessoa: quem pode publicar no feed do evento.
   feedPolicy       FeedPolicy @default(OWNER_ONLY)
   /// Evento privado: some das listas e do perfil de quem não é o dono; só chega por cartão enviado numa conversa e ninguém o reposta.
@@ -1921,7 +1910,7 @@ model VenueCalendarDraft {
   description      String   @default("")
   startsAt         DateTime
   endsAt           DateTime
-  kind             EventKind @default(OTHER)
+  kind             String @default("OTHER")
   isFree           Boolean  @default(false)
   imageUrl         String?
   tags             String[] @default([])

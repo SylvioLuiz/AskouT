@@ -1,3 +1,4 @@
+import type { EventTypeDefinition } from './event-types.ts';
 import { errorFromResponse, networkError } from './errors.ts';
 import type { ConfirmationAnswer, PollInput, PollSummary, PollView, VoteStatus } from './date-poll.ts';
 import type { BusyBlock, CalendarChoice, CalendarConnection, CalendarOverview } from './calendar-sync.ts';
@@ -331,6 +332,8 @@ export function createApi(deps: ApiDeps) {
     createPost: (input: { images: PostImageInput[]; caption?: string; placeName?: string; placeAddress?: string; placeVenueId?: string; linkedEventId?: string; tagUserIds?: string[]; event?: { title: string; kind?: EventKind; startsAt?: string | null; endsAt?: string | null; dateByPoll?: boolean; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string; entryUntil?: string; lateJoin?: boolean }; datePollId?: string; groupId?: string }) => request<PostView>('POST', '/posts', { body: input }),
     /** Configurações de evento cadastradas pela gestão, para responder ao criar ou editar um evento. */
     eventExtras: () => request<{ items: EventExtraOption[] }>('GET', '/event-extras'),
+    /** Tipos de evento cadastrados pela gestão (com os desativados, que eventos antigos ainda usam). */
+    eventTypes: () => request<{ items: EventTypeDefinition[] }>('GET', '/event-types', { auth: false }),
     /** Gostos de rolê cadastrados pela gestão (cadastro, configurações e filtro do Explorar). */
     tastes: () => request<{ items: TasteDefinition[] }>('GET', '/tastes', { auth: false }),
     post: (postId: string) => request<PostView>('GET', `/posts/${id(postId)}`),
