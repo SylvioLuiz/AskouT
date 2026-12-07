@@ -1188,6 +1188,8 @@ model Post {
   eventPlaylistUrl String?
   /// Horário máximo para entrar no evento (configuração a mais de quem cria).
   eventEntryUntil  DateTime?
+  /// Depois que o evento acaba ainda dá para entrar: convite de quem organiza ou o botão Eu fui (configuração a mais de quem cria).
+  eventLateJoin    Boolean @default(false)
   /// Evento adiado sem nova data: quando foi marcado. A data antiga fica guardada; marcar uma nova data tira o adiado.
   eventPostponedAt DateTime?
   /// Adiado com nova data: a data de antes (o início antigo). Nulo com `eventPostponedAt`: nova data ainda a definir.

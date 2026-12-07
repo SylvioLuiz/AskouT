@@ -4256,4 +4256,6 @@ export const EN: Readonly<Record<string, string>> = {
   "entrada até {time}": "entry until {time}",
   "Convidar quem foi": "Invite people who went",
   "Entre para marcar que você foi.": "Sign in to mark that you went.",
+  "Entrar depois que acabar": "Join after it ends",
+  "Depois do fim, quem foi ainda entra pelo convite ou marca Eu fui": "After it ends, people who went can still join by invite or tap I went",
 };
