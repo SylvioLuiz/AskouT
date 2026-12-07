@@ -1,8 +1,8 @@
 import type { PostponedState } from '../../core/event-changes.ts';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
 import { isUuid } from './helpers.ts';
 import { boundingBox, distanceMeters } from '../../core/geo.ts';
-import { compactName, compareMatchesAt, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
+import { compactName, compareMatchesAt, fold, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
 import type { EventSearchQuery, PlaceRepository } from '../../core/ports.ts';
 import type { PlaceEventRecord, VenueHours, VenueManagerRecord, VenueProfilePatch, VenueRecord } from '../../core/types.ts';
 
@@ -322,8 +322,16 @@ export class PrismaPlaceRepository implements PlaceRepository {
 
   async searchEvents(q: EventSearchQuery) {
     const box = q.center && q.radiusM !== undefined ? boundingBox(q.center, q.radiusM) : undefined;
+    // O banco separa os que começam primeiro e o filtro exato vem depois: o teto cobre a página pedida, senão rolar a lista
+    // além dos primeiros 500 não trazia mais nada.
+    const cap = q.prefilterCap ?? (q.offset ?? 0) + q.limit + PREFILTER_CAP;
+    // Texto ou #: o banco já filtra por ele. Antes vinham os 500 primeiros eventos do país inteiro (a busca não tem raio)
+    // e o texto era conferido depois, então quase tudo ficava de fora.
+    const ids = q.text || q.tagPrefix ? await this.eventIdsMatching(q, cap) : undefined;
+    if (ids && ids.length === 0) return [];
     const rows = await this.prisma.placeEvent.findMany({
       where: {
+        ...(ids ? { id: { in: ids } } : {}),
         endsAt: { gt: q.from },
         startsAt: { lt: q.to },
         ...(q.kind ? { kind: q.kind } : {}),
@@ -333,7 +341,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
       },
       include: { venue: true },
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
-      take: q.prefilterCap ?? PREFILTER_CAP,
+      take: cap,
     });
     const out: EventMatch[] = [];
     for (const r of rows) {
@@ -341,6 +349,29 @@ export class PrismaPlaceRepository implements PlaceRepository {
       if (m) out.push(m);
     }
     return out.sort(compareMatchesAt(q.from)).slice(q.offset ?? 0, (q.offset ?? 0) + q.limit);
+  }
+
+  /**
+   * Eventos do período com o texto no título, no nome do local ou numa hashtag (sem acento nem maiúscula), ou cujo local
+   * tem um dos tipos pedidos; ou com uma hashtag que começa com o prefixo. Os que começam primeiro, até `cap`.
+   * Folgado de propósito: o `matchEvent` confere de verdade depois.
+   */
+  private async eventIdsMatching(q: EventSearchQuery, cap: number): Promise<string[]> {
+    const folded = (column: Prisma.Sql) => Prisma.sql`translate(lower(${column}), 'áàâãäåéèêëíìîïóòôõöúùûüçñý', 'aaaaaaeeeeiiiiooooouuuucny')`;
+    const like = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
+    const conditions: Prisma.Sql[] = [];
+    if (q.text) {
+      const pattern = `%${like(fold(q.text))}%`;
+      const categories = q.venueCategories && q.venueCategories.length > 0 ? Prisma.sql` OR v.category IN (${Prisma.join([...q.venueCategories])})` : Prisma.empty;
+      conditions.push(Prisma.sql`(${folded(Prisma.sql`e.title`)} LIKE ${pattern} OR ${folded(Prisma.sql`v.name`)} LIKE ${pattern} OR array_to_string(e.tags, ' ') LIKE ${pattern}${categories})`);
+    }
+    if (q.tagPrefix) conditions.push(Prisma.sql`EXISTS (SELECT 1 FROM unnest(e.tags) AS t(tag) WHERE t.tag LIKE ${`${like(q.tagPrefix)}%`})`);
+    const rows = await this.prisma.$queryRaw<{ id: string }[]>`
+      SELECT e.id FROM "PlaceEvent" e JOIN "Venue" v ON v.id = e."venueId"
+      WHERE e."endsAt" > ${q.from} AND e."startsAt" < ${q.to} AND ${Prisma.join(conditions, ' AND ')}
+      ORDER BY e."startsAt" ASC, e.id ASC
+      LIMIT ${cap}`;
+    return rows.map((r) => r.id);
   }
 
   async findEvent(id: string) {
@@ -378,8 +409,18 @@ export class PrismaPlaceRepository implements PlaceRepository {
   async listVenuesByCategories(categories: readonly string[], center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {
     if (categories.length === 0) return [];
     const box = center && radiusM > 0 ? boundingBox(center, radiusM) : undefined;
+    // Com posição, o banco separa os mais perto (antes eram os 500 primeiros por id, de qualquer lugar do país).
+    const cosLat = center ? Math.max(Math.cos((center.lat * Math.PI) / 180), 0.2) : 1;
+    const nearIds = center
+      ? (
+          await this.prisma.$queryRaw<{ id: string }[]>`
+            SELECT id FROM "Venue" WHERE category IN (${Prisma.join([...categories])})
+            ORDER BY power(lat - ${center.lat}, 2) + power((lng - ${center.lng}) * ${cosLat}, 2)
+            LIMIT ${PREFILTER_CAP}`
+        ).map((r) => r.id)
+      : undefined;
     const rows = await this.prisma.venue.findMany({
-      where: { AND: [{ category: { in: [...categories] } }, box ? { lat: { gte: box.minLat, lte: box.maxLat }, lng: { gte: box.minLng, lte: box.maxLng } } : {}, { OR: [{ isOrganization: false, isUserCreated: false }, { ownerId: { not: null } }] }] },
+      where: { AND: [nearIds ? { id: { in: nearIds } } : {}, { category: { in: [...categories] } }, box ? { lat: { gte: box.minLat, lte: box.maxLat }, lng: { gte: box.minLng, lte: box.maxLng } } : {}, { OR: [{ isOrganization: false, isUserCreated: false }, { ownerId: { not: null } }] }] },
       orderBy: { id: 'asc' },
       take: PREFILTER_CAP,
     });

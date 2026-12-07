@@ -1005,6 +1005,8 @@ export interface EventSearchQuery {
   tagPrefix?: string;
   /** Texto: qualquer parte do título, do nome do local ou de uma hashtag. */
   text?: string;
+  /** Com `text`: o evento também vale se o local tiver um destes tipos cadastrados ("balada" traz os eventos das baladas). */
+  venueCategories?: readonly string[];
   /** Só eventos destes locais. */
   venueIds?: string[];
   /** Quantos pular (paginação: "carregar mais"). */
