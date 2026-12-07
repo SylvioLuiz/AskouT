@@ -61,6 +61,7 @@ function TypeForm({ icons, initial, onClose, onSaved }: { icons: string[]; initi
               </label>
             </span>
           ),
+          wide: true,
         },
         {
           label: 'Ícone',
