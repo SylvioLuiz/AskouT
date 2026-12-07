@@ -18,7 +18,7 @@ import type { AlbumDetail, AlbumPhoto, AlbumSummary, PublicProfile } from '../li
 import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
-import { AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
+import { AlbumVisibilityIcon, AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
 import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 
 /** Álbum de evento abre na página do evento, já na aba Álbum; o do NOW tem página própria. */
@@ -337,7 +337,7 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
   const [hdUrls, setHdUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = p.hd ? cachedAlbumPhoto(album.id, p.id, true) : undefined; return u ? [[p.id, u]] : []; })));
   const [startIndex] = useState(() => Math.max(0, album.photos.findIndex((p) => p.id === startId)));
   const [index, setIndex] = useState(startIndex);
-  const [sheet, setSheet] = useState<'menu' | 'likes' | undefined>();
+  const [sheet, setSheet] = useState<'menu' | 'likes' | 'visibility' | undefined>();
   const [showTags, setShowTags] = useState(false);
   /** Marcando: esperando o toque no ponto; depois, o ponto escolhido (abre a lista de pessoas). */
   const [tagging, setTagging] = useState(false);
@@ -470,6 +470,14 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
           {likes}
         </button>
       </div>
+      {photo.mine ? (
+        // Só quem postou vê o nível da foto aberta; tocar troca.
+        <button type="button" className="albumfoot__vis" aria-label={t('Quem vê: {who}. Toque para mudar', { who: albumVisibilityLabel(photo.visibility, photo.group?.name) })} disabled={busy} onClick={() => setSheet('visibility')}>
+          <AlbumVisibilityIcon visibility={photo.visibility} />
+          <span>{albumVisibilityLabel(photo.visibility, photo.group?.name)}</span>
+          <span className="albumfoot__vischange">{t('Mudar')}</span>
+        </button>
+      ) : null}
       {(photo.tags ?? []).length > 0 ? (
         <div className="albumfoot__tags" aria-label={t('Marcados')}>
           <TagIcon />
@@ -507,6 +515,18 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
           </button>
         }
       />
+      {sheet === 'visibility' ? (
+        <AlbumVisibilitySheet
+          groups={album.groups ?? []}
+          photosCanBePublic={album.photosCanBePublic === true}
+          current={{ visibility: photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
+          onClose={() => setSheet(undefined)}
+          onPick={(choice) => {
+            setSheet(undefined);
+            void run(() => api.setAlbumPhotoVisibility(album.id, photo.id, choice), t('Pronto, quem vê mudou'));
+          }}
+        />
+      ) : null}
       {sheet === 'likes' ? <LikersSheet albumId={album.id} photoId={photo.id} onClose={() => setSheet(undefined)} /> : null}
       {sheet === 'menu' ? (
         <PhotoMenu

@@ -23,6 +23,14 @@ export function albumVisibilityLabel(visibility: AlbumPhotoVisibility | undefine
   }
 }
 
+/** Ícone de quem vê a foto. */
+export function AlbumVisibilityIcon({ visibility }: { visibility: AlbumPhotoVisibility | undefined }) {
+  if (visibility === 'PUBLIC') return <GlobeIcon />;
+  if (visibility === 'TAGGED') return <TagIcon />;
+  if (visibility === 'GROUP') return <UsersIcon />;
+  return <UserIcon />;
+}
+
 /**
  * "Quem pode ver?": pergunta na hora de publicar no álbum (e ao trocar depois). Quem postou e quem está marcado sempre
  * veem. Grupos: os do evento em que a pessoa está (um evento pode ter vários, como um grupo privado de amigos que vão).

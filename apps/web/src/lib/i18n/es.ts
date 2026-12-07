@@ -4276,4 +4276,6 @@ export const ES: Readonly<Record<string, string>> = {
   "Álbum do evento": "Álbum del evento",
   "Entrar depois que acabar": "Unirse después de que termine",
   "Depois do fim, quem foi ainda entra pelo convite ou marca Eu fui": "Después del final, quien fue aún puede unirse por invitación o marcar Yo fui",
+  "Quem vê: {who}. Toque para mudar": "Quién la ve: {who}. Toca para cambiar",
+  "Pronto, quem vê mudou": "Listo, cambió quién la ve",
 };

@@ -4275,4 +4275,6 @@ export const EN: Readonly<Record<string, string>> = {
   "Álbum do evento": "Event album",
   "Entrar depois que acabar": "Join after it ends",
   "Depois do fim, quem foi ainda entra pelo convite ou marca Eu fui": "After it ends, people who went can still join by invite or tap I went",
+  "Quem vê: {who}. Toque para mudar": "Who sees it: {who}. Tap to change",
+  "Pronto, quem vê mudou": "Done, who sees it changed",
 };
