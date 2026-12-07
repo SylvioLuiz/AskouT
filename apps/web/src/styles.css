@@ -8494,5 +8494,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 /* Digitando no celular: o teclado cobre a barra de navegação/indicador, então a folga da área segura (--sa-bottom) virava
    uma margem vazia entre a caixa de mensagem e o teclado (no Android, de ponta a ponta, a altura da barra de navegação). */
 @media (pointer: coarse) {
-  .chat__dock .composer:focus-within { padding-bottom: 8px; }
+  :root:not([data-native="android"]) .chat__dock .composer:focus-within { padding-bottom: 8px; }
 }
+/* App Android: a folga de baixo é a que o Capacitor mede (altura da barra de navegação, 0 com o teclado aberto). O env() do
+   WebView às vezes segue com a altura da barra mesmo com o teclado aberto, e o "focado" de cima não serve: fechar o teclado
+   pelo voltar mantém o foco e a caixa ficava embaixo dos botões. */
+:root[data-native="android"] { --sa-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)); }

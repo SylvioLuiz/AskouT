@@ -1,5 +1,5 @@
 import { App } from '@capacitor/app';
-import { Capacitor, CapacitorHttp, registerPlugin } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import { Contacts } from '@capacitor-community/contacts';
 import { PushNotifications } from '@capacitor/push-notifications';
@@ -206,6 +206,36 @@ if (Capacitor.isNativePlatform()) {
     void PushNotifications.deleteChannel({ id: 'avisos' }).catch(() => undefined);
     void PushNotifications.createChannel({ id: 'notificacoes', name: 'Notificações', description: 'Mensagens, convites e eventos do AskouT', importance: 5, visibility: 0, vibration: true, lights: true }).catch(() => undefined);
   }
-  void StatusBar.setStyle({ style: Style.Default }).catch(() => undefined);
+  if (Capacitor.getPlatform() === 'android') syncAndroidBars();
+  else void StatusBar.setStyle({ style: Style.Default }).catch(() => undefined);
   void SplashScreen.hide().catch(() => undefined);
+}
+
+/**
+ * Android: as barras do sistema (relógio em cima, voltar/início embaixo) seguem o tema do app, não só o do aparelho
+ * (tema escolhido no app, ou a tela de entrar, sempre escura). Com o tema "Escuro" no app e o aparelho claro, os ícones
+ * ficavam escuros sobre o fundo escuro. Marca também a página (data-native="android") para o CSS usar a folga de baixo
+ * que o Capacitor manda (--safe-area-inset-bottom, que zera com o teclado aberto).
+ */
+function syncAndroidBars(): void {
+  const root = document.documentElement;
+  root.setAttribute('data-native', 'android');
+  const media = window.matchMedia?.('(prefers-color-scheme: dark)');
+  let last = '';
+  const apply = () => {
+    const theme = root.getAttribute('data-theme');
+    const dark = theme === 'dark' || (theme !== 'light' && !!media?.matches);
+    const style = dark ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+    if (style === last) return;
+    last = style;
+    void SystemBars.setStyle({ style }).catch(() => undefined);
+  };
+  apply();
+  new MutationObserver(apply).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  media?.addEventListener?.('change', apply);
+  // Voltando ao app (o Android pode ter refeito as barras ao trocar o tema do aparelho).
+  void App.addListener('resume', () => {
+    last = '';
+    apply();
+  });
 }
