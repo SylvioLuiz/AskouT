@@ -60,12 +60,12 @@ export class PrismaAlbumRepository implements AlbumRepository {
   }
 
   async addPhoto(photo: AlbumPhotoRecord): Promise<void> {
-    await this.prisma.albumPhoto.create({ data: { id: photo.id, albumId: photo.albumId, authorId: photo.authorId, mime: photo.mime, data: Buffer.from(photo.data), isPublic: photo.isPublic === true, createdAt: photo.createdAt } });
+    await this.prisma.albumPhoto.create({ data: { id: photo.id, albumId: photo.albumId, authorId: photo.authorId, mime: photo.mime, data: Buffer.from(photo.data), contentHash: photo.contentHash ?? null, isPublic: photo.isPublic === true, createdAt: photo.createdAt } });
   }
 
   async listPhotos(albumId: string): Promise<AlbumPhotoMeta[]> {
     if (!isUuid(albumId)) return [];
-    const rows = await this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, isPublic: true, videoMime: true, createdAt: true } });
+    const rows = await this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, isPublic: true, videoMime: true, contentHash: true, createdAt: true } });
     return rows.map(({ videoMime, ...r }) => ({ ...r, reel: videoMime !== null }));
   }
 

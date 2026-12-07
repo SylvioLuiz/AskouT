@@ -27,6 +27,8 @@ export interface AlbumPhotoRecord {
   isPublic?: boolean;
   /** Reel: tem um vídeo vertical (os bytes acima são a capa). */
   reel?: boolean;
+  /** SHA-256 (hex) dos bytes da imagem: a mesma foto não entra duas vezes no álbum. */
+  contentHash?: string | null;
   createdAt: Date;
 }
 

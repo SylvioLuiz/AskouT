@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { eventRefId } from './album.ts';
 import type { AlbumPhotoMeta, AlbumPhotoTag, AlbumRecord, TagSpot } from './album.ts';
 import { DEFAULT_TIME_ZONE } from './availability-service.ts';
@@ -147,7 +148,7 @@ export class AlbumService {
     const memberIds = (await this.deps.albums.listMembers(album.id)).filter((id) => id === viewerId || !blocked.has(id));
     const profiles = await this.deps.users.findProfilesByIds(memberIds);
     const byId = new Map(profiles.map((p) => [p.userId, toPublicProfile(p)]));
-    const photos = (await this.deps.albums.listPhotos(album.id)).filter((p) => !blocked.has(p.authorId) && byId.has(p.authorId));
+    const photos = withoutRepeats((await this.deps.albums.listPhotos(album.id)).filter((p) => !blocked.has(p.authorId) && byId.has(p.authorId)));
     return {
       ...(await this.summary(album, viewerId, blocked)),
       photosCanBePublic: canBePublic(album),
@@ -319,12 +320,17 @@ export class AlbumService {
     const album = await this.memberAlbum(viewerId, albumId);
     const { albums, ids, clock } = this.deps;
     const decoded = decodeImageDataUrl(image, POST_IMAGE_MAX_BYTES, '100 KB');
+    const contentHash = createHash('sha256').update(decoded.bytes).digest('hex');
+    // A mesma imagem já está no álbum (enviada de novo, ou por outra pessoa): não grava outra cópia, devolve a que já existe.
+    const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
+    const same = (await albums.listPhotos(album.id)).find((p) => p.contentHash === contentHash && !p.reel && !blocked.has(p.authorId));
+    if (same) return this.onePhoto(viewerId, album, same.id);
     if ((await albums.countPhotos(album.id, viewerId)) >= ALBUM_PHOTOS_PER_USER) {
       throw validationError('Álbum cheio', { image: `Cada pessoa pode enviar até ${ALBUM_PHOTOS_PER_USER} fotos por álbum` });
     }
     // Privada é o padrão: o álbum é uma lembrança de quem foi. Pública só em evento de local, quando a pessoa escolhe.
     const shown = isPublic === true && canBePublic(album);
-    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), isPublic: shown, createdAt: clock.now() };
+    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, isPublic: shown, createdAt: clock.now() };
     await albums.addPhoto(photo);
     const me = (await this.deps.users.findProfilesByIds([viewerId]))[0];
     if (!me) throw notFound('Álbum não encontrado');
@@ -499,7 +505,7 @@ export class AlbumService {
   private async summary(album: AlbumRecord, viewerId: string, blocked: Set<string>): Promise<AlbumSummaryView> {
     const { albums } = this.deps;
     const members = await albums.listMembers(album.id);
-    const photos = (await albums.listPhotos(album.id)).filter((p) => !blocked.has(p.authorId));
+    const photos = withoutRepeats((await albums.listPhotos(album.id)).filter((p) => !blocked.has(p.authorId)));
     return {
       id: album.id,
       kind: album.kind,
@@ -512,4 +518,15 @@ export class AlbumService {
       eventId: album.kind === 'EVENT' ? album.refId.slice(album.refId.indexOf(':') + 1) : null,
     };
   }
+}
+
+/** A mesma imagem (mesmos bytes) só aparece uma vez: fica a mais antiga. Reels nunca se juntam. */
+export function withoutRepeats<T extends AlbumPhotoMeta>(photos: T[]): T[] {
+  const seen = new Set<string>();
+  return photos.filter((p) => {
+    if (!p.contentHash || p.reel) return true;
+    if (seen.has(p.contentHash)) return false;
+    seen.add(p.contentHash);
+    return true;
+  });
 }

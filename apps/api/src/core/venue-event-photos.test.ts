@@ -5,6 +5,9 @@ import { makeWorld } from './testing/world.ts';
 
 const HOUR = 3_600_000;
 const JPEG = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(10, 1)]).toString('base64')}`;
+/** Uma imagem diferente a cada chamada (a mesma imagem não entra duas vezes no álbum). */
+let jpegs = 0;
+const newJpeg = () => `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(String(++jpegs).padStart(10, '0'))]).toString('base64')}`;
 
 /** Bar do Zé com um evento que já começou; Bia e Caio foram, e o álbum abriu. */
 async function setup() {
@@ -24,9 +27,9 @@ async function setup() {
 
 test('fotos do local, aba "Dos eventos": só entra o que a pessoa deixou público (privado é o padrão)', async () => {
   const { w, ana, bia, caio, albumId } = await setup();
-  const privada = await w.core.albums.addPhoto(bia, albumId, JPEG);
+  const privada = await w.core.albums.addPhoto(bia, albumId, newJpeg());
   assert.equal(privada.isPublic, false, 'privada por padrão');
-  const publica = await w.core.albums.addPhoto(caio, albumId, JPEG, true);
+  const publica = await w.core.albums.addPhoto(caio, albumId, newJpeg(), true);
   assert.equal(publica.isPublic, true);
   // Uma publicação pública no feed do evento e uma privada.
   await w.feed.createPost({ id: 'p-pub', target: { type: 'PLACE_EVENT', id: 'e1' }, authorId: bia, kind: 'POST', body: null, status: 'PUBLISHED', asVenue: false, isPublic: true, createdAt: w.clock.now(), reviewedAt: null }, [{ id: 'img-pub', mime: 'image/jpeg', data: new Uint8Array([1]) }]);
@@ -58,7 +61,7 @@ test('álbum de encontro do NOW ou de evento de pessoa não fica público', asyn
   const album = (await w.albums.find(albumId))!;
   await w.albums.ensure({ ...album, id: 'a2', kind: 'FLASH', refId: 'convite-1' });
   await w.albums.addMembers('a2', [bia], w.clock.now());
-  const photo = await w.core.albums.addPhoto(bia, 'a2', JPEG, true);
+  const photo = await w.core.albums.addPhoto(bia, 'a2', newJpeg(), true);
   assert.equal(photo.isPublic, false, 'pedido de público ignorado fora de evento de local');
   await rejectsWith(w.core.albums.setPhotoPublic(bia, 'a2', photo.id, true), 'VALIDATION');
 });
