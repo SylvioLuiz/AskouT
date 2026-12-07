@@ -4254,4 +4254,6 @@ export const EN: Readonly<Record<string, string>> = {
   "Hora máxima para entrar (opcional)": "Latest entry time (optional)",
   "Tirar a hora de entrada": "Remove the entry time",
   "entrada até {time}": "entry until {time}",
+  "Convidar quem foi": "Invite people who went",
+  "Entre para marcar que você foi.": "Sign in to mark that you went.",
 };

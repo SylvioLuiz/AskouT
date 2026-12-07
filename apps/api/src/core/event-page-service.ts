@@ -730,7 +730,8 @@ export class EventPageService {
   /**
    * Depois do evento: "Eu fui" (true) ou "Não fui" (false). Não fui tira a presença (sai do perfil) e guarda o evento
    * na lista "Não fui", onde dá para voltar atrás. Eu fui volta a presença (no perfil), mesmo com o evento já acabado,
-   * para quem tinha confirmado e disse que não foi.
+   * para quem tinha confirmado e disse que não foi. Com o evento já acabado, Eu fui vale também para quem não tinha
+   * marcado Eu vou (foi convidado ou recebeu o evento depois): entra como quem foi, no perfil, e aceita o convite pendente.
    */
   async setAttended(viewerId: string, rawId: unknown, went: unknown): Promise<EventPageView> {
     if (typeof went !== 'boolean') throw validationError('Valor inválido', { went: 'Use true ou false' });
@@ -739,15 +740,29 @@ export class EventPageService {
     const now = this.deps.clock.now();
     if (went) {
       if (!(await this.deps.eventRoom.isGoing(ref, viewerId))) {
-        if (!(await this.deps.eventRoom.isMissed(ref, viewerId))) throw conflict('Confirme presença com Eu vou antes');
+        if (!(await this.deps.eventRoom.isMissed(ref, viewerId)) && !(await this.hasEnded(ref, now))) throw conflict('Confirme presença com Eu vou antes');
         await this.deps.eventRoom.addGoing(ref, viewerId, now, true);
       }
       await this.deps.eventRoom.setMissed(ref, viewerId, false, now);
+      if (ref.source === 'USER') {
+        const tag = (await this.deps.posts.tagsFor([ref.id])).find((t) => t.userId === viewerId);
+        if (tag && tag.status !== 'ACCEPTED') await this.deps.posts.respondTag(ref.id, viewerId, 'ACCEPTED');
+      }
     } else {
       await this.deps.eventRoom.removeGoing(ref, viewerId);
       await this.deps.eventRoom.setMissed(ref, viewerId, true, now);
     }
     return this.get(viewerId, ref.id);
+  }
+
+  /** O evento já acabou (adiado sem nova data não acaba). */
+  private async hasEnded(ref: EventRef, now: Date): Promise<boolean> {
+    const found = ref.source === 'PLACE' ? await this.deps.places.findEvent(ref.id) : await this.deps.posts.findById(ref.id);
+    if (!found) return false;
+    if ('event' in found) return found.event.endsAt.getTime() <= now.getTime();
+    const endsAt = found.post.eventEndsAt;
+    if (!endsAt || (found.post.eventPostponedAt && !found.post.eventPostponedFrom)) return false;
+    return endsAt.getTime() <= now.getTime();
   }
 
   /** Eventos que você disse que não foi (só você vê), mais recentes primeiro. */

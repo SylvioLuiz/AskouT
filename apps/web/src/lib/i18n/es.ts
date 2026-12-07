@@ -4255,4 +4255,6 @@ export const ES: Readonly<Record<string, string>> = {
   "Hora máxima para entrar (opcional)": "Hora máxima para entrar (opcional)",
   "Tirar a hora de entrada": "Quitar la hora de entrada",
   "entrada até {time}": "entrada hasta {time}",
+  "Convidar quem foi": "Invitar a quienes fueron",
+  "Entre para marcar que você foi.": "Inicia sesión para marcar que fuiste.",
 };

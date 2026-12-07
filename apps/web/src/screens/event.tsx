@@ -469,7 +469,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const showStoryButton = e ? canStory || !ended : false;
   const isPosted = posted ?? e?.postedByMe ?? false;
   // Quem criou o evento (ou é admin dele) chama mais amigos direto da lista de quem vai (o mesmo seletor da criação).
-  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER' && !ended;
+  // Vale também depois que o evento acabou: quem foi e não tinha marcado recebe o convite e marca Eu fui.
+  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER';
   const adminIds = new Set((e?.admins ?? []).map((a) => a.userId));
 
   return (
@@ -651,7 +652,16 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
           <section className="evgoing" aria-label={t('Presença')}>
             {e.isOwner ? (
-              ended ? null : (
+              ended ? (
+                // Acabou: o dono ainda chama quem foi e não estava na lista (a pessoa recebe "Você foi?" e marca Eu fui).
+                canInviteFriends ? (
+                  <div className="evgo">
+                    <Button full variant="secondary" onClick={() => setInvitingFriends(true)}>
+                      <UsersIcon /> {t('Convidar quem foi')}
+                    </Button>
+                  </div>
+                ) : null
+              ) : (
                 // Quem criou chama mais gente: o evento chega na conversa e a pessoa vira convidada (e vota na data, se houver votação).
                 <div className="evgo">
                   <Button full onClick={() => (canInviteFriends ? setInvitingFriends(true) : setInviting(true))}>
@@ -680,7 +690,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
               </div>
             ) : ended ? (
               <>
-              <AttendedBlock event={e} ask={search.get('foi') === '1'} onChange={setFresh} onPhotos={() => photoInput.current?.click()} />
+              <AttendedBlock event={e} ask={search.get('foi') === '1'} onChange={setFresh} onPhotos={() => photoInput.current?.click()} {...(visitor ? { onNeedLogin: () => askLogin(t('Entre para marcar que você foi.')) } : {})} />
               <input
                 ref={photoInput}
                 type="file"
@@ -846,7 +856,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
             <p className="evwho__empty">{e.isOwner ? t('Ninguém confirmou ainda.') : t('Ninguém confirmou ainda. Seja o primeiro.')}</p>
           ) : null}
           {inviteNote ? <Notice tone="ok">{inviteNote}</Notice> : null}
-          {!visitor && e.source === 'USER' && !ended ? (
+          {!visitor && e.source === 'USER' ? (
             <PendingInvites
               invites={pendingInvites.data}
               eventId={e.id}
@@ -1148,13 +1158,19 @@ export function EventScreen({ eventId }: { eventId: string }) {
  * lamenta e pergunta se tira o evento do perfil (vai para a lista "Não fui", onde dá para voltar para "Eu fui").
  * `ask`: veio do aviso do dia seguinte, a pergunta aparece aberta.
  */
-function AttendedBlock({ event, ask, onChange, onPhotos }: { event: EventPage; ask: boolean; onChange: (next: EventPage) => void; onPhotos: () => void }) {
-  const [step, setStep] = useState<'ask' | 'went' | 'sorry' | 'idle'>(ask && event.going ? 'ask' : 'idle');
+function AttendedBlock({ event, ask, onChange, onPhotos, onNeedLogin }: { event: EventPage; ask: boolean; onChange: (next: EventPage) => void; onPhotos: () => void; onNeedLogin?: () => void }) {
+  // Quem não tinha marcado Eu vou (convidado depois, ou recebeu o evento) também pode dizer que foi.
+  const canSayWent = !event.isOwner && !event.going;
+  const [step, setStep] = useState<'ask' | 'went' | 'sorry' | 'idle'>(ask && !event.isOwner && !onNeedLogin && (event.going || !event.missed) ? 'ask' : 'idle');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const others = Math.max(0, event.confirmedCount - 1);
 
   async function answer(went: boolean) {
+    if (onNeedLogin) {
+      onNeedLogin();
+      return;
+    }
     setBusy(true);
     setProblem(undefined);
     try {
@@ -1173,8 +1189,8 @@ function AttendedBlock({ event, ask, onChange, onPhotos }: { event: EventPage; a
       <div className="evattend">
         <p className="evattend__q">{t('Você foi?')}</p>
         <div className="evgo">
-          <Button full onClick={() => setStep('went')}>{t('Fui')}</Button>
-          <Button full variant="secondary" onClick={() => setStep('sorry')}>{t('Não fui')}</Button>
+          <Button full loading={busy} onClick={() => (event.going ? setStep('went') : void answer(true))}>{t('Fui')}</Button>
+          <Button full variant="secondary" disabled={busy} onClick={() => (event.going ? setStep('sorry') : setStep('idle'))}>{t('Não fui')}</Button>
         </div>
         {error}
       </div>
@@ -1220,6 +1236,11 @@ function AttendedBlock({ event, ask, onChange, onPhotos }: { event: EventPage; a
           </>
         ) : null}
       </p>
+      {canSayWent && !event.missed ? (
+        <div className="evgo">
+          <Button full loading={busy} onClick={() => void answer(true)}>{t('Eu fui')}</Button>
+        </div>
+      ) : null}
       {error}
     </>
   );

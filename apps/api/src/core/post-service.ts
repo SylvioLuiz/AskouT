@@ -637,7 +637,9 @@ export class PostService {
     if (!(await canManageEvent(this.deps, actorId, post))) throw forbidden('Só quem organiza o evento convida por aqui');
     if (!post.eventTitle) throw validationError('Esse post não é um evento', { inviteUserIds: 'Só dá para convidar para um evento' });
     const ids = await this.validTags(actorId, userIds, 'inviteUserIds');
-    return { invited: await this.inviteFriends(actorId, post.id, post.eventTitle, ids) };
+    // Depois que o evento acabou também dá para chamar quem foi: o convite vira "Você foi?" e a pessoa marca Eu fui.
+    const ended = post.eventEndsAt !== null && post.eventEndsAt.getTime() <= this.deps.clock.now().getTime() && !(post.eventPostponedAt && !post.eventPostponedFrom);
+    return { invited: await this.inviteFriends(actorId, post.id, post.eventTitle, ids, ended) };
   }
 
   /**
@@ -704,7 +706,7 @@ export class PostService {
   }
 
   /** Convida (sem duplicar) e, só para quem é novo, cria a marcação e avisa. Quem tinha recusado volta a ter o convite pendente. */
-  private async inviteFriends(actorId: string, postId: string, eventTitle: string, ids: string[]): Promise<string[]> {
+  private async inviteFriends(actorId: string, postId: string, eventTitle: string, ids: string[], ended = false): Promise<string[]> {
     if (ids.length === 0) return [];
     const now = this.deps.clock.now();
     const added = await this.deps.posts.addInvites(postId, ids, actorId, now);
@@ -713,12 +715,17 @@ export class PostService {
     for (const userId of declined) await this.deps.posts.respondTag(postId, userId, 'PENDING');
     if (added.length > 0) await this.deps.posts.createTags(postId, added, now);
     const invited = [...added, ...declined];
-    if (invited.length > 0) await this.notifyTagged(actorId, postId, eventTitle, invited);
+    if (invited.length > 0) await this.notifyTagged(actorId, postId, eventTitle, invited, new Set(), ended);
     return invited;
   }
 
-  private async notifyTagged(actorId: string, postId: string, eventTitle: string | null, userIds: string[], auto: Set<string> = new Set()): Promise<void> {
+  private async notifyTagged(actorId: string, postId: string, eventTitle: string | null, userIds: string[], auto: Set<string> = new Set(), ended = false): Promise<void> {
     const who = (await this.deps.users.findProfileById(actorId))?.username ?? 'Alguém';
+    if (ended && eventTitle !== null) {
+      // Evento que já acabou: abre a página perguntando "Você foi?".
+      for (const userId of userIds) await this.deps.notifier.notify({ userId, type: 'POST_TAG', title: `${who} marcou você no evento ${eventTitle}`, body: 'Você foi? Marque Eu fui para o evento ir para o seu perfil', url: `/eventos/${postId}?foi=1`, dedupeKey: `post-tag:${postId}`, actorId });
+      return;
+    }
     for (const userId of userIds) {
       const accepted = auto.has(userId);
       const body = accepted

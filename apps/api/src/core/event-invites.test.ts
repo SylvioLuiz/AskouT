@@ -196,3 +196,30 @@ test('cancelar convite de evento privado tira a marcação e o aviso do sino', a
   assert.equal((await w.core.posts.pendingTags(bia)).items.length, 0);
   await rejectsWith(w.core.eventPages.get(bia, post.id), 'NOT_FOUND');
 });
+
+test('depois que o evento acabou: a dona convida quem foi, a pessoa recebe "Você foi?" e marca Eu fui sem ter marcado Eu vou', async () => {
+  const { w, ana, bia, caio, make } = await setup();
+  const post = await make(true);
+  w.clock.tick(30 * H);
+  assert.deepEqual((await w.core.posts.inviteToEvent(ana, post.id, [bia])).invited, [bia]);
+  const note = w.notifications.rows.find((n) => n.userId === bia && n.dedupeKey === `post-tag:${post.id}`);
+  assert.equal(note?.url, `/eventos/${post.id}?foi=1`);
+  assert.match(note?.body ?? '', /Você foi\?/);
+  const page = await w.core.eventPages.setAttended(bia, post.id, true);
+  assert.equal(page.going, true);
+  assert.equal(page.myTag, 'ACCEPTED', 'o convite pendente vira aceito');
+  assert.equal((await w.core.eventPages.invites(ana, post.id)).invites.find((i) => i.user.userId === bia)?.status, 'ACCEPTED');
+  assert.deepEqual((await w.core.posts.listByUsername(bia, 'bia', { kind: 'event' })).items.map((p) => p.id), [post.id], 'vai para o perfil');
+  // Quem não foi convidado não abre o evento privado.
+  await rejectsWith(w.core.eventPages.setAttended(caio, post.id, true), 'NOT_FOUND');
+});
+
+test('evento público já acabado: quem recebeu o evento marca Eu fui direto', async () => {
+  const { w, duda, make } = await setup();
+  const post = await make(false);
+  // Antes de acabar, Eu fui sem Eu vou não vale.
+  await rejectsWith(w.core.eventPages.setAttended(duda, post.id, true), 'CONFLICT');
+  w.clock.tick(30 * H);
+  const page = await w.core.eventPages.setAttended(duda, post.id, true);
+  assert.equal(page.going, true);
+});
