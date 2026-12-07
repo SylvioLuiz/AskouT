@@ -29,7 +29,7 @@ export class AlbumsController {
   @Post(':id/photos')
   add(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.hd, b.visibility, b.groupId);
+    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.hd, b.visibility, b.groupId, b.look);
   }
 
   /** `{visibility, groupId?}`: quem postou troca quem vê a foto. */

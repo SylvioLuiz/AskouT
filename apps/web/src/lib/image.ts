@@ -150,10 +150,46 @@ function encodeWithin(canvas: HTMLCanvasElement, maxBytes: number): string | und
 }
 
 /**
+ * Impressão visual (dHash 16×16): para cada linha, se cada ponto é mais claro que o vizinho da direita. Muda pouco
+ * com resolução e compressão, então reconhece a mesma foto em outra qualidade. `gray` tem 17×16 tons, linha a linha.
+ */
+export function differenceHash(gray: ArrayLike<number>): string {
+  let hex = '';
+  for (let row = 0; row < 16; row += 1) {
+    for (let col = 0; col < 16; col += 4) {
+      let nibble = 0;
+      for (let k = 0; k < 4; k += 1) {
+        const i = row * 17 + col + k;
+        nibble = (nibble << 1) | ((gray[i] as number) > (gray[i + 1] as number) ? 1 : 0);
+      }
+      hex += nibble.toString(16);
+    }
+  }
+  return hex;
+}
+
+function photoHash(source: CanvasImageSource): string {
+  const tiny = drawn(source, 17, 16);
+  const ctx = tiny.getContext('2d');
+  if (!ctx) throw new Error(t('Seu navegador não conseguiu preparar a imagem'));
+  const rgba = ctx.getImageData(0, 0, 17, 16).data;
+  const gray: number[] = [];
+  for (let i = 0; i < rgba.length; i += 4) gray.push(0.299 * (rgba[i] as number) + 0.587 * (rgba[i + 1] as number) + 0.114 * (rgba[i + 2] as number));
+  return differenceHash(gray);
+}
+
+/** Impressão visual e tamanho da maior versão enviada: o servidor reconhece a mesma foto e fica com a de mais qualidade. */
+export interface AlbumPhotoLook {
+  phash: string;
+  width: number;
+  height: number;
+}
+
+/**
  * Foto do álbum: a versão leve (720 px, até 95 KB) para o mosaico e, se a original é grande, a versão em HD para a
  * tela cheia e para baixar. Se a HD não couber nem reduzida, vai só a leve.
  */
-export async function resizeAlbumPhoto(file: File): Promise<{ image: string; hd?: string }> {
+export async function resizeAlbumPhoto(file: File): Promise<{ image: string; hd?: string; look?: AlbumPhotoLook }> {
   if (!looksLikeImage(file)) throw new Error(t('Escolha um arquivo de imagem'));
   const bitmap = await decodeImage(file);
   try {
@@ -168,13 +204,20 @@ export async function resizeAlbumPhoto(file: File): Promise<{ image: string; hd?
       }
     }
     if (!image) throw new Error(t('A imagem ficou grande demais mesmo reduzida. Escolha outra.'));
-    if (Math.max(bitmap.width, bitmap.height) < ALBUM_HD_MIN_SIDE) return { image };
+    let phash: string | undefined;
+    try {
+      phash = photoHash(small);
+    } catch {
+      // Sem impressão visual, só a cópia idêntica é reconhecida.
+    }
+    const lookOf = (size: { width: number; height: number }) => (phash ? { look: { phash, width: size.width, height: size.height } } : {});
+    if (Math.max(bitmap.width, bitmap.height) < ALBUM_HD_MIN_SIDE) return { image, ...lookOf(light) };
     for (const side of [ALBUM_HD_SIDE, 1600]) {
       const size = fitWithin(bitmap.width, bitmap.height, side);
       const hd = encodeWithin(drawn(bitmap.source, size.width, size.height), ALBUM_HD_MAX_BYTES);
-      if (hd) return { image, hd };
+      if (hd) return { image, hd, ...lookOf(size) };
     }
-    return { image };
+    return { image, ...lookOf(light) };
   } finally {
     bitmap.close();
   }

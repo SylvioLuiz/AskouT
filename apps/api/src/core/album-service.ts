@@ -482,24 +482,31 @@ export class AlbumService {
    * Foto do álbum: a versão leve (reduzida pelo app, até 100 KB, como no post) vai no mosaico; a versão em HD
    * (opcional, até 800 KB) só é baixada quando a foto abre em tela cheia ou é baixada.
    */
-  async addPhoto(viewerId: string, albumId: string, image: unknown, isPublic: unknown = false, hdImage?: unknown, visibility?: unknown, groupId?: unknown): Promise<AlbumPhotoView> {
+  async addPhoto(viewerId: string, albumId: string, image: unknown, isPublic: unknown = false, hdImage?: unknown, visibility?: unknown, groupId?: unknown, look?: unknown): Promise<AlbumPhotoView> {
     const album = await this.memberAlbum(viewerId, albumId);
     const { albums, ids, clock } = this.deps;
     const decoded = decodeImageDataUrl(image, POST_IMAGE_MAX_BYTES, '100 KB');
     const hd = hdImage === undefined || hdImage === null ? undefined : decodeImageDataUrl(hdImage, ALBUM_HD_MAX_BYTES, '800 KB');
     const contentHash = createHash('sha256').update(decoded.bytes).digest('hex');
-    // A mesma imagem já está no álbum (enviada de novo, ou por outra pessoa): não grava outra cópia, devolve a que já existe.
+    const seen = parseLook(look);
     const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
+    // A mesma foto já está no álbum (os mesmos bytes, ou a mesma imagem em outra resolução/compressão): não grava outra
+    // cópia. Se a nova tem mais qualidade, troca a imagem da que já existe; curtidas, marcações, autor e quem vê ficam.
     // Só compara com as que você vê: uma foto que deixaram de fora para você não aparece nem se revela assim.
-    const same = (await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked)).find((p) => p.contentHash === contentHash && !p.reel);
-    if (same) return this.onePhoto(viewerId, album, same.id);
+    const same = (await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked)).find((p) => !p.reel && (p.contentHash === contentHash || samePicture(p, seen)));
+    if (same) {
+      if (seen && betterThan(seen, hd !== undefined, same)) {
+        await albums.replacePhotoImage(album.id, same.id, { mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, perceptualHash: seen.phash, width: seen.width, height: seen.height, hdMime: hd?.mime ?? null, hdData: hd ? new Uint8Array(hd.bytes) : null });
+      }
+      return this.onePhoto(viewerId, album, same.id);
+    }
     if ((await albums.countPhotos(album.id, viewerId)) >= ALBUM_PHOTOS_PER_USER) {
       throw validationError('Álbum cheio', { image: `Cada pessoa pode enviar até ${ALBUM_PHOTOS_PER_USER} fotos por álbum` });
     }
     // Quem postou escolhe quem vê. Pública em evento de local aparece também nas fotos do local.
     const chosen = await this.parseVisibility(viewerId, album, visibility, groupId, isPublic);
     const shown = chosen.visibility === 'PUBLIC' && canBePublic(album);
-    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, ...(hd ? { hdMime: hd.mime, hdData: new Uint8Array(hd.bytes) } : {}), isPublic: shown, visibility: chosen.visibility, visibleGroupId: chosen.groupId, createdAt: clock.now() };
+    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, ...(seen ? { perceptualHash: seen.phash, width: seen.width, height: seen.height } : {}), ...(hd ? { hdMime: hd.mime, hdData: new Uint8Array(hd.bytes) } : {}), isPublic: shown, visibility: chosen.visibility, visibleGroupId: chosen.groupId, createdAt: clock.now() };
     await albums.addPhoto(photo);
     const me = (await this.deps.users.findProfilesByIds([viewerId]))[0];
     if (!me) throw notFound('Álbum não encontrado');
@@ -718,4 +725,48 @@ export function withoutRepeats<T extends AlbumPhotoMeta>(photos: T[]): T[] {
     seen.add(p.contentHash);
     return true;
   });
+}
+
+/** Impressão visual e tamanho que o app manda com a foto (`look`). */
+interface PhotoLook {
+  phash: string;
+  width: number;
+  height: number;
+}
+
+/** Até tantos bits diferentes (de 256) ainda é a mesma foto (outra resolução ou compressão); fotos em sequência passam disso. */
+export const SAME_PICTURE_MAX_BITS = 12;
+const MAX_SIDE = 20_000;
+
+function parseLook(value: unknown): PhotoLook | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { phash, width, height } = value as Record<string, unknown>;
+  const side = (n: unknown) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= MAX_SIDE;
+  if (typeof phash !== 'string' || !/^[0-9a-f]{64}$/.test(phash) || !side(width) || !side(height)) return undefined;
+  return { phash, width: width as number, height: height as number };
+}
+
+function bitsApart(a: string, b: string): number {
+  let bits = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    let x = parseInt(a[i] as string, 16) ^ parseInt(b[i] as string, 16);
+    while (x) {
+      bits += x & 1;
+      x >>= 1;
+    }
+  }
+  return bits;
+}
+
+/** A mesma imagem em outra resolução: impressões visuais quase iguais e a mesma proporção (recorte não conta). */
+export function samePicture(photo: AlbumPhotoMeta, look: PhotoLook | undefined): boolean {
+  if (!look || !photo.perceptualHash || photo.perceptualHash.length !== look.phash.length) return false;
+  if (photo.width && photo.height && Math.abs(photo.width / photo.height - look.width / look.height) > 0.02 * (look.width / look.height)) return false;
+  return bitsApart(photo.perceptualHash, look.phash) <= SAME_PICTURE_MAX_BITS;
+}
+
+/** A nova cópia tem mais qualidade: bem mais pixels, ou vem em HD e a que existe não tem. */
+function betterThan(look: PhotoLook, newHasHd: boolean, photo: AlbumPhotoMeta): boolean {
+  if (photo.width && photo.height) return look.width * look.height > photo.width * photo.height * 1.1;
+  return newHasHd && photo.hd !== true;
 }

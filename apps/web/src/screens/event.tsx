@@ -315,8 +315,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
     showToast(t('Enviando fotos…'), 1500);
     try {
       for (const file of files) {
-        const { image, hd } = await resizeAlbumPhoto(file);
-        await api.addAlbumPhoto(album.id, image, choice, hd);
+        const { image, hd, look } = await resizeAlbumPhoto(file);
+        await api.addAlbumPhoto(album.id, image, choice, hd, look);
       }
       setAlbumKey((k) => k + 1);
       showSuccessToast(files.length === 1 ? t('Foto adicionada ao álbum') : t('{n} fotos adicionadas ao álbum', { n: files.length }));

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumLimit, AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
+import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -4254,7 +4254,7 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .filter((p) => p.albumId === albumId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, visibility: p.visibility ?? 'FRIENDS', visibleGroupId: p.visibleGroupId ?? null, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, hd: !!p.hdData, createdAt: p.createdAt }));
+      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, visibility: p.visibility ?? 'FRIENDS', visibleGroupId: p.visibleGroupId ?? null, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, perceptualHash: p.perceptualHash ?? null, width: p.width ?? null, height: p.height ?? null, hd: !!p.hdData, createdAt: p.createdAt }));
   }
 
   async setPhotoVisibility(albumId: string, photoId: string, authorId: string, visibility: AlbumPhotoVisibility, visibleGroupId: string | null, isPublic: boolean): Promise<boolean> {
@@ -4263,6 +4263,13 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     p.visibility = visibility;
     p.visibleGroupId = visibleGroupId;
     p.isPublic = isPublic;
+    return true;
+  }
+
+  async replacePhotoImage(albumId: string, photoId: string, image: AlbumPhotoImage): Promise<boolean> {
+    const p = this.photos.get(photoId);
+    if (!p || p.albumId !== albumId) return false;
+    this.photos.set(photoId, { ...p, ...image });
     return true;
   }
 

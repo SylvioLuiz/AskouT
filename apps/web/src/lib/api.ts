@@ -1044,7 +1044,7 @@ export function createApi(deps: ApiDeps) {
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
     /** Foto nova no álbum com quem vê (com GROUP, o grupo do evento). */
-    addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }, hd?: string) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}), ...(hd ? { hd } : {}) } }),
+    addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }, hd?: string, look?: { phash: string; width: number; height: number }) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}), ...(hd ? { hd } : {}), ...(look ? { look } : {}) } }),
     setAlbumPhotoVisibility: (albumId: string, photoId: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/visibility`, { body: { visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}) } }),
     setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),

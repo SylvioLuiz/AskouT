@@ -701,8 +701,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
     setError(undefined);
     try {
       for (const file of files) {
-        const { image, hd } = await resizeAlbumPhoto(file);
-        await api.addAlbumPhoto(albumId, image, choice, hd);
+        const { image, hd, look } = await resizeAlbumPhoto(file);
+        await api.addAlbumPhoto(albumId, image, choice, hd, look);
       }
       album.reload();
     } catch (failure) {

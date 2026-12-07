@@ -420,3 +420,26 @@ test('limite do evento: quem organiza aperta quem vê; a escolha de cada foto fi
   await w.core.albums.setEventLimit(ana!, ev.id, 'ANY');
   assert.deepEqual(await ids(dani!), [pub.id]);
 });
+
+test('a mesma foto em mais qualidade troca a que já está, mantendo curtidas e marcações; em menos qualidade, fica a que já está', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  const phash = 'a5'.repeat(32);
+  const nearly = `a4${'a5'.repeat(31)}`; // 1 bit diferente
+  const first = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash, width: 720, height: 960 });
+  await w.core.albums.likePhoto(caio, albumId, first.id, true);
+  const hdBytes = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(2000, 3)]).toString('base64')}`;
+  const better = await w.core.albums.addPhoto(caio, albumId, newJpeg(), false, hdBytes, 'PUBLIC', undefined, { phash: nearly, width: 1536, height: 2048 });
+  assert.equal(better.id, first.id, 'não cria outra');
+  const view = await w.core.albums.get(bia, albumId);
+  assert.equal(view.photos.length, 1);
+  assert.equal(view.photos[0]?.hd, true, 'ficou a versão em HD');
+  assert.equal(view.photos[0]?.likeCount, 1, 'curtidas ficam');
+  assert.equal(view.photos[0]?.author.userId, bia, 'autor fica');
+  const worse = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash, width: 360, height: 480 });
+  assert.equal(worse.id, first.id);
+  assert.equal((await w.core.albums.photoMedia(bia, albumId, first.id, true)).mime, 'image/webp', 'a menor não troca a HD');
+  // Outra foto (impressão bem diferente, ou outra proporção) entra normalmente.
+  await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash: '5a'.repeat(32), width: 720, height: 960 });
+  await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash, width: 960, height: 720 });
+  assert.equal((await w.core.albums.get(bia, albumId)).photos.length, 3);
+});

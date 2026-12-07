@@ -55,6 +55,11 @@ export interface AlbumPhotoRecord {
   /** SHA-256 (hex) dos bytes da imagem: a mesma foto não entra duas vezes no álbum. */
   contentHash?: string | null;
   /** Versão em HD (maior lado até 2048 px), quando o app mandou. Os bytes acima são a versão leve, para o mosaico. */
+  /** Impressão visual (dHash 16×16, 64 dígitos hex) que o app calcula: acha a mesma foto em outra resolução ou compressão. */
+  perceptualHash?: string | null;
+  /** Tamanho da maior versão guardada (a HD, se houver): decide qual cópia tem mais qualidade. */
+  width?: number | null;
+  height?: number | null;
   hdMime?: string | null;
   hdData?: Uint8Array | null;
   createdAt: Date;
@@ -111,6 +116,18 @@ export interface VenueReelRecord {
 /** Foto pública de um álbum de evento, com o evento (`refId`) a que o álbum pertence. */
 export interface PublicAlbumPhoto extends AlbumPhotoMeta {
   refId: string;
+}
+
+/** A imagem de uma foto, para trocar por uma versão melhor (curtidas, marcações e quem vê ficam). */
+export interface AlbumPhotoImage {
+  mime: string;
+  data: Uint8Array;
+  contentHash: string;
+  perceptualHash: string | null;
+  width: number | null;
+  height: number | null;
+  hdMime: string | null;
+  hdData: Uint8Array | null;
 }
 
 export function eventRefId(ref: EventRef): string {
