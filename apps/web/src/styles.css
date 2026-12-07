@@ -6161,9 +6161,11 @@ button.reactlist__row { cursor: pointer; }
 
 /* Barra de envio: câmera à esquerda, microfone e galeria à direita, "Enviar" ao digitar. */
 .composer__pill { display: flex; flex: 1; min-width: 0; align-items: flex-end; gap: 4px; padding: 4px; border: 1px solid var(--line-strong); border-radius: 26px; background: var(--surface); }
-.composer__pill:focus-within { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
-.composer__input--pill { min-height: 40px; padding: 9px 6px; border: 0; border-radius: 0; background: transparent; }
-.composer__input--pill:focus-visible { border: 0; box-shadow: none; }
+.composer__pill:focus-within { border-color: var(--brand); }
+/* Android (WebView): sem o anel de foco, o realce de toque e a borda nativa do campo, que apareciam por dentro da pílula. */
+.composer__input--pill { min-height: 40px; padding: 9px 6px; border: 0; border-radius: 0; background: transparent; outline: none; box-shadow: none; -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent; }
+.composer__input--pill:focus, .composer__input--pill:focus-visible { border: 0; outline: none; box-shadow: none; }
+.composer__pill, .composer__pill button { -webkit-tap-highlight-color: transparent; }
 .composer__camera { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--brand); color: var(--brand-ink); cursor: pointer; }
 .composer__camera svg { width: 22px; height: 22px; }
 .composer__tools { display: flex; flex: none; }
