@@ -22,4 +22,11 @@ describe('tastePicks', () => {
     setThemes([def('NIGHT', 30)]);
     assert.deepEqual(tastePicks(THEMES, new Set()).map((p) => p.key), ['NIGHT']);
   });
+
+  it('sem juntar (Personalizar o seu gosto): balada e casa de show ficam em checks separados', () => {
+    setThemes([def('BAR', 40), def('NIGHT', 6), def('SHOW', 5), def('FOOD', 20)]);
+    assert.deepEqual(tastePicks(THEMES, new Set(), false).map((p) => p.key), ['BAR', 'FOOD']);
+    setThemes([def('BAR', 40), def('NIGHT', 16), def('SHOW', 15)]);
+    assert.deepEqual(tastePicks(THEMES, new Set(), false).map((p) => p.key), ['BAR', 'NIGHT', 'SHOW']);
+  });
 });

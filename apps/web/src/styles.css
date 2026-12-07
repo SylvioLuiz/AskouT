@@ -8763,3 +8763,13 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .recap__actions { display: flex; gap: 8px; }
 .recap__actions .btn { flex: 1; white-space: nowrap; padding: 0 10px; }
 .recap__actions .btn svg { width: 18px; height: 18px; }
+
+/* Lista com check (Personalizar o seu gosto) */
+.checklist { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 8px; }
+.checklist__row { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); cursor: pointer; }
+.checklist__row:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+.checklist__row input { width: 22px; height: 22px; flex: none; accent-color: var(--brand); }
+.checklist__text { display: grid; gap: 2px; min-width: 0; }
+.checklist__text small { color: var(--muted); font-size: 0.8125rem; }
+.checklist__actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+.editlink { margin-top: 8px; border: 1px solid var(--line); border-radius: 14px; }

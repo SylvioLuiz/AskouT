@@ -128,12 +128,12 @@ const PICK_GROUPS: readonly { ids: readonly ThemeId[]; icon: string; label: stri
  * As opções da escolha de tipos, na ordem do catálogo: junta os grupos e esconde os tipos com menos de
  * `MIN_TASTE_VENUES` locais cadastrados (o que a pessoa já marcou fica; se nada sobrasse, mostra todos).
  */
-export function tastePicks(themes: readonly Theme[], chosen: ReadonlySet<ThemeId>): TastePick[] {
+export function tastePicks(themes: readonly Theme[], chosen: ReadonlySet<ThemeId>, merge = true): TastePick[] {
   const picks: { pick: TastePick; count: number | undefined }[] = [];
   const grouped = new Set<ThemeId>();
   for (const theme of themes) {
     if (grouped.has(theme.id)) continue;
-    const group = PICK_GROUPS.find((g) => g.ids.includes(theme.id) && g.ids.every((id) => themes.some((x) => x.id === id)));
+    const group = merge ? PICK_GROUPS.find((g) => g.ids.includes(theme.id) && g.ids.every((id) => themes.some((x) => x.id === id))) : undefined;
     const members = group ? themes.filter((x) => group.ids.includes(x.id)) : [theme];
     for (const m of members) grouped.add(m.id);
     const counts = members.map((m) => m.venueCount);

@@ -77,6 +77,7 @@ const NotificationSettingsScreen = lazyWithReload(() => import('./screens/me.tsx
 const NowSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NowSettingsScreen })));
 const MyReportsScreen = lazyWithReload(() => import('./screens/my-reports.tsx').then((m) => ({ default: m.MyReportsScreen })));
 const TaggedPostsScreen = lazyWithReload(() => import('./screens/tagged-posts.tsx').then((m) => ({ default: m.TaggedPostsScreen })));
+const EditTastesScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.EditTastesScreen })));
 const TastesSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.TastesSettingsScreen })));
 const PrivacyScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.PrivacyScreen })));
 const SettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.SettingsScreen })));
@@ -190,6 +191,7 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/posts/:id', render: (p) => <PostScreen key={p['id']} postId={p['id'] ?? ''} /> },
   { path: '/perfil', render: () => <OwnProfile /> },
   { path: '/perfil/editar', render: () => <EditProfileScreen /> },
+  { path: '/perfil/editar/gostos', render: () => <EditTastesScreen /> },
   { path: '/configuracao', render: () => <SettingsScreen /> },
   { path: '/configuracao/senha', render: () => <ChangePasswordScreen /> },
   { path: '/configuracao/contas-vinculadas', render: () => <LinkedAccountsScreen /> },
