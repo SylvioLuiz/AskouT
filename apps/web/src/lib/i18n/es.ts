@@ -4196,4 +4196,5 @@ export const ES: Readonly<Record<string, string>> = {
   "Recolher o mapa": "Contraer el mapa",
   "Expandir o mapa": "Ampliar el mapa",
   "Quando um amigo ligar o NOW, ele aparece aqui no mapa.": "Cuando un amigo active NOW, aparece aquí en el mapa.",
+  "Centralizar o mapa": "Centrar el mapa",
 };

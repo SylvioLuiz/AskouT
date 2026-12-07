@@ -22,6 +22,8 @@ interface Props {
   selected: string | undefined;
   onSelect: (id: string | undefined) => void;
   onFail: () => void;
+  /** Muda a cada toque em "Centralizar": o mapa volta a mostrar você e os amigos, como abriu. */
+  recenter?: number;
 }
 
 function pinElement(pin: NowPin): HTMLDivElement {
@@ -50,7 +52,7 @@ function pinElement(pin: NowPin): HTMLDivElement {
   return el;
 }
 
-export default function NowMap({ me, pins, selected, onSelect, onFail }: Props) {
+export default function NowMap({ me, pins, selected, onSelect, onFail, recenter = 0 }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef<{ map: MapEngine; me?: EngineMarker; pins: Map<string, EngineMarker>; fitKey: string } | undefined>(undefined);
   const selectRef = useRef(onSelect);
@@ -128,15 +130,15 @@ export default function NowMap({ me, pins, selected, onSelect, onFail }: Props) 
       }
     }
 
-    const fitKey = `${me ? 'm' : ''}|${[...wanted].sort().join(',')}`;
-    if (fitKey !== state.fitKey && fitKey !== '|') {
+    const fitKey = `${me ? 'm' : ''}|${[...wanted].sort().join(',')}|${recenter}`;
+    if (fitKey !== state.fitKey && fitKey !== `||${recenter}`) {
       state.fitKey = fitKey;
       const points: LatLng[] = [...(me ? [me] : []), ...pins];
       const first = points[0] as LatLng;
-      if (points.length === 1) map.moveTo(first, { zoom: 13 });
-      else map.fit(points, { top: 70, right: 50, bottom: 200, left: 50 }, 15);
+      if (points.length === 1) map.moveTo(first, { zoom: 13, animate: recenter > 0 });
+      else map.fit(points, { top: 50, right: 64, bottom: 40, left: 40 }, 15);
     }
-  }, [ready, me, pins]);
+  }, [ready, me, pins, recenter]);
 
   useEffect(() => {
     const state = live.current;

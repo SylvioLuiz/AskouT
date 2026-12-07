@@ -942,6 +942,7 @@ function NowPageMap({
   onFeedback: (f: Feedback) => void;
 }) {
   const [mapFailed, setMapFailed] = useState(false);
+  const [recenter, setRecenter] = useState(0);
   const pins: NowPin[] = [];
   for (const f of friends) {
     const exact = exactById.get(f.profile.userId);
@@ -962,11 +963,16 @@ function NowPageMap({
       </h2>
       <div className={`nowinline__box${open ? ' nowinline__box--open' : ''}`}>
         <Suspense fallback={<div className="matchmap matchmap--loading"><RingLoader size={56} label={t('Carregando o mapa')} /></div>}>
-          <NowMap me={me} pins={pins} selected={selected} onSelect={onSelect} onFail={() => setMapFailed(true)} />
+          <NowMap me={me} pins={pins} selected={selected} onSelect={onSelect} onFail={() => setMapFailed(true)} recenter={recenter} />
         </Suspense>
-        <button type="button" className="nowinline__toggle" aria-expanded={open} aria-label={open ? t('Recolher o mapa') : t('Expandir o mapa')} onClick={() => onExpanded(!open)}>
-          {open ? <CollapseIcon /> : <ExpandIcon />}
-        </button>
+        <div className="nowinline__tools">
+          <button type="button" className="nowinline__toggle" aria-expanded={open} aria-label={open ? t('Recolher o mapa') : t('Expandir o mapa')} onClick={() => onExpanded(!open)}>
+            {open ? <CollapseIcon /> : <ExpandIcon />}
+          </button>
+          <button type="button" className="nowinline__toggle nowinline__center" aria-label={t('Centralizar o mapa')} onClick={() => setRecenter((n) => n + 1)}>
+            <CenterIcon />
+          </button>
+        </div>
       </div>
       {chosen ? <MapFriendCard key={chosen.profile.userId} friend={chosen} exact={exactById.has(chosen.profile.userId)} distance={distanceOf(chosen)} onChanged={onChanged} onFeedback={onFeedback} onClose={() => onSelect(undefined)} /> : null}
       {pins.length > 0 ? (
@@ -993,6 +999,16 @@ function ExpandIcon() {
   return (
     <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+    </svg>
+  );
+}
+
+/** Centralizar: mira (volta o mapa para você e os amigos). */
+function CenterIcon() {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
     </svg>
   );
 }
