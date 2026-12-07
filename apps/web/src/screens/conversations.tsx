@@ -973,25 +973,48 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     const vv = window.visualViewport;
     if (!root || !vv) return;
     let frame = 0;
+    let wasOpen = false;
+    let fullHeight = vv.height;
+    let wantEnd = false;
+    const timers: number[] = [];
+    // Estava no fim da conversa quando tocou no campo: ao abrir o teclado, continua no fim (o teclado cobriria as últimas).
+    const onFocusIn = (e: FocusEvent) => {
+      if (e.target instanceof HTMLTextAreaElement) wantEnd = stickToEnd.current;
+    };
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        const top = Math.max(0, vv.offsetTop);
         // No Android (tela de ponta a ponta), a parte visível fica uns pixels menor que a janela mesmo sem teclado (barra de
         // navegação): isso não é teclado. Tratado como teclado, a caixa subia e as mensagens apareciam embaixo dela.
         const gap = window.innerHeight - vv.height - vv.offsetTop;
         const kb = gap > 120 ? gap : 0;
+        // Sem teclado o topo nunca sai do lugar (rolar ou puxar a tela mexia o topo uns pixels); só acompanha com teclado aberto.
+        const top = kb > 0 ? Math.max(0, vv.offsetTop) : 0;
         root.style.setProperty('--chat-vv-top', `${Math.round(top)}px`);
         root.style.setProperty('--chat-kb', `${Math.round(kb)}px`);
+        // iPhone: o teclado vira `kb`. Android: a janela encolhe junto (a parte visível diminui, `kb` fica 0).
+        if (kb === 0 && vv.height > fullHeight) fullHeight = vv.height;
+        const isOpen = kb > 0 || vv.height < fullHeight - 120;
+        if (isOpen && !wasOpen && wantEnd) {
+          stickToEnd.current = true;
+          scrollToEnd();
+          // O teclado sobe animando: reafirma o fim até a animação acabar.
+          for (const ms of [80, 200, 400]) timers.push(window.setTimeout(() => stickToEnd.current && scrollToEnd(), ms));
+        }
+        if (isOpen) wantEnd = false;
+        wasOpen = isOpen;
       });
     };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
+    root.addEventListener('focusin', onFocusIn);
     update();
     return () => {
       cancelAnimationFrame(frame);
+      timers.forEach((id) => window.clearTimeout(id));
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
+      root.removeEventListener('focusin', onFocusIn);
     };
   }, [hasThread]);
 
