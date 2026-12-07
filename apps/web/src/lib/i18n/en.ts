@@ -4315,4 +4315,5 @@ export const EN: Readonly<Record<string, string>> = {
   "Ninguém subiu fotos ainda. Seja a primeira pessoa.": "No photos yet. Be the first to upload.",
   "Abrir o álbum de {name}": "Open the album of {name}",
   "Não mostrar mais {name}": "Stop showing {name}",
+  "Ver fotos": "See photos",
 };
