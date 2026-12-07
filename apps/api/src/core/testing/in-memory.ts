@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { PostponedState } from '../event-changes.ts';
 import type { EventReminderOption } from '../event-reminders.ts';
-import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
+import type { AlbumPhotoLike, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumPhotoTag, AlbumRecord, AlbumTagStatus, PublicAlbumPhoto, TagSpot, VenueReelRecord } from '../album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from '../venue-story.ts';
 import { conflict } from '../errors.ts';
 import { CalendarFetchError } from '../ports.ts';
@@ -4249,7 +4249,16 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .filter((p) => p.albumId === albumId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, createdAt: p.createdAt }));
+      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, visibility: p.visibility ?? 'FRIENDS', visibleGroupId: p.visibleGroupId ?? null, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, createdAt: p.createdAt }));
+  }
+
+  async setPhotoVisibility(albumId: string, photoId: string, authorId: string, visibility: AlbumPhotoVisibility, visibleGroupId: string | null, isPublic: boolean): Promise<boolean> {
+    const p = this.photos.get(photoId);
+    if (!p || p.albumId !== albumId || p.authorId !== authorId) return false;
+    p.visibility = visibility;
+    p.visibleGroupId = visibleGroupId;
+    p.isPublic = isPublic;
+    return true;
   }
 
   async setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean> {

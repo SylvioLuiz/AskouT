@@ -1781,6 +1781,9 @@ export interface AlbumSummary {
   eventId: string | null;
 }
 
+/** Quem vê a foto do álbum: público, só marcados, só amigos que foram ou só um grupo do evento. */
+export type AlbumPhotoVisibility = 'PUBLIC' | 'TAGGED' | 'FRIENDS' | 'GROUP';
+
 export interface AlbumPhoto {
   id: string;
   author: PublicProfile;
@@ -1788,6 +1791,10 @@ export interface AlbumPhoto {
   mine: boolean;
   /** Aparece também nas fotos do local. Privada (padrão) fica só para quem foi. */
   isPublic?: boolean;
+  /** Quem vê (quem postou escolheu). Quem postou e os marcados sempre veem. */
+  visibility?: AlbumPhotoVisibility;
+  /** Nas suas fotos com GROUP: o grupo que vê. */
+  group?: { id: string; name: string } | null;
   /** Marcados (só dentro do álbum, nunca no perfil). */
   tags?: PublicProfile[];
   /** Pedidos de marcação esperando você aprovar (só nas suas fotos). */
@@ -1812,6 +1819,10 @@ export interface VenueEventPhoto {
 export interface AlbumDetail extends AlbumSummary {
   /** Álbum de evento de local: as fotos podem ir também para as fotos do local. */
   photosCanBePublic?: boolean;
+  /** Você foi (está no álbum) e pode pôr fotos. Quem não foi só vê as fotos que deixam. */
+  canAdd?: boolean;
+  /** Grupos do evento em que você está (dá para pôr foto só para um deles). */
+  groups?: { id: string; name: string }[];
   members: PublicProfile[];
   photos: AlbumPhoto[];
 }

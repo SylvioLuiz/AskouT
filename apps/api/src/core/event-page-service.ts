@@ -353,13 +353,11 @@ export class EventPageService {
     };
   }
 
-  private async originGroupOf(viewerId: string, postId: string): Promise<EventPageView['originGroup']> {
-    const post = (await this.deps.posts.findById(postId))?.post;
-    return post ? originGroupFor(this.deps, viewerId, post) : null;
-  }
-
-  /** Grupo do evento em que o visitante está (só mostra conversa de que ele já faz parte) e se ele pode criar um. */
-  private async groupFor(viewerId: string, ref: EventRef, isOwner: boolean): Promise<Pick<EventPageView, 'group' | 'canCreateGroup'>> {
+  /**
+   * Grupos ligados ao evento (grupo do evento, votação da data, encontros marcados para ele) de que a pessoa faz parte.
+   * Um evento pode ter vários: num evento público, um grupo privado de amigos que vão.
+   */
+  async groupsOf(viewerId: string, ref: EventRef): Promise<{ conversationId: string; name: string }[]> {
     const { conversations, scheduling, meetups } = this.deps;
     const candidates: string[] = [];
     if (ref.source === 'USER') {
@@ -370,12 +368,25 @@ export class EventPageService {
     for (const m of await meetups.listForUser(viewerId, 50)) {
       if (m.status === 'ACTIVE' && (m.eventPostId === ref.id || m.eventId === ref.id)) candidates.push(m.conversationId);
     }
+    const out: { conversationId: string; name: string }[] = [];
     for (const id of [...new Set(candidates)]) {
       const conversation = await conversations.findById(id);
       if (conversation?.type !== 'GROUP') continue;
       if (!((await conversations.participantIds(id)) ?? []).includes(viewerId)) continue;
-      return { group: { conversationId: id, name: conversation.name ?? '' }, canCreateGroup: false };
+      out.push({ conversationId: id, name: conversation.name ?? '' });
     }
+    return out;
+  }
+
+  private async originGroupOf(viewerId: string, postId: string): Promise<EventPageView['originGroup']> {
+    const post = (await this.deps.posts.findById(postId))?.post;
+    return post ? originGroupFor(this.deps, viewerId, post) : null;
+  }
+
+  /** Grupo do evento em que o visitante está (só mostra conversa de que ele já faz parte) e se ele pode criar um. */
+  private async groupFor(viewerId: string, ref: EventRef, isOwner: boolean): Promise<Pick<EventPageView, 'group' | 'canCreateGroup'>> {
+    const first = (await this.groupsOf(viewerId, ref))[0];
+    if (first) return { group: first, canCreateGroup: false };
     const canCreateGroup = ref.source === 'USER' && isOwner && (await this.deps.posts.findById(ref.id))?.post.archivedAt === null;
     return { group: null, canCreateGroup };
   }

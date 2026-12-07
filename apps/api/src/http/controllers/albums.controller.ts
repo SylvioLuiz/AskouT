@@ -6,7 +6,7 @@ import { asBody } from '../support/parse.ts';
 import { CurrentActor } from '../decorators.ts';
 import { CORE } from '../tokens.ts';
 
-/** Álbum do encontro: tudo exige token e ser de quem foi (as fotos não são públicas, ao contrário das de post). */
+/** Álbum do encontro: tudo exige token. Quem foi põe fotos; cada foto só aparece para quem quem postou deixou ver. */
 @Controller('albums')
 export class AlbumsController {
   private readonly core: Core;
@@ -25,14 +25,21 @@ export class AlbumsController {
     return this.core.albums.get(actor.userId, id);
   }
 
-  /** `{image: dataUrl}`: foto já reduzida pelo app (até 100 KB). */
+  /** `{image: dataUrl, visibility?: PUBLIC|TAGGED|FRIENDS|GROUP, groupId?}`: foto já reduzida pelo app (até 100 KB) e quem vê. */
   @Post(':id/photos')
   add(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public);
+    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.visibility, b.groupId);
   }
 
-  /** `{public: boolean}`: quem enviou decide se a foto aparece também nas fotos do local. */
+  /** `{visibility, groupId?}`: quem postou troca quem vê a foto. */
+  @Put(':id/photos/:photoId/visibility')
+  setVisibility(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.albums.setPhotoVisibility(actor.userId, id, photoId, b.visibility, b.groupId);
+  }
+
+  /** `{public: boolean}` (versão antiga do app): quem enviou decide se a foto aparece também nas fotos do local. */
   @Put(':id/photos/:photoId/public')
   setPublic(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
     return this.core.albums.setPhotoPublic(actor.userId, id, photoId, asBody(body).public);

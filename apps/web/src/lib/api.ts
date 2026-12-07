@@ -98,6 +98,7 @@ import type {
   MeetupView,
   AlbumDetail,
   AlbumPhoto,
+  AlbumPhotoVisibility,
   VenueEventPhoto,
   AlbumSummary,
   NotificationCategory,
@@ -643,8 +644,8 @@ export function createApi(deps: ApiDeps) {
     eventInvites: (eventId: string) => request<{ invites: EventInvite[] }>('GET', `/events/${id(eventId)}/invites`),
     /** Cria o grupo do evento (só quem criou o evento) ou devolve o que já existe em que você está. */
     createEventGroup: (eventId: string) => request<{ id: string; created: boolean }>('POST', `/events/${id(eventId)}/group`),
-    /** Aba Álbum do evento: SOON antes de começar, LOCKED para quem não confirmou, OPEN com o álbum. */
-    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null } | { state: 'LOCKED' } | { state: 'OPEN'; album: AlbumDetail }>('GET', `/events/${id(eventId)}/album`),
+    /** Aba Álbum do evento: SOON antes de começar, OPEN com o álbum (quem não foi vê só as fotos que deixam). */
+    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null } | { state: 'OPEN'; album: AlbumDetail }>('GET', `/events/${id(eventId)}/album`),
     eventStories: (eventId: string) => request<{ groups: EventStoryGroup[] }>('GET', `/events/${id(eventId)}/stories`),
     /**
      * `onProfile`: publica também no perfil, para os amigos verem na página inicial.
@@ -1039,7 +1040,9 @@ export function createApi(deps: ApiDeps) {
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
-    addAlbumPhoto: (albumId: string, image: string, isPublic = false) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, ...(isPublic ? { public: true } : {}) } }),
+    /** Foto nova no álbum com quem vê (com GROUP, o grupo do evento). */
+    addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}) } }),
+    setAlbumPhotoVisibility: (albumId: string, photoId: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/visibility`, { body: { visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}) } }),
     setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),
     tagAlbumPhoto: (albumId: string, photoId: string, userId: string, spot?: { x: number; y: number }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/tags/${id(userId)}`, { body: spot ?? {} }),

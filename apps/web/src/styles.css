@@ -8688,3 +8688,8 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .evmore__entry { flex-wrap: nowrap; }
 .evmore__time { flex: none; width: auto; min-width: 104px; min-height: 40px; padding: 6px 10px; }
 .evstats__entry { color: var(--brand-text); font-weight: 600; }
+
+/* Álbum: quem pode ver a foto (na hora de publicar e no menu da foto). */
+.albumvis__item { justify-content: flex-start; }
+.albumvis__text { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.albumvis__hint { font-size: 0.875rem; }

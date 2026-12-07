@@ -18,7 +18,8 @@ import type { AlbumDetail, AlbumPhoto, AlbumSummary, PublicProfile } from '../li
 import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
-import { PhotoPrivacy } from '../components/photo-privacy.tsx';
+import { AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
+import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 
 /** Álbum de evento abre na página do evento, já na aba Álbum; o do NOW tem página própria. */
 const albumHref = (album: Pick<AlbumSummary, 'id' | 'eventId'>) => (album.eventId ? `/eventos/${encodeURIComponent(album.eventId)}?aba=album` : `/albuns/${encodeURIComponent(album.id)}`);
@@ -178,11 +179,25 @@ function PeoplePicker({ album, photo, meId, onPick, onClose }: { album: AlbumDet
  * para aprovar; nas dos outros, marcar você (vira pedido para quem postou) e denunciar.
  */
 function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMode, onLikes }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onClose: () => void; onDeleted: () => void; onChanged: (p: AlbumPhoto) => void; onTagMode: () => void; onLikes: () => void }) {
-  const [sub, setSub] = useState<'post' | 'report' | undefined>();
+  const [sub, setSub] = useState<'post' | 'report' | 'visibility' | undefined>();
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   if (sub === 'post') return <PostSheet albumId={album.id} photo={photo} onClose={onClose} />;
+  if (sub === 'visibility') {
+    return (
+      <AlbumVisibilitySheet
+        groups={album.groups ?? []}
+        photosCanBePublic={album.photosCanBePublic === true}
+        current={{ visibility: photo.visibility ?? 'FRIENDS', ...(photo.group ? { groupId: photo.group.id } : {}) }}
+        onClose={() => setSub(undefined)}
+        onPick={(choice) => {
+          setSub(undefined);
+          void act(() => api.setAlbumPhotoVisibility(album.id, photo.id, choice));
+        }}
+      />
+    );
+  }
   if (sub === 'report') {
     return <ReasonSheet title={t('Denunciar foto')} doneText={t('Obrigado por avisar. A equipe vai analisar.')} submit={(reason, details) => api.reportAlbumPhoto(album.id, photo.id, reason, details)} onClose={() => setSub(undefined)} onDone={onClose} />;
   }
@@ -263,15 +278,14 @@ function PhotoMenu({ album, photo, meId, onClose, onDeleted, onChanged, onTagMod
                 <span>{t('Postar no meu perfil')}</span>
               </button>
             </li>
-            {album.photosCanBePublic && photo.isPublic !== undefined ? (
-              <li>
-                <button type="button" className="menulist__item" disabled={busy} onClick={() => void act(async () => { await api.setAlbumPhotoPublic(album.id, photo.id, photo.isPublic !== true); return { ...photo, isPublic: photo.isPublic !== true }; })}>
-                  <span>{photo.isPublic ? t('Deixar privada (só para quem foi)') : t('Deixar pública (aparece nas fotos do local)')}</span>
-                </button>
-              </li>
-            ) : null}
+            <li>
+              <button type="button" className="menulist__item" disabled={busy} onClick={() => setSub('visibility')}>
+                <span>{t('Quem vê')}</span>
+                <span className="muted">{albumVisibilityLabel(photo.visibility, photo.group?.name)}</span>
+              </button>
+            </li>
           </>
-        ) : (
+        ) : album.canAdd === false ? null : (
           <li>
             {photo.myTag === 'REQUESTED' ? (
               <button type="button" className="menulist__item" disabled={busy || !meId} onClick={() => meId && void act(() => api.untagAlbumPhoto(album.id, photo.id, meId))}>
@@ -597,8 +611,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
     opened.current = true;
     if (album.data.photos.some((p) => p.id === fotoParam)) setOpenId(fotoParam);
   }, [fotoParam, album.data]);
-  // Privada é o padrão: o álbum é lembrança de quem foi. Pública aparece também nas fotos do local.
-  const [uploadPublic, setUploadPublic] = useState(false);
+  /** Fotos escolhidas na galeria, esperando a pessoa dizer quem vê. */
+  const [pending, setPending] = useState<File[] | undefined>();
   // Link antigo (notificação, lista) de um álbum de evento: mostra a página do evento na aba Álbum, igual à do evento.
   const eventId = embedded ? null : (album.data?.eventId ?? null);
   useEffect(() => {
@@ -628,14 +642,19 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   const data: AlbumDetail = { ...loaded, photos: loaded.photos.map((p) => patched[p.id] ?? p) };
   const openPhoto = openId ? data.photos.find((p) => p.id === openId) : undefined;
 
-  async function pick(event: ChangeEvent<HTMLInputElement>) {
+  function pick(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []);
     event.target.value = '';
-    if (files.length === 0) return;
+    if (files.length > 0) setPending(files);
+  }
+
+  /** Envia as fotos escolhidas com quem vê. */
+  async function upload(files: File[], choice: AlbumVisibilityChoice) {
+    setPending(undefined);
     setBusy(true);
     setError(undefined);
     try {
-      for (const file of files) await api.addAlbumPhoto(albumId, await resizePostPhoto(file), data?.photosCanBePublic === true && uploadPublic);
+      for (const file of files) await api.addAlbumPhoto(albumId, await resizePostPhoto(file), choice);
       album.reload();
     } catch (failure) {
       setError(failure instanceof Error && !('code' in failure) ? failure.message : toApiError(failure).message);
@@ -645,7 +664,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
 
   return (
     <>
-      {embedded ? <p className="muted">{data.photosCanBePublic ? t('Fotos de quem foi. Só quem confirmou presença vê, menos as que alguém deixar públicas.') : t('Fotos de quem foi. Só quem confirmou presença vê.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
+      {embedded ? <p className="muted">{data.canAdd === false ? t('Fotos de quem foi. Você vê as que quem postou deixou ver.') : t('Fotos de quem foi. Cada um escolhe quem vê as suas.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
       <div className="albumbar">
         <div className="albumpeople albumpeople--stack">
           {data.members.slice(0, 6).map((m) => (
@@ -657,13 +676,15 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         </div>
         <div className="albumbar__acts">
           {data.photos.length > 0 ? <DownloadAll album={data} onPick={() => setPicking(new Set())} /> : null}
-          <button type="button" className="albumadd" disabled={busy} aria-busy={busy || undefined} aria-label={busy ? t('Enviando fotos…') : t('Adicionar fotos')} title={t('Adicionar fotos')} onClick={() => fileRef.current?.click()}>
-            <PlusIcon />
-          </button>
+          {data.canAdd === false ? null : (
+            <button type="button" className="albumadd" disabled={busy} aria-busy={busy || undefined} aria-label={busy ? t('Enviando fotos…') : t('Adicionar fotos')} title={t('Adicionar fotos')} onClick={() => fileRef.current?.click()}>
+              <PlusIcon />
+            </button>
+          )}
         </div>
       </div>
-      <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={(e) => void pick(e)} />
-      {data.photosCanBePublic ? <PhotoPrivacy isPublic={uploadPublic} onChange={setUploadPublic} disabled={busy} /> : null}
+      <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={pick} />
+      {pending ? <AlbumVisibilitySheet count={pending.length} groups={data.groups ?? []} photosCanBePublic={data.photosCanBePublic === true} onClose={() => setPending(undefined)} onPick={(choice) => void upload(pending, choice)} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}
       {picking ? (
         <div className="albumpickbar" role="toolbar" aria-label={t('Escolher fotos para baixar')}>
@@ -693,7 +714,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         </div>
       ) : null}
       {data.photos.length === 0 ? (
-        <EmptyState title={t('Nenhuma foto ainda')}>{t('Seja o primeiro a adicionar uma foto do encontro.')}</EmptyState>
+        <EmptyState title={t('Nenhuma foto ainda')}>{data.canAdd === false ? t('Quando quem foi postar fotos que você pode ver, elas aparecem aqui.') : t('Seja o primeiro a adicionar uma foto do encontro.')}</EmptyState>
       ) : (
         <div className={`albumgrid${data.photos.length >= 3 ? ' albumgrid--mosaic' : ''}`}>
           {data.photos.map((photo, i) => (
