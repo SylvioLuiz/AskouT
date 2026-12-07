@@ -2243,6 +2243,9 @@ model AlbumPhoto {
   videoData Bytes?
   /// SHA-256 (hex) dos bytes da imagem: a mesma foto não aparece duas vezes no álbum.
   contentHash String?
+  /// Versão em HD (maior lado até 2048 px), quando o app mandou. `mime`/`data` ficam com a versão leve do mosaico.
+  hdMime    String?
+  hdData    Bytes?
   createdAt DateTime @default(now())
 
   album  Album @relation(fields: [albumId], references: [id], onDelete: Cascade)

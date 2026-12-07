@@ -292,3 +292,21 @@ test('a mesma foto não aparece duas vezes: enviar de novo devolve a que já est
   assert.equal(view.photoCount, 2);
   assert.equal(view.photos[0]?.id, first.id, 'fica a mais antiga');
 });
+
+test('HD: a versão leve vai no mosaico e a grande só sai com hd; sem HD, devolve a leve', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  const small = newJpeg();
+  const big = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(300 * 1024, 7)]).toString('base64')}`;
+  const photo = await w.core.albums.addPhoto(bia, albumId, small, false, big);
+  assert.equal(photo.hd, true);
+  assert.equal((await w.core.albums.get(caio, albumId)).photos[0]?.hd, true);
+  assert.equal((await w.core.albums.photoMedia(caio, albumId, photo.id)).mime, 'image/jpeg');
+  const hd = await w.core.albums.photoMedia(caio, albumId, photo.id, true);
+  assert.equal(hd.mime, 'image/webp');
+  assert.equal(hd.data.length, 12 + 300 * 1024);
+  const plain = await w.core.albums.addPhoto(bia, albumId, newJpeg());
+  assert.equal(plain.hd, false);
+  assert.equal((await w.core.albums.photoMedia(caio, albumId, plain.id, true)).mime, 'image/jpeg');
+  const huge = `data:image/webp;base64,${Buffer.concat([Buffer.from('RIFF'), Buffer.alloc(4), Buffer.from('WEBP'), Buffer.alloc(900 * 1024, 7)]).toString('base64')}`;
+  await rejectsWith(w.core.albums.addPhoto(bia, albumId, newJpeg(), false, huge), 'VALIDATION');
+});

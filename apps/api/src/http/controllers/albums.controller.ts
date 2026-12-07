@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import type { Core } from '../../core/index.ts';
 import type { PostView } from '../../core/post-service.ts';
 import type { Actor } from '../../core/types.ts';
@@ -25,11 +25,11 @@ export class AlbumsController {
     return this.core.albums.get(actor.userId, id);
   }
 
-  /** `{image: dataUrl}`: foto já reduzida pelo app (até 100 KB). */
+  /** `{image: dataUrl, hd?: dataUrl}`: foto já reduzida pelo app (até 100 KB) e, se a original é grande, a versão em HD (até 800 KB). */
   @Post(':id/photos')
   add(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public);
+    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.hd);
   }
 
   /** `{public: boolean}`: quem enviou decide se a foto aparece também nas fotos do local. */
@@ -82,8 +82,8 @@ export class AlbumsController {
   @Get(':id/photos/:photoId')
   @Header('Cache-Control', 'private, max-age=3600')
   @Header('X-Content-Type-Options', 'nosniff')
-  async photo(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
-    const media = await this.core.albums.photoMedia(actor.userId, id, photoId);
+  async photo(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Query('hd') hd?: string) {
+    const media = await this.core.albums.photoMedia(actor.userId, id, photoId, hd === '1');
     if (!media) throw new NotFoundException();
     return new StreamableFile(media.data, { type: media.mime });
   }

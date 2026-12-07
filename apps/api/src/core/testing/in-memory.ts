@@ -4249,7 +4249,7 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .filter((p) => p.albumId === albumId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, createdAt: p.createdAt }));
+      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, hd: !!p.hdData, createdAt: p.createdAt }));
   }
 
   async setPhotoPublic(albumId: string, photoId: string, authorId: string, isPublic: boolean): Promise<boolean> {
@@ -4281,7 +4281,14 @@ export class InMemoryAlbumRepository implements AlbumRepository {
 
   async findPhoto(albumId: string, photoId: string): Promise<AlbumPhotoRecord | undefined> {
     const p = this.photos.get(photoId);
-    return p && p.albumId === albumId ? { ...p } : undefined;
+    if (!p || p.albumId !== albumId) return undefined;
+    const { hdMime: _m, hdData: _d, ...rest } = p;
+    return { ...rest };
+  }
+
+  async findPhotoHd(albumId: string, photoId: string): Promise<{ authorId: string; mime: string; data: Uint8Array } | undefined> {
+    const p = this.photos.get(photoId);
+    return p && p.albumId === albumId && p.hdMime && p.hdData ? { authorId: p.authorId, mime: p.hdMime, data: new Uint8Array(p.hdData) } : undefined;
   }
 
   async deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean> {

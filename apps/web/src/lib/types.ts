@@ -1783,6 +1783,8 @@ export interface AlbumSummary {
 
 export interface AlbumPhoto {
   id: string;
+  /** Tem versão em HD (baixada só em tela cheia). Servidor antigo: sem o campo. */
+  hd?: boolean;
   author: PublicProfile;
   createdAt: string;
   mine: boolean;

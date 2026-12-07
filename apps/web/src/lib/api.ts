@@ -1039,7 +1039,7 @@ export function createApi(deps: ApiDeps) {
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
-    addAlbumPhoto: (albumId: string, image: string, isPublic = false) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, ...(isPublic ? { public: true } : {}) } }),
+    addAlbumPhoto: (albumId: string, image: string, isPublic = false, hd?: string) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, ...(isPublic ? { public: true } : {}), ...(hd ? { hd } : {}) } }),
     setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),
     tagAlbumPhoto: (albumId: string, photoId: string, userId: string, spot?: { x: number; y: number }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/tags/${id(userId)}`, { body: spot ?? {} }),
@@ -1050,11 +1050,12 @@ export function createApi(deps: ApiDeps) {
     reportAlbumPhoto: (albumId: string, photoId: string, reason: ReportReason, details?: string) => request<{ reported: true }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/report`, { body: { reason, ...(details ? { details } : {}) } }),
     postAlbumPhoto: (albumId: string, photoId: string, caption?: string) => request<{ id: string }>('POST', `/albums/${id(albumId)}/photos/${id(photoId)}/post`, { body: caption === undefined || caption.trim() === '' ? {} : { caption } }),
     /** Baixa a foto do álbum (a rota exige o token, então não dá para usar <img src>). */
-    albumPhoto: async (albumId: string, photoId: string): Promise<Blob> => {
+    /** Com `hd`, a versão em HD (quando a foto tem; senão vem a leve). */
+    albumPhoto: async (albumId: string, photoId: string, hd = false): Promise<Blob> => {
       const token = deps.getToken();
       let response;
       try {
-        response = await deps.fetch(`${deps.baseUrl}/albums/${id(albumId)}/photos/${id(photoId)}`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
+        response = await deps.fetch(`${deps.baseUrl}/albums/${id(albumId)}/photos/${id(photoId)}${hd ? '?hd=1' : ''}`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
       } catch {
         throw networkError();
       }

@@ -13,7 +13,7 @@ import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import { albumName, albumPhotosText, albumWith } from '../lib/album.ts';
 import { toApiError } from '../lib/errors.ts';
-import { resizePostPhoto } from '../lib/image.ts';
+import { resizeAlbumPhoto } from '../lib/image.ts';
 import type { AlbumDetail, AlbumPhoto, AlbumSummary, PublicProfile } from '../lib/types.ts';
 import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
@@ -319,6 +319,8 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
  */
 function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { album: AlbumDetail; startId: string; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onDeleted: () => void }) {
   const [urls, setUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = cachedAlbumPhoto(album.id, p.id); return u ? [[p.id, u]] : []; })));
+  /** Versão em HD já baixada (a aberta e as vizinhas). Enquanto não chega, fica a leve. */
+  const [hdUrls, setHdUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = p.hd ? cachedAlbumPhoto(album.id, p.id, true) : undefined; return u ? [[p.id, u]] : []; })));
   const [startIndex] = useState(() => Math.max(0, album.photos.findIndex((p) => p.id === startId)));
   const [index, setIndex] = useState(startIndex);
   const [sheet, setSheet] = useState<'menu' | 'likes' | undefined>();
@@ -349,6 +351,27 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [album.id, index]);
+  // HD só da foto aberta e das vizinhas (o resto fica na leve até ser aberto): economiza dados e é rápido de abrir.
+  useEffect(() => {
+    let alive = true;
+    const near = [index, index + 1, index - 1].map((i) => album.photos[i]).filter((p): p is AlbumPhoto => !!p && p.hd === true);
+    void (async () => {
+      for (const p of near) {
+        if (!alive) return;
+        if (hdUrls[p.id]) continue;
+        try {
+          const u = await loadAlbumPhoto(album.id, p.id, true);
+          if (alive) setHdUrls((all) => ({ ...all, [p.id]: u }));
+        } catch {
+          // Fica a leve.
+        }
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [album.id, index]);
   // Trocou de foto: sai do modo de marcar e esconde as marcações.
   useEffect(() => {
     setTagging(false);
@@ -356,7 +379,7 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
     setShowTags(false);
   }, [index]);
   if (!photo) return null;
-  const images = album.photos.map((p) => ({ id: p.id, kind: 'UPLOAD' as const, path: urls[p.id] ?? BLANK, photoAuthor: null }));
+  const images = album.photos.map((p) => ({ id: p.id, kind: 'UPLOAD' as const, path: hdUrls[p.id] ?? urls[p.id] ?? BLANK, photoAuthor: null }));
   const likes = photo.likeCount ?? 0;
   const byId = new Map((photo.tags ?? []).map((p) => [p.userId, p]));
 
@@ -635,7 +658,10 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
     setBusy(true);
     setError(undefined);
     try {
-      for (const file of files) await api.addAlbumPhoto(albumId, await resizePostPhoto(file), data?.photosCanBePublic === true && uploadPublic);
+      for (const file of files) {
+        const { image, hd } = await resizeAlbumPhoto(file);
+        await api.addAlbumPhoto(albumId, image, data?.photosCanBePublic === true && uploadPublic, hd);
+      }
       album.reload();
     } catch (failure) {
       setError(failure instanceof Error && !('code' in failure) ? failure.message : toApiError(failure).message);

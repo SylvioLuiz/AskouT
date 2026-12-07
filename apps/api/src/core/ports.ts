@@ -1539,7 +1539,10 @@ export interface AlbumRepository {
   /** Sem os bytes, da mais antiga à mais nova. */
   listPhotos(albumId: string): Promise<AlbumPhotoMeta[]>;
   countPhotos(albumId: string, authorId?: string): Promise<number>;
+  /** Sem a versão em HD (só a leve). */
   findPhoto(albumId: string, photoId: string): Promise<AlbumPhotoRecord | undefined>;
+  /** A versão em HD da foto, se houver. */
+  findPhotoHd(albumId: string, photoId: string): Promise<{ authorId: string; mime: string; data: Uint8Array } | undefined>;
   /** Só apaga se `authorId` é o autor. */
   deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean>;
   /** Só muda se `authorId` é o autor. */
