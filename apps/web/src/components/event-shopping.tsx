@@ -34,18 +34,7 @@ export function EventShoppingCard({ eventId, ended }: { eventId: string; ended: 
   if (!view || !view.supported || !view.isMember) return null;
   if (!view.enabled && !view.isOwner) return null;
 
-  if (!view.enabled) {
-    return (
-      <section className="evshop" aria-label={t('Lista de compras')}>
-        <h2 className="evinfo__title">{t('Lista de compras')}</h2>
-        <p className="muted">{t('Monte a lista do que comprar com o pessoal do grupo e, depois do evento, divida os gastos com as notas fiscais.')}</p>
-        <Button full variant="secondary" onClick={() => setSettings(true)}>
-          <ListIcon /> {t('Ligar lista de compras')}
-        </Button>
-        {settings ? <ShoppingSettings eventId={eventId} view={view} onChanged={setView} onClose={() => setSettings(false)} /> : null}
-      </section>
-    );
-  }
+  if (!view.enabled) return <ShoppingSwitch eventId={eventId} onChanged={setView} />;
 
   const total = view.split?.totalCents ?? 0;
   return (
@@ -71,6 +60,41 @@ export function EventShoppingCard({ eventId, ended }: { eventId: string; ended: 
       </div>
       {open ? <ShoppingSheet eventId={eventId} view={view} tab={open} onTab={setOpen} onChanged={setView} onClose={() => setOpen(undefined)} /> : null}
       {settings ? <ShoppingSettings eventId={eventId} view={view} onChanged={setView} onClose={() => setSettings(false)} /> : null}
+    </section>
+  );
+}
+
+/** Lista desligada: uma linha "Lista de compras" com um switch. Ligar já abre a lista (as permissões ficam na engrenagem). */
+function ShoppingSwitch({ eventId, onChanged }: { eventId: string; onChanged: (v: EventShoppingView) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+
+  async function turnOn() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      onChanged(await api.configureShopping(eventId, { enabled: true }));
+    } catch (failure) {
+      setProblem(toApiError(failure).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="evshop" aria-label={t('Lista de compras')}>
+      <div className="evshop__setting evshop__toggle">
+        <span className="evshop__settingtext">
+          <strong id="shop-on">
+            <ListIcon /> {t('Lista de compras')}
+          </strong>
+          <span className="muted">{t('Monte a lista do que comprar com o pessoal do grupo e, depois do evento, divida os gastos com as notas fiscais.')}</span>
+        </span>
+        <button type="button" role="switch" aria-checked={false} aria-labelledby="shop-on" className="switch" aria-busy={busy} disabled={busy} onClick={() => void turnOn()}>
+          <span className="switch__thumb" />
+        </button>
+      </div>
+      {problem ? <Notice tone="error">{problem}</Notice> : null}
     </section>
   );
 }

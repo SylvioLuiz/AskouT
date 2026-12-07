@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { ChangeEvent, PointerEvent as ReactPointerEvent } from 'react';
+import type { ChangeEvent, CSSProperties, PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useBackStep } from '../lib/use-back-step.ts';
 import { CameraIcon, PhotoIcon, RefreshIcon, TrashIcon, XIcon } from './icons.tsx';
@@ -19,6 +19,8 @@ import type { Point } from '../lib/story-overlays.ts';
 import type { StoryOverlay, StoryOverlayStyle } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
 import { haptic } from '../lib/haptics.ts';
+import { formatVoiceTime } from '../lib/voice.ts';
+import { pickRecordMime, RECORD_HOLD_MS, RECORD_MAX_MS, recordFileType } from '../lib/story-record.ts';
 
 /** Foto ou vídeo escolhido, com o tamanho real (para encaixar os textos no lugar certo). */
 interface StoryMedia {
@@ -32,6 +34,60 @@ interface StoryMedia {
 
 function friendlyProblem(failure: unknown): string {
   return failure instanceof Error && failure.message !== 'grande' && failure.message !== 'canvas' ? failure.message : t('Não foi possível usar este arquivo. Tente outro.');
+}
+
+/** Preencher a tela pode cortar no máximo isto do quadro; mais que isso, mostra o quadro inteiro (sem o "zoom" na cara). */
+const MAX_COVER_CROP = 0.3;
+
+/** Como a câmera cabe na tela: cobrindo (como no Instagram) ou inteira, quando cobrir cortaria demais (quadro deitado na tela em pé). */
+function fitFor(video: HTMLVideoElement): 'cover' | 'contain' {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const cw = video.clientWidth;
+  const ch = video.clientHeight;
+  if (!vw || !vh || !cw || !ch) return 'cover';
+  const frame = vw / vh;
+  const box = cw / ch;
+  const kept = frame > box ? box / frame : frame / box;
+  return 1 - kept > MAX_COVER_CROP ? 'contain' : 'cover';
+}
+
+/** Zoom da câmera: 0,5x (ultra-angular, quando o aparelho tem), 1x e 2x. */
+type CamZoom = 0.5 | 1 | 2;
+const ZOOMS: readonly CamZoom[] = [0.5, 1, 2];
+
+/** Faixa de zoom que a câmera aceita direto (Android e iPhone recentes); sem isso, o 2x é recortando a imagem. */
+function zoomRange(track: MediaStreamTrack): { min: number; max: number } | undefined {
+  if (typeof track.getCapabilities !== 'function') return undefined;
+  try {
+    const caps = track.getCapabilities() as MediaTrackCapabilities & { zoom?: { min: number; max: number } };
+    return caps.zoom && typeof caps.zoom.min === 'number' && typeof caps.zoom.max === 'number' ? caps.zoom : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function applyZoom(track: MediaStreamTrack, value: number): Promise<boolean> {
+  try {
+    await track.applyConstraints({ advanced: [{ zoom: value } as MediaTrackConstraintSet] });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Lente ultra-angular de trás, quando o aparelho a lista à parte (iPhone: "Back Ultra Wide Camera"). */
+async function ultraWideId(): Promise<string | undefined> {
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    return devices.find((d) => d.kind === 'videoinput' && /ultra/i.test(d.label) && !/front|frontal|user/i.test(d.label))?.deviceId || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function zoomLabel(z: CamZoom): string {
+  return z === 0.5 ? '.5' : String(z);
 }
 
 async function imageSize(url: string): Promise<{ width: number; height: number }> {
@@ -76,13 +132,13 @@ function videoSize(url: string): Promise<{ width: number; height: number }> {
 }
 
 /** Confere e prepara o arquivo como nos stories de antes: foto reduzida; vídeo até 3 minutos (grande só se der para reduzir). */
-async function mediaFrom(chosen: File): Promise<StoryMedia> {
+async function mediaFrom(chosen: File, knownSeconds?: number): Promise<StoryMedia> {
   const picked = withMediaType(chosen);
   const kind = mediaKind(picked);
   if (kind === 'VIDEO' || isVideoFile(picked)) {
     const bad = videoProblem(picked, { canCompress: picked.size > POST_VIDEO_MAX_BYTES ? await canCompressVideo() : false });
     if (bad) throw new Error(bad);
-    const { seconds } = await videoPoster(picked);
+    const { seconds } = await videoPoster(picked, knownSeconds);
     const url = URL.createObjectURL(picked);
     return { blob: picked, kind: 'VIDEO', url, seconds, ...(await videoSize(url)) };
   }
@@ -123,6 +179,8 @@ export function StoryCreator({ eventId, onClose, onCreated }: { eventId: string;
 
 function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => void; onClose: () => void }) {
   const videoRef = useRef<HTMLVideoElement>(null);
+  /** `contain` quando preencher a tela cortaria demais o quadro (aí a câmera parecia colada no rosto). */
+  const [fit, setFit] = useState<'cover' | 'contain'>('cover');
   const galleryRef = useRef<HTMLInputElement>(null);
   const nativeCameraRef = useRef<HTMLInputElement>(null);
   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
@@ -133,6 +191,16 @@ function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => 
   const gallery = nativeGallery();
   const [grid, setGrid] = useState(false);
   const [loadingId, setLoadingId] = useState<string | undefined>();
+  const [zoom, setZoom] = useState<CamZoom>(1);
+  const [track, setTrack] = useState<MediaStreamTrack | undefined>();
+  /** Zoom mínimo da lente principal de trás (abaixo de 1 = já dá o 0,5x sem trocar de lente). */
+  const [mainMin, setMainMin] = useState<number | undefined>();
+  const [ultraId, setUltraId] = useState<string | undefined>();
+  /** Zoom feito recortando a imagem, quando a câmera não aceita o zoom direto. */
+  const [digital, setDigital] = useState(1);
+  const back = facing === 'environment';
+  const lens: 'main' | 'ultra' = back && zoom === 0.5 && !(mainMin !== undefined && mainMin <= 0.5) && ultraId ? 'ultra' : 'main';
+  const zooms = ZOOMS.filter((z) => z !== 0.5 || (back && ((mainMin !== undefined && mainMin <= 0.5) || ultraId !== undefined)));
 
   useEffect(() => {
     let stream: MediaStream | undefined;
@@ -146,13 +214,19 @@ function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => 
       // Sem pedir proporção (largura e altura ideais juntas): o iPhone recortava a imagem para caber num
       // quadrado e a tela ainda cortava os lados, dando um zoom enorme. Assim vem o quadro inteiro do
       // sensor, no mesmo campo de visão da câmera do Instagram; o `max` só evita pegar 4K.
-      .getUserMedia({ video: { facingMode: facing, width: { ideal: 1920, max: 1920 }, height: { max: 1920 } }, audio: false })
+      .getUserMedia({ video: { ...(lens === 'ultra' && ultraId ? { deviceId: { exact: ultraId } } : { facingMode: facing }), width: { ideal: 1920, max: 1920 }, height: { max: 1920 } }, audio: false })
       .then((s) => {
         if (cancelled) {
           s.getTracks().forEach((track) => track.stop());
           return;
         }
         stream = s;
+        const video0 = s.getVideoTracks()[0];
+        setTrack(video0);
+        if (video0 && lens === 'main' && facing === 'environment') {
+          setMainMin(zoomRange(video0)?.min);
+          if (ultraId === undefined) void ultraWideId().then((id) => !cancelled && setUltraId(id));
+        }
         const video = videoRef.current;
         if (video) {
           video.srcObject = s;
@@ -165,9 +239,33 @@ function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => 
       });
     return () => {
       cancelled = true;
-      stream?.getTracks().forEach((track) => track.stop());
+      stream?.getTracks().forEach((t) => t.stop());
+      setTrack(undefined);
     };
-  }, [facing]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facing, lens]);
+
+  // Aplica o zoom escolhido: direto na câmera quando ela deixa; senão, recortando a imagem (só para aproximar).
+  useEffect(() => {
+    if (!track) return;
+    let live = true;
+    const range = zoomRange(track);
+    const want = lens === 'ultra' ? 1 : zoom;
+    if (range && want >= range.min && want <= range.max) {
+      void applyZoom(track, want).then((ok) => live && setDigital(ok ? 1 : Math.max(1, want)));
+    } else {
+      if (range) void applyZoom(track, Math.min(Math.max(1, range.min), range.max));
+      setDigital(Math.max(1, want));
+    }
+    return () => {
+      live = false;
+    };
+  }, [track, zoom, lens]);
+
+  function flip() {
+    setZoom(1);
+    setFacing((f) => (f === 'user' ? 'environment' : 'user'));
+  }
 
   // Voltar: fecha a grade da galeria; depois sai.
   useBackStep(() => {
@@ -194,11 +292,11 @@ function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => 
     }
   }
 
-  async function use(file: File) {
+  async function use(file: File, knownSeconds?: number) {
     setBusy(true);
     setProblem(undefined);
     try {
-      onPicked(await mediaFrom(file));
+      onPicked(await mediaFrom(file, knownSeconds));
     } catch (failure) {
       setProblem(friendlyProblem(failure));
       setBusy(false);
@@ -223,9 +321,9 @@ function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => 
     const vh = video.videoHeight;
     const cw = video.clientWidth || vw;
     const ch = video.clientHeight || vh;
-    const scale = Math.max(cw / vw, ch / vh);
-    const sw = Math.min(vw, cw / scale);
-    const sh = Math.min(vh, ch / scale);
+    const scale = fit === 'contain' ? Math.min(cw / vw, ch / vh) : Math.max(cw / vw, ch / vh);
+    const sw = Math.min(vw, cw / scale) / digital;
+    const sh = Math.min(vh, ch / scale) / digital;
     const canvas = document.createElement('canvas');
     canvas.width = Math.round(sw);
     canvas.height = Math.round(sh);
@@ -248,9 +346,121 @@ function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => 
     await use(new File([blob], 'story.jpg', { type: 'image/jpeg' }));
   }
 
+  // ---- Gravar vídeo: segurar o botão grava (até 60 s), soltar para. Um toque rápido tira foto. ----
+  const holdTimer = useRef<number | undefined>(undefined);
+  const recorder = useRef<MediaRecorder | undefined>(undefined);
+  const recStarted = useRef(0);
+  const [recMs, setRecMs] = useState<number | undefined>();
+  const recording = recMs !== undefined;
+  const canRecord = typeof MediaRecorder !== 'undefined' && pickRecordMime((m) => MediaRecorder.isTypeSupported(m)) !== undefined;
+
+  async function startRecording() {
+    const video = videoRef.current;
+    const source = video?.srcObject instanceof MediaStream ? video.srcObject : undefined;
+    const mime = typeof MediaRecorder !== 'undefined' ? pickRecordMime((m) => MediaRecorder.isTypeSupported(m)) : undefined;
+    if (!source || !mime || busy) return;
+    // Som do microfone junto; sem permissão, grava só a imagem.
+    let mic: MediaStream | undefined;
+    try {
+      mic = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    } catch {
+      mic = undefined;
+    }
+    const tracks = [...source.getVideoTracks(), ...(mic?.getAudioTracks() ?? [])];
+    let rec: MediaRecorder;
+    try {
+      rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+    } catch {
+      mic?.getTracks().forEach((t) => t.stop());
+      setProblem(t('Não foi possível gravar vídeo neste aparelho.'));
+      return;
+    }
+    const chunks: Blob[] = [];
+    rec.ondataavailable = (e) => {
+      if (e.data.size > 0) chunks.push(e.data);
+    };
+    rec.onstop = () => {
+      mic?.getTracks().forEach((t) => t.stop());
+      const seconds = (Date.now() - recStarted.current) / 1000;
+      setRecMs(undefined);
+      recorder.current = undefined;
+      const { type, ext } = recordFileType(rec.mimeType || mime);
+      const blob = new Blob(chunks, { type });
+      if (blob.size === 0 || seconds < 0.5) return;
+      void use(new File([blob], `flash.${ext}`, { type }), seconds);
+    };
+    recorder.current = rec;
+    recStarted.current = Date.now();
+    rec.start(250);
+    setRecMs(0);
+  }
+
+  function stopRecording() {
+    const rec = recorder.current;
+    if (rec && rec.state !== 'inactive') rec.stop();
+  }
+
+  // Relógio da gravação e a parada nos 60 s.
+  useEffect(() => {
+    if (!recording) return;
+    const tick = window.setInterval(() => {
+      const ms = Date.now() - recStarted.current;
+      setRecMs(ms);
+      if (ms >= RECORD_MAX_MS) stopRecording();
+    }, 200);
+    return () => window.clearInterval(tick);
+  }, [recording]);
+
+  // Saiu da câmera gravando: para sem usar o vídeo.
+  useEffect(
+    () => () => {
+      window.clearTimeout(holdTimer.current);
+      const rec = recorder.current;
+      if (rec && rec.state !== 'inactive') {
+        rec.onstop = null;
+        rec.stop();
+      }
+    },
+    [],
+  );
+
+  function shutterDown(event: ReactPointerEvent<HTMLButtonElement>) {
+    if (busy || event.button > 0) return;
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+    if (!canRecord) return;
+    holdTimer.current = window.setTimeout(() => {
+      holdTimer.current = undefined;
+      void startRecording();
+    }, RECORD_HOLD_MS);
+  }
+
+  function shutterUp() {
+    if (recording || recorder.current) {
+      stopRecording();
+      return;
+    }
+    if (holdTimer.current !== undefined) {
+      window.clearTimeout(holdTimer.current);
+      holdTimer.current = undefined;
+      void shoot();
+    } else if (!canRecord) {
+      void shoot();
+    }
+  }
+
   return (
     <div className="storycam">
-      <video ref={videoRef} className={`storycam__video${facing === 'user' ? ' storycam__video--mirror' : ''}`} autoPlay playsInline muted hidden={camera !== 'on'} />
+      <video
+        ref={videoRef}
+        className={`storycam__video${facing === 'user' ? ' storycam__video--mirror' : ''}${fit === 'contain' ? ' storycam__video--whole' : ''}`}
+        autoPlay
+        playsInline
+        muted
+        hidden={camera !== 'on'}
+        style={digital !== 1 ? { transform: `${facing === 'user' ? 'scaleX(-1) ' : ''}scale(${digital})` } : undefined}
+        onLoadedMetadata={(e) => setFit(fitFor(e.currentTarget))}
+        onResize={(e) => setFit(fitFor(e.currentTarget))}
+      />
       <input ref={galleryRef} type="file" accept="image/*,video/*" className="visually-hidden" onChange={pick} aria-label={t('Escolher foto ou vídeo')} />
       <input ref={nativeCameraRef} type="file" accept="image/*,video/*" capture="environment" className="visually-hidden" onChange={pick} aria-label={t('Abrir a câmera do aparelho')} />
       <div className="storycam__top">
@@ -275,18 +485,49 @@ function StoryCapture({ onPicked, onClose }: { onPicked: (media: StoryMedia) => 
           {problem}
         </p>
       ) : null}
+      {recording ? (
+        <span className="storycam__rec" role="status">
+          <span className="storycam__recdot" aria-hidden="true" />
+          {formatVoiceTime(recMs ?? 0)}
+        </span>
+      ) : null}
+      {camera === 'on' && zooms.length > 1 && !recording ? (
+        <div className="storycam__zoom" role="group" aria-label={t('Zoom')}>
+          {zooms.map((z) => (
+            <button key={z} type="button" className={`storycam__zoomopt${z === zoom ? ' is-on' : ''}`} aria-pressed={z === zoom} disabled={busy} onClick={() => setZoom(z)} aria-label={t('Zoom {n}x', { n: z === 0.5 ? '0,5' : String(z) })}>
+              {zoomLabel(z)}
+              {z === zoom ? 'x' : ''}
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {camera === 'on' && canRecord && !recording && !busy ? <p className="storycam__hint">{t('Toque para foto, segure para vídeo')}</p> : null}
       <div className="storycam__bar">
         <button type="button" className="storycam__side" disabled={busy} onClick={openGallery} aria-label={t('Escolher da galeria')}>
           <PhotoIcon />
           <span>{t('Galeria')}</span>
         </button>
         {camera === 'on' ? (
-          <button type="button" className={`storycam__shutter${busy ? ' is-busy' : ''}`} disabled={busy} onClick={() => void shoot()} aria-label={t('Tirar foto')} />
+          <button
+            type="button"
+            className={`storycam__shutter${busy ? ' is-busy' : ''}${recording ? ' is-recording' : ''}`}
+            style={recording ? ({ '--rec': `${Math.min(1, (recMs ?? 0) / RECORD_MAX_MS) * 360}deg` } as CSSProperties) : undefined}
+            disabled={busy}
+            onPointerDown={shutterDown}
+            onPointerUp={shutterUp}
+            onPointerCancel={() => (recording ? stopRecording() : window.clearTimeout(holdTimer.current))}
+            onContextMenu={(e) => e.preventDefault()}
+            onClick={(e) => {
+              // Teclado (Enter/Espaço): tira foto; o toque já foi tratado no soltar.
+              if (e.detail === 0) void shoot();
+            }}
+            aria-label={canRecord ? t('Tirar foto (segure para gravar vídeo)') : t('Tirar foto')}
+          />
         ) : (
           <span className="storycam__spacer" aria-hidden="true" />
         )}
         {camera === 'on' ? (
-          <button type="button" className="storycam__side" disabled={busy} onClick={() => setFacing((f) => (f === 'user' ? 'environment' : 'user'))} aria-label={t('Trocar de câmera')}>
+          <button type="button" className="storycam__side" disabled={busy} onClick={flip} aria-label={t('Trocar de câmera')}>
             <RefreshIcon />
             <span>{t('Virar')}</span>
           </button>

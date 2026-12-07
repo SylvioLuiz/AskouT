@@ -761,9 +761,9 @@ export function EventScreen({ eventId }: { eventId: string }) {
           {calMessage ? <Notice tone="error">{calMessage}</Notice> : null}
 
           {visitor ? null : e.confirmedCount > 0 ? (
-            <section className="evwho" aria-label={t('Quem vai')}>
+            <section className="evwho" aria-label={ended ? t('Confirmados') : t('Quem vai')}>
               <h2 className="evwho__title">
-                {t('Quem vai')} <span className="evwho__count">{e.confirmedCount}</span>
+                {ended ? t('Confirmados') : t('Quem vai')} <span className="evwho__count">{e.confirmedCount}</span>
               </h2>
               {(() => {
                 const faces = strip.shown.slice(0, WHO_STACK);
@@ -799,7 +799,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           ) : null}
 
           {whoOpen ? (
-            <Sheet title={t('Quem vai ({n})', { n: e.confirmedCount })} onClose={() => { setWhoOpen(false); setAdminProblem(undefined); }}>
+            <Sheet title={ended ? t('Confirmados ({n})', { n: e.confirmedCount }) : t('Quem vai ({n})', { n: e.confirmedCount })} onClose={() => { setWhoOpen(false); setAdminProblem(undefined); }}>
               {e.isOwner && e.source === 'USER' && !ended ? <p className="muted evwho__adminhint">{t('Admins convidam pessoas (também em evento privado) e editam o evento. Você continua sendo o dono.')}</p> : null}
               {adminProblem ? <Notice tone="error">{adminProblem}</Notice> : null}
               <ul className="evwho__list">

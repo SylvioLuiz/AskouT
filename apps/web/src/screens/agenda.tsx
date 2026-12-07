@@ -37,7 +37,8 @@ import { intlLocale, t } from '../lib/i18n/index.ts';
 
 /** Ao abrir, procura o primeiro dia com evento só nestes dias a partir de hoje. */
 const OPEN_LOOKAHEAD_DAYS = 28;
-const VIEW_KEY = 'askout.agenda.view';
+/** v2: o mês virou o padrão (quem tinha "Dia" guardado volta a abrir no mês). */
+const VIEW_KEY = 'askout.agenda.view2';
 const capitalize = (text: string) => text.charAt(0).toLocaleUpperCase('pt-BR') + text.slice(1);
 const STATES: readonly SlotState[] = ['AVAILABLE', 'PARTIAL', 'UNAVAILABLE'];
 
@@ -58,17 +59,21 @@ function EventList({ events }: { events: AgendaEvent[] }) {
     <div className="agevents">
       <h3 className="agevents__title">{title}</h3>
       <ul className="agevents__list">
-        {events.map((e) => (
+        {events.map((e) => {
+          const gone = new Date(e.endsAt).getTime() <= now;
+          return (
           <li key={e.key}>
-            <Link to={e.to} className="agevent">
+            <Link to={e.to} className={`agevent${gone ? ' agevent--past' : ''}`}>
               <span className="agevent__time">{new Date(e.startsAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}</span>
               <span className="agevent__main">
                 <strong>{e.title}</strong>
                 {e.venueName ? <span className="muted">{e.venueName}</span> : null}
               </span>
+              {gone ? <span className="agevent__past">{t('Já foi')}</span> : null}
             </Link>
           </li>
-        ))}
+          );
+        })}
       </ul>
     </div>
   );
@@ -230,18 +235,45 @@ function AddSlotSheet({ day, onClose, onSaved }: { day: string; onClose: () => v
   );
 }
 
+/** Quanto tempo o "Marcar horário" fica escrito depois que a tela abre ou a rolagem para. */
+const FAB_WIDE_MS = 2200;
+
+/** "+ Marcar horário" ao abrir a tela e enquanto a pessoa rola; parado, encolhe para um "+" redondo que não tapa a agenda. */
+function AddSlotFab({ onClick }: { onClick: () => void }) {
+  const [wide, setWide] = useState(true);
+  useEffect(() => {
+    let timer = window.setTimeout(() => setWide(false), FAB_WIDE_MS);
+    function onScroll() {
+      setWide(true);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => setWide(false), FAB_WIDE_MS);
+    }
+    document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('scroll', onScroll, { capture: true });
+    };
+  }, []);
+  return (
+    <button type="button" className={`fab fab--auto${wide ? '' : ' fab--mini'}`} onClick={onClick} aria-label={t('Marcar horário')}>
+      <PlusIcon />
+      <span className="fab__label" aria-hidden="true">{t('Marcar horário')}</span>
+    </button>
+  );
+}
+
 export function AgendaScreen() {
   useTitle(t('Agenda'));
   const today = useMemo(() => localDateKey(new Date()), []);
   const [selected, setSelected] = useState(today);
   const { days, range } = useMonthWindow(selected);
   const [picking, setPicking] = useState(false);
-  /** Dia (faixa de dias) ou mês inteiro (grade); a escolha fica guardada neste aparelho. */
+  /** Mês inteiro (grade, o padrão) ou dia (faixa de dias); a escolha fica guardada neste aparelho. */
   const [view, setView] = useState<'day' | 'month'>(() => {
     try {
-      return window.localStorage.getItem(VIEW_KEY) === 'month' ? 'month' : 'day';
+      return window.localStorage.getItem(VIEW_KEY) === 'day' ? 'day' : 'month';
     } catch {
-      return 'day';
+      return 'month';
     }
   });
   function changeView(next: 'day' | 'month') {
@@ -320,7 +352,8 @@ export function AgendaScreen() {
   const all = slots.data ?? [];
   const ofDay = slotsOnDay(all, selected);
   const meetups = useAsync(() => api.myMeetups(), []);
-  const goingEvents = useAsync(() => api.myGoingEvents(), []);
+  /** Também os que já passaram (até um ano), marcados como "Já foi". */
+  const goingEvents = useAsync(() => api.myGoingEvents(366), []);
   const events = useMemo(() => agendaEvents(meetups.data?.items ?? [], goingEvents.data?.items ?? []), [meetups.data, goingEvents.data]);
   const eventsToday = agendaEventsOnDay(events, selected);
   const hasEvent = (key: string) => agendaEventsOnDay(events, key).length > 0;
@@ -471,10 +504,7 @@ export function AgendaScreen() {
         ) : null}
       </section>
 
-      <button type="button" className="fab" onClick={() => setAdding(true)}>
-        <PlusIcon />
-        {t('Marcar horário')}
-      </button>
+      <AddSlotFab onClick={() => setAdding(true)} />
 
       {syncing ? (
         <CalendarSyncSheet

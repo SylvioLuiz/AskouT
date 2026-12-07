@@ -4,7 +4,7 @@ import { Sheet } from '../components/agenda.tsx';
 import { useAlbumPhoto } from '../components/album-photo.tsx';
 import { saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
-import { PhotoIcon } from '../components/icons.tsx';
+import { DownloadIcon, PhotoIcon, PlusIcon } from '../components/icons.tsx';
 import { AvatarViewer } from '../components/photo-viewer.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
@@ -23,12 +23,13 @@ const albumHref = (album: Pick<AlbumSummary, 'id' | 'eventId'>) => (album.eventI
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
-function Thumb({ albumId, photoId, onOpen }: { albumId: string; photoId: string; onOpen?: () => void }) {
+function Thumb({ albumId, photoId, onOpen, mine = false, featured = false }: { albumId: string; photoId: string; onOpen?: () => void; mine?: boolean; featured?: boolean }) {
   const { url, failed } = useAlbumPhoto(albumId, photoId);
-  const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
+  const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} loading="lazy" /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
   return onOpen ? (
-    <button type="button" className="albumgrid__item" onClick={onOpen} aria-label={t('Ver foto')}>
+    <button type="button" className={`albumgrid__item${featured ? ' albumgrid__item--featured' : ''}`} onClick={onOpen} aria-label={mine ? t('Ver sua foto') : t('Ver foto')}>
       {face}
+      {mine ? <span className="albumgrid__mine">{t('Sua')}</span> : null}
     </button>
   ) : (
     <span className="albumgrid__item">{face}</span>
@@ -191,9 +192,10 @@ function DownloadAll({ album }: { album: AlbumDetail }) {
   }
   return (
     <>
-      <Button full variant="secondary" loading={busy} onClick={() => void run()}>
-        {album.photos.length === 1 ? t('Baixar foto') : t('Baixar todas as fotos ({n})', { n: album.photos.length })}
-      </Button>
+      <button type="button" className="albumdl" disabled={busy} aria-busy={busy || undefined} onClick={() => void run()}>
+        <DownloadIcon />
+        {busy ? t('Baixando…') : album.photos.length === 1 ? t('Baixar') : t('Baixar todas')}
+      </button>
       {error ? <Notice tone="error">{error}</Notice> : null}
     </>
   );
@@ -259,30 +261,33 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   return (
     <>
       {embedded ? <p className="muted">{data.photosCanBePublic ? t('Fotos de quem foi. Só quem confirmou presença vê, menos as que alguém deixar públicas.') : t('Fotos de quem foi. Só quem confirmou presença vê.')} {albumWith(data.friendCount)} · {albumPhotosText(data.photos.length)}</p> : <PageHead title={albumName(data)} subtitle={`${dayText(data.startedAt)} · ${albumWith(data.friendCount)}`} back="/albuns" />}
-      <div className="albumpeople">
-        {data.members.map((m) => (
-          <Link key={m.userId} to={`/u/${encodeURIComponent(m.username)}`} aria-label={m.username}>
-            <Avatar profile={m} size={36} />
-          </Link>
-        ))}
+      <div className="albumbar">
+        <div className="albumpeople albumpeople--stack">
+          {data.members.slice(0, 6).map((m) => (
+            <Link key={m.userId} to={`/u/${encodeURIComponent(m.username)}`} aria-label={m.username}>
+              <Avatar profile={m} size={32} />
+            </Link>
+          ))}
+          {data.members.length > 6 ? <span className="albumpeople__more">+{data.members.length - 6}</span> : null}
+        </div>
+        <div className="albumbar__acts">
+          {data.photos.length > 0 ? <DownloadAll album={data} /> : null}
+          <button type="button" className="albumadd" disabled={busy} aria-busy={busy || undefined} aria-label={busy ? t('Enviando fotos…') : t('Adicionar fotos')} title={t('Adicionar fotos')} onClick={() => fileRef.current?.click()}>
+            <PlusIcon />
+          </button>
+        </div>
       </div>
       <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={(e) => void pick(e)} />
       {data.photosCanBePublic ? <PhotoPrivacy isPublic={uploadPublic} onChange={setUploadPublic} disabled={busy} /> : null}
-      <Button full loading={busy} onClick={() => fileRef.current?.click()}>
-        {t('Adicionar fotos')}
-      </Button>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {data.photos.length === 0 ? (
         <EmptyState title={t('Nenhuma foto ainda')}>{t('Seja o primeiro a adicionar uma foto do encontro.')}</EmptyState>
       ) : (
-        <>
-        <div className="albumgrid">
-          {data.photos.map((photo) => (
-            <Thumb key={photo.id} albumId={data.id} photoId={photo.id} onOpen={() => (photo.mine ? setMine(photo) : setViewing(photo.id))} />
+        <div className={`albumgrid${data.photos.length >= 3 ? ' albumgrid--mosaic' : ''}`}>
+          {data.photos.map((photo, i) => (
+            <Thumb key={photo.id} albumId={data.id} photoId={photo.id} mine={photo.mine} featured={i === 0 && data.photos.length >= 3} onOpen={() => (photo.mine ? setMine(photo) : setViewing(photo.id))} />
           ))}
         </div>
-        <DownloadAll album={data} />
-        </>
       )}
       {mine ? (
         <MyPhotoSheet

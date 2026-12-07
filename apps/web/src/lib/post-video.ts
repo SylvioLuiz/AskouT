@@ -36,7 +36,8 @@ export function durationProblem(seconds: number): string | undefined {
 export const isVideoFile = (file: { type: string }): boolean => file.type.startsWith('video/');
 
 /** Um quadro do começo do vídeo, como foto reduzida (a capa do post, no mesmo limite das fotos), e a duração dele. */
-export async function videoPoster(file: File): Promise<{ poster: string; seconds: number }> {
+/** `knownSeconds`: duração já sabida (vídeo gravado no app; o WebM do Chrome vem sem duração nos metadados). */
+export async function videoPoster(file: File, knownSeconds?: number): Promise<{ poster: string; seconds: number }> {
   const url = URL.createObjectURL(file);
   try {
     const video = document.createElement('video');
@@ -58,7 +59,7 @@ export async function videoPoster(file: File): Promise<{ poster: string; seconds
         fail();
       };
     });
-    const seconds = video.duration;
+    const seconds = Number.isFinite(video.duration) && video.duration > 0 ? video.duration : (knownSeconds ?? video.duration);
     const tooLong = durationProblem(seconds);
     if (tooLong) throw new Error(tooLong);
     video.currentTime = Math.min(0.5, seconds / 2);
