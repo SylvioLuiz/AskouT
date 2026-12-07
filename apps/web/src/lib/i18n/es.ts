@@ -4255,4 +4255,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Hora máxima para entrar (opcional)": "Hora máxima para entrar (opcional)",
   "Tirar a hora de entrada": "Quitar la hora de entrada",
   "entrada até {time}": "entrada hasta {time}",
+  "Abrir no app do AskouT?": "¿Abrir en la app de AskouT?",
+  "Você pode ver esta tela no app ou continuar aqui no navegador.": "Puedes ver esta pantalla en la app o seguir aquí en el navegador.",
+  "Continuar no navegador": "Seguir en el navegador",
+  "Abrir no app": "Abrir en la app",
 };

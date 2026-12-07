@@ -5,9 +5,9 @@
         "appIDs": ["359NDWACC5.br.com.askout"],
         "components": [
           { "/": "/convite/*", "comment": "Convite: abre o app instalado" },
-          { "/": "/eventos/*", "comment": "Evento" },
-          { "/": "/bares/*", "comment": "Local" },
-          { "/": "/locais/*", "comment": "Local (endereço antigo)" },
+          { "/": "/eventos/*", "exclude": true, "comment": "Evento: abre no site, que pergunta se quer abrir no app" },
+          { "/": "/bares/*", "exclude": true, "comment": "Local: abre no site, que pergunta se quer abrir no app" },
+          { "/": "/locais/*", "exclude": true, "comment": "Local (endereço antigo): idem" },
           { "/": "/u/*", "comment": "Perfil" },
           { "/": "/posts/*", "comment": "Publicação" },
           { "/": "/checkin/*", "comment": "Check-in pelo QR do local" },
