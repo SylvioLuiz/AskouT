@@ -67,3 +67,39 @@ export function mapAppLink(app: MapApp, target: MapTarget, mode: MapMode): strin
   const where = point ? `ll=${point}` : `q=${query}`;
   return `https://waze.com/ul?${where}${mode === 'route' ? '&navigate=yes' : ''}`;
 }
+
+// ---------- Corrida por app (Uber, 99) e endereço para copiar ----------
+
+/**
+ * Uber já com o destino (link universal: abre o app instalado; sem ele, o site). A partida é onde a pessoa está.
+ * Sem coordenada, manda só o endereço.
+ */
+export function uberLink(target: MapTarget): string {
+  const params = new URLSearchParams({ action: 'setPickup', pickup: 'my_location' });
+  if (hasPoint(target)) {
+    params.set('dropoff[latitude]', String(target.lat));
+    params.set('dropoff[longitude]', String(target.lng));
+  }
+  const name = target.label?.trim();
+  if (name) params.set('dropoff[nickname]', name);
+  const address = target.address?.trim() || searchText(target);
+  if (address) params.set('dropoff[formatted_address]', address);
+  return `https://m.uber.com/ul/?${params.toString()}`;
+}
+
+/** 99 já com o destino (abre o app; precisa da coordenada). */
+export function ninetyNineLink(target: MapTarget): string | undefined {
+  if (!hasPoint(target)) return undefined;
+  const params = new URLSearchParams({ dropoff_latitude: String(target.lat), dropoff_longitude: String(target.lng) });
+  const name = target.label?.trim();
+  if (name) params.set('dropoff_title', name);
+  return `taxis99://call?${params.toString()}`;
+}
+
+/** O que vai para a área de transferência: "Nome, endereço" (ou só o que tiver). */
+export function addressText(target: MapTarget): string {
+  const name = target.label?.trim() ?? '';
+  const address = target.address?.trim() ?? '';
+  if (name && address) return address.toLowerCase().startsWith(name.toLowerCase()) ? address : `${name}, ${address}`;
+  return address || name || (hasPoint(target) ? `${target.lat}, ${target.lng}` : '');
+}

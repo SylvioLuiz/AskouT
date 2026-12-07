@@ -1086,6 +1086,8 @@ export interface EventPage {
   postponed?: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom?: string | null;
+  /** Hora máxima para entrar (evento de pessoa). */
+  entryUntil?: string | null;
   isFree: boolean;
   /** Dado de exemplo para teste, nunca um evento real. */
   sample: boolean;
@@ -1239,7 +1241,7 @@ export interface PostView {
   placeAddress: string | null;
   /** Preenchido quando o post é um evento criado pela pessoa. */
   /** `startsAt`/`endsAt` nulos: a data ainda vai ser decidida numa votação. */
-  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; postponedFrom?: string | null } | null;
+  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; postponedFrom?: string | null; entryUntil?: string | null } | null;
   /** Evento ao qual o post (foto, vídeo ou só texto) está vinculado; o nome leva à página do evento. */
   linkedEvent?: { id: string; source: 'PLACE' | 'USER'; title: string; startsAt: string | null } | null;
   createdAt: string;
@@ -1291,7 +1293,7 @@ export interface PostEdit {
   placeName?: string | null;
   placeAddress?: string | null;
   placeVenueId?: string | null;
-  event?: { title: string; kind?: EventKind; startsAt: string | null; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean } | null;
+  event?: { title: string; kind?: EventKind; startsAt: string | null; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; postponed?: boolean; entryUntil?: string | null } | null;
   /** Amigos para convidar ao salvar (só evento); quem já foi convidado não recebe de novo. */
   inviteUserIds?: string[];
 }

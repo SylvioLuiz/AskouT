@@ -96,3 +96,12 @@ test('buildPostBody: evento vinculado vai como linkedEventId (e não vale quando
   const ev = { title: 'Festa', startsAt: '2030-01-01T20:00', endsAt: '' };
   assert.equal('linkedEventId' in buildPostBody([], '', null, [], ev, null, { id: 'e1', title: 'Samba' }), false);
 });
+
+test('entryUntilIso: no dia do início; se a hora já passou do início, no dia seguinte', async () => {
+  const { entryUntilIso, entryUntilTime } = await import('./post-draft.ts');
+  assert.equal(entryUntilIso('2026-12-10T22:00', '23:30'), new Date('2026-12-10T23:30').toISOString());
+  assert.equal(entryUntilIso('2026-12-10T22:00', '01:00'), new Date('2026-12-11T01:00').toISOString());
+  assert.equal(entryUntilIso('2026-12-31T22:00', '02:00'), new Date('2027-01-01T02:00').toISOString());
+  assert.equal(entryUntilIso('', '01:00'), null);
+  assert.equal(entryUntilTime(new Date('2026-12-11T01:05').toISOString()), '01:05');
+});

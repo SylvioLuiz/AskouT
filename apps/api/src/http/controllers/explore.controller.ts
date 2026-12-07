@@ -208,7 +208,13 @@ export class ExploreController {
     return this.core.storyReactions.like(actor.userId, storyId, asBody(body).liked, id);
   }
 
-  /** Marca o story de outra pessoa como visto (uma vez por pessoa). Quem publicou vê só a contagem. */
+  /** Quem viu o seu flash (só quem publicou). */
+  @Get('stories/:storyId/viewers')
+  storyViewers(@CurrentActor() actor: Actor, @Param('storyId') storyId: string) {
+    return this.core.storyReactions.viewers(actor.userId, storyId);
+  }
+
+  /** Marca o story de outra pessoa como visto (uma vez por pessoa). Quem publicou vê a contagem e a lista. */
   @Post('stories/:storyId/view')
   @HttpCode(200)
   viewProfileStory(@CurrentActor() actor: Actor, @Param('storyId') storyId: string) {

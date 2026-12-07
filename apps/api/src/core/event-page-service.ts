@@ -149,6 +149,8 @@ export interface EventPageView {
   extras: EventExtraView[];
   /** Playlist colada por quem criou: link e player do serviço. Nula em evento de local e sem playlist. */
   playlist: EventPlaylistView | null;
+  /** Horário máximo para entrar (ISO). Nulo: sem limite (ou evento de local). */
+  entryUntil: string | null;
   /** Confirmados, contando o dono (que está confirmado por ser dono). */
   confirmedCount: number;
   /** O visitante confirmou (o dono sempre está). */
@@ -498,6 +500,7 @@ export class EventPageService {
           isPrivate: false,
           extras: [],
           playlist: null,
+          entryUntil: null,
         },
       };
     }
@@ -535,6 +538,7 @@ export class EventPageService {
         isPrivate: post.eventPrivate === true,
         extras: post.eventExtras && post.eventExtras.length > 0 ? resolveEventExtras(post.eventExtras, await loadEventExtras(this.deps)) : [],
         playlist: eventPlaylistView(post.eventPlaylistUrl),
+        entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null,
       },
     };
   }

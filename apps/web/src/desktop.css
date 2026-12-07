@@ -84,7 +84,7 @@
   .homegrid__foot a:hover { color: var(--ink); text-decoration: underline; }
 
   /* ---- Evento: capa à esquerda (presa ao rolar), informações à direita ---- */
-  .content:has(> .evpage) { max-width: 1180px; }
+  .content:has(> .evpage), .content:has(> .ptr > .evpage) { max-width: 1180px; }
   .evpage { display: grid; grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
   .evpage > .evhero { position: sticky; top: 32px; min-height: min(680px, calc(100dvh - 64px)); }
   .evpage > .evhero .evhero__body { padding: 56px 28px 32px; }
@@ -92,7 +92,7 @@
   .evpage__main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
   /* ---- Local: capa, ações e avisos à esquerda; abas à direita ---- */
-  .content:has(> .vpage) { max-width: 1180px; }
+  .content:has(> .vpage), .content:has(> .ptr > .vpage) { max-width: 1180px; }
   .vpage { display: grid; grid-template-columns: minmax(320px, 400px) minmax(0, 1fr); gap: 0 40px; align-items: start; }
   .vpage__side { display: block; position: sticky; top: 32px; }
   .vpage__side .vhero { min-height: 420px; }

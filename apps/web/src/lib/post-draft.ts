@@ -80,6 +80,8 @@ export interface EventDraft {
   extras?: EventExtraAnswer[];
   /** Link da playlist (Spotify, YouTube Music, Deezer...). */
   playlistUrl?: string;
+  /** Entrada até esta hora ("23:30"), contada a partir do início. */
+  entryUntil?: string;
 }
 
 /** Converte o valor do campo de data/hora (hora local do aparelho) para ISO; vazio ou inválido vira null. */
@@ -87,6 +89,28 @@ export function localToIso(value: string): string | null {
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) return null;
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/**
+ * "Entrada até" 23:30 vira data e hora: no dia do início; se a hora já passou do início (festa que vira a noite),
+ * no dia seguinte. Sem início ou hora inválida: null.
+ */
+export function entryUntilIso(startsLocal: string, time: string): string | null {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(startsLocal) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const day = startsLocal.slice(0, 10);
+  let candidate = `${day}T${time}`;
+  if (candidate < startsLocal) {
+    const next = new Date(`${day}T12:00`);
+    next.setDate(next.getDate() + 1);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    candidate = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}T${time}`;
+  }
+  return localToIso(candidate);
+}
+
+/** Hora ("23:30") do horário de entrada guardado, no fuso do aparelho. */
+export function entryUntilTime(iso: string | null | undefined): string {
+  return iso ? isoToLocalInput(iso).slice(11, 16) : '';
 }
 
 /** ISO para o valor de <input type="datetime-local"> (hora do aparelho). */
@@ -139,6 +163,6 @@ export function buildPostBody(images: readonly DraftImage[], caption: string, li
     ...(place ? { placeName: place.name, ...(place.address ? { placeAddress: place.address } : {}), ...(place.venueId ? { placeVenueId: place.venueId } : {}) } : {}),
     ...(tagUserIds.length > 0 ? { tagUserIds: [...tagUserIds] } : {}),
     ...(event && datePollId ? { datePollId } : {}),
-    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}), ...(event.playlistUrl?.trim() ? { playlistUrl: event.playlistUrl.trim() } : {}) } } : {}),
+    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}), ...(event.playlistUrl?.trim() ? { playlistUrl: event.playlistUrl.trim() } : {}), ...(event.entryUntil && !event.dateByPoll ? (() => { const iso = entryUntilIso(event.startsAt, event.entryUntil); return iso ? { entryUntil: iso } : {}; })() : {}) } } : {}),
   };
 }

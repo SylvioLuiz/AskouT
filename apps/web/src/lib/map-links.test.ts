@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import { canOpenInMaps, mapAppLink, mapAppsFor } from './map-links.ts';
 
 describe('links dos apps de mapa', () => {
@@ -58,4 +58,29 @@ it('rota com ponto de partida: Google e Apple já abrem com a rota calculada; Wa
   assert.equal(mapAppLink('apple', target, 'route'), 'https://maps.apple.com/?saddr=-23.55,-46.63&daddr=-23.5%2C-46.6');
   assert.equal(mapAppLink('waze', target, 'route'), 'https://waze.com/ul?ll=-23.5,-46.6&navigate=yes');
   assert.equal(mapAppLink('waze', { ...target, desktop: true }, 'route'), 'https://www.waze.com/live-map/directions?to=ll.-23.5%2C-46.6&from=ll.-23.55%2C-46.63');
+});
+
+test('uberLink: destino com coordenada, nome e endereço; partida onde a pessoa está', async () => {
+  const { uberLink } = await import('./map-links.ts');
+  const url = new URL(uberLink({ lat: -23.5, lng: -46.6, label: 'Bar do Zé', address: 'Rua A, 10' }));
+  assert.equal(url.origin + url.pathname, 'https://m.uber.com/ul/');
+  assert.equal(url.searchParams.get('pickup'), 'my_location');
+  assert.equal(url.searchParams.get('dropoff[latitude]'), '-23.5');
+  assert.equal(url.searchParams.get('dropoff[nickname]'), 'Bar do Zé');
+  assert.equal(url.searchParams.get('dropoff[formatted_address]'), 'Rua A, 10');
+});
+
+test('ninetyNineLink: só com coordenada', async () => {
+  const { ninetyNineLink } = await import('./map-links.ts');
+  assert.equal(ninetyNineLink({ lat: null, lng: null, label: 'X' }), undefined);
+  const url = ninetyNineLink({ lat: -23.5, lng: -46.6, label: 'Bar do Zé' })!;
+  assert.match(url, /^taxis99:\/\/call\?/);
+  assert.match(url, /dropoff_latitude=-23.5/);
+});
+
+test('addressText: junta nome e endereço sem repetir', async () => {
+  const { addressText } = await import('./map-links.ts');
+  assert.equal(addressText({ lat: null, lng: null, label: 'Bar do Zé', address: 'Rua A, 10' }), 'Bar do Zé, Rua A, 10');
+  assert.equal(addressText({ lat: null, lng: null, label: 'Bar do Zé', address: 'Bar do Zé - Rua A' }), 'Bar do Zé - Rua A');
+  assert.equal(addressText({ lat: 1, lng: 2 }), '1, 2');
 });

@@ -27,6 +27,7 @@ export class PrismaPostRepository implements PostRepository {
         eventPrivate: post.eventPrivate ?? false,
         eventExtras: (post.eventExtras ?? []) as Prisma.InputJsonValue,
         eventPlaylistUrl: post.eventPlaylistUrl ?? null,
+        eventEntryUntil: post.eventEntryUntil ?? null,
         eventPostponedAt: post.eventPostponedAt ?? null,
         eventPostponedFrom: post.eventPostponedFrom ?? null,
         archivedAt: post.archivedAt,
@@ -65,6 +66,7 @@ export class PrismaPostRepository implements PostRepository {
     eventPrivate: boolean;
     eventExtras: Prisma.JsonValue;
     eventPlaylistUrl?: string | null;
+    eventEntryUntil?: Date | null;
     eventPostponedAt?: Date | null;
     eventPostponedFrom?: Date | null;
     archivedAt: Date | null;
@@ -77,7 +79,7 @@ export class PrismaPostRepository implements PostRepository {
     images: { id: string; position: number; mime: string | null; placePhotoRef: string | null; placePhotoAuthor: string | null; videoMime: string | null }[];
   }): PostWithImages {
     return {
-      post: { id: row.id, authorId: row.authorId, caption: row.caption, placeName: row.placeName, placeAddress: row.placeAddress, eventTitle: row.eventTitle, eventStartsAt: row.eventStartsAt, eventEndsAt: row.eventEndsAt, eventKind: row.eventKind, eventPrivate: row.eventPrivate, eventExtras: storedEventExtraAnswers(row.eventExtras), eventPlaylistUrl: row.eventPlaylistUrl ?? null, eventPostponedAt: row.eventPostponedAt ?? null, eventPostponedFrom: row.eventPostponedFrom ?? null, archivedAt: row.archivedAt, editedAt: row.editedAt, createdAt: row.createdAt, venueId: row.venueId ?? null, placeVenueId: row.placeVenueId ?? null, linkedEventId: row.linkedEventId ?? null, originGroupId: row.originGroupId ?? null },
+      post: { id: row.id, authorId: row.authorId, caption: row.caption, placeName: row.placeName, placeAddress: row.placeAddress, eventTitle: row.eventTitle, eventStartsAt: row.eventStartsAt, eventEndsAt: row.eventEndsAt, eventKind: row.eventKind, eventPrivate: row.eventPrivate, eventExtras: storedEventExtraAnswers(row.eventExtras), eventPlaylistUrl: row.eventPlaylistUrl ?? null, eventEntryUntil: row.eventEntryUntil ?? null, eventPostponedAt: row.eventPostponedAt ?? null, eventPostponedFrom: row.eventPostponedFrom ?? null, archivedAt: row.archivedAt, editedAt: row.editedAt, createdAt: row.createdAt, venueId: row.venueId ?? null, placeVenueId: row.placeVenueId ?? null, linkedEventId: row.linkedEventId ?? null, originGroupId: row.originGroupId ?? null },
       images: row.images.map((i) => ({ id: i.id, position: i.position, isUpload: i.mime !== null, placePhotoRef: i.placePhotoRef, placePhotoAuthor: i.placePhotoAuthor, videoMime: i.videoMime })),
     };
   }

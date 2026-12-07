@@ -1,3 +1,4 @@
+import { entryUntilTime } from '../lib/post-draft.ts';
 import { CloakroomCard } from '../components/cloakroom-card.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { shareOrigin } from '../lib/public-origin.ts';
@@ -48,6 +49,7 @@ import { LiveTag } from '../components/live-tag.tsx';
 import { GoingChoiceSheet } from '../components/going-choice.tsx';
 import { EventReminderSheet } from '../components/event-reminders.tsx';
 import { EventSkeleton } from '../components/skeletons.tsx';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { dailySession } from '../lib/daily-session.ts';
 
 /** Acontecendo agora; no evento diário, só dentro do horário do dia. */
@@ -287,6 +289,16 @@ export function EventScreen({ eventId }: { eventId: string }) {
   /** "Adicionar fotos" (depois do "Fui"): abre a galeria na hora, envia para o álbum do evento e mostra o álbum. */
   const photoInput = useRef<HTMLInputElement>(null);
   const [albumKey, setAlbumKey] = useState(0);
+  const [feedKey, setFeedKey] = useState(0);
+  // Puxar para baixo: busca o evento de novo sem o esqueleto (a página fica como está até chegar) e recarrega a aba aberta.
+  async function pullRefresh() {
+    if (waiting) return;
+    const fresh = await api.eventPage(eventId, where.position).catch(() => undefined);
+    if (fresh) loaded.setData(fresh);
+    pendingInvites.reload();
+    setAlbumKey((k) => k + 1);
+    setFeedKey((k) => k + 1);
+  }
   async function uploadToAlbum(files: File[]) {
     if (!e || files.length === 0) return;
     showTab('album');
@@ -472,6 +484,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
         </>
       ) : null}
       {e && date && time && strip ? (
+        <PullRefresh onRefresh={pullRefresh}>
         <article className="evpage">
           <section {...coverPress} className={`evhero evhero--${e.kind.toLowerCase()} evtone evtone-${eventTone(e.id)}${coverVideo ? ' evhero--video' : ''}`} aria-label={t('Capa do evento')}>
             {cover ? <img className="evhero__img" src={cover} alt="" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} /> : null}
@@ -632,6 +645,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
               <dt>{t('Hora')}</dt>
               <dd className="evstats__main">{time.main}</dd>
               {time.sub ? <dd className="evstats__sub">{time.sub}</dd> : null}
+              {e.entryUntil ? <dd className="evstats__sub evstats__entry">{t('entrada até {time}', { time: entryUntilTime(e.entryUntil) })}</dd> : null}
             </div>
           </dl>
 
@@ -920,7 +934,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           ) : null}
           {!visitor && (tab === 'feed' || seen.feed) ? (
             <div hidden={tab !== 'feed'}>
-              <Feed where="events" targetId={e.id} openPostId={search.get('post')} openPending={search.get('pendentes') === '1'} onSettings={setFeedSettings} />
+              <Feed key={feedKey} where="events" targetId={e.id} openPostId={search.get('post')} openPending={search.get('pendentes') === '1'} onSettings={setFeedSettings} />
             </div>
           ) : null}
           {(tab === 'album' || tab === 'feed') && !visitor ? null : (
@@ -1030,6 +1044,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           )}
           </div>
         </article>
+        </PullRefresh>
       ) : null}
       {inviting && e ? (
         <ShareEventSheet

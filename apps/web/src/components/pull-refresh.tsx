@@ -26,7 +26,7 @@ export function PullRefresh({ onRefresh, children }: { onRefresh: () => Promise<
       tracking = false;
       pulling = false;
       if (busyRef.current || event.touches.length !== 1 || window.scrollY > 0) return;
-      if (target?.closest('.sheet, [role="dialog"], .storyview, input, textarea')) return;
+      if (target?.closest('.sheet, [role="dialog"], .storyview, .photoview, input, textarea')) return;
       startX = event.touches[0]!.clientX;
       startY = event.touches[0]!.clientY;
       tracking = true;

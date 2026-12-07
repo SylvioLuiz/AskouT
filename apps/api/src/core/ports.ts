@@ -1407,6 +1407,8 @@ export interface EventRoomRepository {
   recordStoryView(storyId: string, userId: string, at: Date): Promise<boolean>;
   /** Quantas pessoas viram cada story (só os que têm alguma). */
   storyViewCounts(storyIds: string[]): Promise<Map<string, number>>;
+  /** Quem viu o story, mais recente primeiro, e se curtiu. */
+  listStoryViewers(storyId: string, limit: number): Promise<{ userId: string; at: Date; liked: boolean }[]>;
   /** Grava a ocultação de stories de `ownerId` em relação a `otherId`; tudo desligado apaga a linha. */
   setStoryHidden(record: StoryHiddenRecord): Promise<void>;
   /** As ocultações de stories em que `userId` aparece (as que ele escolheu e as que escolheram sobre ele). */

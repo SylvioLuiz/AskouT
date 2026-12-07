@@ -3106,12 +3106,22 @@ export class InMemoryEventRoomRepository implements EventRoomRepository {
   }
 
   readonly storyViews = new Set<string>();
+  readonly storyViewAt = new Map<string, Date>();
 
-  async recordStoryView(storyId: string, userId: string): Promise<boolean> {
+  async recordStoryView(storyId: string, userId: string, at?: Date): Promise<boolean> {
     const key = `${storyId}|${userId}`;
     if (!this.stories.has(storyId) || this.storyViews.has(key)) return false;
     this.storyViews.add(key);
+    this.storyViewAt.set(key, at ?? new Date(0));
     return true;
+  }
+
+  async listStoryViewers(storyId: string, limit: number): Promise<{ userId: string; at: Date; liked: boolean }[]> {
+    return [...this.storyViews]
+      .filter((key) => key.startsWith(`${storyId}|`))
+      .map((key) => ({ userId: key.slice(storyId.length + 1), at: this.storyViewAt.get(key) ?? new Date(0), liked: this.storyLikes.has(key) }))
+      .sort((a, b) => b.at.getTime() - a.at.getTime() || (a.userId < b.userId ? -1 : 1))
+      .slice(0, limit);
   }
 
   async storyViewCounts(storyIds: string[]): Promise<Map<string, number>> {

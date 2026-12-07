@@ -22,6 +22,7 @@ import { kindLabel, safeImage } from '../lib/explore.ts';
 import { resizePostPhoto } from '../lib/image.ts';
 import type { FeedSettings, VenueEvent, VenueProfile } from '../lib/types.ts';
 import { Feed } from '../components/feed.tsx';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { GoingTile } from '../components/profile-attended.tsx';
 import { policyNote } from '../lib/feed.ts';
 import { DAY_LONG, VENUE_ADDRESS_MAX, VENUE_CATEGORY_MAX, VENUE_DESCRIPTION_MAX, VENUE_NAME_MAX, VENUE_POST_CAPTION_MAX, VENUE_POST_PHOTOS_MAX, applyToAll, daysSummary, draftFromProfile, friendsWentLabel, hoursLines, openStatus, profileBody, profileProblem } from '../lib/venue-profile.ts';
@@ -496,6 +497,8 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   const visitor = useIsVisitor();
   const backTo = visitor ? '/' : '/explorar';
   const page = useAsync(() => api.venueProfile(venueId), [venueId]);
+  // Puxar para baixo: busca o local de novo (a página fica como está até chegar) e recarrega as abas.
+  const [refreshKey, setRefreshKey] = useState(0);
   const v = page.data;
   useTitle(v?.name ?? t('Local'));
   // Visitante: só Eventos e Sobre (publicações, ranking e fotos têm gente).
@@ -614,8 +617,15 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
 
   return (
     <>
+      <PullRefresh
+        onRefresh={async () => {
+          const fresh = await api.venueProfile(venueId).catch(() => undefined);
+          if (fresh) page.setData(fresh);
+          setRefreshKey((k) => k + 1);
+        }}
+      >
       {/* No celular os dois blocos são transparentes (display: contents); no computador, capa e ações ficam à esquerda e as abas à direita. */}
-      <div className="vpage">
+      <div className="vpage" key={refreshKey}>
       <div className="vpage__side">
       <VenueHero venue={v} now={now} onShare={() => setSharing(true)} />
       <div className="vhead">
@@ -826,6 +836,7 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
 
       </div>
       </div>
+      </PullRefresh>
       {sharing ? <ShareLinkSheet url={`${shareOrigin()}/bares/${encodeURIComponent(v.id)}`} text={t('{name} no AskouT', { name: v.name })} onClose={() => setSharing(false)} /> : null}
     </>
   );

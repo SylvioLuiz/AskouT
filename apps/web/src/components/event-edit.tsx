@@ -3,6 +3,7 @@ import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, Loca
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { EventPlaylistRow } from './event-playlist.tsx';
+import { EventEntryRow } from './event-entry.tsx';
 import { EventInviteSheet } from './event-invite-picker.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
 import { PostponeQuestion } from './event-dates.tsx';
@@ -16,7 +17,7 @@ import { extrasDraftFrom, extrasFromDraft } from '../lib/event-extras.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
 import { KINDS } from '../lib/explore.ts';
-import { eventProblem, isoToLocalInput, localToIso, POST_CAPTION_MAX } from '../lib/post-draft.ts';
+import { entryUntilIso, entryUntilTime, eventProblem, isoToLocalInput, localToIso, POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import type { LinkedPlace } from '../lib/post-draft.ts';
 import type { EventKind, PostView } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
@@ -45,6 +46,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const [placeChanged, setPlaceChanged] = useState(false);
   const [extras, setExtras] = useState<EventExtrasDraft>(() => extrasDraftFrom(event.extras));
   const [playlist, setPlaylist] = useState(event.playlistUrl ?? '');
+  const [entry, setEntry] = useState(entryUntilTime(event.entryUntil));
   const extraOptions = useAsync(() => api.eventExtras().then((r) => r.items), []);
   // Amigos novos para convidar: o convite sai ao salvar (quem já foi convidado nem aparece no seletor).
   const [invitees, setInvitees] = useState<string[]>([]);
@@ -130,6 +132,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           // Sem a lista carregada, não manda `extras` e as respostas ficam como estavam.
           ...(extraOptions.data ? { extras: extrasFromDraft(extras, extraOptions.data) } : {}),
           playlistUrl: playlist.trim() || null,
+          entryUntil: !dateByPoll && entry ? entryUntilIso(starts, entry) : null,
         },
         ...(invitees.length > 0 ? { inviteUserIds: invitees } : {}),
       });
@@ -294,6 +297,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
             </button>
             {moreOpen ? (
               <div className="evmore__panel" id="evedit-more">
+                {dateByPoll ? null : <EventEntryRow value={entry} onChange={setEntry} disabled={busy} />}
                 <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
               </div>
             ) : null}

@@ -313,6 +313,19 @@ test('responder e curtir um flash: resposta de amiga vai para a conversa; curtid
   await rejectsWith(w.core.storyReactions.like(bia, story, true, 'e1'), 'FORBIDDEN');
 });
 
+test('quem viu o flash: só quem publicou vê a lista, a mais recente primeiro, com quem curtiu', async () => {
+  const { w, ana, bia, duda } = await setup();
+  for (const who of [ana, bia, duda]) await w.core.eventPages.go(who, 'e1');
+  const story = (await w.core.eventPages.createStory(bia, 'e1', 'image/jpeg', JPG_BYTES(), true)).items[0]!.id;
+  await w.core.storyReactions.view(ana, story, 'e1');
+  w.clock.tick(60_000);
+  await w.core.storyReactions.view(duda, story, 'e1');
+  await w.core.storyReactions.like(ana, story, true);
+  const { items } = await w.core.storyReactions.viewers(bia, story);
+  assert.deepEqual(items.map((i) => [i.profile.userId, i.liked]), [[duda, false], [ana, true]]);
+  await rejectsWith(w.core.storyReactions.viewers(ana, story), 'NOT_FOUND', 'quem não publicou não vê');
+});
+
 test('flash com texto por cima: guarda o texto e a altura, limpa espaços e confere o tamanho', async () => {
   const { w, bia, ana } = await setup();
   await w.core.eventPages.go(bia, 'e1');

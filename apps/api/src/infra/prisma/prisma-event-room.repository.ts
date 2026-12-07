@@ -236,6 +236,15 @@ export class PrismaEventRoomRepository implements EventRoomRepository {
     return new Map(rows.map((r) => [r.storyId, r._count._all] as const));
   }
 
+  async listStoryViewers(storyId: string, limit: number): Promise<{ userId: string; at: Date; liked: boolean }[]> {
+    if (!isUuid(storyId)) return [];
+    const rows = await this.prisma.eventStoryView.findMany({ where: { storyId }, orderBy: [{ createdAt: 'desc' }, { userId: 'asc' }], take: limit, select: { userId: true, createdAt: true } });
+    if (rows.length === 0) return [];
+    const likes = await this.prisma.eventStoryLike.findMany({ where: { storyId, userId: { in: rows.map((r) => r.userId) } }, select: { userId: true } });
+    const liked = new Set(likes.map((l) => l.userId));
+    return rows.map((r) => ({ userId: r.userId, at: r.createdAt, liked: liked.has(r.userId) }));
+  }
+
   async likedStoryIds(userId: string, storyIds: string[]): Promise<Set<string>> {
     const ids = storyIds.filter(isUuid);
     if (!isUuid(userId) || ids.length === 0) return new Set();

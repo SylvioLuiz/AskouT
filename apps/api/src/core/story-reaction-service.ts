@@ -1,6 +1,8 @@
 import { isEmoji } from './conversation-service.ts';
 import type { ConversationService } from './conversation-service.ts';
-import { validationError } from './errors.ts';
+import { notFound, validationError } from './errors.ts';
+import type { PublicProfile } from './types.ts';
+import { toPublicProfile } from './types.ts';
 import type { EventPageService } from './event-page-service.ts';
 import type { CoreDeps } from './ports.ts';
 
@@ -74,6 +76,16 @@ export class StoryReactionService {
     await this.eventPages.reactableStory(actorId, storyId, rawEventId);
     await this.deps.eventRoom.recordStoryView(String(storyId), actorId, this.deps.clock.now());
     return { viewed: true };
+  }
+
+  /** Quem viu o seu flash (só quem publicou vê), mais recente primeiro, e se curtiu. Quem tem bloqueio com você não aparece. */
+  async viewers(actorId: string, storyId: unknown): Promise<{ items: { profile: PublicProfile; viewedAt: string; liked: boolean }[] }> {
+    const story = typeof storyId === 'string' && storyId.length <= 64 ? await this.deps.eventRoom.findStory(storyId) : undefined;
+    if (!story || story.userId !== actorId) throw notFound('Flash não encontrado');
+    const blocked = new Set(await this.deps.blocks.listRelatedIds(actorId));
+    const rows = (await this.deps.eventRoom.listStoryViewers(story.id, 500)).filter((r) => !blocked.has(r.userId));
+    const byId = new Map((await this.deps.users.findProfilesByIds(rows.map((r) => r.userId))).map((p) => [p.userId, toPublicProfile(p)]));
+    return { items: rows.flatMap((r) => { const profile = byId.get(r.userId); return profile ? [{ profile, viewedAt: r.at.toISOString(), liked: r.liked }] : []; }) };
   }
 
   private async deliver(

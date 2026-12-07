@@ -1,3 +1,4 @@
+import { EventEntryRow } from '../components/event-entry.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Sheet } from '../components/agenda.tsx';
@@ -195,6 +196,7 @@ export function CreatePostScreen() {
   const groupId = startAsEvent ? prefill.get('grupo') : null;
   const originGroup = useAsync(() => (groupId ? api.community(groupId).catch(() => null) : Promise.resolve(null)), [groupId]);
   const [eventPlaylist, setEventPlaylist] = useState('');
+  const [eventEntry, setEventEntry] = useState('');
   const [eventPrivate, setEventPrivate] = useState(groupId !== null || prefill.get('privado') === '1');
   // Data decidida depois, numa votação: o evento nasce sem data.
   const [eventDateByPoll, setEventDateByPoll] = useState(false);
@@ -313,7 +315,7 @@ export function CreatePostScreen() {
   async function publish() {
     setBusy(true);
     setMessage(undefined);
-    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: eventPlaylist } : null;
+    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: eventPlaylist, entryUntil: eventEntry } : null;
     // Evento sem foto vale: a página e o cartaz usam a capa padrão do tipo de evento.
     const problem = eventDraft ? eventProblem(eventDraft, effectivePlace(items, linked), new Date()) : postProblem({ items: items.length, caption, place: effectivePlace(items, linked), event: linkedEvent });
     if (problem) {
@@ -528,7 +530,7 @@ export function CreatePostScreen() {
     const coverAdjust = adjustTarget?.kind === 'UPLOAD' && adjustTarget.source ? { key: adjustTarget.key, source: adjustTarget.source } : undefined;
     const linkedPhoto = linked?.photo && !(placePhoto && placePhoto.placeName === linked.name) ? linked.photo : null;
     const extrasAnswered = extrasFromDraft(extras, extraOptions.data ?? []).length;
-    const moreParts = [tagged.length > 0 ? tagged.map((f) => `@${f.username}`).join(', ') : null, extrasAnswered > 0 ? (extrasAnswered === 1 ? t('1 informação') : t('{count} informações', { count: extrasAnswered })) : null].filter(Boolean);
+    const moreParts = [tagged.length > 0 ? tagged.map((f) => `@${f.username}`).join(', ') : null, eventEntry ? t('entrada até {time}', { time: eventEntry }) : null, extrasAnswered > 0 ? (extrasAnswered === 1 ? t('1 informação') : t('{count} informações', { count: extrasAnswered })) : null].filter(Boolean);
     const moreHint = (extraOptions.data ?? []).slice(0, 2).map((o) => o.label.toLowerCase());
     const moreSub = moreParts.length > 0 ? moreParts.join(' · ') : [t('Marcar pessoas'), ...moreHint].join(', ') + ((extraOptions.data ?? []).length > 2 ? '…' : '');
     return (
@@ -676,6 +678,7 @@ export function CreatePostScreen() {
                   <ChevronRightIcon />
                 </span>
               </button>
+              {eventDateByPoll ? null : <EventEntryRow value={eventEntry} onChange={setEventEntry} disabled={busy} />}
               <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
             </div>
           ) : null}

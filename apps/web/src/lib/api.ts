@@ -695,6 +695,7 @@ export function createApi(deps: ApiDeps) {
     likeStory: (storyId: string, liked: boolean, eventId?: string) =>
       request<{ liked: boolean }>('POST', eventId ? `/events/${id(eventId)}/stories/${id(storyId)}/like` : `/stories/${id(storyId)}/like`, { body: { liked } }),
     /** Marca o story de outra pessoa como visto (uma vez por pessoa; quem publicou vê só a contagem). */
+    storyViewers: (storyId: string) => request<{ items: { profile: PublicProfile; viewedAt: string; liked: boolean }[] }>('GET', `/stories/${id(storyId)}/viewers`),
     viewStory: (storyId: string, eventId?: string) =>
       request<{ viewed: true }>('POST', eventId ? `/events/${id(eventId)}/stories/${id(storyId)}/view` : `/stories/${id(storyId)}/view`, { body: {} }),
     storyMediaUrl: (storyId: string) => `${deps.baseUrl}/stories/media/${id(storyId)}`,

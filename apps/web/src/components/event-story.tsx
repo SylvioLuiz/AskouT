@@ -46,12 +46,14 @@ export function StoryViewer({ eventId, groups, start, onClose, onChanged }: { ev
   const keyboard = useKeyboardInset();
   /** Pedindo confirmação para apagar o story (pausa enquanto isso). */
   const [askDelete, setAskDelete] = useState(false);
+  /** Lista de quem viu o seu flash (toque no contador). */
+  const [viewersOpen, setViewersOpen] = useState(false);
   /** Puxando o story para baixo para fechar (como no Instagram): pausa enquanto o dedo está na tela. */
   const [pulling, setPulling] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const pullRef = useRef<{ id: number; x0: number; y0: number; dy: number; active: boolean } | undefined>(undefined);
   const swallowClick = useRef(false);
-  const paused = reporting || composing || askDelete || pulling;
+  const paused = reporting || composing || askDelete || pulling || viewersOpen;
   /** Id do story cuja mídia já carregou inteira: só então aparece e o tempo começa a contar. */
   const [readyId, setReadyId] = useState<string | undefined>();
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -248,8 +250,8 @@ export function StoryViewer({ eventId, groups, start, onClose, onChanged }: { ev
 
   // ---- Puxar para baixo fecha. Só conta um gesto claramente vertical; soltar antes do limite volta ao lugar. ----
   function pullStart(event: ReactPointerEvent<HTMLDivElement>) {
-    if (composing || askDelete || reporting || pullRef.current) return;
-    if ((event.target as Element).closest('input, textarea, .storyreply, .storyview__head, .storyplace, .soundtoggle, .sheet')) return;
+    if (composing || askDelete || reporting || viewersOpen || pullRef.current) return;
+    if ((event.target as Element).closest('input, textarea, .storyreply, .storyview__head, .storyplace, .soundtoggle, .sheet, .storyview__views')) return;
     pullRef.current = { id: event.pointerId, x0: event.clientX, y0: event.clientY, dy: 0, active: false };
   }
 
@@ -430,14 +432,24 @@ export function StoryViewer({ eventId, groups, start, onClose, onChanged }: { ev
         </div>
       ) : null}
       {group.mine && item.views !== undefined ? (
-        <p className="storyview__views" role="status">
+        <button
+          type="button"
+          className="storyview__views"
+          aria-label={t('Ver quem viu ({n})', { n: item.views })}
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => {
+            e.stopPropagation();
+            setViewersOpen(true);
+          }}
+        >
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
             <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" />
             <circle cx="12" cy="12" r="3" />
           </svg>
           <span>{item.views === 1 ? t('1 visualização') : t('{count} visualizações', { count: item.views })}</span>
-        </p>
+        </button>
       ) : null}
+      {viewersOpen && group.mine ? <StoryViewersSheet storyId={item.id} onClose={() => setViewersOpen(false)} /> : null}
       {!eventId && item.event ? <StoryPlace event={item.event} username={group.author.username} /> : null}
       {error ? <p className="storyview__error">{error}</p> : null}
       {askDelete ? (
@@ -514,5 +526,47 @@ export function StoryPlace({ event, username }: { event: StoryEvent; username: s
         <ChevronRightIcon />
       </span>
     </Link>
+  );
+}
+
+/** Quem viu o seu flash, a mais recente primeiro; o coração mostra quem curtiu. */
+function StoryViewersSheet({ storyId, onClose }: { storyId: string; onClose: () => void }) {
+  const [state, setState] = useState<{ items: { profile: import('../lib/types.ts').PublicProfile; viewedAt: string; liked: boolean }[] } | { error: string } | undefined>();
+  useEffect(() => {
+    let alive = true;
+    api
+      .storyViewers(storyId)
+      .then((v) => alive && setState(v))
+      .catch((failure: unknown) => alive && setState({ error: toApiError(failure).message }));
+    return () => {
+      alive = false;
+    };
+  }, [storyId]);
+  return (
+    <Sheet title={t('Quem viu')} onClose={onClose}>
+      {!state ? <p className="muted">{t('Carregando…')}</p> : null}
+      {state && 'error' in state ? <p className="muted">{state.error}</p> : null}
+      {state && 'items' in state && state.items.length === 0 ? <p className="muted">{t('Ninguém viu ainda.')}</p> : null}
+      {state && 'items' in state ? (
+        <ul className="viewerslist">
+          {state.items.map((v) => (
+            <li key={v.profile.userId}>
+              <Link to={`/u/${encodeURIComponent(v.profile.username)}`} className="viewerslist__item" onClick={onClose}>
+                <Avatar profile={v.profile} size={40} />
+                <span className="viewerslist__text">
+                  <strong>{v.profile.displayName || `@${v.profile.username}`}</strong>
+                  <span className="muted">{timeAgo(v.viewedAt, new Date())}</span>
+                </span>
+                {v.liked ? (
+                  <span className="viewerslist__liked" aria-label={t('Curtiu')}>
+                    <HeartIcon filled />
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </Sheet>
   );
 }

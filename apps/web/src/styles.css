@@ -3928,6 +3928,7 @@ a.actlog__row:hover { background: var(--surface); }
 /* ---------- Compartilhar evento ---------- */
 
 .sharelist { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.sharelist__title { margin: 6px 0 8px; color: var(--muted); font-size: 0.8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
 .sharelist__item { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); color: var(--ink); text-align: left; cursor: pointer; }
 .sharelist__item span { color: var(--muted); font-size: 0.875rem; }
 .sharelist__item:disabled { opacity: 0.6; }
@@ -7300,7 +7301,7 @@ button.tabbar__create { border: 0; cursor: pointer; font: inherit; }
 
 /* Pé do story de outra pessoa, como no Instagram: "Enviar mensagem" e o coração no canto.
    Tocar no campo pausa o story, escurece a tela e mostra as reações rápidas (que vão direto para a conversa). */
-.storyview__views { position: absolute; left: 14px; bottom: max(16px, calc(var(--sa-bottom) + 10px)); z-index: 5; display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 8px 14px; border-radius: 999px; background: rgb(0 0 0 / 0.5); color: #fff; font-size: 0.875rem; font-weight: 600; }
+.storyview__views { position: absolute; left: 14px; bottom: max(16px, calc(var(--sa-bottom) + 10px)); z-index: 5; display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 8px 14px; border-radius: 999px; background: rgb(0 0 0 / 0.5); color: #fff; font-size: 0.875rem; font-weight: 600; border: 0; font-family: inherit; cursor: pointer; }
 /* Com a etiqueta do evento embaixo, as visualizações sobem para cima dela, menores e mais discretas. */
 .storyview--placed .storyview__views { left: 16px; bottom: calc(max(14px, var(--sa-bottom)) + 94px); gap: 4px; padding: 3px 9px; background: rgb(0 0 0 / 0.28); color: rgb(255 255 255 / 0.85); font-size: 0.75rem; font-weight: 500; }
 .storyview--placed .storyview__views svg { width: 14px; height: 14px; }
@@ -8668,3 +8669,17 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .albumpick__text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.2; }
 .albumpick__note { flex-shrink: 0; color: var(--brand-text); font-size: 0.8125rem; font-weight: 600; }
 @media (prefers-reduced-motion: reduce) { .tagspot { animation: none; } }
+
+/* Quem viu o flash. */
+.viewerslist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.viewerslist__item { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 2px; color: var(--ink); text-decoration: none; }
+.viewerslist__text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.25; }
+.viewerslist__text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.viewerslist__text .muted { font-size: 0.8125rem; }
+.viewerslist__liked { color: var(--brand); flex-shrink: 0; }
+.viewerslist__liked svg { width: 20px; height: 20px; }
+
+/* Entrada até (Mais detalhes do evento) */
+.evmore__entry { flex-wrap: nowrap; }
+.evmore__time { flex: none; width: auto; min-width: 104px; min-height: 40px; padding: 6px 10px; }
+.evstats__entry { color: var(--brand-text); font-weight: 600; }

@@ -1186,6 +1186,8 @@ model Post {
   eventExtras      Json    @default("[]")
   /// Link da playlist do evento (Spotify, YouTube Music, Deezer...). A página mostra o player do serviço.
   eventPlaylistUrl String?
+  /// Horário máximo para entrar no evento (configuração a mais de quem cria).
+  eventEntryUntil  DateTime?
   /// Evento adiado sem nova data: quando foi marcado. A data antiga fica guardada; marcar uma nova data tira o adiado.
   eventPostponedAt DateTime?
   /// Adiado com nova data: a data de antes (o início antigo). Nulo com `eventPostponedAt`: nova data ainda a definir.
