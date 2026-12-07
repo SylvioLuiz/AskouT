@@ -1147,6 +1147,10 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
   gap: 8px;
 }
 
+/* Encerrar o encontro: pergunta junto se quer o álbum (sem álbum é o padrão). */
+.endmeet__ask { margin: -4px 0 0; font-size: 0.875rem; }
+.endmeet__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* ---------- Ajustes ---------- */
 
 .setting {
@@ -7163,6 +7167,15 @@ button.tabbar__create { border: 0; cursor: pointer; font: inherit; }
 .albumlist__text { display: grid; gap: 2px; min-width: 0; }
 .albumlist__title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .albumlist__sub { color: var(--muted); font-size: 0.875rem; }
+.albumlist__hint { margin: 4px 0 0; font-size: 0.8125rem; }
+.albumtabs { margin-top: 4px; }
+/* Arrastar para a esquerda: o botão vermelho de excluir aparece atrás da linha. */
+.swipedel { position: relative; overflow: hidden; border-radius: 14px; }
+.swipedel__action { position: absolute; top: 0; right: 0; bottom: 0; width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; background: var(--danger); color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; visibility: hidden; }
+.swipedel__action svg { width: 22px; height: 22px; }
+.swipedel.is-open .swipedel__action, .swipedel:has(.swipedel__row[style*='translateX']) .swipedel__action { visibility: visible; }
+.swipedel__row { position: relative; background: var(--bg); touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .swipedel__row { will-change: auto; } }
 .albumpeople { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
 /* Álbum: quem foi (fotos sobrepostas) e, do lado, "Baixar todas" discreto. */
 .albumbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }
@@ -7623,6 +7636,7 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowfcard__close { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .nowfcard__close svg { width: 16px; height: 16px; }
 .nowfcard__top { display: flex; align-items: center; gap: 12px; padding-right: 26px; }
+.nowfcard__face { display: inline-flex; flex: none; border-radius: 50%; }
 .nowfcard__who { display: grid; gap: 3px; min-width: 0; }
 .nowfcard__who strong { font-size: 1rem; }
 .nowfcard__who > span:not(.nowfcard__tag) { color: var(--muted); font-size: 0.8125rem; }
@@ -7790,6 +7804,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 
 /* ---------- Modo visitante (sem login) ---------- */
 .tabbar--visitor { grid-template-columns: repeat(4, 1fr); }
+/* Explorar, NOW e Entrar são botões: o `.navlink--button` herdava a fonte do corpo e os rótulos ficavam maiores que os do
+   app. Aqui ficam iguais aos links da barra do app logado (rótulo 0.75rem, centralizado, mesmo espaçamento). */
+.tabbar--visitor .navlink--button { font-size: 0.75rem; line-height: inherit; text-align: center; }
 .topbar__actions:has(.visitorcity) { align-items: center; gap: 8px; }
 /* No cabeçalho do celular o seletor de cidade fica sem borda, só o texto e o ícone. */
 .topbar .visitorcity { border: 0; background: transparent; padding: 0 6px; }
@@ -8328,6 +8345,8 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .herocard__chat { flex: none; width: 44px; padding: 0; justify-content: center; background: var(--surface); }
 .herocard__chat svg { width: 20px; height: 20px; }
 .herocard .nowmatches__end { justify-self: start; }
+/* Encerrar e Cancelar encontro, lado a lado. */
+.herocard__ends { display: flex; flex-wrap: wrap; gap: 4px 16px; justify-self: start; }
 
 /* Linha "Mostrar minha chegada" do cartão do encontro: desligada com fundo do cartão; ligada, rosa. */
 .arrivalpill { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 12px; border-radius: 14px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--now-pink) 55%, transparent); color: var(--ink); }
@@ -8576,6 +8595,11 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .appnudge__close:hover { background: rgb(0 0 0 / 0.06); }
 @keyframes appnudge-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .appnudge { animation: none; } }
+/* Evento/local: pergunta "Abrir no app" ou "Continuar no navegador" (o link não abre mais o app sozinho). */
+.appnudge--choice { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+.appnudge__head { display: flex; align-items: center; gap: 12px; }
+.appnudge__choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.appnudge__stay { background: var(--surface-2, transparent); color: var(--ink); border: 0.5px solid var(--line-strong); }
 
 /* Digitando no celular: o teclado cobre a barra de navegação/indicador, então a folga da área segura (--sa-bottom) virava
    uma margem vazia entre a caixa de mensagem e o teclado (no Android, de ponta a ponta, a altura da barra de navegação). */

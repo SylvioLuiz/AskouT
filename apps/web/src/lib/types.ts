@@ -1774,6 +1774,8 @@ export interface AlbumSummary {
   id: string;
   kind: 'FLASH' | 'EVENT';
   title: string | null;
+  /** Encontro do NOW: o nome da outra pessoa ("Encontro com Fulana"). Versões antigas da API não mandam. */
+  otherName?: string | null;
   placeName: string | null;
   startedAt: string;
   /** Quem foi, sem contar você nem quem tem bloqueio com você. */
@@ -1782,6 +1784,8 @@ export interface AlbumSummary {
   coverPhotoId: string | null;
   /** Álbum de evento: o id da página do evento. Encontro do NOW: null. */
   eventId: string | null;
+  /** Na lista: você apaga para todos (NOW: os dois; evento: quem organiza). Sem isso, excluir só tira da sua lista. */
+  canDelete?: boolean;
 }
 
 /** Rolê recente na Home (foi há poucos dias e ainda tem fotos para pôr ou curtir). Contagens só das fotos que você vê. */

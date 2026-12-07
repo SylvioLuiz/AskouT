@@ -27,6 +27,10 @@ interface Props {
   inline?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
+  /** Dentro de uma folha que já tem título: sem o título e sem o "Fechar" próprios. */
+  headless?: boolean;
+  /** Sem texto digitado, mostra lugares perto do centro como sugestão. */
+  nearby?: boolean;
   /** As posições dos dois: cada resultado mostra a distância de cada um e se fica no caminho. */
   me?: Point | undefined;
   them?: Point | undefined;
@@ -43,7 +47,7 @@ interface Props {
  * Busca de lugar pelo nome (bar, restaurante, parque): no chat, na página do encontro e no convite do NOW. Com as
  * posições dos dois, cada resultado diz a distância de cada um e se fica no caminho.
  */
-export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, title, hint, actionLabel, inline = false, placeholder, autoFocus, me, them, onSearching, onResults, aboveResults, onSuggest }: Props) {
+export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, title, hint, actionLabel, inline = false, placeholder, autoFocus, headless = false, nearby = false, me, them, onSearching, onResults, aboveResults, onSuggest }: Props) {
   const heading = title ?? t('Sugerir outro lugar');
   const [open, setOpen] = useState(startOpen || inline);
   const [q, setQ] = useState('');
@@ -100,6 +104,29 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
     };
   }, [q, open, center?.lat, center?.lng, google]);
 
+  // Sugestões perto (sem texto): carregadas uma vez por centro.
+  const [near, setNear] = useState<ExplorePlace[] | undefined>();
+  const [nearLoading, setNearLoading] = useState(false);
+  useEffect(() => {
+    if (!nearby || !open || !center) return;
+    let cancelled = false;
+    setNearLoading(true);
+    api
+      .explorePlaces({ lat: center.lat, lng: center.lng, radiusKm: 3 })
+      .then((r) => {
+        if (!cancelled) setNear(r.places.slice(0, 12));
+      })
+      .catch(() => {
+        if (!cancelled) setNear([]);
+      })
+      .finally(() => {
+        if (!cancelled) setNearLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [nearby, open, center?.lat, center?.lng]);
+
   if (!open) {
     return (
       <div className="placesearch placesearch--closed">
@@ -127,14 +154,9 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
     </div>
   );
 
-  const list = (
-    <>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {loading ? <p className="muted">{t('Buscando…')}</p> : null}
-      {!loading && !error && results && results.length === 0 ? <p className="muted">{t('Nada encontrado com esse nome por aqui.')}</p> : null}
-      {results && results.length > 0 ? (
+  const items = (places: readonly ExplorePlace[]) => (
         <ul className="placesearch__list">
-          {results.map((p) => {
+          {places.map((p) => {
             const fit = me && them ? placeFit(me, them, p) : undefined;
             return (
               <li key={p.key} className="placesearch__item">
@@ -161,7 +183,27 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
             );
           })}
         </ul>
-      ) : null}
+  );
+
+  const nearList =
+    nearby && !searching ? (
+      nearLoading ? (
+        <p className="muted">{t('Buscando…')}</p>
+      ) : near && near.length > 0 ? (
+        <>
+          <p className="muted">{t('Sugestões por perto')}</p>
+          {items(near)}
+        </>
+      ) : null
+    ) : null;
+
+  const list = (
+    <>
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      {loading ? <p className="muted">{t('Buscando…')}</p> : null}
+      {!loading && !error && results && results.length === 0 ? <p className="muted">{t('Nada encontrado com esse nome por aqui.')}</p> : null}
+      {results && results.length > 0 ? items(results) : null}
+      {nearList}
       <PlaceSearchMore data={data} google={google} busy={loading} onGoogle={() => setGoogleFor(q.trim())} prompt={inline || me !== undefined} />
     </>
   );
@@ -182,12 +224,14 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
 
   return (
     <section className="placesearch" aria-label={heading}>
-      <div className="placesearch__head">
-        <h2 className="matchplaces__h">{heading}</h2>
-        <button type="button" className="linkbtn" onClick={() => setOpen(false)}>
-          {t('Fechar')}
-        </button>
-      </div>
+      {headless ? null : (
+        <div className="placesearch__head">
+          <h2 className="matchplaces__h">{heading}</h2>
+          <button type="button" className="linkbtn" onClick={() => setOpen(false)}>
+            {t('Fechar')}
+          </button>
+        </div>
+      )}
       <p className="muted">{hint ?? t('Pesquise qualquer lugar, mesmo fora do caminho. {name} recebe um aviso com a sua sugestão.', { name: otherName })}</p>
       {input}
       {list}

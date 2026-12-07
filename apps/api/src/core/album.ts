@@ -26,6 +26,8 @@ export interface AlbumRecord {
   createdAt: Date;
   /** Limite de quem vê, escolhido por quem organiza. Sem o campo: `ANY`. */
   limit?: AlbumLimit;
+  /** Apagado (para todos). Sem o campo: não. */
+  deletedAt?: Date | null;
 }
 
 /**

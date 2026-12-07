@@ -25,7 +25,7 @@ test('sem texto devolve os eventos perto, mais cedo primeiro, com distância', a
   const w = makeWorld();
   const { ana } = await w.signUpMany('ana');
   await seed(w);
-  const v = await w.core.explore.search(ana!, { lat: HERE.lat, lng: HERE.lng });
+  const v = await w.core.explore.search(ana!, { lat: HERE.lat, lng: HERE.lng, radiusKm: 10 });
   assert.equal(v.mode, 'NEARBY');
   assert.equal(v.located, true);
   assert.deepEqual(v.events.map((e) => e.id), ['e1', 'e2']);
@@ -97,11 +97,11 @@ test('mapa: locais perto sem texto, do AskouT e de fora, sem repetir; exige posi
     { externalId: 'g1', source: 'GOOGLE', name: 'Bar do Zé', category: 'bar', lat: HERE.lat + 0.005, lng: HERE.lng },
     { externalId: 'o1', source: 'OSM', name: 'Padaria', category: 'bakery', lat: HERE.lat, lng: HERE.lng },
   ];
-  const v = await w.core.explore.mapPlaces(ana!, { lat: HERE.lat, lng: HERE.lng });
+  const v = await w.core.explore.mapPlaces(ana!, { lat: HERE.lat, lng: HERE.lng, radiusKm: 10 });
   assert.deepEqual(v.places.map((p) => [p.source, p.name]), [['ASKOUT', 'Bar do Zé'], ['OSM', 'Padaria']]);
   assert.equal(v.placesAvailable, true);
   w.placeSource.available = false;
-  const off = await w.core.explore.mapPlaces(ana!, { lat: HERE.lat, lng: HERE.lng });
+  const off = await w.core.explore.mapPlaces(ana!, { lat: HERE.lat, lng: HERE.lng, radiusKm: 10 });
   assert.equal(off.placesAvailable, false);
   assert.deepEqual(off.places.map((p) => p.source), ['ASKOUT']);
   await rejectsWith(w.core.explore.mapPlaces(ana!, {}), 'VALIDATION');
@@ -153,7 +153,7 @@ test('bombando: só eventos acontecendo agora com muita gente confirmada, do mai
   await going('e1', ['pessoa1', 'pessoa2', 'pessoa3', 'pessoa4', 'pessoa5', 'pessoa6']);
   const all = await w.core.explore.search(ana, { hot: 'true' });
   assert.deepEqual(all.events.map((e) => [e.id, e.goingCount]), [['agora-mais', 6], ['agora-cheio', 5]], 'sem os que acabaram, os que ainda vão começar e os com poucos confirmados');
-  const near = await w.core.explore.search(ana, { hot: 'true', lat: HERE.lat, lng: HERE.lng });
+  const near = await w.core.explore.search(ana, { hot: 'true', lat: HERE.lat, lng: HERE.lng, radiusKm: 10 });
   assert.deepEqual(near.events.map((e) => e.id), ['agora-cheio'], 'respeita o raio');
   const plain = await w.core.explore.search(ana, {});
   assert.equal(plain.events.some((e) => e.goingCount !== undefined), false, 'sem o filtro, não mostra contagem');
@@ -171,7 +171,7 @@ test('eventos públicos criados por pessoas entram na lista, misturados pela hor
   await w.core.posts.create(caio!, { images: [JPEG], placeVenueId: 'v-near', event: { title: 'Do Caio', startsAt: at(8) } });
   await w.core.profiles.setPrivacy(caio!, true);
 
-  const v = await w.core.explore.search(ana!, { lat: HERE.lat, lng: HERE.lng });
+  const v = await w.core.explore.search(ana!, { lat: HERE.lat, lng: HERE.lng, radiusKm: 10 });
   const pubId = (pub as { id: string }).id;
   assert.deepEqual(v.events.map((e) => e.id), ['e1', pubId, 'e2']);
   const item = v.events[1]!;
@@ -181,7 +181,7 @@ test('eventos públicos criados por pessoas entram na lista, misturados pela hor
   // Sem posição, o evento sem local também entra.
   assert.ok((await w.core.explore.search(ana!, {})).events.some((e) => e.title === 'Sem local'));
   // Filtros: tipo vale; "grátis" tira os das pessoas; busca por texto acha pelo título.
-  assert.deepEqual((await w.core.explore.search(ana!, { lat: HERE.lat, lng: HERE.lng, kind: 'NIGHT' })).events.map((e) => e.id), [pubId]);
+  assert.deepEqual((await w.core.explore.search(ana!, { lat: HERE.lat, lng: HERE.lng, radiusKm: 10, kind: 'NIGHT' })).events.map((e) => e.id), [pubId]);
   assert.ok(!(await w.core.explore.search(ana!, { lat: HERE.lat, lng: HERE.lng, free: true })).events.some((e) => e.author));
   assert.ok((await w.core.explore.search(ana!, { q: 'aniversario', lat: HERE.lat, lng: HERE.lng })).events.some((e) => e.id === pubId));
 });
@@ -195,7 +195,7 @@ test('raio de até 200 km; busca por nome ou #tag ignora o raio e vai achar em q
   await w.places.createEvent({ id: 'e-mogi', venueId: 'v-mogi', title: 'Especial Subverso', description: null, kind: 'NIGHT', isFree: false, imageUrl: null, tags: ['rock'], startsAt: new Date(w.clock.now().getTime() + 5 * H), endsAt: new Date(w.clock.now().getTime() + 9 * H), isSample: false });
   const here = { lat: HERE.lat, lng: HERE.lng };
   const open = await w.core.explore.search(ana!, here);
-  assert.ok(!open.events.some((e) => e.id === 'e-mogi'), 'ao abrir vale o raio padrão de 10 km');
+  assert.ok(!open.events.some((e) => e.id === 'e-mogi'), 'ao abrir vale o raio padrão de 35 km');
   assert.ok(!(await w.core.explore.search(ana!, { ...here, radiusKm: 100 })).events.some((e) => e.id === 'e-mogi'));
   assert.ok((await w.core.explore.search(ana!, { ...here, radiusKm: 200 })).events.some((e) => e.id === 'e-mogi'), '200 km é aceito e alcança');
   const byName = await w.core.explore.search(ana!, { ...here, q: 'kill beer' });

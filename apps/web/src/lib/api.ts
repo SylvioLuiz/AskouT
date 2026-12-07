@@ -507,7 +507,10 @@ export function createApi(deps: ApiDeps) {
     /** Liberar (ou parar) a outra pessoa de acompanhar a sua chegada nas notificações do celular. */
     flashSetArrival: (inviteId: string, share: boolean) => request<{ share: boolean }>('PUT', `/flash/matches/${id(inviteId)}/arrival`, { body: { share } }),
     flashReopenArrival: (inviteId: string) => request<{ reopened: boolean }>('POST', `/flash/matches/${id(inviteId)}/arrival/reopen`),
-    flashEnd: (inviteId: string) => request<{ ended: boolean }>('DELETE', `/flash/invites/${id(inviteId)}`),
+    /** `album`: cria o álbum do encontro (sem isso, o encontro não ganha álbum). */
+    flashEnd: (inviteId: string, album = false) => request<{ ended: boolean; albumId?: string }>('DELETE', `/flash/invites/${id(inviteId)}${album ? '?album=1' : ''}`),
+    /** Cancela o encontro: ele não aconteceu (sem álbum) e o outro recebe "cancelou o encontro". */
+    flashCancel: (inviteId: string) => request<{ ended: boolean; albumId?: string }>('DELETE', `/flash/invites/${id(inviteId)}?cancelar=1`),
     flashMatch: (inviteId: string) => request<FlashMatch>('GET', `/flash/matches/${id(inviteId)}`),
     flashShareLocation: (inviteId: string, position: { lat: number; lng: number; accuracyM?: number }) =>
       request<{ ok: true }>('PUT', `/flash/matches/${id(inviteId)}/location`, { body: position }),
@@ -650,7 +653,7 @@ export function createApi(deps: ApiDeps) {
     /** Cria o grupo do evento (só quem criou o evento) ou devolve o que já existe em que você está. */
     createEventGroup: (eventId: string) => request<{ id: string; created: boolean }>('POST', `/events/${id(eventId)}/group`),
     /** Aba Álbum do evento: SOON antes de começar, OPEN com o álbum (quem não foi vê só as fotos que deixam). */
-    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null; limit?: AlbumLimit; canSetLimit?: boolean } | { state: 'OPEN'; album: AlbumDetail }>('GET', `/events/${id(eventId)}/album`),
+    eventAlbum: (eventId: string) => request<{ state: 'SOON'; startsAt: string | null; limit?: AlbumLimit; canSetLimit?: boolean } | { state: 'OPEN'; album: AlbumDetail } | { state: 'DELETED' }>('GET', `/events/${id(eventId)}/album`),
     /** Quem organiza limita quem vê as fotos do álbum do evento. */
     setEventAlbumLimit: (eventId: string, limit: AlbumLimit) => request<{ limit: AlbumLimit }>('PUT', `/events/${id(eventId)}/album/limit`, { body: { limit } }),
     eventStories: (eventId: string) => request<{ groups: EventStoryGroup[] }>('GET', `/events/${id(eventId)}/stories`),
@@ -1043,9 +1046,13 @@ export function createApi(deps: ApiDeps) {
     // Aparelho do app (iPhone/Android): manda junto o nome do aparelho, para a gestão ver onde cada notificação chegou.
     pushSubscribe: (input: { endpoint: string; keys?: { p256dh: string; auth: string }; reply?: boolean; sounds?: boolean }) => request<{ ok: true }>('POST', '/notifications/push', { body: /^(apns|fcm):/.test(input.endpoint) ? { ...input, device: deviceLabel() } : input }),
     pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('POST', '/notifications/push/remove', { body: { endpoint } }),
+    /** Tocou numa notificação da gestão (o `pn` do link). */
+    pushOpened: (id: string) => request<void>('POST', '/notifications/push/opened', { body: { id } }),
 
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
+    /** Apaga para todos (quem pode) ou tira da sua lista. */
+    deleteAlbum: (albumId: string) => request<{ removed: 'ALL' | 'MINE' }>('DELETE', `/albums/${id(albumId)}`),
     /** Home: rolês dos últimos dias em que você foi, com fotos para pôr ou curtir. */
     recentAlbums: () => request<{ items: AlbumRecap[] }>('GET', '/albums/recent'),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),

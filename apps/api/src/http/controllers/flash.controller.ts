@@ -115,9 +115,10 @@ export class FlashController {
     return this.core.flash.reopenArrival(actor.userId, inviteId);
   }
 
+  /** `?album=1`: encerra o encontro e cria o álbum dele (sem isso, o encontro não tem álbum). */
   @Delete('flash/invites/:inviteId')
-  end(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string) {
-    return this.core.flash.end(actor.userId, inviteId);
+  end(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string, @Query('album') album?: string, @Query('cancelar') cancel?: string) {
+    return this.core.flash.end(actor.userId, inviteId, { album: album === '1' || album === 'true', cancel: cancel === '1' });
   }
 
   @Get('flash/matches/:inviteId')

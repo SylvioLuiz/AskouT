@@ -53,6 +53,7 @@ import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { useRouteMode } from '../lib/route-mode.ts';
 import { MeetAtCard, meetClock, minutesUntil } from '../components/meet-at.tsx';
 import { useOnline } from '../components/online-presence.tsx';
+import { showToast } from '../lib/toast.ts';
 
 const POLL_MS = 10_000;
 /** Durações oferecidas ao ligar o Flash (a API aceita de 5 min a 3 h). */
@@ -1022,6 +1023,12 @@ function CollapseIcon() {
   );
 }
 
+/** Onde procurar lugares para o convite: o meio do caminho se der para saber onde o amigo está; senão, onde você está. */
+function inviteCenter(mine: { lat: number; lng: number } | undefined, theirs: { lat: number; lng: number } | undefined) {
+  if (mine && theirs) return { lat: (mine.lat + theirs.lat) / 2, lng: (mine.lng + theirs.lng) / 2 };
+  return mine ?? theirs;
+}
+
 /** Cartão sobre o mapa ao tocar num amigo: recado, distância e o que dá para fazer. */
 function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose }: { friend: AvailableFriend; exact: boolean; distance: string; onChanged: () => void; onFeedback: (f: Feedback) => void; onClose: () => void }) {
   const [approx, setApprox] = useState(false);
@@ -1070,7 +1077,9 @@ function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose
         <XIcon />
       </button>
       <div className="nowfcard__top">
-        <NowFace profile={profile} size={52} />
+        <Link to={`/u/${encodeURIComponent(profile.username)}`} className="nowfcard__face" aria-label={t('Ver perfil de {name}', { name: profile.username })}>
+          <NowFace profile={profile} size={52} />
+        </Link>
         <span className="nowfcard__who">
           <strong>{profile.username}</strong>
           <span>{[distance || (exact ? t('localização exata') : ''), t('livre por mais {left}', { left: formatRemaining(left) })].filter(Boolean).join(' · ')}</span>
@@ -1105,11 +1114,12 @@ function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose
       {picking ? (
         <Sheet title={t('Convidar para um lugar')} onClose={() => setPicking(false)}>
           <MatchPlaceSearch
-            center={recentNowFix()}
+            center={inviteCenter(recentNowFix(), friend.point ?? undefined)}
             otherName={profile.username}
             busy={false}
             startOpen
-            title={t('Convidar para um lugar')}
+            headless
+            nearby
             hint={t('Escolha onde vocês vão. Se {name} aceitar, o lugar já chega sugerido na conversa. Se preferir, sugira depois.', { name: profile.username })}
             actionLabel={t('Escolher')}
             onSuggest={(p) => {
@@ -1138,9 +1148,6 @@ function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose
           </button>
         )}
         <ChatButton userId={profile.userId} small label={t('Conversar')} />
-        <Link to={`/u/${encodeURIComponent(profile.username)}`} className="btn btn--secondary btn--small">
-          {t('Ver perfil')}
-        </Link>
       </div>
     </div>
   );
@@ -1242,7 +1249,8 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
   const name = invite.other.username;
   const online = useOnline(invite.other.userId);
   const background = useBackgroundArrival(view, onEnded, sharing);
-  const [ending, setEnding] = useState(false);
+  /** Confirmando: encerrar (o encontro aconteceu, com ou sem álbum) ou cancelar (não aconteceu, o amigo é avisado). */
+  const [ending, setEnding] = useState<false | 'end' | 'cancel'>(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const [mapFailed, setMapFailed] = useState(false);
@@ -1255,12 +1263,14 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
   const routes = useAsync(() => (dest ? api.flashRoutes(invite.id, mode) : Promise.resolve(undefined)), [invite.id, mode, dest?.lat, dest?.lng]);
   usePolling(routes.reload, 30_000, dest !== null);
 
-  async function end() {
+  async function end(album: boolean, cancel = false) {
     setBusy(true);
     setProblem(undefined);
     try {
-      await api.flashEnd(invite.id);
+      // "Cancelar encontro": o encontro não aconteceu (sem álbum) e o amigo é avisado do cancelamento.
+      const done = cancel ? await api.flashCancel(invite.id) : await api.flashEnd(invite.id, album);
       setEnding(false);
+      if (album && done.albumId) showToast(t('Álbum criado. Está em Álbuns, na aba Encontros.'), 2600);
       announceFlashChange();
       onEnded();
     } catch (failure) {
@@ -1421,19 +1431,71 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
       {view ? <ArrivalSwitch match={view} background={background} eta={eta} pill onChanged={onEnded} onFeedback={onFeedback} /> : null}
       <BackgroundHint background={background} name={name} />
       {following && !ending ? <ShowArrivalButton inviteId={invite.id} other={invite.other} /> : null}
-      {/* Dá para encerrar a qualquer hora, com o NOW ainda ligado ou já acabado. */}
+      {/* Dá para encerrar ou cancelar a qualquer hora, com o NOW ainda ligado ou já acabado. */}
       {!ending ? (
-        <button type="button" className="nowmatches__end" onClick={() => setEnding(true)} aria-label={t('Encerrar encontro com {name}', { name })}>
-          {t('Encerrar encontro')}
-        </button>
+        <div className="herocard__ends">
+          <button type="button" className="nowmatches__end" onClick={() => setEnding('end')} aria-label={t('Encerrar encontro com {name}', { name })}>
+            {t('Encerrar encontro')}
+          </button>
+          <button type="button" className="nowmatches__end" onClick={() => setEnding('cancel')} aria-label={t('Cancelar encontro com {name}', { name })}>
+            {t('Cancelar encontro')}
+          </button>
+        </div>
       ) : null}
       {ending ? (
         <>
           {problem ? <Notice tone="error">{problem}</Notice> : null}
-          <Confirm question={t('Encerrar o encontro com {name}? A localização dos dois deixa de ser compartilhada.', { name })} confirmLabel={t('Encerrar')} onConfirm={() => void end()} onCancel={() => setEnding(false)} busy={busy} danger />
+          {ending === 'cancel' ? (
+            <Confirm question={t('Cancelar o encontro com {name}? {name} recebe um aviso e a localização dos dois deixa de ser compartilhada.', { name })} confirmLabel={t('Cancelar encontro')} cancelLabel={t('Voltar')} onConfirm={() => void end(false, true)} onCancel={() => setEnding(false)} busy={busy} danger />
+          ) : (
+            <EndMeetupConfirm name={name} onEnd={(album) => void end(album)} onCancel={() => setEnding(false)} busy={busy} />
+          )}
         </>
       ) : null}
     </li>
+  );
+}
+
+/**
+ * "Encerrar o encontro?" e, junto, se quer um álbum para as fotos. Por padrão, sem álbum: o botão principal encerra sem
+ * criar; "Encerrar e criar álbum" cria o álbum dos dois (fica em Álbuns, na aba Encontros).
+ */
+function EndMeetupConfirm({ name, onEnd, onCancel, busy }: { name: string; onEnd: (album: boolean) => void; onCancel: () => void; busy: boolean }) {
+  const [picked, setPicked] = useState<boolean | undefined>();
+  return (
+    <div className="confirm endmeet" role="group" aria-label={t('Encerrar o encontro com {name}?', { name })}>
+      <p className="confirm__question">{t('Encerrar o encontro com {name}? A localização dos dois deixa de ser compartilhada.', { name })}</p>
+      <p className="muted endmeet__ask">{t('Quer criar um álbum para as fotos deste encontro? Só vocês dois veem.')}</p>
+      <div className="endmeet__actions">
+        <Button
+          variant="danger"
+          small
+          loading={busy && picked === false}
+          disabled={busy}
+          onClick={() => {
+            setPicked(false);
+            onEnd(false);
+          }}
+        >
+          {t('Encerrar sem álbum')}
+        </Button>
+        <Button
+          variant="secondary"
+          small
+          loading={busy && picked === true}
+          disabled={busy}
+          onClick={() => {
+            setPicked(true);
+            onEnd(true);
+          }}
+        >
+          {t('Encerrar e criar álbum')}
+        </Button>
+        <Button variant="quiet" small onClick={onCancel} disabled={busy}>
+          {t('Cancelar')}
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -2205,12 +2267,13 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   }
   const data = match.data as FlashMatch;
 
-  async function endMatch() {
+  async function endMatch(album: boolean) {
     setBusy(true);
     try {
       share.stop();
-      await api.flashEnd(inviteId);
-      navigate('/now');
+      const done = await api.flashEnd(inviteId, album);
+      // Com álbum, já abre nele para pôr as fotos.
+      navigate(album && done.albumId ? `/albuns/${encodeURIComponent(done.albumId)}` : '/now');
     } catch (failure) {
       setFeedback({ tone: 'error', text: toApiError(failure).message });
       setBusy(false);
@@ -2323,7 +2386,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         }
       />
       {confirmEnd ? (
-        <Confirm question={t('Encerrar o encontro? A localização dos dois deixa de ser compartilhada.')} confirmLabel={t('Encerrar')} onConfirm={endMatch} onCancel={() => setConfirmEnd(false)} busy={busy} danger />
+        <EndMeetupConfirm name={name} onEnd={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} />
       ) : null}
       {feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null}
 

@@ -283,6 +283,21 @@ test('encerrar o encontro apaga as posições', async () => {
   await rejectsWith(w.core.flash.getMatch(ana, inviteId), 'NOT_FOUND');
 });
 
+test('cancelar o encontro: não conta como encontro e o outro recebe "cancelou"', async () => {
+  const { w, ana, bia, inviteId } = await matched();
+  await w.core.flash.shareLocation(ana, inviteId, GPS);
+  assert.deepEqual(await w.core.flash.end(bia, inviteId, { cancel: true }), { ended: true });
+  assert.equal((await w.flash.getInvite(inviteId))!.status, 'CANCELED');
+  assert.equal(w.flash.positions.size, 0);
+  const aviso = (await w.core.notifications.list(ana)).items.find((n) => n.title === 'bia cancelou o encontro');
+  assert.ok(aviso, 'quem não cancelou recebe o aviso');
+  assert.equal(aviso.url, '/now');
+  assert.ok(!(await w.core.notifications.list(ana)).items.some((n) => n.title.includes('encerrou o encontro')), 'não manda também o "encerrou"');
+  assert.ok(!(await w.core.notifications.list(bia)).items.some((n) => n.title.includes('cancelou o encontro')), 'quem cancelou não recebe');
+  assert.deepEqual(await w.core.flash.end(ana, inviteId, { cancel: true }), { ended: false });
+  await rejectsWith(w.core.flash.getMatch(ana, inviteId), 'NOT_FOUND');
+});
+
 test('bloquear encerra convites e encontros entre os dois e apaga a posição', async () => {
   const { w, ana, bia, inviteId } = await matched();
   await w.core.flash.shareLocation(ana, inviteId, GPS);

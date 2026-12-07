@@ -1179,6 +1179,8 @@ export interface AdminPushRecord {
   total: number;
   delivered: number;
   failed: number;
+  /** Pessoas que tocaram na notificação (cada pessoa conta uma vez, mesmo com dois aparelhos). */
+  opened: number;
 }
 
 export interface AdminPushDeliveryRecord {
@@ -1190,6 +1192,8 @@ export interface AdminPushDeliveryRecord {
   tokenTail: string;
   result: 'SENT' | 'GONE' | 'FAILED';
   at: Date;
+  /** Quando a pessoa tocou na notificação (marcado em todas as entregas dela desta notificação). */
+  openedAt?: Date | null;
 }
 
 export interface AdminPushRepository {
@@ -1204,6 +1208,8 @@ export interface AdminPushRepository {
   cancel(id: string): Promise<boolean>;
   addDeliveries(rows: AdminPushDeliveryRecord[]): Promise<void>;
   listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]>;
+  /** A pessoa tocou na notificação: marca as entregas dela ainda não abertas e, se marcou alguma, soma 1 em `opened`. Devolve se contou. */
+  markOpened(pushId: string, userId: string, at: Date): Promise<boolean>;
 }
 
 /** Aparelho que recebeu (ou não) uma notificação automática. */
@@ -1523,7 +1529,7 @@ export interface InviteClickRecord {
 
 /** Álbuns dos encontros: criação a partir do NOW e dos eventos, fotos e aviso do dia seguinte. */
 export interface AlbumRepository {
-  /** Cria o álbum ou devolve o que já existe para o mesmo `kind` + `refId` (idempotente). */
+  /** Cria o álbum ou devolve o que já existe para o mesmo `kind` + `refId` (idempotente; o apagado volta com `deletedAt`). */
   ensure(album: AlbumRecord): Promise<AlbumRecord>;
   find(id: string): Promise<AlbumRecord | undefined>;
   findByRef(kind: AlbumRecord['kind'], refId: string): Promise<AlbumRecord | undefined>;
@@ -1532,8 +1538,12 @@ export interface AlbumRepository {
   /** Quem foi, na ordem em que entrou. */
   listMembers(albumId: string): Promise<string[]>;
   isMember(albumId: string, userId: string): Promise<boolean>;
-  /** Álbuns de que a pessoa faz parte, começados depois de `since`, o mais recente primeiro. */
+  /** Álbuns de que a pessoa faz parte (sem os apagados e os que ela tirou da lista), começados depois de `since`, o mais recente primeiro. */
   listForUser(userId: string, since: Date, limit: number): Promise<AlbumRecord[]>;
+  /** Tira o álbum da lista da pessoa (e da Home); ela continua no álbum. Falso: ela não está no álbum. */
+  hideForUser(albumId: string, userId: string, at: Date): Promise<boolean>;
+  /** Apaga o álbum para todos: as fotos somem e o álbum não volta (`ensure` devolve com `deletedAt`; `find`, `findByRef` e as listas deixam de achar). */
+  deleteAlbum(albumId: string, at: Date): Promise<void>;
   /** Álbuns começados entre `from` (exclusive) e `to` (inclusive), do mais antigo ao mais novo. */
   listStartedBetween(from: Date, to: Date, limit: number): Promise<AlbumRecord[]>;
   addPhoto(photo: AlbumPhotoRecord): Promise<void>;

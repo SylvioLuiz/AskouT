@@ -845,9 +845,13 @@ export interface AdminPushItem {
   total: number;
   delivered: number;
   failed: number;
+  /** Pessoas que tocaram na notificação (cada uma conta uma vez). */
+  opened: number;
 }
 export interface AdminPushDetail extends AdminPushItem {
-  deliveries: { user: { id: string; username: string; displayName: string } | null; platform: PushPlatform; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED'; at: string }[];
+  /** Pessoas com pelo menos um aparelho que recebeu (base da taxa de abertura). */
+  reached: number;
+  deliveries: { user: { id: string; username: string; displayName: string } | null; platform: PushPlatform; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED'; at: string; openedAt: string | null }[];
 }
 export interface AdminPushInput {
   title: string;

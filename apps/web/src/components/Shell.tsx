@@ -13,6 +13,7 @@ import { BellIcon, BoltIcon, CalendarIcon, ChatIcon, ChevronLeftIcon, HomeIcon, 
 import { venueAdminRoute, venueAdminTabs } from '../lib/venue-admin-mode.ts';
 import type { VenueAdminRoute, VenueAdminSection } from '../lib/venue-admin-mode.ts';
 import { clearTrayFor } from '../lib/tray.ts';
+import { takePushOpened } from '../lib/push-opened.ts';
 import { Avatar } from './ui.tsx';
 import { CreateChooser } from './create-chooser.tsx';
 import { NowInviteToast } from './now-invite.tsx';
@@ -192,6 +193,16 @@ function MainShell({ children }: { children: ReactNode }) {
     window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
     return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
   }, [unreadNews.reload]);
+  // Tocou numa notificação da gestão (o link traz `pn`): avisa a API, para a gestão ver quem abriu, e limpa a URL.
+  useEffect(() => {
+    const check = () => {
+      const id = takePushOpened();
+      if (id) api.pushOpened(id).catch(() => undefined);
+    };
+    check();
+    window.addEventListener('popstate', check);
+    return () => window.removeEventListener('popstate', check);
+  }, []);
   // Tocar num aviso do aparelho com o app aberto: o service worker pede para abrir a tela certa.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;

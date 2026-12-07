@@ -3,9 +3,9 @@ import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoLike, AlbumPhotoMeta, Album
 import type { AlbumRepository } from '../../core/ports.ts';
 import { isUuid } from './helpers.ts';
 
-type AlbumRow = { id: string; kind: string; refId: string; title: string | null; placeName: string | null; startedAt: Date; createdAt: Date; visibilityLimit: string };
+type AlbumRow = { id: string; kind: string; refId: string; title: string | null; placeName: string | null; startedAt: Date; createdAt: Date; visibilityLimit: string; deletedAt?: Date | null };
 
-const toRecord = (r: AlbumRow): AlbumRecord => ({ id: r.id, kind: r.kind as AlbumRecord['kind'], refId: r.refId, title: r.title, placeName: r.placeName, startedAt: r.startedAt, createdAt: r.createdAt, limit: r.visibilityLimit as AlbumLimit });
+const toRecord = (r: AlbumRow): AlbumRecord => ({ id: r.id, kind: r.kind as AlbumRecord['kind'], refId: r.refId, title: r.title, placeName: r.placeName, startedAt: r.startedAt, createdAt: r.createdAt, limit: r.visibilityLimit as AlbumLimit, ...(r.deletedAt ? { deletedAt: r.deletedAt } : {}) });
 
 export class PrismaAlbumRepository implements AlbumRepository {
   private readonly prisma: PrismaClient;
@@ -27,12 +27,12 @@ export class PrismaAlbumRepository implements AlbumRepository {
   async find(id: string): Promise<AlbumRecord | undefined> {
     if (!isUuid(id)) return undefined;
     const row = await this.prisma.album.findUnique({ where: { id } });
-    return row ? toRecord(row) : undefined;
+    return row && !row.deletedAt ? toRecord(row) : undefined;
   }
 
   async findByRef(kind: AlbumRecord['kind'], refId: string): Promise<AlbumRecord | undefined> {
     const row = await this.prisma.album.findUnique({ where: { kind_refId: { kind, refId } } });
-    return row ? toRecord(row) : undefined;
+    return row && !row.deletedAt ? toRecord(row) : undefined;
   }
 
   async addMembers(albumId: string, userIds: string[], at: Date): Promise<void> {
@@ -55,12 +55,23 @@ export class PrismaAlbumRepository implements AlbumRepository {
 
   async listForUser(userId: string, since: Date, limit: number): Promise<AlbumRecord[]> {
     if (!isUuid(userId)) return [];
-    const rows = await this.prisma.album.findMany({ where: { startedAt: { gt: since }, members: { some: { userId } } }, orderBy: [{ startedAt: 'desc' }, { id: 'asc' }], take: limit });
+    const rows = await this.prisma.album.findMany({ where: { startedAt: { gt: since }, deletedAt: null, members: { some: { userId, hiddenAt: null } } }, orderBy: [{ startedAt: 'desc' }, { id: 'asc' }], take: limit });
     return rows.map(toRecord);
   }
 
+  async hideForUser(albumId: string, userId: string, at: Date): Promise<boolean> {
+    if (!isUuid(albumId) || !isUuid(userId)) return false;
+    const { count } = await this.prisma.albumMember.updateMany({ where: { albumId, userId }, data: { hiddenAt: at } });
+    return count > 0;
+  }
+
+  async deleteAlbum(albumId: string, at: Date): Promise<void> {
+    if (!isUuid(albumId)) return;
+    await this.prisma.$transaction([this.prisma.albumPhoto.deleteMany({ where: { albumId } }), this.prisma.album.update({ where: { id: albumId }, data: { deletedAt: at } })]);
+  }
+
   async listStartedBetween(from: Date, to: Date, limit: number): Promise<AlbumRecord[]> {
-    const rows = await this.prisma.album.findMany({ where: { startedAt: { gt: from, lte: to } }, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], take: limit });
+    const rows = await this.prisma.album.findMany({ where: { startedAt: { gt: from, lte: to }, deletedAt: null }, orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], take: limit });
     return rows.map(toRecord);
   }
 

@@ -11,7 +11,7 @@ import type { ProfileService } from './profile-service.ts';
 import type { EventKind, ExternalPlace, PlaceEventRecord, VenueHours, VenueRecord } from './types.ts';
 import { isEventKindKey, loadEventTypes } from './event-types.ts';
 
-export const EXPLORE_DEFAULT_RADIUS_KM = 10;
+export const EXPLORE_DEFAULT_RADIUS_KM = 35;
 export const EXPLORE_MAX_RADIUS_KM = 200;
 /** Busca por nome ou #tag não limita por distância: procura em qualquer lugar (o raio vale só para o que aparece ao abrir). */
 export const EXPLORE_SEARCH_RADIUS_M = 1_000_000;
@@ -33,6 +33,8 @@ export const EXPLORE_HOT_MIN_GOING = 5;
 export const EXPLORE_EXTERNAL_MAX_RADIUS_M = 10_000;
 /** Quanto a lista espera as fontes de fora (Google/OpenStreetMap) por perto; passou disso, mostra só os locais do AskouT. */
 export const EXPLORE_EXTERNAL_DEADLINE_MS = 1500;
+/** Prazo de cada busca de lugar pelo nome nas fontes de fora (OpenStreetMap, Google): passou disso, segue sem ela. */
+const PLACE_SEARCH_DEADLINE_MS = 2500;
 
 /** Espera `p` até `ms`; se demorar ou falhar, devolve `fallback` (a resposta atrasada ainda alimenta o cache da fonte). */
 function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
@@ -407,7 +409,7 @@ export class ExploreService {
     const isTag = rawQ.startsWith('#');
     const tag = isTag ? normalizeTag(rawQ) : '';
     const text = isTag ? '' : rawQ;
-    // Sem texto, vale o raio escolhido (padrão 10 km). Busca por nome ou #tag procura em qualquer distância e vai trazendo mais conforme rola.
+    // Sem texto, vale o raio escolhido (padrão 35 km). Busca por nome ou #tag procura em qualquer distância e vai trazendo mais conforme rola.
     const searching = rawQ !== '';
     const searchRadiusM = searching ? EXPLORE_SEARCH_RADIUS_M : radiusM;
     const base = { center, radiusM: center && !searching ? radiusM : undefined, from, to, kind, freeOnly, limit: EVENT_LIMIT + 1, offset };
@@ -689,16 +691,18 @@ export class ExploreService {
 
     // Primeiro o banco de locais do AskouT, pelo nome, sem limite de distância mas com os mais perto da pessoa na frente
     // (o banco escolhe os mais perto antes de cortar no limite). O mapa de fora (OpenStreetMap e, se preciso, o Google) completa.
-    const venues = await this.deps.places.searchVenues(text, center, 0, VENUE_LIMIT);
-    const { placeItems } = await this.collectPlaces(actorId, venues, { center: undefined, radiusM: 0, now: this.deps.clock.now(), limit: VENUE_LIMIT });
-
     const source = this.deps.placeSource;
     // O Google cobra por busca: só entra quando a pessoa pede ("buscar no Google") e com pelo menos 3 letras.
     // Sem isso, a busca usa o AskouT e o OpenStreetMap, que são gratuitos.
     const premium = (input.google === true || input.google === 'true' || input.google === '1') && text.length >= GOOGLE_SEARCH_MIN_CHARS;
     const canSearchGoogle = source.premiumSearch === true && !premium && text.length >= GOOGLE_SEARCH_MIN_CHARS;
-    if (!source.search) return { places: placeItems, placesAvailable: false, canSearchGoogle: false };
-    let ext = await source.search(text, center, 10, { premium });
+    // A fonte de fora começa já, junto com o banco, e não segura a resposta além do prazo.
+    const extPromise = source.search ? withDeadline(source.search(text, center, 10, { premium }), PLACE_SEARCH_DEADLINE_MS, { available: false, places: [] as ExternalPlace[] }) : undefined;
+    const venues = await this.deps.places.searchVenues(text, center, 0, VENUE_LIMIT);
+    const { placeItems } = await this.collectPlaces(actorId, venues, { center: undefined, radiusM: 0, now: this.deps.clock.now(), limit: VENUE_LIMIT });
+
+    if (!source.search || !extPromise) return { places: placeItems, placesAvailable: false, canSearchGoogle: false };
+    let ext = await extPromise;
     // Sem nada no AskouT nem no OpenStreetMap, a pessoa cairia num beco sem saída (um bar pequeno quase nunca está no OSM):
     // o Google entra sozinho. Continua barrado pelo teto diário e pela memória de 10 minutos; com resultados, segue só no botão.
     let autoGoogle = false;
@@ -706,7 +710,7 @@ export class ExploreService {
     const close = (d: number | null): boolean => d !== null && d <= NEAR_ENOUGH_M;
     const freeNear = placeItems.some((i) => close(i.distanceM)) || ext.places.some((p) => (center ? close(distanceMeters(center, p)) : true));
     if (!premium && source.premiumSearch === true && text.length >= GOOGLE_SEARCH_MIN_CHARS && !freeNear && (center !== undefined || (placeItems.length === 0 && ext.places.length === 0))) {
-      const paid = await source.search(text, center, 10, { premium: true });
+      const paid = await withDeadline(source.search(text, center, 10, { premium: true }), PLACE_SEARCH_DEADLINE_MS, { available: false, places: [] as ExternalPlace[] });
       if (paid.available) {
         const keys = new Set(ext.places.map((p) => `${p.source}:${p.externalId}`));
         ext = { available: true, places: [...paid.places.filter((p) => !keys.has(`${p.source}:${p.externalId}`)), ...ext.places] };

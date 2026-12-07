@@ -864,6 +864,8 @@ model AdminPush {
   total       Int       @default(0)
   delivered   Int       @default(0)
   failed      Int       @default(0)
+  /// Pessoas que tocaram na notificação (cada uma conta uma vez).
+  opened      Int       @default(0)
 
   deliveries AdminPushDelivery[]
 
@@ -882,6 +884,8 @@ model AdminPushDelivery {
   /// SENT, GONE (app desinstalado ou token vencido) ou FAILED.
   result    String
   at        DateTime @default(now())
+  /// Quando a pessoa tocou na notificação (vale para todas as entregas dela desta notificação).
+  openedAt  DateTime?
 
   push AdminPush @relation(fields: [pushId], references: [id], onDelete: Cascade)
 
@@ -2201,6 +2205,8 @@ model Album {
   createdAt DateTime @default(now())
   /// Limite de quem vê, escolhido por quem organiza: ANY (sem limite), NO_PUBLIC (nada público), TAGGED_ONLY (só marcados).
   visibilityLimit String @default("ANY")
+  /// Apagado por quem pode (no NOW, um dos dois; no evento, quem organiza): fotos apagadas e o álbum não volta.
+  deletedAt DateTime?
 
   members AlbumMember[]
   photos  AlbumPhoto[]
@@ -2215,6 +2221,8 @@ model AlbumMember {
   joinedAt     DateTime  @default(now())
   /// Quando o aviso "Ontem em..." saiu para esta pessoa (nunca sai duas vezes).
   summarizedAt DateTime?
+  /// A pessoa tirou o álbum da lista dela (continua no álbum; só some da lista e da Home).
+  hiddenAt     DateTime?
 
   album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
