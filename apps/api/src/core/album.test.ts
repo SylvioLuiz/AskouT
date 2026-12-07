@@ -157,7 +157,8 @@ test('depois de dois dias o aviso não sai mais', async () => {
   assert.equal(await w.core.albums.sendSummaries(), 0);
 });
 
-test('NOW: o álbum nasce quando o encontro é aceito e é só dos dois', async () => {
+/** Ana e Bia (amigas) com o NOW ligado; Bia aceita o convite de Ana. */
+async function nowMatch() {
   const w = makeWorld();
   const { ana, bia, caio } = await w.signUpMany('ana', 'bia', 'caio');
   await w.core.follows.follow(ana!, bia!);
@@ -165,21 +166,83 @@ test('NOW: o álbum nasce quando o encontro é aceito e é só dos dois', async 
   await w.core.flash.turnOn(ana!, { hours: 3 });
   await w.core.flash.turnOn(bia!, { hours: 3 });
   const invite = await w.core.flash.invite(ana!, bia!);
-  assert.deepEqual(await w.core.albums.list(ana!), [], 'antes de aceitar não há álbum');
   await w.core.flash.respond(bia!, invite.id, 'accept');
-  const [album] = await w.core.albums.list(ana!);
-  assert.deepEqual([album?.kind, album?.friendCount], ['FLASH', 1]);
-  assert.equal((await w.core.albums.list(bia!)).length, 1);
-  assert.deepEqual(await w.core.albums.list(caio!), []);
-  await w.core.albums.addPhoto(bia!, album!.id, newJpeg());
-  assert.deepEqual(await w.core.albums.recap(ana!), [], 'encontro do NOW não entra nos últimos rolês da Home');
-  await rejectsWith(w.core.albums.get(caio!, album!.id), 'NOT_FOUND');
+  return { w, ana: ana!, bia: bia!, caio: caio!, inviteId: invite.id };
+}
+
+test('NOW: o encontro só ganha álbum se quem encerra pedir; o álbum é só dos dois e se chama "Encontro com" a outra pessoa', async () => {
+  const { w, ana, bia, caio, inviteId } = await nowMatch();
+  assert.deepEqual(await w.core.albums.list(ana), [], 'aceitar não cria álbum');
+  const ended = await w.core.flash.end(ana, inviteId, { album: true });
+  assert.ok(ended.ended && ended.albumId);
+  const [album] = await w.core.albums.list(ana);
+  assert.deepEqual([album?.kind, album?.friendCount, album?.id], ['FLASH', 1, ended.albumId]);
+  assert.equal(album?.otherName, 'bia');
+  assert.equal((await w.core.albums.list(bia))[0]?.otherName, 'ana', 'para cada um, o nome do outro');
+  assert.equal(album?.canDelete, true);
+  assert.deepEqual(await w.core.albums.list(caio), []);
+  await w.core.albums.addPhoto(bia, album!.id, newJpeg());
+  assert.deepEqual(await w.core.albums.recap(ana), [], 'encontro do NOW não entra nos últimos rolês da Home');
+  await rejectsWith(w.core.albums.get(caio, album!.id), 'NOT_FOUND');
   // O convite do NOW some do banco em 24 h; o álbum continua.
   w.clock.tick(27 * HOUR);
-  assert.equal((await w.core.albums.get(ana!, album!.id)).photos.length, 1);
+  assert.equal((await w.core.albums.get(ana, album!.id)).photos.length, 1);
   assert.equal(await w.core.albums.sendSummaries(), 2);
-  const note = (await w.core.notifications.list(ana!)).items.find((n) => n.type === 'ALBUM_SUMMARY');
+  const note = (await w.core.notifications.list(ana)).items.find((n) => n.type === 'ALBUM_SUMMARY');
   assert.equal(note?.title, 'Ontem: um encontro do NOW com 1 amigo');
+});
+
+test('NOW: encerrar sem pedir não cria álbum; quem não encerrou ainda pode pedir depois', async () => {
+  const { w, ana, bia, inviteId } = await nowMatch();
+  assert.deepEqual(await w.core.flash.end(ana, inviteId), { ended: true });
+  assert.deepEqual(await w.core.albums.list(ana), []);
+  assert.deepEqual(await w.core.albums.list(bia), []);
+  const later = await w.core.flash.end(bia, inviteId, { album: true });
+  assert.ok(!later.ended && later.albumId, 'o encontro já tinha acabado, mas o álbum nasce');
+  assert.equal((await w.core.albums.list(ana)).length, 1);
+});
+
+test('excluir álbum do NOW: qualquer um dos dois apaga para os dois, e ele não volta', async () => {
+  const { w, ana, bia, caio, inviteId } = await nowMatch();
+  const { albumId } = await w.core.flash.end(ana, inviteId, { album: true });
+  await w.core.albums.addPhoto(ana, albumId!, newJpeg());
+  await rejectsWith(w.core.albums.remove(caio, albumId!), 'NOT_FOUND');
+  assert.deepEqual(await w.core.albums.remove(bia, albumId!), { removed: 'ALL' });
+  assert.deepEqual(await w.core.albums.list(ana), []);
+  await rejectsWith(w.core.albums.get(ana, albumId!), 'NOT_FOUND');
+  assert.equal((await w.core.flash.end(ana, inviteId, { album: true })).albumId, undefined, 'pedir de novo não ressuscita');
+  assert.deepEqual(await w.core.albums.recap(ana), []);
+});
+
+test('excluir álbum de evento: quem organiza apaga para todos; quem foi só tira da própria lista', async () => {
+  const w = makeWorld();
+  const { ana, bia, caio } = await w.signUpMany('ana', 'bia', 'caio');
+  const start = new Date(w.clock.now().getTime() + 60 * MIN).toISOString();
+  const ev = await w.core.posts.create(ana!, { images: [newJpeg()], placeName: 'Praça', event: { title: 'Corrida', startsAt: start, kind: 'SPORT' } });
+  for (const id of [bia!, caio!]) await w.core.eventPages.go(id, ev.id);
+  w.clock.tick(2 * HOUR);
+  await w.core.albums.syncEvents();
+  const [mine] = await w.core.albums.list(bia!);
+  assert.ok(mine);
+  assert.equal(mine.canDelete, false);
+  assert.equal(mine.otherName, null);
+  assert.equal((await w.core.albums.list(ana!))[0]?.canDelete, true, 'quem organiza pode apagar');
+  await w.core.albums.addPhoto(caio!, mine.id, newJpeg());
+
+  // Bia tira da lista dela: some só para ela, e o job não traz de volta.
+  assert.deepEqual(await w.core.albums.remove(bia!, mine.id), { removed: 'MINE' });
+  await w.core.albums.syncEvents();
+  assert.deepEqual(await w.core.albums.list(bia!), []);
+  assert.equal((await w.core.albums.list(caio!)).length, 1);
+  const tab = await w.core.albums.forEvent(bia!, ev.id);
+  assert.ok(tab.state === 'OPEN' && tab.album.id === mine.id, 'na página do evento o álbum continua');
+
+  // Ana (organiza) apaga para todos: some da lista, a aba avisa e o job não recria.
+  assert.deepEqual(await w.core.albums.remove(ana!, mine.id), { removed: 'ALL' });
+  await w.core.albums.syncEvents();
+  assert.deepEqual(await w.core.albums.list(caio!), []);
+  assert.deepEqual(await w.core.albums.forEvent(caio!, ev.id), { state: 'DELETED' });
+  await rejectsWith(w.core.albums.get(caio!, mine.id), 'NOT_FOUND');
 });
 
 test('aba Álbum do evento: antes de começar avisa; depois abre só para quem vai, entrando na hora e reaproveitando o mesmo álbum', async () => {

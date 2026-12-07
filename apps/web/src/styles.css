@@ -1147,6 +1147,10 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
   gap: 8px;
 }
 
+/* Encerrar o encontro: pergunta junto se quer o álbum (sem álbum é o padrão). */
+.endmeet__ask { margin: -4px 0 0; font-size: 0.875rem; }
+.endmeet__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
 /* ---------- Ajustes ---------- */
 
 .setting {
@@ -7163,6 +7167,15 @@ button.tabbar__create { border: 0; cursor: pointer; font: inherit; }
 .albumlist__text { display: grid; gap: 2px; min-width: 0; }
 .albumlist__title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .albumlist__sub { color: var(--muted); font-size: 0.875rem; }
+.albumlist__hint { margin: 4px 0 0; font-size: 0.8125rem; }
+.albumtabs { margin-top: 4px; }
+/* Arrastar para a esquerda: o botão vermelho de excluir aparece atrás da linha. */
+.swipedel { position: relative; overflow: hidden; border-radius: 14px; }
+.swipedel__action { position: absolute; top: 0; right: 0; bottom: 0; width: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0; border: 0; background: var(--danger); color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; visibility: hidden; }
+.swipedel__action svg { width: 22px; height: 22px; }
+.swipedel.is-open .swipedel__action, .swipedel:has(.swipedel__row[style*='translateX']) .swipedel__action { visibility: visible; }
+.swipedel__row { position: relative; background: var(--bg); touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; }
+@media (prefers-reduced-motion: reduce) { .swipedel__row { will-change: auto; } }
 .albumpeople { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
 /* Álbum: quem foi (fotos sobrepostas) e, do lado, "Baixar todas" discreto. */
 .albumbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }

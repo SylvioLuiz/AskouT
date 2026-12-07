@@ -4197,6 +4197,8 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   readonly videos = new Map<string, { mime: string; data: Uint8Array }>();
   readonly tags = new Map<string, AlbumPhotoTag>();
   readonly likes = new Map<string, AlbumPhotoLike>();
+  /** `albumId|userId` de quem tirou o álbum da lista. */
+  readonly hidden = new Set<string>();
 
   async ensure(album: AlbumRecord): Promise<AlbumRecord> {
     const existing = [...this.albums.values()].find((a) => a.kind === album.kind && a.refId === album.refId);
@@ -4207,12 +4209,12 @@ export class InMemoryAlbumRepository implements AlbumRepository {
 
   async find(id: string): Promise<AlbumRecord | undefined> {
     const a = this.albums.get(id);
-    return a ? { ...a } : undefined;
+    return a && !a.deletedAt ? { ...a } : undefined;
   }
 
   async findByRef(kind: AlbumRecord['kind'], refId: string): Promise<AlbumRecord | undefined> {
     const a = [...this.albums.values()].find((x) => x.kind === kind && x.refId === refId);
-    return a ? { ...a } : undefined;
+    return a && !a.deletedAt ? { ...a } : undefined;
   }
 
   async addMembers(albumId: string, userIds: string[], at: Date): Promise<void> {
@@ -4232,15 +4234,34 @@ export class InMemoryAlbumRepository implements AlbumRepository {
 
   async listForUser(userId: string, since: Date, limit: number): Promise<AlbumRecord[]> {
     return [...this.albums.values()]
-      .filter((a) => a.startedAt > since && this.members.get(a.id)?.has(userId))
+      .filter((a) => a.startedAt > since && !a.deletedAt && this.members.get(a.id)?.has(userId) && !this.hidden.has(`${a.id}|${userId}`))
       .sort((a, b) => b.startedAt.getTime() - a.startedAt.getTime())
       .slice(0, limit)
       .map((a) => ({ ...a }));
   }
 
+  async hideForUser(albumId: string, userId: string, _at: Date): Promise<boolean> {
+    if (!this.members.get(albumId)?.has(userId)) return false;
+    this.hidden.add(`${albumId}|${userId}`);
+    return true;
+  }
+
+  async deleteAlbum(albumId: string, at: Date): Promise<void> {
+    const album = this.albums.get(albumId);
+    if (!album) return;
+    for (const [id, p] of this.photos) {
+      if (p.albumId !== albumId) continue;
+      this.photos.delete(id);
+      this.videos.delete(id);
+      for (const [k, tag] of this.tags) if (tag.photoId === id) this.tags.delete(k);
+      for (const [k, like] of this.likes) if (like.photoId === id) this.likes.delete(k);
+    }
+    this.albums.set(albumId, { ...album, deletedAt: at });
+  }
+
   async listStartedBetween(from: Date, to: Date, limit: number): Promise<AlbumRecord[]> {
     return [...this.albums.values()]
-      .filter((a) => a.startedAt > from && a.startedAt <= to)
+      .filter((a) => a.startedAt > from && a.startedAt <= to && !a.deletedAt)
       .sort((a, b) => a.startedAt.getTime() - b.startedAt.getTime())
       .slice(0, limit)
       .map((a) => ({ ...a }));

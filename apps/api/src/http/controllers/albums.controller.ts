@@ -26,6 +26,12 @@ export class AlbumsController {
     return this.core.albums.recap(actor.userId).then((items) => ({ items }));
   }
 
+  /** Arrastar para a esquerda e "Excluir": apaga para todos (quem pode) ou tira da sua lista. */
+  @Delete(':id')
+  remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.core.albums.remove(actor.userId, id);
+  }
+
   @Get(':id')
   get(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.core.albums.get(actor.userId, id);
@@ -102,7 +108,7 @@ export class AlbumsController {
   }
 
   @Delete(':id/photos/:photoId')
-  async remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
+  async removePhoto(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string) {
     await this.core.albums.deletePhoto(actor.userId, id, photoId);
     return { ok: true };
   }
