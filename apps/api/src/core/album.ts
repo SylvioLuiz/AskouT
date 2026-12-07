@@ -17,6 +17,16 @@ export interface AlbumRecord {
   createdAt: Date;
 }
 
+/**
+ * Quem vê a foto (quem postou escolhe na hora de publicar). Quem postou e quem está marcado na foto sempre veem.
+ * - `PUBLIC`: todo mundo que abre o evento (em evento de local, aparece também nas fotos do local).
+ * - `TAGGED`: só quem está marcado.
+ * - `FRIENDS`: quem está no evento (no álbum) e é amigo de quem postou.
+ * - `GROUP`: só quem está no grupo do evento escolhido (`visibleGroupId`).
+ */
+export type AlbumPhotoVisibility = 'PUBLIC' | 'TAGGED' | 'FRIENDS' | 'GROUP';
+export const ALBUM_PHOTO_VISIBILITIES: readonly AlbumPhotoVisibility[] = ['PUBLIC', 'TAGGED', 'FRIENDS', 'GROUP'];
+
 export interface AlbumPhotoRecord {
   id: string;
   albumId: string;
@@ -25,6 +35,10 @@ export interface AlbumPhotoRecord {
   data: Uint8Array;
   /** Aparece também nas fotos do local (só em álbum de evento de local). Sem o campo: privada. */
   isPublic?: boolean;
+  /** Quem vê. Sem o campo: `FRIENDS`. */
+  visibility?: AlbumPhotoVisibility;
+  /** Com `GROUP`: o grupo (conversa) do evento que vê. */
+  visibleGroupId?: string | null;
   /** Reel: tem um vídeo vertical (os bytes acima são a capa). */
   reel?: boolean;
   /** SHA-256 (hex) dos bytes da imagem: a mesma foto não entra duas vezes no álbum. */

@@ -2240,6 +2240,10 @@ model AlbumPhoto {
   data      Bytes
   /// Álbum de evento de local: pública aparece também nas fotos do local. Privada (padrão) fica só para quem foi.
   isPublic  Boolean  @default(false)
+  /// Quem vê: PUBLIC (todos que abrem o evento), TAGGED (só marcados), FRIENDS (quem foi e é amigo de quem postou), GROUP (só o grupo `visibleGroupId`). Quem postou e os marcados sempre veem.
+  visibility     String  @default("FRIENDS")
+  /// Com GROUP: a conversa do grupo do evento que vê a foto.
+  visibleGroupId String? @db.Uuid
   /// Reel: `mime`/`data` guardam a capa (um quadro do vídeo) e o vídeo vertical fica aqui.
   videoMime String?
   videoData Bytes?

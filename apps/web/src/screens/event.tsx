@@ -19,6 +19,8 @@ import { ShareEventSheet } from '../components/share-event.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice } from '../components/ui.tsx';
 import { AlbumContent } from './albums.tsx';
+import { AlbumVisibilitySheet } from '../components/album-visibility.tsx';
+import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 import { api, session } from '../client.ts';
 import { useIsVisitor, useOptionalUser } from '../auth.tsx';
 import { askLogin } from '../components/visitor.tsx';
@@ -35,7 +37,7 @@ import { resizeAlbumPhoto } from '../lib/image.ts';
 import { showSuccessToast, showToast } from '../lib/toast.ts';
 import { MEETUP_ACTION_LABEL } from '../lib/meetup.ts';
 import { timeAgo } from '../lib/format.ts';
-import type { EventPage, FeedSettings, PostView } from '../lib/types.ts';
+import type { AlbumDetail, EventPage, FeedSettings, PostView } from '../lib/types.ts';
 import { Feed } from '../components/feed.tsx';
 import { GuestListCard } from '../components/guest-list.tsx';
 import { EventShoppingCard } from '../components/event-shopping.tsx';
@@ -190,24 +192,17 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onClose }: { page: E
 
 // ---------- Álbum ----------
 
-/** Aba Álbum: fotos de quem foi. Abre quando o evento começa; quem não confirmou presença vê como entrar. */
-function EventAlbumTab({ eventId, onGo }: { eventId: string; onGo: () => void }) {
+/** Aba Álbum: fotos de quem foi. Abre quando o evento começa; cada foto aparece só para quem quem postou deixou ver. */
+function EventAlbumTab({ eventId }: { eventId: string }) {
   const album = useAsync(() => api.eventAlbum(eventId), [eventId]);
   if (album.loading && !album.data) return <Loading shape="grid" />;
   if (album.error) return <ErrorState message={album.error.message} onRetry={album.reload} />;
   const data = album.data;
   if (!data) return null;
   if (data.state === 'OPEN') return <section className="evalbum" aria-label={t('Álbum do evento')}><AlbumContent albumId={data.album.id} embedded /></section>;
-  if (data.state === 'SOON') {
-    return (
-      <EmptyState title={t('O álbum abre quando o evento começar')}>
-        {t('A partir de {when}, quem confirmou presença coloca as fotos do rolê aqui.', { when: eventLongDate(data.startsAt, data.startsAt) })}
-      </EmptyState>
-    );
-  }
   return (
-    <EmptyState title={t('Álbum de quem foi')} action={<Button onClick={onGo}>{t('Eu vou')}</Button>}>
-      {t('Só quem confirmou presença vê e adiciona fotos. Marque “Eu vou” para entrar no álbum.')}
+    <EmptyState title={t('O álbum abre quando o evento começar')}>
+      {t('A partir de {when}, quem confirmou presença coloca as fotos do rolê aqui.', { when: eventLongDate(data.startsAt, data.startsAt) })}
     </EmptyState>
   );
 }
@@ -299,16 +294,26 @@ export function EventScreen({ eventId }: { eventId: string }) {
     setAlbumKey((k) => k + 1);
     setFeedKey((k) => k + 1);
   }
+  /** Fotos escolhidas pelo "Adicionar fotos", esperando a pessoa dizer quem vê. */
+  const [albumUpload, setAlbumUpload] = useState<{ files: File[]; album: AlbumDetail } | undefined>();
   async function uploadToAlbum(files: File[]) {
     if (!e || files.length === 0) return;
     showTab('album');
-    showToast(t('Enviando fotos…'), 1500);
     try {
       const album = await api.eventAlbum(e.id);
       if (album.state !== 'OPEN') return;
+      setAlbumUpload({ files, album: album.album });
+    } catch (failure) {
+      showToast(toApiError(failure).message, 3000);
+    }
+  }
+  async function sendToAlbum(files: File[], album: AlbumDetail, choice: AlbumVisibilityChoice) {
+    setAlbumUpload(undefined);
+    showToast(t('Enviando fotos…'), 1500);
+    try {
       for (const file of files) {
         const { image, hd } = await resizeAlbumPhoto(file);
-        await api.addAlbumPhoto(album.album.id, image, false, hd);
+        await api.addAlbumPhoto(album.id, image, choice, hd);
       }
       setAlbumKey((k) => k + 1);
       showSuccessToast(files.length === 1 ? t('Foto adicionada ao álbum') : t('{n} fotos adicionadas ao álbum', { n: files.length }));
@@ -942,7 +947,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
           {!visitor && (tab === 'album' || seen.album) ? (
             <div hidden={tab !== 'album'}>
-              <EventAlbumTab key={`${String(e.going)}-${albumKey}`} eventId={e.id} onGo={() => void toggleGoing()} />
+              <EventAlbumTab key={`${String(e.going)}-${albumKey}`} eventId={e.id} />
+              {albumUpload ? <AlbumVisibilitySheet count={albumUpload.files.length} groups={albumUpload.album.groups ?? []} photosCanBePublic={albumUpload.album.photosCanBePublic === true} onClose={() => setAlbumUpload(undefined)} onPick={(choice) => void sendToAlbum(albumUpload.files, albumUpload.album, choice)} /> : null}
             </div>
           ) : null}
           {!visitor && (tab === 'feed' || seen.feed) ? (
