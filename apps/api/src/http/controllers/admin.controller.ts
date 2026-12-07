@@ -395,6 +395,12 @@ export class AdminController {
     return this.core.admin.mergeVenues(actor, { fromId: id, intoId: b.intoId, note: b.note });
   }
 
+  /** Apaga o local `:id` (`{note}`) se não tiver responsável, seguidores, atividade nem eventos. */
+  @Delete('venues/:id')
+  deleteVenue(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.admin.deleteVenue(actor, id, asBody(body).note);
+  }
+
   @Delete('venues/:id/owner')
   removeOwner(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     return this.core.admin.removeVenueOwner(actor, id, asBody(body).note);

@@ -177,6 +177,7 @@ export const api = {
   geocode: (address: string) => request<{ items: GeocodeHit[]; googlePaused?: true }>('POST', '/admin/venues/geocode', { address }),
   importVenues: (body: { rows: Record<string, string>[]; dryRun: boolean; fileName?: string; note?: string }) => request<VenueImportResult>('POST', '/admin/venues/import', body),
   editVenue: (id: string, body: VenueEdit, note: string) => request<VenueDetail>('PUT', `/admin/venues/${encodeURIComponent(id)}`, { ...body, note }),
+  deleteVenue: (id: string, note: string) => request<{ deleted: true }>('DELETE', `/admin/venues/${encodeURIComponent(id)}`, { note }),
   mergeVenues: (fromId: string, intoId: string, note: string) => request<{ moved: number; skipped: number }>('POST', `/admin/venues/${encodeURIComponent(fromId)}/merge`, { intoId, note }),
   removeOwner: (venueId: string, note: string) => request<unknown>('DELETE', `/admin/venues/${encodeURIComponent(venueId)}/owner`, { note }),
 
