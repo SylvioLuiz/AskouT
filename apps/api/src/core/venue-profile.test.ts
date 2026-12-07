@@ -247,11 +247,13 @@ test('lugar do Google já aberto não aparece duas vezes na busca', async () => 
   const { w, ana } = await setup();
   w.placeSource.places = [{ externalId: 'ABC', source: 'GOOGLE', name: 'Boteco da Esquina', category: 'bar', lat: -23.55, lng: -46.63 }];
   const before = await w.core.explore.search(ana, { q: 'boteco', lat: -23.55, lng: -46.63 });
-  assert.deepEqual(before.places.map((p) => p.source), ['GOOGLE']);
+  // "boteco" também é palavra do tipo Bares: os locais do AskouT desse tipo entram na busca, então olhamos só o do Google.
+  const named = (v: typeof before) => v.places.filter((p) => p.name === 'Boteco da Esquina');
+  assert.deepEqual(named(before).map((p) => p.source), ['GOOGLE']);
   await w.core.venues.openExternal({ key: 'google:ABC', lat: -23.55, lng: -46.63 });
   const after = await w.core.explore.search(ana, { q: 'boteco', lat: -23.55, lng: -46.63 });
-  assert.deepEqual(after.places.map((p) => p.source), ['ASKOUT']);
-  assert.equal(after.places[0]!.venue?.claimed, false);
+  assert.deepEqual(named(after).map((p) => p.source), ['ASKOUT']);
+  assert.equal(named(after)[0]!.venue?.claimed, false);
 });
 
 test('avaliação de 1 a 5: uma nota por pessoa, média, troca, remoção e dono não avalia', async () => {
