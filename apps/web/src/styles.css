@@ -8675,7 +8675,6 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .albumfoot__vis svg { width: 16px; height: 16px; }
 .albumfoot__vissrc { opacity: 0.75; font-weight: 500; }
 .albumfoot__vissrc::before { content: '· '; }
-.albumlimit { margin-bottom: 12px; }
 .albumfoot__vischange { color: var(--brand); font-weight: 700; }
 .albumfoot__req { align-self: flex-start; min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 700; cursor: pointer; }
 .albumpick__text { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.2; }
