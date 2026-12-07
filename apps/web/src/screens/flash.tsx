@@ -2455,7 +2455,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         </Link>
         {confirmEnd ? null : (
           <Button
-            variant="secondary"
+            variant="quiet"
             full
             onClick={() => {
               setConfirmEnd(true);
