@@ -3,6 +3,9 @@ import type { EventKind, ExplorePlace } from './types.ts';
 
 export type RangeId = 'today' | 'tomorrow' | 'week' | 'weekend' | 'nextweek' | 'month' | 'any';
 
+/** Filtro "Quando" com que o Explorar abre (e volta ao limpar os filtros). */
+export const DEFAULT_RANGE: RangeId = 'week';
+
 export const RANGES: readonly { id: RangeId; label: string }[] = [
   { id: 'today', label: t('Hoje') },
   { id: 'tomorrow', label: t('Amanhã') },
@@ -109,12 +112,11 @@ export interface WidenStep {
 }
 
 /**
- * Do menos para o mais amplo: primeiro mais dias, depois sem o filtro de tema (vindo da escolha inicial) e por fim o raio máximo.
+ * Do menos para o mais amplo (o Explorar já abre em "Esta semana"): primeiro os próximos 30 dias, depois sem o filtro de tema (vindo da escolha inicial) e por fim o raio máximo.
  * Só entra passo que muda alguma coisa: sem tema não há passo "sem tema"; sem localização não há passo de raio.
  */
 export function widenSteps(opts: { hasThemes: boolean; located: boolean }): WidenStep[] {
   const steps: WidenStep[] = [
-    { range: 'week', clearThemes: false, radiusKm: RADIUS_DEFAULT_KM },
     { range: 'any', clearThemes: false, radiusKm: RADIUS_DEFAULT_KM },
   ];
   if (opts.hasThemes) steps.push({ range: 'any', clearThemes: true, radiusKm: RADIUS_DEFAULT_KM });
@@ -124,7 +126,7 @@ export function widenSteps(opts: { hasThemes: boolean; located: boolean }): Wide
 
 export function activeFilterCount(f: { range: RangeId; kind: EventKind | null; free: boolean; radiusKm: number; hot?: boolean }): number {
   // Com "Bombando" ligado o período não vale, então não conta como filtro.
-  return (f.hot ? 1 : f.range !== 'today' ? 1 : 0) + (f.kind ? 1 : 0) + (f.free ? 1 : 0) + (f.radiusKm !== RADIUS_DEFAULT_KM ? 1 : 0);
+  return (f.hot ? 1 : f.range !== DEFAULT_RANGE ? 1 : 0) + (f.kind ? 1 : 0) + (f.free ? 1 : 0) + (f.radiusKm !== RADIUS_DEFAULT_KM ? 1 : 0);
 }
 
 /** Quantas cores de capa existem (as classes `evtone-0` a `evtone-9` no CSS). */
