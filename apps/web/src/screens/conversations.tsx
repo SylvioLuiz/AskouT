@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EndGlow } from '../components/end-glow.tsx';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
@@ -539,6 +539,17 @@ function ChatSkeleton() {
 }
 
 const POLL_MS = 5_000;
+
+/**
+ * Pedaço da tela que só redesenha quando um dos `deps` muda. A lista de mensagens fica dentro dele: digitar no campo
+ * (uma renderização por letra) não redesenha mais todas as bolhas, o que deixava o chat lento em conversa longa.
+ */
+const Frozen = memo(
+  function Frozen({ render }: { render: () => ReactNode; deps: readonly unknown[] }) {
+    return <>{render()}</>;
+  },
+  (a, b) => a.deps.length === b.deps.length && a.deps.every((d, i) => Object.is(d, b.deps[i])),
+);
 /** Quantas fotos ou vídeos dá para mandar de uma vez. */
 const STAGED_MAX = 10;
 
@@ -603,6 +614,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   usePolling(flash.reload, 10_000);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
   const [older, setOlder] = useState<{ hasMore: boolean; loading: boolean }>({ hasMore: false, loading: false });
   const [draft, setDraft] = useState(() => readDraft(conversationId));
   const [sending, setSending] = useState(false);
@@ -814,14 +827,11 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   useEffect(() => {
     if (!view.data) return;
     // A atualização a cada poucos segundos só redesenha a conversa quando algo mudou de fato.
-    const incoming = view.data.messages;
-    let changed = !loadedFirst.current;
-    setMessages((current) => {
-      const merged = mergeStableMessages(current, incoming);
-      if (merged !== current) changed = true;
-      return merged;
-    });
-    if (changed || !loadedFirst.current) announceChatsChanged(); // abrir a conversa marca como lida
+    // Compara com a lista atual aqui fora: dentro do setMessages o React pode rodar a função só depois, e o aviso se perdia.
+    const current = messagesRef.current;
+    const merged = mergeStableMessages(current, view.data.messages);
+    if (merged !== current) setMessages(merged);
+    if (merged !== current || !loadedFirst.current) announceChatsChanged(); // abrir a conversa marca como lida
     if (!loadedFirst.current) {
       loadedFirst.current = true;
       setOlder((o) => ({ ...o, hasMore: view.data!.hasMore }));
@@ -853,9 +863,18 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
       setGlow((n) => n + 1);
     };
     let pillTimer: number | undefined;
+    let pillFrame = 0;
+    // Medir as bolhas a cada evento de rolagem travava a rolagem no celular: mede no máximo uma vez por quadro.
     const showPill = () => {
-      // Dia da primeira mensagem visível logo abaixo do topo fixo da conversa.
-      const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--chat-top')) || 72;
+      if (pillFrame) return;
+      pillFrame = requestAnimationFrame(() => {
+        pillFrame = 0;
+        measurePill();
+      });
+    };
+    const measurePill = () => {
+      // Dia da primeira mensagem visível logo abaixo do topo fixo da conversa (--chat-top fica no .chat, não no <html>).
+      const top = parseFloat(getComputedStyle(chatRef.current ?? document.documentElement).getPropertyValue('--chat-top')) || 72;
       const items = document.querySelectorAll<HTMLElement>('.chat__item[data-at]');
       let at: string | undefined;
       for (const item of items) {
@@ -902,6 +921,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     window.addEventListener('wheel', onWheel, { passive: true });
     return () => {
       window.clearTimeout(pillTimer);
+      cancelAnimationFrame(pillFrame);
       window.removeEventListener('scroll', onScroll);
       window.removeEventListener('touchstart', onTouchStart);
       window.removeEventListener('touchmove', onTouchMove);
@@ -1005,16 +1025,28 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
         wasOpen = isOpen;
       });
     };
+    // O teclado fecha com animação e nem sempre avisa no fim: mede de novo um pouco depois de qualquer campo ganhar ou perder o foco.
+    // Ex.: depois de buscar um GIF, o último aviso ainda trazia o deslocamento antigo e o topo (nome) ficava fora da tela.
+    let settleTimers: number[] = [];
+    const settle = () => {
+      settleTimers.forEach((id) => window.clearTimeout(id));
+      settleTimers = [120, 400, 800].map((ms) => window.setTimeout(update, ms));
+    };
     vv.addEventListener('resize', update);
     vv.addEventListener('scroll', update);
     root.addEventListener('focusin', onFocusIn);
+    window.addEventListener('focusin', settle);
+    window.addEventListener('focusout', settle);
     update();
     return () => {
       cancelAnimationFrame(frame);
       timers.forEach((id) => window.clearTimeout(id));
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
+      settleTimers.forEach((id) => window.clearTimeout(id));
       root.removeEventListener('focusin', onFocusIn);
+      window.removeEventListener('focusin', settle);
+      window.removeEventListener('focusout', settle);
     };
   }, [hasThread]);
 
@@ -1538,7 +1570,10 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           </div>
         ) : null}
         {messages.length === 0 ? <p className="muted chat__empty">{data.other ? t('Nenhuma mensagem ainda. Diga oi para {name}.', { name: data.other.displayName }) : t('Nenhuma mensagem ainda. Diga oi para o grupo.')}</p> : null}
-        {(() => {
+        <Frozen
+          // Tudo o que as bolhas usam. O texto do campo, o GIF/fotos na fila e o envio ficam de fora de propósito.
+          deps={[messages, pendingDelete, selected, flashId, burst, unreadFrom, data, match, me, older, conversationId]}
+          render={() => {
           let prev: ChatMessage | undefined;
           const unreadLine = (group: readonly ChatMessage[]) =>
             unreadFrom && group.some((m) => m.id === unreadFrom) ? (
@@ -1583,7 +1618,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
               </div>
             );
           });
-        })()}
+          }}
+        />
         {seen ? <p className="chat__seen">{seen}</p> : null}
         {data.typing.length > 0 ? (
           <div className="msg msg--typing" role="status">

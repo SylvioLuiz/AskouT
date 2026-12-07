@@ -149,7 +149,7 @@ export function CommentTools({ onEmoji, onGif, disabled, closeKey, combined }: {
 }
 
 /** Imagem de GIF com "carregando" até chegar; se a Giphy não entregar, um aviso no lugar. */
-export function GifImage({ url, className, alt = t('GIF'), width, height }: { url: string; className?: string; alt?: string; width?: number; height?: number }) {
+export function GifImage({ url, className, alt = t('GIF'), width, height, lazy }: { url: string; className?: string; alt?: string; width?: number; height?: number; lazy?: boolean }) {
   const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
   useEffect(() => setState('loading'), [url]);
   // Imagem que o navegador já tinha (cache) pode ter carregado antes de o onLoad existir: confere ao montar.
@@ -166,14 +166,17 @@ export function GifImage({ url, className, alt = t('GIF'), width, height }: { ur
   return (
     <span className={`gifimg${state === 'loading' ? ' gifimg--loading' : ''} ${className ?? ''}`} role={state === 'loading' ? 'status' : undefined} aria-busy={state === 'loading' || undefined}>
       {state === 'loading' ? <span className="visually-hidden">{t('Carregando GIF…')}</span> : null}
-      <img ref={check} src={url} alt={alt} width={width} height={height} decoding="async" referrerPolicy="no-referrer" onLoad={() => setState('ready')} onError={() => setState('failed')} />
+      <img ref={check} src={url} alt={alt} width={width} height={height} loading={lazy ? 'lazy' : undefined} decoding="async" referrerPolicy="no-referrer" onLoad={() => setState('ready')} onError={() => setState('failed')} />
     </span>
   );
 }
 
-/** O GIF dentro de um comentário ou de uma mensagem. */
+/**
+ * O GIF dentro de um comentário ou de uma mensagem. Só baixa quando chega perto da tela: sem isso, abrir uma conversa
+ * com muitos GIFs baixava e animava todos de uma vez, e o chat ficava lento.
+ */
 export function CommentGifView({ gif }: { gif: CommentGif }) {
-  return <GifImage url={gif.url} className="comment__gif" />;
+  return <GifImage url={gif.url} className="comment__gif" lazy />;
 }
 
 /** Faixa acima da caixa de texto: "Respondendo a fulano", com o X para voltar a comentar normal. */
