@@ -7616,6 +7616,7 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowfcard__close { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 34px; height: 34px; border: 0; background: none; color: var(--muted); cursor: pointer; }
 .nowfcard__close svg { width: 16px; height: 16px; }
 .nowfcard__top { display: flex; align-items: center; gap: 12px; padding-right: 26px; }
+.nowfcard__face { display: inline-flex; flex: none; border-radius: 50%; }
 .nowfcard__who { display: grid; gap: 3px; min-width: 0; }
 .nowfcard__who strong { font-size: 1rem; }
 .nowfcard__who > span:not(.nowfcard__tag) { color: var(--muted); font-size: 0.8125rem; }

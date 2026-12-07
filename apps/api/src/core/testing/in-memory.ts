@@ -2548,6 +2548,15 @@ export class InMemoryAdminPushRepository implements AdminPushRepository {
   async listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]> {
     return this.deliveries.filter((d) => d.pushId === pushId).map((d) => ({ ...d }));
   }
+
+  async markOpened(pushId: string, userId: string, at: Date): Promise<boolean> {
+    const fresh = this.deliveries.filter((d) => d.pushId === pushId && d.userId === userId && !d.openedAt);
+    if (fresh.length === 0) return false;
+    for (const d of fresh) d.openedAt = at;
+    const row = this.rows.get(pushId);
+    if (row) row.opened += 1;
+    return true;
+  }
 }
 
 /** Guarda o que seria enviado; `results` permite simular inscrição vencida ou falha. */

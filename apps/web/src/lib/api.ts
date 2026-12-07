@@ -501,7 +501,8 @@ export function createApi(deps: ApiDeps) {
     /** Liberar (ou parar) a outra pessoa de acompanhar a sua chegada nas notificações do celular. */
     flashSetArrival: (inviteId: string, share: boolean) => request<{ share: boolean }>('PUT', `/flash/matches/${id(inviteId)}/arrival`, { body: { share } }),
     flashReopenArrival: (inviteId: string) => request<{ reopened: boolean }>('POST', `/flash/matches/${id(inviteId)}/arrival/reopen`),
-    flashEnd: (inviteId: string) => request<{ ended: boolean }>('DELETE', `/flash/invites/${id(inviteId)}`),
+    /** Encerra o encontro; com `cancel`, o encontro combinado não aconteceu (o outro recebe "cancelou o encontro"). */
+    flashEnd: (inviteId: string, options: { cancel?: boolean } = {}) => request<{ ended: boolean }>('DELETE', `/flash/invites/${id(inviteId)}${options.cancel ? '?cancelar=1' : ''}`),
     flashMatch: (inviteId: string) => request<FlashMatch>('GET', `/flash/matches/${id(inviteId)}`),
     flashShareLocation: (inviteId: string, position: { lat: number; lng: number; accuracyM?: number }) =>
       request<{ ok: true }>('PUT', `/flash/matches/${id(inviteId)}/location`, { body: position }),
@@ -1035,6 +1036,8 @@ export function createApi(deps: ApiDeps) {
     // Aparelho do app (iPhone/Android): manda junto o nome do aparelho, para a gestão ver onde cada notificação chegou.
     pushSubscribe: (input: { endpoint: string; keys?: { p256dh: string; auth: string }; reply?: boolean; sounds?: boolean }) => request<{ ok: true }>('POST', '/notifications/push', { body: /^(apns|fcm):/.test(input.endpoint) ? { ...input, device: deviceLabel() } : input }),
     pushUnsubscribe: (endpoint: string) => request<{ ok: true }>('POST', '/notifications/push/remove', { body: { endpoint } }),
+    /** Tocou numa notificação da gestão (o `pn` do link). */
+    pushOpened: (id: string) => request<void>('POST', '/notifications/push/opened', { body: { id } }),
 
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),

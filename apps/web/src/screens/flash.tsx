@@ -1022,6 +1022,12 @@ function CollapseIcon() {
   );
 }
 
+/** Onde procurar lugares para o convite: o meio do caminho se der para saber onde o amigo está; senão, onde você está. */
+function inviteCenter(mine: { lat: number; lng: number } | undefined, theirs: { lat: number; lng: number } | undefined) {
+  if (mine && theirs) return { lat: (mine.lat + theirs.lat) / 2, lng: (mine.lng + theirs.lng) / 2 };
+  return mine ?? theirs;
+}
+
 /** Cartão sobre o mapa ao tocar num amigo: recado, distância e o que dá para fazer. */
 function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose }: { friend: AvailableFriend; exact: boolean; distance: string; onChanged: () => void; onFeedback: (f: Feedback) => void; onClose: () => void }) {
   const [approx, setApprox] = useState(false);
@@ -1070,7 +1076,9 @@ function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose
         <XIcon />
       </button>
       <div className="nowfcard__top">
-        <NowFace profile={profile} size={52} />
+        <Link to={`/u/${encodeURIComponent(profile.username)}`} className="nowfcard__face" aria-label={t('Ver perfil de {name}', { name: profile.username })}>
+          <NowFace profile={profile} size={52} />
+        </Link>
         <span className="nowfcard__who">
           <strong>{profile.username}</strong>
           <span>{[distance || (exact ? t('localização exata') : ''), t('livre por mais {left}', { left: formatRemaining(left) })].filter(Boolean).join(' · ')}</span>
@@ -1105,11 +1113,12 @@ function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose
       {picking ? (
         <Sheet title={t('Convidar para um lugar')} onClose={() => setPicking(false)}>
           <MatchPlaceSearch
-            center={recentNowFix()}
+            center={inviteCenter(recentNowFix(), friend.point ?? undefined)}
             otherName={profile.username}
             busy={false}
             startOpen
-            title={t('Convidar para um lugar')}
+            headless
+            nearby
             hint={t('Escolha onde vocês vão. Se {name} aceitar, o lugar já chega sugerido na conversa. Se preferir, sugira depois.', { name: profile.username })}
             actionLabel={t('Escolher')}
             onSuggest={(p) => {
@@ -1138,9 +1147,6 @@ function MapFriendCard({ friend, exact, distance, onChanged, onFeedback, onClose
           </button>
         )}
         <ChatButton userId={profile.userId} small label={t('Conversar')} />
-        <Link to={`/u/${encodeURIComponent(profile.username)}`} className="btn btn--secondary btn--small">
-          {t('Ver perfil')}
-        </Link>
       </div>
     </div>
   );
@@ -1259,7 +1265,8 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
     setBusy(true);
     setProblem(undefined);
     try {
-      await api.flashEnd(invite.id);
+      // No cartão o botão é "Cancelar encontro": o encontro não aconteceu e o amigo é avisado do cancelamento.
+      await api.flashEnd(invite.id, { cancel: true });
       setEnding(false);
       announceFlashChange();
       onEnded();
@@ -1421,16 +1428,16 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
       {view ? <ArrivalSwitch match={view} background={background} eta={eta} pill onChanged={onEnded} onFeedback={onFeedback} /> : null}
       <BackgroundHint background={background} name={name} />
       {following && !ending ? <ShowArrivalButton inviteId={invite.id} other={invite.other} /> : null}
-      {/* Dá para encerrar a qualquer hora, com o NOW ainda ligado ou já acabado. */}
+      {/* Dá para cancelar a qualquer hora, com o NOW ainda ligado ou já acabado. */}
       {!ending ? (
-        <button type="button" className="nowmatches__end" onClick={() => setEnding(true)} aria-label={t('Encerrar encontro com {name}', { name })}>
-          {t('Encerrar encontro')}
+        <button type="button" className="nowmatches__end" onClick={() => setEnding(true)} aria-label={t('Cancelar encontro com {name}', { name })}>
+          {t('Cancelar encontro')}
         </button>
       ) : null}
       {ending ? (
         <>
           {problem ? <Notice tone="error">{problem}</Notice> : null}
-          <Confirm question={t('Encerrar o encontro com {name}? A localização dos dois deixa de ser compartilhada.', { name })} confirmLabel={t('Encerrar')} onConfirm={() => void end()} onCancel={() => setEnding(false)} busy={busy} danger />
+          <Confirm question={t('Cancelar o encontro com {name}? {name} recebe um aviso e a localização dos dois deixa de ser compartilhada.', { name })} confirmLabel={t('Cancelar encontro')} cancelLabel={t('Voltar')} onConfirm={() => void end()} onCancel={() => setEnding(false)} busy={busy} danger />
         </>
       ) : null}
     </li>

@@ -565,7 +565,7 @@ export function PageHead({ title, back, subtitle, titleTo, action }: { title: st
 }
 
 /** Pergunta de confirmação na própria tela, sem janela do navegador. */
-export function Confirm({ question, confirmLabel, onConfirm, onCancel, busy, danger }: { question: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean }) {
+export function Confirm({ question, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger }: { question: string; confirmLabel: string; /** Texto do botão de desistir (padrão "Cancelar"). */ cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean }) {
   return (
     <div className="confirm" role="group" aria-label={question}>
       <p className="confirm__question">{question}</p>
@@ -574,7 +574,7 @@ export function Confirm({ question, confirmLabel, onConfirm, onCancel, busy, dan
           {confirmLabel}
         </Button>
         <Button variant="quiet" small onClick={onCancel} disabled={busy}>
-          {t('Cancelar')}
+          {cancelLabel ?? t('Cancelar')}
         </Button>
       </div>
     </div>

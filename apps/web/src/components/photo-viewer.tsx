@@ -40,6 +40,12 @@ export function useCloseOnBack(onClose: () => void) {
     return () => {
       window.removeEventListener('popstate', onPop);
       document.body.style.overflow = overflow;
+      // Cada camada devolve o `overflow` que viu ao abrir. Fechando junto com uma folha aberta por cima (menu ⋯,
+      // curtidas, marcar), a folha desmonta depois e devolve o `hidden` dela: a página de trás ficava sem rolar.
+      // Depois que tudo desmontou, sem nenhuma camada aberta, a página volta a rolar.
+      window.setTimeout(() => {
+        if (document.body.style.overflow === 'hidden' && !document.querySelector('.sheet, [aria-modal="true"]')) document.body.style.overflow = '';
+      }, 0);
       if (closedByBack) return;
       window.setTimeout(() => {
         if (mounts.current === mount && onViewerEntry()) window.history.back();

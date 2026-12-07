@@ -1179,6 +1179,8 @@ export interface AdminPushRecord {
   total: number;
   delivered: number;
   failed: number;
+  /** Pessoas que tocaram na notificação (cada pessoa conta uma vez, mesmo com dois aparelhos). */
+  opened: number;
 }
 
 export interface AdminPushDeliveryRecord {
@@ -1190,6 +1192,8 @@ export interface AdminPushDeliveryRecord {
   tokenTail: string;
   result: 'SENT' | 'GONE' | 'FAILED';
   at: Date;
+  /** Quando a pessoa tocou na notificação (marcado em todas as entregas dela desta notificação). */
+  openedAt?: Date | null;
 }
 
 export interface AdminPushRepository {
@@ -1204,6 +1208,8 @@ export interface AdminPushRepository {
   cancel(id: string): Promise<boolean>;
   addDeliveries(rows: AdminPushDeliveryRecord[]): Promise<void>;
   listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]>;
+  /** A pessoa tocou na notificação: marca as entregas dela ainda não abertas e, se marcou alguma, soma 1 em `opened`. Devolve se contou. */
+  markOpened(pushId: string, userId: string, at: Date): Promise<boolean>;
 }
 
 /** Aparelho que recebeu (ou não) uma notificação automática. */

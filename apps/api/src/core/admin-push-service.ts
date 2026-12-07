@@ -17,6 +17,16 @@ const RADIUS_MAX_KM = 300;
 const REGION_SCAN = 50_000;
 const PREVIEW_LIST = 300;
 const CHUNK = 500;
+/** Parâmetro que vai no link da notificação: o app avisa o toque e tira ele da URL (ver apps/web/src/lib/push-opened.ts). */
+export const PUSH_OPENED_PARAM = 'pn';
+
+/** Link enviado ao aparelho: o caminho escolhido com o id da notificação, para contar quem tocou. */
+export function markedPushUrl(url: string, pushId: string): string {
+  const hash = url.indexOf('#');
+  const path = hash === -1 ? url : url.slice(0, hash);
+  const rest = hash === -1 ? '' : url.slice(hash);
+  return `${path}${path.includes('?') ? '&' : '?'}${PUSH_OPENED_PARAM}=${encodeURIComponent(pushId)}${rest}`;
+}
 
 type Audience = 'ALL' | 'USERS' | 'AREA';
 /** Uma área já entendida: o retângulo para buscar no banco e a conta exata de "está dentro". */
@@ -59,10 +69,14 @@ export interface AdminPushView {
   total: number;
   delivered: number;
   failed: number;
+  /** Pessoas que tocaram na notificação (cada uma conta uma vez). */
+  opened: number;
 }
 
 export interface AdminPushDetail extends AdminPushView {
-  deliveries: { user: { id: string; username: string; displayName: string } | null; platform: AdminPushPlatform; device: string | null; tokenTail: string; result: AdminPushDeliveryRecord['result']; at: string }[];
+  /** Pessoas com pelo menos um aparelho que recebeu (base da taxa de abertura). */
+  reached: number;
+  deliveries: { user: { id: string; username: string; displayName: string } | null; platform: AdminPushPlatform; device: string | null; tokenTail: string; result: AdminPushDeliveryRecord['result']; at: string; openedAt: string | null }[];
 }
 
 type Deps = Pick<CoreDeps, 'adminPushes' | 'users' | 'regions' | 'areas' | 'clock' | 'ids'> & { pushSubscriptions: PushSubscriptionRepository; push: PushSender };
@@ -119,7 +133,7 @@ export class AdminPushService {
     }
     const record: AdminPushRecord = {
       id: this.deps.ids.next(), title, body, url, audience, userIds: audience === 'ALL' ? [] : userIds, areaLabel: audience === 'AREA' ? areas.map((a) => a.label).join(' · ').slice(0, 500) : null,
-      platforms, sendAt, status: 'SCHEDULED', createdById: actor.userId, createdAt: now, sentAt: null, total: 0, delivered: 0, failed: 0,
+      platforms, sendAt, status: 'SCHEDULED', createdById: actor.userId, createdAt: now, sentAt: null, total: 0, delivered: 0, failed: 0, opened: 0,
     };
     await repo.create(record);
     return (await this.views([record]))[0]!;
@@ -269,8 +283,19 @@ export class AdminPushService {
     const people = await this.people(deliveries.map((d) => d.userId));
     return {
       ...(await this.views([record]))[0]!,
-      deliveries: deliveries.map((d) => ({ user: people.get(d.userId) ?? null, platform: d.platform, device: d.device, tokenTail: d.tokenTail, result: d.result, at: d.at.toISOString() })),
+      reached: new Set(deliveries.filter((d) => d.result === 'SENT').map((d) => d.userId)).size,
+      deliveries: deliveries.map((d) => ({ user: people.get(d.userId) ?? null, platform: d.platform, device: d.device, tokenTail: d.tokenTail, result: d.result, at: d.at.toISOString(), openedAt: d.openedAt?.toISOString() ?? null })),
     };
+  }
+
+  /**
+   * A pessoa tocou na notificação (o app manda o `pn` do link). Conta uma vez por pessoa e só para quem recebeu
+   * esta notificação; id estranho ou repetido não faz nada. Não é preciso ser da gestão.
+   */
+  async opened(actor: Actor, id: unknown): Promise<void> {
+    const repo = this.deps.adminPushes;
+    if (!repo || typeof id !== 'string' || id.length > 64) return;
+    await repo.markOpened(id, actor.userId, this.deps.clock.now());
   }
 
   async cancel(actor: Actor, id: unknown): Promise<AdminPushView> {
@@ -293,7 +318,7 @@ export class AdminPushService {
   private async send(repo: AdminPushRepository, record: AdminPushRecord): Promise<void> {
     const { push, pushSubscriptions, clock, ids } = this.deps;
     const wanted = new Set(record.platforms);
-    const message = { title: record.title, body: record.body, url: record.url, tag: `admin-push:${record.id}` };
+    const message = { title: record.title, body: record.body, url: markedPushUrl(record.url, record.id), tag: `admin-push:${record.id}` };
     let total = 0;
     let delivered = 0;
     let failed = 0;
@@ -337,7 +362,7 @@ export class AdminPushService {
       users: r.audience === 'USERS' ? r.userIds.flatMap((id) => people.get(id) ?? []) : [],
       recipients: r.audience === 'ALL' ? null : r.userIds.length, areaLabel: r.areaLabel,
       platforms: r.platforms, sendAt: r.sendAt.toISOString(), status: r.status, createdAt: r.createdAt.toISOString(),
-      sentAt: r.sentAt?.toISOString() ?? null, total: r.total, delivered: r.delivered, failed: r.failed,
+      sentAt: r.sentAt?.toISOString() ?? null, total: r.total, delivered: r.delivered, failed: r.failed, opened: r.opened,
     }));
   }
 }

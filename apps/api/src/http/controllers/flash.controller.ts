@@ -116,8 +116,8 @@ export class FlashController {
   }
 
   @Delete('flash/invites/:inviteId')
-  end(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string) {
-    return this.core.flash.end(actor.userId, inviteId);
+  end(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string, @Query('cancelar') cancel?: string) {
+    return this.core.flash.end(actor.userId, inviteId, { cancel: cancel === '1' });
   }
 
   @Get('flash/matches/:inviteId')

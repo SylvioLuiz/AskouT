@@ -877,6 +877,8 @@ model AdminPush {
   total       Int       @default(0)
   delivered   Int       @default(0)
   failed      Int       @default(0)
+  /// Pessoas que tocaram na notificação (cada uma conta uma vez).
+  opened      Int       @default(0)
 
   deliveries AdminPushDelivery[]
 
@@ -895,6 +897,8 @@ model AdminPushDelivery {
   /// SENT, GONE (app desinstalado ou token vencido) ou FAILED.
   result    String
   at        DateTime @default(now())
+  /// Quando a pessoa tocou na notificação (vale para todas as entregas dela desta notificação).
+  openedAt  DateTime?
 
   push AdminPush @relation(fields: [pushId], references: [id], onDelete: Cascade)
 

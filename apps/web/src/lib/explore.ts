@@ -34,7 +34,7 @@ export const HOT_MIN_GOING = 5;
 
 export const RADIUS_MIN_KM = 1;
 export const RADIUS_MAX_KM = 200;
-export const RADIUS_DEFAULT_KM = 10;
+export const RADIUS_DEFAULT_KM = 35;
 
 export function rangeLabel(id: RangeId): string {
   return RANGES.find((r) => r.id === id)?.label ?? 'Hoje';

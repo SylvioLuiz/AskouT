@@ -30,6 +30,26 @@ test('agendador: para uma pessoa, nos dois aparelhos, com o relatório de entreg
   assert.equal(await w.core.adminPushes.sendDue(), 0, 'não manda duas vezes');
 });
 
+test('agendador: o link leva o id da notificação e o toque conta uma vez por pessoa', async () => {
+  const { w, ana, bia, caio } = await setup();
+  const created = await w.core.adminPushes.schedule(admin(ana), { title: 'Oi', body: 'Novidade', url: '/explorar?aba=mapa#topo', audience: 'USERS', userIds: [bia, caio], platforms: ['IOS', 'ANDROID'] });
+  await w.core.adminPushes.sendDue();
+  assert.deepEqual([...new Set(w.push.sent.map((s) => s.message.url))], [`/explorar?aba=mapa&pn=${created.id}#topo`]);
+  assert.equal((await w.core.adminPushes.detail(admin(ana), created.id)).url, '/explorar?aba=mapa#topo', 'o link guardado não muda');
+  const bob = { userId: bia, role: 'USER' as const };
+  await w.core.adminPushes.opened(bob, created.id);
+  await w.core.adminPushes.opened(bob, created.id);
+  await w.core.adminPushes.opened({ userId: ana, role: 'USER' }, created.id);
+  await w.core.adminPushes.opened(bob, 'nao-existe');
+  await w.core.adminPushes.opened(bob, 42);
+  const detail = await w.core.adminPushes.detail(admin(ana), created.id);
+  assert.equal(detail.opened, 1, 'bia tocou duas vezes; ana não recebeu');
+  assert.equal(detail.reached, 2);
+  assert.ok(detail.deliveries.filter((d) => d.user?.id === bia).every((d) => d.openedAt !== null), 'marca os dois aparelhos da bia');
+  assert.ok(detail.deliveries.filter((d) => d.user?.id === caio).every((d) => d.openedAt === null));
+  assert.equal((await w.core.adminPushes.list(admin(ana))).find((p) => p.id === created.id)?.opened, 1);
+});
+
 test('agendador: todo mundo só no Android; aparelho vencido conta como falha; cancelar; só admin', async () => {
   const { w, ana, bia } = await setup();
   w.push.results.set(android('c'), 'GONE');

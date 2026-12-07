@@ -615,6 +615,10 @@ function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
             {d.status === 'SENT' ? (
               <>
                 <h3>Entrega ({d.delivered} de {d.total} aparelhos)</h3>
+                <p>
+                  <strong>Abriram: {d.opened} {d.opened === 1 ? 'pessoa' : 'pessoas'}</strong>
+                  {d.reached > 0 ? ` (${Math.round((d.opened / d.reached) * 100)}% de ${d.reached} ${d.reached === 1 ? 'pessoa que recebeu' : 'pessoas que receberam'})` : ''}
+                </p>
                 {d.deliveries.length === 0 ? (
                   <p className="muted">Nenhum aparelho com o app nos sistemas escolhidos.</p>
                 ) : (
@@ -626,6 +630,7 @@ function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
                         <th>Sistema</th>
                         <th>Resultado</th>
                         <th>Hora</th>
+                        <th>Abriu</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -640,12 +645,13 @@ function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => voi
                             <Badge tone={RESULT[x.result].tone}>{RESULT[x.result].label}</Badge>
                           </td>
                           <td>{formatDateTime(x.at)}</td>
+                          <td>{x.openedAt ? formatDateTime(x.openedAt) : <span className="muted">—</span>}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
                 )}
-                <p className="muted small">“Entregue ao aparelho” é o aceite da Apple/Google; se a pessoa desligou os avisos no sistema, o aparelho recebe mas não mostra.</p>
+                <p className="muted small">“Entregue ao aparelho” é o aceite da Apple/Google; se a pessoa desligou os avisos no sistema, o aparelho recebe mas não mostra. “Abriu” é o toque na notificação (com o app numa versão que avisa o toque); quem só viu e não tocou não conta.</p>
               </>
             ) : null}
           </>
@@ -684,6 +690,7 @@ export function PushesPage() {
                 <th>Para</th>
                 <th>Situação</th>
                 <th>Entrega</th>
+                <th>Abriram</th>
               </tr>
             </thead>
             <tbody>
@@ -702,6 +709,7 @@ export function PushesPage() {
                     <Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge>
                   </td>
                   <td>{p.status === 'SENT' ? `${p.delivered}/${p.total}${p.failed > 0 ? ` · ${p.failed} falhas` : ''}` : '—'}</td>
+                  <td>{p.status === 'SENT' ? p.opened : '—'}</td>
                 </tr>
               ))}
             </tbody>

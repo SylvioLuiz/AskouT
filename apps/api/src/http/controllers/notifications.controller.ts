@@ -103,6 +103,13 @@ export class NotificationsController {
     return this.core.notifications.subscribe(actor.userId, { endpoint: b.endpoint, keys: b.keys, reply: b.reply, sounds: b.sounds, device: b.device });
   }
 
+  /** Tocou numa notificação da gestão: `{id}` (o `pn` do link). Conta uma vez por pessoa; id estranho não faz nada. */
+  @Post('push/opened')
+  @HttpCode(204)
+  async pushOpened(@CurrentActor() actor: Actor, @Body() body: unknown): Promise<void> {
+    await this.core.adminPushes.opened(actor, asBody(body).id);
+  }
+
   @Post('push/remove')
   @HttpCode(200)
   unsubscribe(@CurrentActor() actor: Actor, @Body() body: unknown) {

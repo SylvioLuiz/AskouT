@@ -154,7 +154,7 @@ export class PrismaPushSubscriptionRepository implements PushSubscriptionReposit
   }
 }
 
-const toAdminPush = (r: { id: string; title: string; body: string; url: string; audience: string; userIds: string[]; areaLabel: string | null; platforms: string[]; sendAt: Date; status: string; createdById: string | null; createdAt: Date; sentAt: Date | null; total: number; delivered: number; failed: number }): AdminPushRecord => ({
+const toAdminPush = (r: { id: string; title: string; body: string; url: string; audience: string; userIds: string[]; areaLabel: string | null; platforms: string[]; sendAt: Date; status: string; createdById: string | null; createdAt: Date; sentAt: Date | null; total: number; delivered: number; failed: number; opened: number }): AdminPushRecord => ({
   ...r,
   audience: r.audience === 'USERS' ? 'USERS' : r.audience === 'AREA' ? 'AREA' : 'ALL',
   platforms: r.platforms.filter((p): p is AdminPushPlatform => p === 'IOS' || p === 'ANDROID'),
@@ -213,5 +213,16 @@ export class PrismaAdminPushRepository implements AdminPushRepository {
     if (!isUuid(pushId)) return [];
     const rows = await this.prisma.adminPushDelivery.findMany({ where: { pushId }, orderBy: { at: 'asc' } });
     return rows.map((r) => ({ ...r, platform: r.platform === 'IOS' ? 'IOS' : 'ANDROID', result: r.result === 'SENT' ? 'SENT' : r.result === 'GONE' ? 'GONE' : 'FAILED' }));
+  }
+
+  async markOpened(pushId: string, userId: string, at: Date): Promise<boolean> {
+    if (!isUuid(pushId) || !isUuid(userId)) return false;
+    return this.prisma.$transaction(async (tx) => {
+      // Só a primeira marcação da pessoa conta: com dois toques (ou dois aparelhos), o segundo não acha entrega em aberto.
+      const marked = await tx.adminPushDelivery.updateMany({ where: { pushId, userId, openedAt: null }, data: { openedAt: at } });
+      if (marked.count === 0) return false;
+      await tx.adminPush.update({ where: { id: pushId }, data: { opened: { increment: 1 } } });
+      return true;
+    });
   }
 }

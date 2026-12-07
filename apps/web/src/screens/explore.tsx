@@ -413,7 +413,7 @@ export function ExploreScreen() {
       google: google || undefined,
       lat: position?.lat,
       lng: position?.lng,
-      // Sem texto vale o raio escolhido (padrão 10 km). Busca por nome ou # procura em qualquer distância.
+      // Sem texto vale o raio escolhido (padrão 35 km). Busca por nome ou # procura em qualquer distância.
       radiusKm: position && !q ? radiusKm : undefined,
       from: from.toISOString(),
       to: to.toISOString(),
