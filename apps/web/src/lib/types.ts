@@ -372,6 +372,8 @@ export interface FlashMatch {
   inviteId: string;
   other: PublicProfile;
   expiresAt: string;
+  /** Quando o convite foi aceito: sugestões e aceites de antes na conversa são de encontros anteriores. */
+  startedAt?: string;
   /** Relógio do servidor no momento da resposta. */
   now: string;
   me: FlashPosition | null;

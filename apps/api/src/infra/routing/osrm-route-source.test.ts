@@ -11,7 +11,12 @@ test('osrm: monta a URL (lng,lat), devolve distância, tempo e trajeto', async (
   const src = new OsrmRouteSource({ fetchFn: async (u) => (urls.push(String(u)), ok([[-46.63, -23.55], [-46.64, -23.56]])) });
   const r = await src.route(A, B, 'foot');
   assert.deepEqual(r, { distanceM: 1200.4, durationS: 900.2, line: [[-46.63, -23.55], [-46.64, -23.56]] });
-  assert.match(urls[0]!, /\/route\/v1\/foot\/-46\.63,-23\.55;-46\.64,-23\.56\?overview=full&geometries=geojson/);
+  assert.match(urls[0]!, /^https:\/\/routing\.openstreetmap\.de\/routed-foot\/route\/v1\/foot\/-46\.63,-23\.55;-46\.64,-23\.56\?overview=full&geometries=geojson/);
+  await src.route(A, B, 'driving');
+  assert.match(urls[1]!, /^https:\/\/routing\.openstreetmap\.de\/routed-car\/route\/v1\/driving\//, 'de carro usa o perfil de carro');
+  const own = new OsrmRouteSource({ baseUrl: 'https://osrm.example/', fetchFn: async (u) => (urls.push(String(u)), ok([[1, 2], [3, 4]])) });
+  await own.route(A, B, 'foot');
+  assert.match(urls[2]!, /^https:\/\/osrm\.example\/route\/v1\/foot\//, 'servidor próprio: um só endereço');
 });
 
 test('osrm: falha, resposta ruim e demora viram undefined, sem lançar', async () => {
@@ -55,4 +60,16 @@ test('osrm: "a pé" com tempo de carro (servidor público só tem carro) vira te
   assert.equal(driving!.durationS, 480);
   assert.equal(Math.round(foot!.durationS), Math.round(4000 / 1.33));
   assert.equal(foot!.distanceM, 4000);
+});
+
+test('osrm: sem servidor próprio, cada modo usa o perfil certo do servidor do OpenStreetMap', async () => {
+  const urls: string[] = [];
+  const src = new OsrmRouteSource({ fetchFn: async (u) => (urls.push(String(u)), ok([[1, 2], [3, 4]])) });
+  await src.route(A, B, 'foot');
+  await src.route(A, B, 'driving');
+  assert.match(urls[0]!, /^https:\/\/routing\.openstreetmap\.de\/routed-foot\/route\/v1\/foot\//);
+  assert.match(urls[1]!, /^https:\/\/routing\.openstreetmap\.de\/routed-car\/route\/v1\/driving\//);
+  const own = new OsrmRouteSource({ baseUrl: 'https://osrm.example/', fetchFn: async (u) => (urls.push(String(u)), ok([[1, 2], [3, 4]])) });
+  await own.route(A, B, 'foot');
+  assert.match(urls[2]!, /^https:\/\/osrm\.example\/route\/v1\/foot\//);
 });

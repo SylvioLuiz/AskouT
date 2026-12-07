@@ -50,6 +50,7 @@ import { Link, navigate, useSearch } from '../router.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 import { NowSkeleton } from '../components/skeletons.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
+import { useRouteMode } from '../lib/route-mode.ts';
 import { useOnline } from '../components/online-presence.tsx';
 
 const POLL_MS = 10_000;
@@ -1252,7 +1253,8 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
   const bothShared = Boolean(view?.me && view?.them);
   const suggestions = useAsync(() => (bothShared && !dest && !compact ? api.flashSuggestions(invite.id, nowRadiusKm()) : Promise.resolve(undefined)), [invite.id, bothShared, dest === null, compact]);
   usePolling(suggestions.reload, 120_000, bothShared && !dest && !compact);
-  const routes = useAsync(() => (dest ? api.flashRoutes(invite.id, 'foot') : Promise.resolve(undefined)), [invite.id, dest?.lat, dest?.lng]);
+  const [mode, setMode] = useRouteMode();
+  const routes = useAsync(() => (dest ? api.flashRoutes(invite.id, mode) : Promise.resolve(undefined)), [invite.id, mode, dest?.lat, dest?.lng]);
   usePolling(routes.reload, 30_000, dest !== null);
 
   async function end() {
@@ -1344,8 +1346,17 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
                 <span>{name}</span>
                 <strong>{theirLeg ? formatTravel(theirLeg.durationS) : '—'}</strong>
               </li>
-              <li className="herocard__mode">{t('a pé')}</li>
             </ul>
+          ) : null}
+          {dest ? (
+            <div className="segtabs herocard__modes" role="tablist" aria-label={t('Como você vai')}>
+              <button type="button" role="tab" aria-selected={mode === 'foot'} className="segtabs__tab" onClick={() => setMode('foot')}>
+                {t('A pé')}
+              </button>
+              <button type="button" role="tab" aria-selected={mode === 'driving'} className="segtabs__tab" onClick={() => setMode('driving')}>
+                {t('De carro')}
+              </button>
+            </div>
           ) : null}
         </>
       ) : null}
@@ -1387,7 +1398,7 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
 
       <div className="herocard__act">
         {dest ? (
-          <OpenInMaps className="btn btn--primary btn--small herocard__main" mode="route" lat={dest.lat} lng={dest.lng} label={dest.name} travel="walking">
+          <OpenInMaps className="btn btn--primary btn--small herocard__main" mode="route" lat={dest.lat} lng={dest.lng} label={dest.name} travel={mode === 'driving' ? 'driving' : 'walking'}>
             {t('Abrir minha rota')}
           </OpenInMaps>
         ) : (
@@ -2107,7 +2118,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const background = useBackgroundArrival(match.data, match.reload, share.state.phase === 'sharing');
   const [mapFailed, setMapFailed] = useState(false);
   const [pickedKey, setPickedKey] = useState<string | undefined>();
-  const [mode, setMode] = useState<'foot' | 'driving'>('foot');
+  const [mode, setMode] = useRouteMode();
   const [destBusy, setDestBusy] = useState(false);
   /** Com um local já combinado, a lista de lugares só abre ao tocar em "Sugerir outro lugar". */
   const [choosing, setChoosing] = useState(false);
@@ -2158,7 +2169,8 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   usePolling(chat.reload, 15_000, conversationId !== undefined);
   // Sugestões sem resposta (suas e do amigo), da mais recente para a mais antiga: vão para o topo dos lugares entre vocês.
   const openSuggestions: OpenSuggestion[] = (chat.data?.messages ?? [])
-    .flatMap((m) => (m.kind === 'SUGGESTION' && !m.deleted && m.response === null && m.suggestion ? [{ card: m.suggestion, mine: m.mine, at: m.createdAt }] : []))
+    // Só as deste encontro: sugestões de encontros anteriores com a mesma pessoa ficam na conversa, mas não valem aqui.
+    .flatMap((m) => (m.kind === 'SUGGESTION' && !m.deleted && m.response === null && m.suggestion && (!match.data?.startedAt || m.createdAt >= match.data.startedAt) ? [{ card: m.suggestion, mine: m.mine, at: m.createdAt }] : []))
     .sort((a, b) => b.at.localeCompare(a.at));
 
   const baseKeys = sortByFairness(suggestions.data?.items ?? []).slice(0, MAX_PLACES_ON_MAP).map((p) => p.key);
@@ -2383,6 +2395,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
           openKeys={ranked.mine}
           theirKeys={ranked.theirs}
           changing={dest?.name}
+          changingAt={dest ? { lat: dest.lat, lng: dest.lng } : undefined}
           more={suggestions.data && suggestions.data.items.length > 0 ? more : undefined}
           searching={searching}
           search={

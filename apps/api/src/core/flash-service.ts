@@ -179,6 +179,8 @@ export interface MatchView {
   inviteId: string;
   other: PublicProfile;
   expiresAt: string;
+  /** Quando o convite foi aceito: o que veio antes na conversa (sugestões e aceites de encontros anteriores) não vale para este. */
+  startedAt: string;
   /** Relógio do servidor, para o app calcular "há quanto tempo" sem depender do relógio do aparelho. */
   now: string;
   me: PositionView | null;
@@ -951,6 +953,7 @@ export class FlashService {
       inviteId,
       other: toPublicProfile(profile),
       expiresAt: invite.expiresAt.toISOString(),
+      startedAt: (invite.respondedAt ?? invite.createdAt).toISOString(),
       now: now.toISOString(),
       me: view(positions.find((p) => p.userId === actorId)),
       them: view(positions.find((p) => p.userId === otherId)),

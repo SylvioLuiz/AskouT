@@ -392,7 +392,7 @@ export function SuggestionsSheet({ inviteId, conversationId, otherName, title, a
 export function RadiusChips({ value, radiusM, onChange }: { value: number | null; radiusM: number | undefined; onChange: (km: number | null) => void }) {
   return (
     <div className="radiuschips" role="group" aria-label={t('Área de busca')}>
-      {[null, ...NOW_RADIUS_CHOICES_KM.slice(0, 4)].map((km) => (
+      {[null, ...NOW_RADIUS_CHOICES_KM].map((km) => (
         <button
           key={km ?? 'auto'}
           type="button"

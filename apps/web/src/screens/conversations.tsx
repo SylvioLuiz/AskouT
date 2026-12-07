@@ -1282,7 +1282,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
 
   // Depois que um local foi aceito, o botão passa a ser para trocar o local (o aceite pode ser cancelado no cartão).
   // Só um local aceito por vez: o mais recente com aceite.
-  const agreedMessage = [...messages].reverse().find((m) => m.kind === 'SUGGESTION' && !m.deleted && m.response === 'ACCEPTED' && m.suggestion);
+  // Com um encontro do NOW em andamento, só vale o aceite feito depois do convite: o de um encontro anterior não é o lugar deste.
+  const agreedMessage = [...messages].reverse().find((m) => m.kind === 'SUGGESTION' && !m.deleted && m.response === 'ACCEPTED' && m.suggestion && (!match || m.createdAt >= match.createdAt));
   const agreed = agreedMessage?.suggestion ? { id: agreedMessage.id, name: agreedMessage.suggestion.venueName, lat: agreedMessage.suggestion.lat, lng: agreedMessage.suggestion.lng } : undefined;
   const placeAgreed = agreed !== undefined;
   // Encontro do NOW fixado no topo da conversa (tempo, local e localizações); tocar abre o encontro.

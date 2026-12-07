@@ -4170,4 +4170,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Sem playlist": "Sin playlist",
   "Playlist no {service}": "Playlist en {service}",
   "Abrir no {service}": "Abrir en {service}",
+  "Local atual": "Lugar actual",
+  "Como você vai": "Cómo vas",
+  "Proponha outro lugar para {name}: se {name} aceitar, o encontro muda para lá.": "Propón otro lugar a {name}: si {name} acepta, el encuentro se cambia allí.",
 };

@@ -2979,6 +2979,11 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 
 /* Sugerir um local: local com sugestão ainda sem resposta no chat. */
 .tag--open { background: color-mix(in srgb, var(--warn) 16%, var(--surface)); color: var(--ink); white-space: normal; }
+/* "Mudar o local": o local combinado agora, em rosa e negrito. */
+.tag--current { background: var(--brand-soft); color: var(--brand-text); font-weight: 800; }
+.matchplaces__current { display: flex; flex-direction: column; gap: 2px; margin: 0; padding: 10px 12px; border-radius: 12px; border: 2px solid var(--brand); background: var(--brand-soft); }
+.matchplaces__current span { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--brand-text); }
+.matchplaces__current strong { font-size: 1.0625rem; font-weight: 800; color: var(--brand-text); }
 
 .rating {
   display: flex;
@@ -8237,6 +8242,7 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .herocard__legs li { display: flex; gap: 6px; }
 .herocard__legs span { color: var(--muted); }
 .herocard__mode { color: var(--muted); }
+.herocard__modes { align-self: flex-start; }
 .herocard__act { display: flex; gap: 8px; }
 .herocard__main { flex: 1; justify-content: center; }
 .herocard__chat { flex: none; width: 44px; padding: 0; justify-content: center; background: var(--surface); }
