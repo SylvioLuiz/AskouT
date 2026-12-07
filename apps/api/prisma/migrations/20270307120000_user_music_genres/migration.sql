@@ -1,0 +1,1 @@
+ALTER TABLE "User" ADD COLUMN "musicGenres" TEXT[] DEFAULT ARRAY[]::TEXT[];

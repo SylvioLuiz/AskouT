@@ -21,6 +21,8 @@ export interface User {
   onboardedAt?: Date | null;
   /** Gostos de rolê (ids do catálogo de gostos, ver tastes.ts). Vazio = gosta de tudo. */
   tastes?: string[];
+  /** Gêneros musicais escolhidos no cadastro (ids de MUSIC_GENRES). Vazio = gosta de tudo. */
+  musicGenres?: string[];
   /** Conta criada pelo Google/Apple que ainda não escolheu o nome de usuário nem informou a data de nascimento. Até concluir, o app só mostra essa etapa. */
   profilePending?: boolean;
   /** Conta criada pelo Google/Apple que nunca definiu senha: só entra pela plataforma (ou criando uma senha pelo "Esqueci a senha"). */

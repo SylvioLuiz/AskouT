@@ -10,7 +10,7 @@ import { positionWithin } from '../lib/position.ts';
 import { filterByThemes, saveThemes, themeFilter, themesOfCategory } from '../lib/themes.ts';
 import type { ThemeId } from '../lib/themes.ts';
 import type { ExplorePlace, PublicProfile } from '../lib/types.ts';
-import { TastePicker, toggleTaste } from './tastes.tsx';
+import { GenrePicker, TastePicker, toggleTaste } from './tastes.tsx';
 import { Tour } from './tour.tsx';
 import { Avatar, Button, Field, Loading } from './ui.tsx';
 import { t } from '../lib/i18n/index.ts';
@@ -97,7 +97,7 @@ function FollowStep({ themes, onDone }: { themes: ReadonlySet<ThemeId>; onDone: 
   );
 }
 
-function ThemeStep({ chosen, onToggle, onNext, invited }: { chosen: ReadonlySet<ThemeId>; onToggle: (id: ThemeId) => void; onNext: () => void; invited?: ReactNode }) {
+function ThemeStep({ chosen, onToggle, onNext, invited }: { chosen: ReadonlySet<ThemeId>; onToggle: (ids: readonly ThemeId[]) => void; onNext: () => void; invited?: ReactNode }) {
   return (
     <>
       <p className="onb__welcome">{t('Bem-vindo ao AskouT!')}</p>
@@ -107,6 +107,21 @@ function ThemeStep({ chosen, onToggle, onNext, invited }: { chosen: ReadonlySet<
       <TastePicker chosen={chosen} onToggle={onToggle} />
       <div className="onb__actions">
         <Button full onClick={onNext}>{chosen.size > 0 ? t('Continuar') : t('Gosto de tudo')}</Button>
+      </div>
+    </>
+  );
+}
+
+/** Segunda página do cadastro: os gêneros de música que a pessoa mais curte. */
+function GenreStep({ chosen, onToggle, onNext, onBack }: { chosen: ReadonlySet<string>; onToggle: (id: string) => void; onNext: () => void; onBack: () => void }) {
+  return (
+    <>
+      <h2 id="onb-titulo" className="onb__title">{t('Qual música você curte?')}</h2>
+      <p className="onb__text">{t('Escolha os gêneros que mais combinam com você. Dá para mudar depois, nas configurações.')}</p>
+      <GenrePicker chosen={chosen} onToggle={onToggle} />
+      <div className="onb__actions">
+        <Button full onClick={onNext}>{chosen.size > 0 ? t('Continuar') : t('Gosto de tudo')}</Button>
+        <Button full variant="quiet" onClick={onBack}>{t('Voltar')}</Button>
       </div>
     </>
   );
@@ -201,6 +216,7 @@ export function Onboarding() {
   }, [user.id]);
   const [step, setStep] = useState(0);
   const [chosen, setChosen] = useState<ReadonlySet<ThemeId>>(new Set());
+  const [genres, setGenres] = useState<ReadonlySet<string>>(new Set());
   const [invited, setInvited] = useState<string | undefined>();
   const [invitedFriend, setInvitedFriend] = useState(false);
   // Convite que não veio junto (a pessoa baixou o app pela loja): quem tocou no link pela mesma rede, para confirmar.
@@ -234,14 +250,15 @@ export function Onboarding() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   if (!open) return null;
-  const toggle = (id: ThemeId) => setChosen((current) => toggleTaste(current, id));
+  const toggle = (ids: readonly ThemeId[]) => setChosen((current) => toggleTaste(current, ids));
+  const toggleGenre = (id: string) => setGenres((current) => toggleTaste(current, id));
   const finish = () => {
     markOnboardingDone(storage(), user.id);
     // Guarda na conta para não aparecer em outro aparelho; se falhar, o navegador já lembra.
     api.completeOnboarding().catch(() => undefined);
     setOpen(false);
   };
-  if (step === 2) return <Tour onDone={finish} />;
+  if (step === 3) return <Tour onDone={finish} />;
   const invitedNote = invited ? (
     <p className="onb__invited" role="status">{invitedFriend ? t('Você entrou pelo convite de @{invited} e vocês já são amigos.', { invited }) : t('Você entrou pelo convite de @{invited} e já segue essa pessoa.', { invited })}</p>
   ) : (
@@ -251,7 +268,7 @@ export function Onboarding() {
     <div className="onb" role="dialog" aria-modal="true" aria-labelledby="onb-titulo">
       <div className="onb__card">
         <div className="onb__dots" aria-hidden="true">
-          {[0, 1, 2].map((i) => (
+          {[0, 1, 2, 3].map((i) => (
             <span key={i} className={`onb__dot${i === step ? ' onb__dot--on' : ''}`} />
           ))}
         </div>
@@ -271,8 +288,22 @@ export function Onboarding() {
               setStep(1);
             }}
           />
+        ) : step === 1 ? (
+          <GenreStep
+            chosen={genres}
+            onToggle={toggleGenre}
+            onBack={() => setStep(0)}
+            onNext={() => {
+              // Guarda na conta junto com os tipos já escolhidos; se falhar, segue o cadastro.
+              api
+                .setTastes([...chosen], [...genres])
+                .then((saved) => setSessionUser({ ...user, tastes: saved.tastes, musicGenres: saved.musicGenres ?? [] }))
+                .catch(() => undefined);
+              setStep(2);
+            }}
+          />
         ) : (
-          <FollowStep themes={themeFilter([...chosen])} onDone={() => setStep(2)} />
+          <FollowStep themes={themeFilter([...chosen])} onDone={() => setStep(3)} />
         )}
       </div>
     </div>

@@ -183,7 +183,7 @@ export class AuthController {
   @Put('me/tastes')
   @HttpCode(200)
   setTastes(@CurrentActor() actor: Actor, @Body() body: unknown) {
-    return this.core.auth.setTastes(actor, asBody(body).tastes);
+    return this.core.auth.setTastes(actor, asBody(body).tastes, asBody(body).musicGenres);
   }
 
   /** "Complete seu cadastro" de quem entrou pela primeira vez com Google/Apple: nome de usuário, data de nascimento e aceite. */

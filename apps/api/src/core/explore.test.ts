@@ -364,3 +364,21 @@ test('"Para você" de locais: com capa antes, e perto sem capa antes de longe co
   const r = await w.core.explore.suggestedVenues(ana!, { lat: HERE.lat, lng: HERE.lng });
   assert.deepEqual(r.venues.map((x) => x.id), ['perto-com', 'perto-sem', 'medio-com']);
 });
+
+test('"Veja mais" põe primeiro os eventos dos tipos escolhidos e os outros depois; others=hide esconde', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  const all = await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng });
+  assert.deepEqual(all.events.map((e) => e.id), ['e1', 'e2', 'e3']);
+  // Gosta de baladas: o local "club" (e3) vem antes dos eventos do bar e do cinema, que seguem na ordem de antes.
+  await w.core.auth.setTastes({ userId: ana! } as never, ['NIGHT']);
+  const night = await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng });
+  assert.deepEqual(night.events.map((e) => e.id), ['e3', 'e1', 'e2']);
+  const hidden = await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, others: 'hide' });
+  assert.deepEqual(hidden.events.map((e) => e.id), ['e3']);
+  // Quem marcou todos os tipos vê tudo igual a quem não marcou nenhum.
+  const every = (await w.core.tastes.list()).map((t) => t.id);
+  await w.core.auth.setTastes({ userId: ana! } as never, every);
+  assert.deepEqual((await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, others: 'hide' })).events.map((e) => e.id), ['e1', 'e2', 'e3']);
+});

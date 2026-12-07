@@ -375,6 +375,11 @@ export class PrismaPlaceRepository implements PlaceRepository {
     return countTags(rows.map((r) => toEvent(r)), prefix, limit);
   }
 
+  async countVenuesByCategory() {
+    const rows = await this.prisma.venue.groupBy({ by: ['category'], where: { isSample: false, isOrganization: false, isUserCreated: false }, _count: { _all: true } });
+    return rows.map((r) => ({ category: r.category, count: r._count._all }));
+  }
+
   async searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number) {
     const box = center && radiusM > 0 ? boundingBox(center, radiusM) : undefined;
     // O nome é filtrado no banco (sem acento, maiúscula, pontuação e espaços): antes vinham só os 500 primeiros locais

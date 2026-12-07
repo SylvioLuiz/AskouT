@@ -17,6 +17,7 @@ function toUser(row: {
   termsVersion: string | null;
   onboardedAt: Date | null;
   tastes?: string[];
+  musicGenres?: string[];
   profilePending?: boolean;
   passwordless?: boolean;
   phone?: string | null;
@@ -34,6 +35,7 @@ function toUser(row: {
     termsVersion: row.termsVersion,
     onboardedAt: row.onboardedAt,
     tastes: row.tastes ?? [],
+    musicGenres: row.musicGenres ?? [],
     profilePending: row.profilePending === true,
     passwordless: row.passwordless === true,
     phone: row.phone ?? null,
@@ -256,9 +258,9 @@ export class PrismaUserRepository implements UserRepository {
     });
   }
 
-  async setTastes(userId: string, tastes: string[]): Promise<void> {
+  async setTastes(userId: string, tastes: string[], musicGenres?: string[]): Promise<void> {
     if (!isUuid(userId)) return;
-    await this.prisma.user.updateMany({ where: { id: userId }, data: { tastes } });
+    await this.prisma.user.updateMany({ where: { id: userId }, data: { tastes, ...(musicGenres ? { musicGenres } : {}) } });
   }
 
   async completePendingProfile(userId: string, data: { username: string; displayName: string; birthDate: string; termsVersion: string; termsAcceptedAt: Date }): Promise<void> {

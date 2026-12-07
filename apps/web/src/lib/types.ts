@@ -85,6 +85,8 @@ export interface SessionUser {
   profilePending?: boolean;
   /** Gostos de rolê guardados na conta (ids de THEMES). Vazio = gosta de tudo. Ausente em versões antigas da API. */
   tastes?: string[];
+  /** Gêneros musicais escolhidos no cadastro (ids de MUSIC_GENRES). Vazio = gosta de tudo. */
+  musicGenres?: string[];
 }
 
 /** Conta do Google ou da Apple ligada ao perfil. */
