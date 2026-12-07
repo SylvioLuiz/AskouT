@@ -40,6 +40,15 @@ export function isAppLinkPath(pathname: string): boolean {
 }
 
 /**
+ * Evento e local: o link não abre mais o app sozinho (ficaram fora do App Link / Universal Link). O site pergunta antes:
+ * "Abrir no app" ou "Continuar no navegador".
+ */
+const ASK_FIRST = /^\/(eventos|bares|locais)\//;
+export function isAskFirstPath(pathname: string): boolean {
+  return isAppLinkPath(pathname) && ASK_FIRST.test(pathname);
+}
+
+/**
  * Android: o `intent://` abre o app instalado na mesma tela (br.com.askout://caminho) e, sem o app, o Chrome segue
  * para o Google Play.
  */
@@ -62,6 +71,7 @@ type Store = Pick<Storage, 'getItem' | 'setItem'>;
 const OPEN_DISMISSED = 'askout.openInApp.dismissedAt';
 const INSTALL_DISMISSED = 'askout.installApp.dismissedAt';
 const BROWSING = 'askout.installApp.browsing';
+const STAY_IN_BROWSER = 'askout.openInApp.stayInBrowser';
 
 /** Fechou o "Abrir no app": volta depois de 1 dia. */
 export const OPEN_SNOOZE_MS = 24 * 60 * 60 * 1000;
@@ -98,6 +108,17 @@ export function openSnoozed(storage: Store | undefined, now: number): boolean {
 }
 export function snoozeOpen(storage: Store | undefined, now: number): void {
   write(storage, OPEN_DISMISSED, String(now));
+}
+/** "Continuar no navegador": não pergunta de novo nesta aba (sessionStorage). Um link novo, em outra aba, pergunta. */
+export function stayingInBrowser(storage: Store | undefined): boolean {
+  try {
+    return storage?.getItem(STAY_IN_BROWSER) === '1';
+  } catch {
+    return false;
+  }
+}
+export function stayInBrowser(storage: Store | undefined): void {
+  write(storage, STAY_IN_BROWSER, '1');
 }
 export function installSnoozed(storage: Store | undefined, now: number): boolean {
   return snoozed(storage, INSTALL_DISMISSED, INSTALL_SNOOZE_MS, now);

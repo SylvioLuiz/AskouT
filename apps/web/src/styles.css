@@ -7803,6 +7803,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 
 /* ---------- Modo visitante (sem login) ---------- */
 .tabbar--visitor { grid-template-columns: repeat(4, 1fr); }
+/* Explorar, NOW e Entrar são botões: o `.navlink--button` herdava a fonte do corpo e os rótulos ficavam maiores que os do
+   app. Aqui ficam iguais aos links da barra do app logado (rótulo 0.75rem, centralizado, mesmo espaçamento). */
+.tabbar--visitor .navlink--button { font-size: 0.75rem; line-height: inherit; text-align: center; }
 .topbar__actions:has(.visitorcity) { align-items: center; gap: 8px; }
 /* No cabeçalho do celular o seletor de cidade fica sem borda, só o texto e o ícone. */
 .topbar .visitorcity { border: 0; background: transparent; padding: 0 6px; }
@@ -8589,6 +8592,11 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .appnudge__close:hover { background: rgb(0 0 0 / 0.06); }
 @keyframes appnudge-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .appnudge { animation: none; } }
+/* Evento/local: pergunta "Abrir no app" ou "Continuar no navegador" (o link não abre mais o app sozinho). */
+.appnudge--choice { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+.appnudge__head { display: flex; align-items: center; gap: 12px; }
+.appnudge__choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.appnudge__stay { background: var(--surface-2, transparent); color: var(--ink); border: 0.5px solid var(--line-strong); }
 
 /* Digitando no celular: o teclado cobre a barra de navegação/indicador, então a folga da área segura (--sa-bottom) virava
    uma margem vazia entre a caixa de mensagem e o teclado (no Android, de ponta a ponta, a altura da barra de navegação). */

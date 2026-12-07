@@ -4341,4 +4341,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Encerrar sem álbum": "End without album",
   "Encerrar e criar álbum": "End and create album",
   "Ver fotos": "See photos",
+  "Abrir no app do AskouT?": "Open in the AskouT app?",
+  "Você pode ver esta tela no app ou continuar aqui no navegador.": "You can see this screen in the app or keep going here in the browser.",
+  "Continuar no navegador": "Continue in browser",
+  "Abrir no app": "Open in app",
 };

@@ -8,11 +8,14 @@ import {
   installSnoozed,
   iosSchemeUrl,
   isAppLinkPath,
+  isAskFirstPath,
   isIosSafari,
   mobilePlatform,
   openSnoozed,
   snoozeInstall,
   snoozeOpen,
+  stayInBrowser,
+  stayingInBrowser,
   storeUrl,
   syncAppleBanner,
   type MobilePlatform,
@@ -56,6 +59,8 @@ function openApp(platform: MobilePlatform, pathAndQuery: string): void {
 
 /**
  * Site no navegador do celular:
+ * - evento e local: o link não abre mais o app sozinho; aqui pergunta "Abrir no app" ou "Continuar no navegador"
+ *   (no iPhone também no Safari; no Chrome do Android, só se o app estiver instalado ou o navegador não souber dizer).
  * - numa tela que existe no app (evento, local, perfil, publicação, check-in…), oferece "Abrir no app" na mesma tela.
  *   No Chrome do Android, só quando o app está instalado (ou quando o navegador não sabe dizer). No Safari do iPhone
  *   quem faz isso é a faixa da Apple (meta `apple-itunes-app`), que já sabe se o app está instalado.
@@ -73,6 +78,7 @@ export function OpenInAppPrompts() {
   // Android: undefined enquanto pergunta ao Chrome; null quando o navegador não sabe dizer.
   const [installed, setInstalled] = useState<boolean | null | undefined>(env?.platform === 'android' ? undefined : null);
   const [openHidden, setOpenHidden] = useState(() => openSnoozed(local(), Date.now()));
+  const [stay, setStay] = useState(() => stayingInBrowser(session()));
   const [installDue, setInstallDue] = useState(false);
   const [installHidden, setInstallHidden] = useState(() => installSnoozed(local(), Date.now()));
 
@@ -100,6 +106,35 @@ export function OpenInAppPrompts() {
   if (!env || installed === undefined) return null;
   const { platform, iosSafari } = env;
   const here = () => window.location.pathname + window.location.search;
+
+  if (!stay && isAskFirstPath(pathname) && (platform === 'android' ? installed !== false : true)) {
+    return (
+      <aside className="appnudge appnudge--choice" role="dialog" aria-label={t('Abrir no app do AskouT?')}>
+        <div className="appnudge__head">
+          <img className="appnudge__icon" src="/apple-touch-icon.png" alt="" width={44} height={44} />
+          <div className="appnudge__text">
+            <strong className="appnudge__title">{t('Abrir no app do AskouT?')}</strong>
+            <span className="appnudge__body">{t('Você pode ver esta tela no app ou continuar aqui no navegador.')}</span>
+          </div>
+        </div>
+        <div className="appnudge__choices">
+          <button
+            type="button"
+            className="btn btn--small appnudge__stay"
+            onClick={() => {
+              stayInBrowser(session());
+              setStay(true);
+            }}
+          >
+            {t('Continuar no navegador')}
+          </button>
+          <button type="button" className="btn btn--primary btn--small" onClick={() => openApp(platform, here())}>
+            {t('Abrir no app')}
+          </button>
+        </div>
+      </aside>
+    );
+  }
 
   const showOpen = !openHidden && isAppLinkPath(pathname) && (platform === 'android' ? installed !== false : !iosSafari);
   if (showOpen) {
