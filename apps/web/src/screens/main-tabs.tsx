@@ -16,6 +16,7 @@ import { Link } from '../router.tsx';
 import { SuggestedPeople } from '../components/suggested-people.tsx';
 import { FriendStories } from '../components/friend-stories.tsx';
 import { VenueStoriesStrip } from '../components/venue-story.tsx';
+import { RecentRecap } from '../components/recent-recap.tsx';
 import { EventCard } from './explore.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { useWideDesktop } from '../lib/use-desktop.ts';
@@ -94,6 +95,9 @@ export function HomeScreen() {
       <div className="homegrid__main">
       <FriendStories groups={stories.data?.groups ?? []} onChanged={stories.reload} />
       <VenueStoriesStrip groups={venueStories.data?.groups ?? []} onChanged={venueStories.reload} />
+
+      {/* Rolês dos últimos dias em que você foi: fotos para pôr e para curtir. No topo, como nas redes sociais. */}
+      <RecentRecap reloadKey={String(feedKey)} />
 
       <OfferBanner reloadKey={feedKey} />
 

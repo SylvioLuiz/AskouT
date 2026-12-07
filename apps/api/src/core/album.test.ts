@@ -443,3 +443,39 @@ test('a mesma foto em mais qualidade troca a que já está, mantendo curtidas e 
   await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, { phash, width: 960, height: 720 });
   assert.equal((await w.core.albums.get(bia, albumId)).photos.length, 3);
 });
+
+test('Home: o rolê recente fica enquanto há fotos para pôr ou curtir, respeita quem vê e sai depois de 3 dias', async () => {
+  const { w, bia, caio, dani, albumId } = await openedAlbum();
+  const [fresh] = await w.core.albums.recap(bia);
+  assert.deepEqual([fresh?.id, fresh?.myPhotoCount, fresh?.toLikeCount, fresh?.canAdd], [albumId, 0, 0, true], 'sem fotos: aparece para pôr as suas');
+  assert.deepEqual(await w.core.albums.recap(dani), [], 'quem não foi não vê');
+
+  // Bia põe uma foto: para ela já não há o que fazer; para Caio, há uma para curtir.
+  const pub = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC');
+  assert.deepEqual(await w.core.albums.recap(bia), []);
+  const [forCaio] = await w.core.albums.recap(caio);
+  assert.deepEqual([forCaio?.toLikeCount, forCaio?.toLikePhotoId, forCaio?.previewPhotoIds], [1, pub.id, [pub.id]]);
+
+  // Foto só para marcados não conta para quem não está marcado.
+  await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'TAGGED');
+  assert.equal((await w.core.albums.recap(caio))[0]?.othersPhotoCount, 1);
+
+  // Caio curte e põe a dele: some da Home dele.
+  await w.core.albums.likePhoto(caio, albumId, pub.id, true);
+  assert.equal((await w.core.albums.recap(caio))[0]?.toLikeCount, 0, 'ainda falta pôr as fotos dele');
+  await w.core.albums.addPhoto(caio, albumId, newJpeg(), false, undefined, 'PUBLIC');
+  assert.deepEqual(await w.core.albums.recap(caio), []);
+
+  // Bia agora tem a foto do Caio para curtir, até passar dos 3 dias.
+  assert.equal((await w.core.albums.recap(bia)).length, 1);
+  w.clock.tick(3 * 24 * HOUR);
+  assert.deepEqual(await w.core.albums.recap(bia), []);
+});
+
+test('Home: quem disse "Não fui" não vê o rolê', async () => {
+  const { w, bia, albumId } = await openedAlbum();
+  assert.equal((await w.core.albums.recap(bia))[0]?.id, albumId);
+  w.clock.tick(5 * HOUR);
+  await w.core.eventPages.setAttended(bia, 'e1', false);
+  assert.deepEqual(await w.core.albums.recap(bia), []);
+});

@@ -1783,6 +1783,16 @@ export interface AlbumSummary {
   eventId: string | null;
 }
 
+/** Rolê recente na Home (foi há poucos dias e ainda tem fotos para pôr ou curtir). Contagens só das fotos que você vê. */
+export interface AlbumRecap extends AlbumSummary {
+  myPhotoCount: number;
+  othersPhotoCount: number;
+  toLikeCount: number;
+  toLikePhotoId: string | null;
+  previewPhotoIds: string[];
+  canAdd: boolean;
+}
+
 /** Quem vê a foto do álbum: público, só marcados, só amigos que foram ou só um grupo do evento. */
 export type AlbumPhotoVisibility = 'PUBLIC' | 'TAGGED' | 'FRIENDS' | 'GROUP';
 /** Limite do álbum do evento (quem organiza escolhe): sem limite, nada público ou só marcados. */
