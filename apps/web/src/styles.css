@@ -6301,9 +6301,11 @@ button.reactlist__row { cursor: pointer; }
 .photoview__slide { position: relative; flex: 0 0 100%; height: 100%; margin: 0; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; }
 .photoview__slide img { max-width: 100%; max-height: 100%; object-fit: contain; user-select: none; -webkit-user-select: none; }
 .photoview__slide figcaption { position: absolute; left: 12px; bottom: max(12px, var(--sa-bottom)); font-size: 0.75rem; color: rgb(255 255 255 / 0.7); }
-.photoview__head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; padding: max(10px, var(--sa-top)) 10px 10px 16px; background: linear-gradient(to bottom, rgb(0 0 0 / 0.5), transparent); pointer-events: none; }
+/* Barra do topo como nos visualizadores de foto do mercado: abaixo do relógio/câmera (folga além da área segura, nunca
+   colada nem por baixo dela), longe das bordas arredondadas e da câmera furada nas laterais, botões de 44px. */
+.photoview__head { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px; box-sizing: border-box; padding: calc(var(--sa-top) + 8px) calc(12px + env(safe-area-inset-right, 0px)) 12px calc(16px + env(safe-area-inset-left, 0px)); background: linear-gradient(to bottom, rgb(0 0 0 / 0.5), transparent); pointer-events: none; }
 .photoview__head > * { pointer-events: auto; }
-.photoview__actions { display: flex; gap: 8px; }
+.photoview__actions { display: flex; flex-shrink: 0; gap: 8px; }
 .photoview__btn:disabled { opacity: 0.5; cursor: default; }
 .photoview__count { font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .photoview__btn { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / 0.14); color: #fff; cursor: pointer; }
@@ -6324,7 +6326,7 @@ button.reactlist__row { cursor: pointer; }
 .photoview--brand .photoview__btn { background: var(--brand); color: #fff; }
 .photoview--brand .photoview__btn:active { background: var(--brand-text); }
 .photoview--foot .photoview__dots { bottom: calc(max(16px, var(--sa-bottom)) + 108px); }
-.photoview__foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; padding: 28px 12px max(14px, var(--sa-bottom)); background: linear-gradient(to top, rgb(0 0 0 / 0.75), transparent); transition: opacity 160ms ease; }
+.photoview__foot { position: absolute; left: 0; right: 0; bottom: 0; z-index: 2; box-sizing: border-box; padding: 28px calc(12px + env(safe-area-inset-right, 0px)) calc(12px + var(--sa-bottom)) calc(12px + env(safe-area-inset-left, 0px)); background: linear-gradient(to top, rgb(0 0 0 / 0.75), transparent); transition: opacity 160ms ease; }
 
 /* Mapa do NOW (na página e na janela "Ver no mapa"): respiro entre texto, mapa e botões. */
 .flashmap { display: flex; flex-direction: column; gap: 12px; }
@@ -7702,6 +7704,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
   .shell--chat .chat--pinned > .selectactions { position: fixed; bottom: var(--chat-kb, 0px); left: 0; right: 0; z-index: 30; max-width: var(--column); margin: 0 auto; box-sizing: border-box; }
   .shell--chat .chat--pinned > .chat__newbtn { position: fixed; left: 50%; bottom: calc(var(--chat-kb, 0px) + var(--chat-bottom, 72px) + 8px); z-index: 31; margin: 0; translate: -50% 0; }
   .shell--chat .chat--pinned > .chat__thread { padding-bottom: 12px; }
+  /* Embaixo da caixa presa vai sempre o fundo do chat até a borda da tela: nada de mensagem aparecendo por baixo dela
+     (barra de navegação do Android, ou qualquer folga entre a caixa e o teclado). */
+  .shell--chat .chat--pinned > .chat__dock::after { content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 100vh; background: var(--bg); pointer-events: none; }
   /* Com o topo e a caixa presos, a entrada desliza os pedaços, não a conversa inteira (um transform no pai soltaria os fixos). */
   .shell--chat .chat--pinned.chat--enter { animation: none; }
   .shell--chat .chat--pinned.chat--enter > :is(.chathead, .selectbar, .chat__thread, .chat__dock, .selectactions) { animation: chat-enter 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }

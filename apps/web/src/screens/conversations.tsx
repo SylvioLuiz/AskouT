@@ -972,7 +972,10 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
         const top = Math.max(0, vv.offsetTop);
-        const kb = Math.max(0, window.innerHeight - vv.height - vv.offsetTop);
+        // No Android (tela de ponta a ponta), a parte visível fica uns pixels menor que a janela mesmo sem teclado (barra de
+        // navegação): isso não é teclado. Tratado como teclado, a caixa subia e as mensagens apareciam embaixo dela.
+        const gap = window.innerHeight - vv.height - vv.offsetTop;
+        const kb = gap > 120 ? gap : 0;
         root.style.setProperty('--chat-vv-top', `${Math.round(top)}px`);
         root.style.setProperty('--chat-kb', `${Math.round(kb)}px`);
       });

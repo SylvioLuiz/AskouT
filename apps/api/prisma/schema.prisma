@@ -2241,6 +2241,8 @@ model AlbumPhoto {
   /// Reel: `mime`/`data` guardam a capa (um quadro do vídeo) e o vídeo vertical fica aqui.
   videoMime String?
   videoData Bytes?
+  /// SHA-256 (hex) dos bytes da imagem: a mesma foto não aparece duas vezes no álbum.
+  contentHash String?
   createdAt DateTime @default(now())
 
   album  Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
@@ -2250,6 +2252,7 @@ model AlbumPhoto {
 
   @@index([albumId, createdAt])
   @@index([albumId, isPublic])
+  @@index([albumId, contentHash])
   @@index([authorId])
 }
 
