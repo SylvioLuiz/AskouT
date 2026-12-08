@@ -588,6 +588,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Evento: {title}": "Event: {title}",
   "Eventos": "Events",
   "Eventos do local": "Venue events",
+  "Eventos dos seus amigos": "Events from your friends",
   "Eventos dos locais que você segue": "Events from venues you follow",
   "Eventos esperando aprovação": "Events awaiting approval",
   "Eventos mais próximos": "Closest events",

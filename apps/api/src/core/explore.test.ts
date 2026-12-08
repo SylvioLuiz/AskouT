@@ -423,3 +423,35 @@ test('buscar uma palavra de tipo ("balada") traz também os eventos dos locais c
   const v = await w.core.explore.search(ana!, { q: 'balada', lat: HERE.lat, lng: HERE.lng });
   assert.deepEqual(v.events.map((e) => e.id), ['e1']);
 });
+
+test('Início: eventos criados por amigos vêm no topo, antes dos de locais; quem não é amigo, privado e o que acabou ficam de fora', async () => {
+  const w = makeWorld();
+  const { ana, bia, caio } = await w.signUpMany('ana', 'bia', 'caio');
+  await seed(w);
+  const JPEG = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(10, 1)]).toString('base64')}`;
+  const at = (h: number) => new Date(w.clock.now().getTime() + h * H).toISOString();
+  // Bia é amiga (seguem uma à outra); Caio só é seguido pela Ana.
+  await w.core.follows.follow(ana!, bia!);
+  await w.core.follows.follow(bia!, ana!);
+  await w.core.follows.follow(ana!, caio!);
+  const later = (await w.core.posts.create(bia!, { images: [JPEG], placeVenueId: 'v-far', event: { title: 'Aniversário da Bia', startsAt: at(50) } })) as { id: string };
+  const soon = (await w.core.posts.create(bia!, { images: [JPEG], placeName: 'Casa da Bia', event: { title: 'Churrasco', startsAt: at(10) } })) as { id: string };
+  await w.core.posts.create(bia!, { images: [JPEG], placeVenueId: 'v-near', event: { title: 'Surpresa', startsAt: at(6), private: true } });
+  const fromCaio = (await w.core.posts.create(caio!, { images: [JPEG], placeVenueId: 'v-near', event: { title: 'Do Caio', startsAt: at(4) } })) as { id: string };
+
+  const top = await w.core.explore.friendsEvents(ana!);
+  assert.deepEqual(top.events.map((e) => e.id), [soon.id, later.id], 'só da amiga, públicos, os que começam antes primeiro');
+  assert.equal(top.events[0]!.author?.username, 'bia');
+  assert.equal(top.events[1]!.venue.id, 'v-far');
+  assert.deepEqual((await w.core.explore.friendsEvents(caio!)).events, [], 'sem amigos, lista vazia');
+
+  // "Veja mais": os dos amigos vêm antes dos de locais, mesmo mais longe e mais tarde (com posição, o sem local fica de fora).
+  const seen = (await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng })).events.map((e) => e.id);
+  assert.equal(seen[0], later.id);
+  assert.deepEqual((await w.core.explore.discover(ana!, {})).events.slice(0, 2).map((e) => e.id), [soon.id, later.id]);
+  assert.ok(seen.indexOf(fromCaio.id) > 1, 'quem não é amigo não sobe para o topo');
+
+  // Depois que acaba, sai do topo.
+  w.clock.tick(30 * H);
+  assert.deepEqual((await w.core.explore.friendsEvents(ana!)).events.map((e) => e.id), [later.id]);
+});

@@ -25,6 +25,12 @@ export class ExploreController {
     return this.core.explore.followedEvents(actor.userId);
   }
 
+  /** Topo da Home: eventos criados pelos amigos que ainda não acabaram (antes dos eventos dos locais). */
+  @Get('explore/friends-events')
+  friendsEvents(@CurrentActor() actor: Actor) {
+    return this.core.explore.friendsEvents(actor.userId);
+  }
+
   /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro (`lat`, `lng`, `offset`). */
   @Get('explore/discover')
   discover(@CurrentActor() actor: Actor, @Query() query: Record<string, unknown>) {

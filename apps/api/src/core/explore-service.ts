@@ -9,7 +9,7 @@ import { categoriesForText, loadTastes, tasteIdsOfEvent } from './tastes.ts';
 import type { CoreDeps } from './ports.ts';
 import type { BoostService } from './boost-service.ts';
 import type { ProfileService } from './profile-service.ts';
-import type { EventKind, ExternalPlace, PlaceEventRecord, VenueHours, VenueRecord } from './types.ts';
+import type { EventKind, ExternalPlace, PlaceEventRecord, PostRecord, Profile, VenueHours, VenueRecord } from './types.ts';
 import { isEventKindKey, loadEventTypes } from './event-types.ts';
 
 export const EXPLORE_DEFAULT_RADIUS_KM = 35;
@@ -63,6 +63,8 @@ const PEOPLE_LIMIT = 10;
 /** Quantos eventos públicos criados por pessoas entram na lista do Explorar. */
 const PEOPLE_EVENT_LIMIT = 15;
 const DAY_MS = 86_400_000;
+/** Início: quantos eventos dos amigos aparecem no topo (os que começam antes primeiro). */
+export const FRIENDS_EVENTS_LIMIT = 30;
 /** "Veja mais" na Home: quantos eventos por página, e até onde olhar para a frente (sem limite prático de data). */
 export const DISCOVER_PAGE = 15;
 export const DISCOVER_SPAN_DAYS = 365 * 5;
@@ -244,6 +246,28 @@ function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanceM: num
   };
 }
 
+/** Evento criado por uma pessoa (um post com evento) no formato da lista. Sem título ou datas, não é evento: `undefined`. */
+function personEventItem(post: PostRecord, venue: VenueRecord | undefined, distanceM: number | null, author: Profile): ExploreEventItem | undefined {
+  if (post.eventTitle === null || !post.eventStartsAt || !post.eventEndsAt) return undefined;
+  return {
+    id: post.id,
+    title: post.eventTitle,
+    description: post.caption,
+    startsAt: post.eventStartsAt.toISOString(),
+    endsAt: post.eventEndsAt.toISOString(),
+    kind: post.eventKind,
+    isFree: false,
+    imageUrl: venue?.coverUrl ?? null,
+    tags: [],
+    sample: venue?.isSample ?? false,
+    venue: venue
+      ? { id: venue.id, name: venue.name, address: venue.address, category: venue.category, lat: venue.lat, lng: venue.lng, logoUrl: venue.logoUrl ?? null }
+      : { id: '', name: post.placeName ?? '', address: post.placeAddress, category: null, lat: 0, lng: 0, logoUrl: null },
+    distanceM: distanceM === null ? null : Math.round(distanceM),
+    author: { userId: author.userId, username: author.username, displayName: author.displayName, avatarUrl: author.avatarUrl ?? null },
+  };
+}
+
 /** Quantos anúncios a Home mostra de uma vez. */
 export const EXPLORE_SPONSORED_LIMIT = 2;
 
@@ -269,6 +293,34 @@ export class ExploreService {
   }
 
   /**
+   * Início: eventos criados pelos amigos (seguimento mútuo) que ainda não acabaram, os que começam antes primeiro.
+   * Vêm antes dos eventos dos locais. Uma consulta pelos autores (só os amigos), mais uma para os perfis e uma por local.
+   */
+  async friendsEvents(actorId: string): Promise<{ events: ExploreEventItem[] }> {
+    const friendIds = await this.deps.follows.listFriendIds(actorId);
+    if (friendIds.length === 0) return { events: [] };
+    const from = this.deps.clock.now();
+    const to = new Date(from.getTime() + FOLLOWED_SPAN_DAYS * DAY_MS);
+    const rows = await this.deps.posts.listUpcomingEventsByAuthors(friendIds, from, to, FRIENDS_EVENTS_LIMIT);
+    if (rows.length === 0) return { events: [] };
+    const venueIds = [...new Set(rows.flatMap(({ post }) => (post.placeVenueId ? [post.placeVenueId] : [])))];
+    const [profiles, venues] = await Promise.all([
+      this.deps.users.findProfilesByIds([...new Set(rows.map(({ post }) => post.authorId))]),
+      Promise.all(venueIds.map((id) => this.deps.places.findVenue(id))),
+    ]);
+    // Suspensos não voltam de `findProfilesByIds`: o evento deles fica de fora.
+    const authors = new Map(profiles.map((p) => [p.userId, p]));
+    const venueById = new Map(venues.flatMap((v) => (v ? [[v.id, v] as const] : [])));
+    const events = rows.flatMap(({ post }) => {
+      const author = authors.get(post.authorId);
+      if (!author) return [];
+      const item = personEventItem(post, post.placeVenueId ? venueById.get(post.placeVenueId) : undefined, null, author);
+      return item ? [item] : [];
+    });
+    return { events };
+  }
+
+  /**
    * "Veja mais" na Home: eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data (locais e pessoas
    * com perfil público). Com a posição da pessoa, os mais perto vêm primeiro e os mais longe depois; sem ela, os que começam antes.
    * A contagem das datas começa de hoje: não continua de onde a seção dos locais seguidos parou, então os eventos desses locais também entram.
@@ -286,12 +338,16 @@ export class ExploreService {
     const hideOthers = input.others === 'hide';
     const from = this.deps.clock.now();
     const to = new Date(from.getTime() + DISCOVER_SPAN_DAYS * DAY_MS);
-    const [found, people, user, catalog] = await Promise.all([
+    const [found, people, user, catalog, friendIds] = await Promise.all([
       this.deps.places.searchEvents({ ...(center ? { center } : {}), from, to, limit: DISCOVER_POOL, prefilterCap: DISCOVER_POOL }),
       this.peopleEvents(actorId, { center, radiusM: 40_000_000, from, to, kind: undefined, freeOnly: false, limit: 2000, rows: 5000 }),
       this.deps.users.findById(actorId),
       loadTastes(this.deps),
+      this.deps.follows.listFriendIds(actorId),
     ]);
+    // Eventos criados por amigos vêm antes dos de locais (e dos de outras pessoas).
+    const friends = new Set(friendIds);
+    const byFriend = (item: ExploreEventItem): boolean => item.author !== undefined && item.author !== null && friends.has(item.author.userId);
     // Tipos que a pessoa escolheu: quem marcou tudo (ou nada) vê tudo igual, sem ordem especial.
     const chosen = new Set((user?.tastes ?? []).filter((id) => catalog.some((t) => t.id === id)));
     const prioritize = chosen.size > 0 && chosen.size < catalog.length;
@@ -299,8 +355,8 @@ export class ExploreService {
     const all = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people];
     const items = prioritize && hideOthers ? all.filter(wanted) : all;
     const ordered = items
-      .map((item) => ({ item, rank: wanted(item) ? 0 : 1, band: center ? distanceBand(item.distanceM) : 0 }))
-      .sort((a, b) => a.rank - b.rank || a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
+      .map((item) => ({ item, friend: byFriend(item) ? 0 : 1, rank: wanted(item) ? 0 : 1, band: center ? distanceBand(item.distanceM) : 0 }))
+      .sort((a, b) => a.friend - b.friend || a.rank - b.rank || a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
       .map((x) => x.item);
     return { events: ordered.slice(offset, offset + DISCOVER_PAGE), hasMore: ordered.length > offset + DISCOVER_PAGE, offset, located: Boolean(center) };
   }
@@ -547,23 +603,8 @@ export class ExploreService {
       const author = await users.findProfileById(post.authorId);
       if (!author) continue;
       if (author.isPrivate && post.authorId !== actorId && (await follows.get(actorId, post.authorId))?.status !== 'ACCEPTED') continue;
-      out.push({
-        id: post.id,
-        title: post.eventTitle,
-        description: post.caption,
-        startsAt: post.eventStartsAt.toISOString(),
-        endsAt: post.eventEndsAt.toISOString(),
-        kind: post.eventKind,
-        isFree: false,
-        imageUrl: venue?.coverUrl ?? null,
-        tags: [],
-        sample: venue?.isSample ?? false,
-        venue: venue
-          ? { id: venue.id, name: venue.name, address: venue.address, category: venue.category, lat: venue.lat, lng: venue.lng, logoUrl: venue.logoUrl ?? null }
-          : { id: '', name: post.placeName ?? '', address: post.placeAddress, category: null, lat: 0, lng: 0, logoUrl: null },
-        distanceM: distanceM === null ? null : Math.round(distanceM),
-        author: { userId: author.userId, username: author.username, displayName: author.displayName, avatarUrl: author.avatarUrl ?? null },
-      });
+      const item = personEventItem(post, venue, distanceM, author);
+      if (item) out.push(item);
     }
     return out;
   }
