@@ -4386,4 +4386,13 @@ export const ES: Readonly<Record<string, string>> = {
   "Desmarcar e apagar flash": "Desmarcar y borrar flash",
   "Desmarcar e apagar flashes": "Desmarcar y borrar flashes",
   "Continuar indo": "Seguir yendo",
+  "Vocês saíram {n} semanas seguidas": "Salieron {n} semanas seguidas",
+  "Vocês saíram na semana passada": "Salieron la semana pasada",
+  "Ainda não teve rolê nesta semana. Marquem um até domingo para não perder a sequência.": "Todavía no hubo salida esta semana. Organicen una antes del domingo para no perder la racha.",
+  "Marquem um rolê até domingo para começar uma sequência.": "Organicen una salida antes del domingo para empezar una racha.",
+  "Sigam assim na semana que vem.": "Sigan así la próxima semana.",
+  "Tem rolê marcado nesta semana: a sequência continua.": "Hay una salida planeada esta semana: la racha sigue.",
+  "Sequência do grupo": "Racha del grupo",
+  "Marcar rolê": "Organizar salida",
+  "{n} semanas seguidas": "{n} semanas seguidas",
 };
