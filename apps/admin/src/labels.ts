@@ -221,8 +221,8 @@ export function query(params: Record<string, string | number | boolean | undefin
   return parts.length ? `?${parts.join('&')}` : '';
 }
 
-/** Largura mínima para usar a gestão. */
-export const MIN_DESKTOP_WIDTH = 1024;
+/** Abaixo desta largura o menu lateral vira gaveta (botão de menu no topo). Igual ao @media (max-width: 899px) do CSS. */
+export const DRAWER_BREAKPOINT = 900;
 
 export const PAYMENT_PROVIDER_LABEL: Record<'sandbox' | 'stripe' | 'none', string> = {
   sandbox: 'Teste (não cobra de verdade)',

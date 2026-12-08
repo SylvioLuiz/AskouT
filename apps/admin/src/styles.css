@@ -66,7 +66,8 @@ button, input, select, textarea { font: inherit; color: inherit; }
 /* Estrutura */
 .shell { display: grid; grid-template-columns: 240px 1fr; min-height: 100vh; }
 .side { background: var(--side); color: var(--side-ink); padding: 20px 12px; display: flex; flex-direction: column; gap: 8px; position: sticky; top: 0; height: 100vh; }
-.side__brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; padding: 4px 12px 16px; letter-spacing: -0.01em; }
+.side__brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; padding: 0 0 12px 12px; letter-spacing: -0.01em; }
+.side__name { flex: 1; min-width: 0; }
 .side__brand img { border-radius: 22%; }
 .side nav { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 0; flex: 1; }
 .navgroup { display: flex; flex-direction: column; gap: 2px; margin-top: 6px; }
@@ -84,7 +85,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .nav--on { background: rgba(255, 255, 255, 0.16); opacity: 1; font-weight: 600; }
 .nav--sub { padding-left: 28px; }
 .nav__count { background: #ff453a; color: #fff; border-radius: 999px; font-size: 12px; font-weight: 600; padding: 0 7px; min-width: 20px; text-align: center; }
-.side__me { margin-top: auto; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.side__me { margin-top: auto; padding: 12px; display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid rgba(255, 255, 255, 0.12); }
 .side__me .muted { color: #a1a1a6; }
 .side__actions { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
 .main { padding: 28px 36px 64px; min-width: 0; max-width: 1400px; }
@@ -176,7 +177,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .outcome { border-top: 1px dashed var(--line); padding-top: 8px; }
 
 /* Janelas */
-.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 24px; z-index: 10; }
+.scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.45); display: grid; place-items: center; padding: 24px; z-index: 30; }
 .modal { background: var(--surface); border-radius: 14px; padding: 24px; width: min(520px, 100%); max-height: calc(100vh - 48px); overflow: auto; box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35); outline: none; }
 .modal--wide { width: min(1080px, 100%); }
 .modal h2 { font-size: 20px; margin-bottom: 12px; }
@@ -234,7 +235,6 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .login__headline { font-size: clamp(1.25rem, 6.4vw, 2.25rem); }
   .login__card { flex: none; width: 100%; max-width: 460px; padding: 18px; }
 }
-.desktop-only { min-height: 100vh; display: grid; place-content: center; text-align: center; padding: 32px; max-width: 520px; margin: 0 auto; gap: 8px; }
 .side .btn { background: transparent; color: var(--side-ink); border-color: rgba(255, 255, 255, 0.3); }
 .side .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); border-color: rgba(255, 255, 255, 0.5); }
 .tab__count--quiet { background: var(--ok-bg); color: var(--ok); }
@@ -494,3 +494,73 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 .nudge__cell--on { outline: 2px solid var(--ok); outline-offset: 1px; font-weight: 700; }
 .nudge__mark { font-weight: 700; }
 .nudge__mark--on { color: var(--ok); }
+
+/* ---------- Menu lateral: recolher no computador, gaveta no celular ---------- */
+.iconbtn { display: inline-grid; place-items: center; position: relative; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: inherit; cursor: pointer; flex: none; }
+.iconbtn:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+.side__who { min-width: 0; overflow-wrap: anywhere; }
+.navtools { display: flex; justify-content: flex-end; padding: 4px 4px 0; }
+.navtools__btn { border: 0; background: transparent; color: var(--side-ink); opacity: 0.6; font: inherit; font-size: 12px; padding: 2px 8px; border-radius: 6px; cursor: pointer; }
+.navtools__btn:hover { opacity: 1; background: rgba(255, 255, 255, 0.08); }
+
+/* Barra do topo: aparece com o menu recolhido (computador) e sempre no celular. */
+.topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px 12px; min-height: 52px; background: var(--side); color: var(--side-ink); }
+.topbar__logo { border-radius: 22%; }
+.topbar__title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar__dot { position: absolute; top: 6px; right: 6px; width: 9px; height: 9px; border-radius: 50%; background: #ff453a; box-shadow: 0 0 0 2px var(--side); }
+
+/* Computador com o menu recolhido: a página ocupa a largura toda. */
+.shell--collapsed { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+.shell--collapsed .side { display: none; }
+.shell--collapsed .topbar, .shell--mobile .topbar { grid-column: 1 / -1; }
+
+/* Celular e janelas estreitas: o menu vira gaveta por cima da página. */
+.shell--mobile { display: block; }
+.shell--mobile .side { position: fixed; z-index: 20; top: 0; left: 0; bottom: 0; height: 100%; height: 100dvh; width: min(300px, 85vw); padding-top: 12px; transform: translateX(-100%); visibility: hidden; transition: transform 0.22s ease, visibility 0s linear 0.22s; box-shadow: 0 0 40px rgba(0, 0, 0, 0.4); overscroll-behavior: contain; }
+.shell--drawer .side { transform: none; visibility: visible; transition: transform 0.22s ease; }
+.side-scrim { position: fixed; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.45); animation: scrim-in 0.2s ease; }
+@keyframes scrim-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .shell--mobile .side, .shell--drawer .side { transition: none; } .side-scrim { animation: none; } }
+.shell--mobile .nav, .shell--mobile .navgroup__head { min-height: 44px; }
+
+/* ---------- Telas em celular ---------- */
+@media (max-width: 899px) {
+  .main { padding: 16px 14px 48px; max-width: none; }
+  h1 { font-size: 21px; }
+  .pagehead { align-items: stretch; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+  .pagehead__actions, .toolbar { flex-wrap: wrap; }
+  .search { width: 100%; }
+  .toolbar > * { max-width: 100%; }
+  .tabs { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .tab { flex: none; white-space: nowrap; }
+  /* Tabelas largas rolam para o lado em vez de estourar a tela. */
+  .table { display: block; overflow-x: auto; width: fit-content; max-width: 100%; -webkit-overflow-scrolling: touch; }
+  .table th, .table td { padding: 8px 10px; }
+  .clip { max-width: 40ch; }
+  .cards { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+  .card { padding: 12px 14px; }
+  .card__value { font-size: 26px; }
+  .report { flex-direction: column; }
+  .report__actions { flex-direction: row; flex-wrap: wrap; align-self: stretch; }
+  .split { grid-template-columns: 1fr; }
+  .facts { grid-template-columns: 1fr; gap: 2px 0; }
+  .facts dd { margin-bottom: 8px; }
+  .record__head { flex-direction: column; }
+  .record__actions { justify-content: flex-start; }
+  .record__grid { grid-template-columns: 1fr; }
+  .record__foot { bottom: -16px; }
+  /* Janelas viram folha quase de tela cheia. */
+  .scrim { padding: 8px; align-items: end; }
+  .modal, .modal--wide { width: 100%; max-height: calc(100dvh - 16px); padding: 16px; border-radius: 14px; }
+  .modal__actions { flex-wrap: wrap; }
+  .modal__actions .btn { flex: 1 1 auto; }
+  .audit-filters .select, .audit-filters .search { max-width: none; flex: 1 1 100%; }
+  .import__filter { margin-left: 0; }
+  .pager { gap: 10px; }
+  .pager__count { flex-basis: 100%; }
+  .pushform__side { position: static; }
+  .kpis { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .charts { grid-template-columns: 1fr; }
+  .health { padding: 12px 14px; }
+  img, video, iframe { max-width: 100%; }
+}

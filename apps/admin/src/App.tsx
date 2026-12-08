@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api, session, setUnauthorizedHandler } from './api.ts';
 import { APPLE_BUTTON_URL, appleIdToken } from './apple-login.ts';
 import { MeContext, useDesktop } from './hooks.ts';
-import { MIN_DESKTOP_WIDTH } from './labels.ts';
+import { DRAWER_BREAKPOINT } from './labels.ts';
+import { ensureOpen, readCollapsed, readOpenGroups, saveCollapsed, saveOpenGroups, toggleGroup } from './side-menu.ts';
 import { AuditPage } from './pages/audit.tsx';
 import { ClaimsPage } from './pages/claims.tsx';
 import { DashboardPage } from './pages/dashboard.tsx';
@@ -321,32 +322,48 @@ function Page({ route }: { route: RoutePath }) {
   }
 }
 
-const OPEN_GROUPS_KEY = 'askout.admin.menu.open';
-
-function readOpenGroups(): string[] {
-  try {
-    const raw = JSON.parse(localStorage.getItem(OPEN_GROUPS_KEY) ?? '[]') as unknown;
-    return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
-  } catch {
-    return [];
-  }
+/** Ícone de três linhas (menu) e de painel lateral, desenhados em SVG para seguir a cor do texto. */
+function MenuIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+    </svg>
+  );
 }
 
-/** Menu lateral em grupos recolhíveis. O grupo da página atual fica sempre aberto; os outros lembram o último estado. */
-function SideNav({ route, badge }: { route: RoutePath; badge: (path: RoutePath) => number }) {
-  const [open, setOpen] = useState<string[]>(readOpenGroups);
-  const current = groupOf(route);
+function CollapseIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <rect x="2.5" y="3.5" width="15" height="13" rx="2.5" stroke="currentColor" strokeWidth="1.6" fill="none" />
+      <path d="M7.5 3.5v13" stroke="currentColor" strokeWidth="1.6" />
+      <path d="M13.5 8l-2 2 2 2" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+    </svg>
+  );
+}
 
-  const toggle = (id: string) =>
-    setOpen((prev) => {
-      const next = prev.includes(id) ? prev.filter((g) => g !== id) : [...prev, id];
-      try {
-        localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next));
-      } catch {
-        // sem localStorage o menu só não lembra o estado
-      }
-      return next;
-    });
+function CloseIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M5 5l10 10M15 5L5 15" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}
+
+/**
+ * Menu lateral em grupos recolhíveis. Todo grupo abre e fecha (inclusive o da página atual),
+ * dá para recolher ou abrir todos de uma vez e o menu lembra o estado no navegador.
+ * Ao entrar numa página, o grupo dela abre.
+ */
+function SideNav({ route, badge, onNavigate }: { route: RoutePath; badge: (path: RoutePath) => number; onNavigate: () => void }) {
+  const current = groupOf(route);
+  const [open, setOpen] = useState<readonly string[]>(() => ensureOpen(readOpenGroups() ?? [], current));
+
+  useEffect(() => {
+    setOpen((prev) => ensureOpen(prev, current));
+  }, [current]);
+  useEffect(() => saveOpenGroups(open), [open]);
+
+  const allOpen = MENU_GROUPS.every((g) => open.includes(g.id));
 
   const link = (path: RoutePath, sub: boolean) => (
     <a
@@ -355,8 +372,10 @@ function SideNav({ route, badge }: { route: RoutePath; badge: (path: RoutePath) 
       className={'nav' + (sub ? ' nav--sub' : '') + (path === route ? ' nav--on' : '')}
       aria-current={path === route ? 'page' : undefined}
       onClick={(e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // nova aba continua funcionando
         e.preventDefault();
         go(path);
+        onNavigate();
       }}
     >
       <span>{routeLabel(path)}</span>
@@ -367,8 +386,13 @@ function SideNav({ route, badge }: { route: RoutePath; badge: (path: RoutePath) 
   return (
     <nav aria-label="Seções">
       {MENU_TOP.map((path) => link(path, false))}
+      <div className="navtools">
+        <button type="button" className="navtools__btn" onClick={() => setOpen(allOpen ? [] : MENU_GROUPS.map((g) => g.id))}>
+          {allOpen ? 'Recolher todos' : 'Expandir todos'}
+        </button>
+      </div>
       {MENU_GROUPS.map((g) => {
-        const isOpen = g.id === current || open.includes(g.id);
+        const isOpen = open.includes(g.id);
         const total = g.items.reduce((n, path) => n + badge(path), 0);
         const listId = `menu-${g.id}`;
         return (
@@ -378,8 +402,7 @@ function SideNav({ route, badge }: { route: RoutePath; badge: (path: RoutePath) 
               className="navgroup__head"
               aria-expanded={isOpen}
               aria-controls={listId}
-              disabled={g.id === current}
-              onClick={() => toggle(g.id)}
+              onClick={() => setOpen((prev) => toggleGroup(prev, g.id))}
             >
               <span className="navgroup__chev" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
               <span className="navgroup__label">{g.label}</span>
@@ -435,26 +458,113 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
   }, [route]);
 
   const badge = (path: RoutePath) => (path === '/pedidos' ? pending.claims : path === '/denuncias' ? pending.reports : 0);
+  const totalPending = pending.claims + pending.reports;
+
+  // Menu lateral: no computador recolhe por inteiro (e lembra); abaixo de DRAWER_BREAKPOINT vira gaveta.
+  const wide = useDesktop(DRAWER_BREAKPOINT);
+  const [collapsed, setCollapsed] = useState(readCollapsed);
+  const [drawer, setDrawer] = useState(false);
+  const menuBtn = useRef<HTMLButtonElement>(null);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const sideOpen = wide ? !collapsed : drawer;
+
+  useEffect(() => saveCollapsed(collapsed), [collapsed]);
+  // Gaveta fecha ao trocar de página e ao alargar a janela.
+  useEffect(() => setDrawer(false), [route, wide]);
+
+  const closeDrawer = useCallback(() => {
+    setDrawer(false);
+    menuBtn.current?.focus();
+  }, []);
+  const toggleMenu = useCallback(() => {
+    if (wide) {
+      // O botão que estava focado some ao recolher/abrir: o foco passa para o botão que aparece.
+      setCollapsed((c) => {
+        requestAnimationFrame(() => (c ? closeBtn : menuBtn).current?.focus());
+        return !c;
+      });
+    } else setDrawer((d) => !d);
+  }, [wide]);
+
+  // Ctrl+B (⌘B no Mac) mostra e esconde o menu; Esc fecha a gaveta.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'b') {
+        e.preventDefault();
+        toggleMenu();
+      } else if (e.key === 'Escape' && drawer && !wide && !document.querySelector('.scrim')) {
+        closeDrawer();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleMenu, closeDrawer, drawer, wide]);
+
+  // Com a gaveta aberta a página de trás não rola, e o foco vai para o botão de fechar.
+  useEffect(() => {
+    if (!drawer || wide) return;
+    closeBtn.current?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [drawer, wide]);
+
+  const shellClass = 'shell' + (wide ? (collapsed ? ' shell--collapsed' : '') : ' shell--mobile') + (!wide && drawer ? ' shell--drawer' : '');
 
   return (
-    <div className="shell">
-      <aside className="side">
+    <div className={shellClass}>
+      {wide && !collapsed ? null : (
+        <header className="topbar">
+          <button
+            ref={menuBtn}
+            type="button"
+            className="iconbtn topbar__menu"
+            aria-label={totalPending > 0 ? `Abrir menu (${totalPending} pendentes)` : 'Abrir menu'}
+            aria-expanded={sideOpen}
+            aria-controls="side"
+            title={wide ? 'Mostrar menu (Ctrl+B)' : undefined}
+            onClick={toggleMenu}
+          >
+            <MenuIcon />
+            {totalPending > 0 ? <span className="topbar__dot" aria-hidden="true" /> : null}
+          </button>
+          <img src="/logo.png" alt="" width="24" height="24" className="topbar__logo" />
+          <span className="topbar__title">{routeLabel(route)}</span>
+        </header>
+      )}
+      {!wide && drawer ? <div className="side-scrim" onClick={closeDrawer} aria-hidden="true" /> : null}
+      <aside id="side" className="side" aria-label="Menu" aria-hidden={!sideOpen || undefined}>
         <div className="side__brand">
           <img src="/logo.png" alt="" width="28" height="28" />
-          AskouT Gestão
+          <span className="side__name">AskouT Gestão</span>
+          <button
+            ref={closeBtn}
+            type="button"
+            className="iconbtn side__toggle"
+            aria-label={wide ? 'Recolher menu' : 'Fechar menu'}
+            aria-expanded={sideOpen}
+            aria-controls="side"
+            title={wide ? 'Recolher menu (Ctrl+B)' : undefined}
+            onClick={wide ? toggleMenu : closeDrawer}
+            tabIndex={sideOpen ? undefined : -1}
+          >
+            {wide ? <CollapseIcon /> : <CloseIcon />}
+          </button>
         </div>
-        <SideNav route={route} badge={badge} />
+        <SideNav route={route} badge={badge} onNavigate={() => setDrawer(false)} />
         <div className="side__me">
-          <div>
+          <div className="side__who">
             <strong>{admin.profile.displayName}</strong>
             <div className="muted small">@{admin.profile.username}</div>
           </div>
           <div className="side__actions">
-            <button type="button" className="btn btn--small" onClick={() => setChangingPassword(true)}>
+            <button type="button" className="btn btn--small" onClick={() => { setDrawer(false); setChangingPassword(true); }}>
               Trocar senha
             </button>
             {myMfa ? (
-              <button type="button" className="btn btn--small" onClick={() => setDisablingMfa(true)}>
+              <button type="button" className="btn btn--small" onClick={() => { setDrawer(false); setDisablingMfa(true); }}>
                 Desligar 2 etapas
               </button>
             ) : null}
@@ -478,7 +588,6 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
 }
 
 export function App() {
-  const desktop = useDesktop(MIN_DESKTOP_WIDTH);
   const [admin, setAdmin] = useState<Admin>();
   const [checking, setChecking] = useState(() => session.get() !== undefined);
   const [expired, setExpired] = useState(false);
@@ -521,14 +630,6 @@ export function App() {
     };
   }, []);
 
-  if (!desktop) {
-    return (
-      <main className="desktop-only">
-        <h1>Acesso apenas pelo computador</h1>
-        <p>A gestão do AskouT foi feita para telas grandes. Abra este endereço em um computador (janela com pelo menos {MIN_DESKTOP_WIDTH} px de largura).</p>
-      </main>
-    );
-  }
   if (checking) return <div className="state muted">Carregando…</div>;
   if (!admin) return <LoginScreen onLogin={(u) => { setExpired(false); setAdmin(u); }} expired={expired} />;
   return <Shell admin={admin} onLogout={logout} />;
