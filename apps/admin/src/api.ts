@@ -193,7 +193,7 @@ export const api = {
   mergeVenues: (fromId: string, intoId: string, note: string) => request<{ moved: number; skipped: number }>('POST', `/admin/venues/${encodeURIComponent(fromId)}/merge`, { intoId, note }),
   removeOwner: (venueId: string, note: string) => request<unknown>('DELETE', `/admin/venues/${encodeURIComponent(venueId)}/owner`, { note }),
 
-  placeEvents: (p: { q: string; offset: number; sort?: Sort }) => request<Page<PlaceEventRow>>('GET', `/admin/place-events${query({ q: p.q, offset: p.offset, limit: getPageSize(), ...sortParams(p.sort) })}`),
+  placeEvents: (p: { q: string; offset: number; sort?: Sort; source?: 'PLACE' | 'USER' }) => request<Page<PlaceEventRow>>('GET', `/admin/place-events${query({ q: p.q, offset: p.offset, limit: getPageSize(), ...(p.source ? { source: p.source } : {}), ...sortParams(p.sort) })}`),
   placeEvent: (id: string) => request<EventDetail>('GET', `/admin/place-events/${encodeURIComponent(id)}`),
   editPlaceEvent: (id: string, body: EventEdit, note: string) => request<EventDetail>('PUT', `/admin/place-events/${encodeURIComponent(id)}`, { ...body, note }),
   deletePlaceEvent: (id: string, note: string) => request<unknown>('DELETE', `/admin/place-events/${encodeURIComponent(id)}`, { note }),

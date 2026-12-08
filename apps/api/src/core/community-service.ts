@@ -2,7 +2,7 @@ import { buildEventCards } from './event-card.ts';
 import type { EventCardView } from './event-card.ts';
 import { hideHistoryFor, parseShareHistory } from './conversation-service.ts';
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
-import { groupStreak } from './group-streak.ts';
+import { groupStreak, sendGroupStreakNudges } from './group-streak.ts';
 import type { GroupStreakView } from './group-streak.ts';
 import type { CoreDeps } from './ports.ts';
 import type { ConversationRecord, PostRecord, PublicProfile } from './types.ts';
@@ -230,6 +230,11 @@ export class CommunityService {
       pastEvents: pick(past),
       streak: groupStreak(rows, now),
     };
+  }
+
+  /** Aviso semanal "a sequência do grupo acaba domingo" (ver group-streak.ts). Devolve quantos avisos mandou. */
+  async sendStreakNudges(): Promise<number> {
+    return sendGroupStreakNudges(this.deps);
   }
 
   /** Quem administra convida amigos seus. Ninguém entra direto: a pessoa recebe o convite e decide. */

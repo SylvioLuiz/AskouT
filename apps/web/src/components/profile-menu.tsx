@@ -17,7 +17,7 @@ export const PROFILE_MENU: { to: string; label: string }[] = [
   { to: '/interacoes', label: t('Suas interações') },
   { to: '/albuns', label: t('Álbuns') },
   { to: '/arquivados', label: t('Arquivados') },
-  { to: '/locais', label: t('Meus locais') },
+  { to: '/locais', label: t('Meus locais e organizações') },
 ];
 
 /** Menu do perfil numa folha que sobe da base da tela, como nos apps nativos. Fecha puxando para baixo, com Esc ou tocando fora. */

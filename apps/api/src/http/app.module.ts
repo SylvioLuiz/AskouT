@@ -46,6 +46,7 @@ import { FlashPurge } from './flash-purge.ts';
 import { AccessLogPurge } from './access-log-purge.ts';
 import { AutoPushPurge } from './auto-push-purge.ts';
 import { EventReminders } from './event-reminders.ts';
+import { GroupStreakJob } from './group-streak-job.ts';
 import { AdminPushJob } from './admin-push-job.ts';
 import { NowNudgeJob } from './now-nudge-job.ts';
 import { AlbumJobs } from './album-jobs.ts';
@@ -77,6 +78,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
     AutoPushPurge,
     PollDeadlines,
     EventReminders,
+    GroupStreakJob,
     AdminPushJob,
     NowNudgeJob,
     AlbumJobs,

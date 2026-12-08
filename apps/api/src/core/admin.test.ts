@@ -134,6 +134,43 @@ test('busca de pessoas e suspensão: motivo obrigatório, trava o login e a sess
   void bia;
 });
 
+test('lista de eventos da gestão traz os eventos criados por pessoas junto com os de local', async () => {
+  const { w, A, ana, bia } = await setup();
+  const now = w.clock.now().getTime();
+  const iso = (h: number) => new Date(now + h * H).toISOString();
+  const corrida = await w.core.posts.create(ana, { images: [JPEG()], caption: 'Vem!', placeName: 'Praça', event: { title: 'Corrida de rua', startsAt: iso(30) } });
+  const churras = await w.core.posts.create(bia, { images: [JPEG()], caption: 'Bora', event: { title: 'Churrasco da firma', startsAt: iso(10) } });
+  await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], caption: 'Só uma foto' });
+  await w.places.createEvent({ id: 'e1', venueId: 'v1', title: 'Samba', description: null, kind: 'SHOW', isFree: true, imageUrl: null, tags: [], startsAt: new Date(now + 20 * H), endsAt: new Date(now + 23 * H), isSample: false });
+
+  const all = await w.core.admin.searchPlaceEvents(A, {});
+  assert.equal(all.total, 3);
+  // Por padrão, os que começam mais tarde primeiro, misturando as duas fontes.
+  assert.deepEqual(all.items.map((e) => [e.id, e.source]), [[corrida.id, 'USER'], ['e1', 'PLACE'], [churras.id, 'USER']]);
+  const row = all.items[0]!;
+  assert.deepEqual([row.title, row.venue.name, row.author?.username], ['Corrida de rua', 'Praça', 'ana']);
+  assert.equal(all.items[1]!.author, null);
+
+  // A busca acha pelo nome do evento, pelo lugar e pelo @ de quem criou.
+  assert.deepEqual((await w.core.admin.searchPlaceEvents(A, { q: 'corrida' })).items.map((e) => e.id), [corrida.id]);
+  assert.deepEqual((await w.core.admin.searchPlaceEvents(A, { q: 'praça' })).items.map((e) => e.id), [corrida.id]);
+  assert.deepEqual((await w.core.admin.searchPlaceEvents(A, { q: 'bia' })).items.map((e) => e.id), [churras.id]);
+  const samba = await w.core.admin.searchPlaceEvents(A, { q: 'samba' });
+  assert.deepEqual([samba.total, samba.items.map((e) => e.id)], [1, ['e1']]);
+
+  // Ordem pedida e páginas: cada página continua de onde a outra parou.
+  assert.deepEqual((await w.core.admin.searchPlaceEvents(A, { sort: 'startsAt', dir: 'asc' })).items.map((e) => e.id), [churras.id, 'e1', corrida.id]);
+  assert.deepEqual((await w.core.admin.searchPlaceEvents(A, { sort: 'title', dir: 'asc' })).items.map((e) => e.title), ['Churrasco da firma', 'Corrida de rua', 'Samba']);
+  const p1 = await w.core.admin.searchPlaceEvents(A, { limit: '2' });
+  const p2 = await w.core.admin.searchPlaceEvents(A, { limit: '2', offset: '2' });
+  assert.deepEqual([p1.hasMore, p2.hasMore], [true, false]);
+  assert.deepEqual([...p1.items, ...p2.items].map((e) => e.id), all.items.map((e) => e.id));
+
+  // Só uma das fontes (o envio de push escolhe só eventos de local).
+  assert.deepEqual((await w.core.admin.searchPlaceEvents(A, { source: 'PLACE' })).items.map((e) => e.id), ['e1']);
+  assert.deepEqual((await w.core.admin.searchPlaceEvents(A, { source: 'USER' })).total, 2);
+});
+
 test('posts e eventos: busca, remoção com motivo e registro', async () => {
   const { w, A, ana } = await setup();
   const start = new Date(w.clock.now().getTime() + 24 * H).toISOString();
