@@ -1,7 +1,7 @@
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { boundingBox, distanceMeters } from '../../core/geo.ts';
 import type { DiscoveryRepository } from '../../core/ports.ts';
-import type { VenueRecord, VenueTipRecord, VenueTopCandidate, VenueWishRecord } from '../../core/types.ts';
+import type { VenueMenuFileRecord, VenueMenuRecord, VenueRecord, VenueTipRecord, VenueTopCandidate, VenueWishRecord } from '../../core/types.ts';
 import { isUuid } from './helpers.ts';
 import { toVenue } from './prisma-place.repository.ts';
 
@@ -156,5 +156,54 @@ export class PrismaDiscoveryRepository implements DiscoveryRepository {
   async listVenueCheckinsSince(venueId: string, since: Date, limit: number): Promise<{ userId: string; createdAt: Date }[]> {
     if (!isUuid(venueId) || limit <= 0) return [];
     return this.prisma.venueCheckin.findMany({ where: { venueId, createdAt: { gte: since } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: limit, select: { userId: true, createdAt: true } });
+  }
+
+  async getMenu(venueId: string): Promise<VenueMenuRecord | undefined> {
+    if (!isUuid(venueId)) return undefined;
+    const menu = await this.prisma.venueMenu.findUnique({
+      where: { venueId },
+      select: { venueId: true, text: true, updatedAt: true, files: { orderBy: [{ position: 'asc' }, { id: 'asc' }], select: { id: true, venueId: true, mime: true, size: true, position: true, createdAt: true } } },
+    });
+    return menu ?? undefined;
+  }
+
+  async setMenuText(venueId: string, text: string | null, at: Date): Promise<void> {
+    if (!isUuid(venueId)) return;
+    try {
+      await this.prisma.venueMenu.upsert({ where: { venueId }, create: { venueId, text, updatedAt: at }, update: { text, updatedAt: at } });
+    } catch (failure) {
+      if (isKnownError(failure, 'P2003')) return; // o local não existe mais
+      throw failure;
+    }
+  }
+
+  async addMenuFile(file: Omit<VenueMenuFileRecord, 'position' | 'size'>, data: Uint8Array, max: number): Promise<boolean> {
+    if (!isUuid(file.venueId) || !isUuid(file.id)) return false;
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        // Trava a linha do cardápio para duas fotos ao mesmo tempo não passarem do teto.
+        await tx.venueMenu.upsert({ where: { venueId: file.venueId }, create: { venueId: file.venueId, updatedAt: file.createdAt }, update: { updatedAt: file.createdAt } });
+        const agg = await tx.venueMenuFile.aggregate({ where: { venueId: file.venueId }, _count: { _all: true }, _max: { position: true } });
+        if (agg._count._all >= max) return false;
+        await tx.venueMenuFile.create({ data: { id: file.id, venueId: file.venueId, mime: file.mime, size: data.length, data: Buffer.from(data), position: (agg._max.position ?? 0) + 1, createdAt: file.createdAt } });
+        return true;
+      });
+    } catch (failure) {
+      if (isKnownError(failure, 'P2003')) return false;
+      throw failure;
+    }
+  }
+
+  async deleteMenuFile(venueId: string, fileId: string, at: Date): Promise<boolean> {
+    if (!isUuid(venueId) || !isUuid(fileId)) return false;
+    const gone = (await this.prisma.venueMenuFile.deleteMany({ where: { id: fileId, venueId } })).count > 0;
+    if (gone) await this.prisma.venueMenu.updateMany({ where: { venueId }, data: { updatedAt: at } });
+    return gone;
+  }
+
+  async findMenuFile(fileId: string): Promise<{ venueId: string; mime: string; data: Uint8Array } | undefined> {
+    if (!isUuid(fileId)) return undefined;
+    const row = await this.prisma.venueMenuFile.findUnique({ where: { id: fileId }, select: { venueId: true, mime: true, data: true } });
+    return row ? { venueId: row.venueId, mime: row.mime, data: new Uint8Array(row.data) } : undefined;
   }
 }

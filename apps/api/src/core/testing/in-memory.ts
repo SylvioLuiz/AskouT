@@ -76,6 +76,7 @@ import type {
   DirectActivityRow,
   DwellRecord,
   VenueOfferRecord,
+  VenueMenuFileRecord,
   VenueTipRecord,
   VenueTopCandidate,
   VenueWishRecord,
@@ -5011,5 +5012,47 @@ export class InMemoryDiscoveryRepository implements DiscoveryRepository {
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
       .slice(0, Math.max(0, limit))
       .map((c) => ({ userId: c.userId, createdAt: new Date(c.createdAt) }));
+  }
+
+  readonly menus = new Map<string, { text: string | null; updatedAt: Date }>();
+  readonly menuFiles = new Map<string, VenueMenuFileRecord & { data: Uint8Array }>();
+
+  async getMenu(venueId: string) {
+    const menu = this.menus.get(venueId);
+    if (!menu || !this.places.venues.has(venueId)) return undefined;
+    const files = [...this.menuFiles.values()]
+      .filter((f) => f.venueId === venueId)
+      .sort((a, b) => a.position - b.position)
+      .map(({ data: _data, ...f }) => ({ ...f, createdAt: new Date(f.createdAt) }));
+    return { venueId, text: menu.text, updatedAt: new Date(menu.updatedAt), files };
+  }
+
+  async setMenuText(venueId: string, text: string | null, at: Date) {
+    if (!this.places.venues.has(venueId)) return;
+    this.menus.set(venueId, { text, updatedAt: at });
+  }
+
+  async addMenuFile(file: Omit<VenueMenuFileRecord, 'position' | 'size'>, data: Uint8Array, max: number) {
+    if (!this.places.venues.has(file.venueId)) return false;
+    const mine = [...this.menuFiles.values()].filter((f) => f.venueId === file.venueId);
+    if (mine.length >= max) return false;
+    const position = mine.reduce((top, f) => Math.max(top, f.position), 0) + 1;
+    this.menuFiles.set(file.id, { ...file, position, size: data.length, data: new Uint8Array(data) });
+    this.menus.set(file.venueId, { text: this.menus.get(file.venueId)?.text ?? null, updatedAt: file.createdAt });
+    return true;
+  }
+
+  async deleteMenuFile(venueId: string, fileId: string, at: Date) {
+    const file = this.menuFiles.get(fileId);
+    if (!file || file.venueId !== venueId) return false;
+    this.menuFiles.delete(fileId);
+    const menu = this.menus.get(venueId);
+    if (menu) menu.updatedAt = at;
+    return true;
+  }
+
+  async findMenuFile(fileId: string) {
+    const file = this.menuFiles.get(fileId);
+    return file ? { venueId: file.venueId, mime: file.mime, data: new Uint8Array(file.data) } : undefined;
   }
 }

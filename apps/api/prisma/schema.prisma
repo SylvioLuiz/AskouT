@@ -1091,6 +1091,7 @@ model Venue {
   wishes    VenueWish[]
   wishMatches VenueWishMatch[]
   tips      VenueTip[]
+  menu      VenueMenu?
   posts  Post[]
   comments PostComment[]
   /// Quem pode publicar no feed da página do rolê.
@@ -2669,4 +2670,29 @@ model LegalHoldPreservation {
 
   @@index([userId])
   @@index([kind, createdAt])
+}
+
+/// Cardápio do local: texto simples (uma seção por bloco, um item por linha) e arquivos em VenueMenuFile.
+model VenueMenu {
+  venueId   String   @id @db.Uuid
+  text      String?
+  updatedAt DateTime @default(now())
+
+  venue Venue           @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  files VenueMenuFile[]
+}
+
+/// PDF ou foto do cardápio, servido em `/venue-menu-files/:id`.
+model VenueMenuFile {
+  id        String   @id @db.Uuid
+  venueId   String   @db.Uuid
+  mime      String
+  size      Int
+  data      Bytes
+  position  Int
+  createdAt DateTime @default(now())
+
+  menu VenueMenu @relation(fields: [venueId], references: [venueId], onDelete: Cascade)
+
+  @@index([venueId, position])
 }

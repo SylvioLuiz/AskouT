@@ -1866,6 +1866,25 @@ export interface VenueTipRecord {
   createdAt: Date;
 }
 
+/** Arquivo do cardápio (PDF ou foto), sem os bytes, que ficam à parte. */
+export interface VenueMenuFileRecord {
+  id: string;
+  venueId: string;
+  mime: string;
+  size: number;
+  /** Ordem no cardápio (menor primeiro). */
+  position: number;
+  createdAt: Date;
+}
+
+/** Cardápio do local: texto simples (uma seção por bloco) e arquivos. */
+export interface VenueMenuRecord {
+  venueId: string;
+  text: string | null;
+  updatedAt: Date;
+  files: VenueMenuFileRecord[];
+}
+
 /** Local com as contas que entram no Top 10 (notas, check-ins recentes e quantos querem ir). */
 export interface VenueTopCandidate {
   venue: VenueRecord;

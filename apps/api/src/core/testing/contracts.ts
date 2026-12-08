@@ -1939,6 +1939,32 @@ export function defineRepositoryContract(
         assert.deepEqual((await h.discovery.listVenueCheckinsSince(v.id, at(1), 10)).map((c) => [c.userId, c.createdAt.toISOString()]), [[bia, at(30).toISOString()], [bia, at(2).toISOString()], [ana, at(1).toISOString()]]);
       });
 
+      it('cardápio: texto, arquivos em ordem, teto e apagar só do próprio local', async () => {
+        const v: VenueRecord = { id: randomUUID(), name: 'Com cardápio', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        const other: VenueRecord = { ...v, id: randomUUID(), name: 'Outro' };
+        await h.places.createVenue(v);
+        await h.places.createVenue(other);
+        assert.equal(await h.discovery.getMenu(v.id), undefined);
+        const t = new Date('2026-10-10T20:00:00Z');
+        await h.discovery.setMenuText(v.id, 'Drinks\nCaipirinha 25', t);
+        const pdf = new Uint8Array(Buffer.from('%PDF-1.4 x'));
+        const a = randomUUID();
+        const b = randomUUID();
+        assert.equal(await h.discovery.addMenuFile({ id: a, venueId: v.id, mime: 'application/pdf', createdAt: t }, pdf, 2), true);
+        assert.equal(await h.discovery.addMenuFile({ id: b, venueId: v.id, mime: 'image/png', createdAt: new Date(t.getTime() + 1000) }, new Uint8Array([1, 2, 3]), 2), true);
+        assert.equal(await h.discovery.addMenuFile({ id: randomUUID(), venueId: v.id, mime: 'image/png', createdAt: t }, new Uint8Array([1]), 2), false, 'teto');
+        const menu = await h.discovery.getMenu(v.id);
+        assert.equal(menu?.text, 'Drinks\nCaipirinha 25');
+        assert.deepEqual(menu?.files.map((f) => [f.id, f.mime, f.size, f.position]), [[a, 'application/pdf', pdf.length, 1], [b, 'image/png', 3, 2]]);
+        assert.deepEqual([...(await h.discovery.findMenuFile(a))!.data], [...pdf]);
+        assert.equal(await h.discovery.deleteMenuFile(other.id, a, t), false, 'não é do outro local');
+        assert.equal(await h.discovery.deleteMenuFile(v.id, a, t), true);
+        assert.equal(await h.discovery.findMenuFile(a), undefined);
+        await h.discovery.setMenuText(v.id, null, t);
+        assert.equal((await h.discovery.getMenu(v.id))?.text, null);
+        assert.equal((await h.discovery.getMenu(v.id))?.files.length, 1);
+      });
+
       it('ficha do local (acessibilidade, público, lotação) grava e volta igual', async () => {
         const details = { accessibility: ['WHEELCHAIR_ENTRANCE' as const], accessibilityNotes: 'Rampa na lateral', minAge: 18, ageRanges: ['25-34' as const], audience: ['LGBT_FRIENDLY' as const], capacity: 120, structure: ['OUTDOOR_AREA' as const], structureNotes: null };
         const v: VenueRecord = { id: randomUUID(), name: 'Com ficha', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, details };

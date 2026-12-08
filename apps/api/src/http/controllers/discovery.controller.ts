@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Inject, NotFoundException, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import type { Core } from '../../core/index.ts';
 import type { Actor } from '../../core/types.ts';
 import { asBody } from '../support/parse.ts';
@@ -103,5 +103,41 @@ export class DiscoveryController {
   @Put('admin/venue-top/visibility')
   setTopPublic(@CurrentActor() actor: Actor, @Body() body: unknown) {
     return this.core.discovery.setTopPublic(actor, asBody(body).public);
+  }
+
+  /** Cardápio na página do local (null quando não tem). */
+  @Get('venues/:id/menu')
+  menu(@Param('id') id: string) {
+    return this.core.venueMenus.view(id).then((menu) => ({ menu }));
+  }
+
+  /** Texto do cardápio, como num bloco de notas: `{ text }` (vazio apaga só o texto). */
+  @Put('venues/:id/menu/text')
+  setMenuText(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.venueMenus.setText(actor.userId, id, asBody(body)['text']).then((menu) => ({ menu }));
+  }
+
+  /** PDF ou foto do cardápio, com o arquivo puro no corpo e o tipo no Content-Type. */
+  @Post('venues/:id/menu/files')
+  @HttpCode(200)
+  addMenuFile(@CurrentActor() actor: Actor, @Param('id') id: string, @Headers('content-type') contentType: string | undefined, @Body() body: unknown) {
+    const data = Buffer.isBuffer(body) ? new Uint8Array(body.buffer, body.byteOffset, body.byteLength) : undefined;
+    return this.core.venueMenus.addFile(actor.userId, id, contentType, data).then((menu) => ({ menu }));
+  }
+
+  @Delete('venues/:id/menu/files/:fileId')
+  removeMenuFile(@CurrentActor() actor: Actor, @Param('id') id: string, @Param('fileId') fileId: string) {
+    return this.core.venueMenus.removeFile(actor.userId, id, fileId).then((menu) => ({ menu }));
+  }
+
+  /** Arquivo do cardápio (endereço com id aleatório, como as fotos das dicas). */
+  @Public()
+  @Get('venue-menu-files/:id')
+  @Header('Cache-Control', 'public, max-age=3600')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Disposition', 'inline')
+  async menuFile(@Param('id') id: string) {
+    const file = await this.core.venueMenus.file(id);
+    return new StreamableFile(file.data, { type: file.mime });
   }
 }

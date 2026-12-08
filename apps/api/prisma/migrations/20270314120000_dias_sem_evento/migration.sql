@@ -54,3 +54,25 @@ ALTER TABLE "Venue" ADD COLUMN "detailsJson" TEXT;
 
 -- "Quem estava lá" e números do dono: check-ins do local por período.
 CREATE INDEX "VenueCheckin_venueId_createdAt_idx" ON "VenueCheckin"("venueId", "createdAt");
+
+-- Cardápio do local: texto simples e arquivos (PDF ou fotos).
+CREATE TABLE "VenueMenu" (
+    "venueId" UUID NOT NULL,
+    "text" TEXT,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "VenueMenu_pkey" PRIMARY KEY ("venueId")
+);
+ALTER TABLE "VenueMenu" ADD CONSTRAINT "VenueMenu_venueId_fkey" FOREIGN KEY ("venueId") REFERENCES "Venue"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+CREATE TABLE "VenueMenuFile" (
+    "id" UUID NOT NULL,
+    "venueId" UUID NOT NULL,
+    "mime" TEXT NOT NULL,
+    "size" INTEGER NOT NULL,
+    "data" BYTEA NOT NULL,
+    "position" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "VenueMenuFile_pkey" PRIMARY KEY ("id")
+);
+CREATE INDEX "VenueMenuFile_venueId_position_idx" ON "VenueMenuFile"("venueId", "position");
+ALTER TABLE "VenueMenuFile" ADD CONSTRAINT "VenueMenuFile_venueId_fkey" FOREIGN KEY ("venueId") REFERENCES "VenueMenu"("venueId") ON DELETE CASCADE ON UPDATE CASCADE;
