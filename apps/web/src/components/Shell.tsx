@@ -8,7 +8,7 @@ import { loadIncomingShare, setIncomingShare, shareInBridge } from '../lib/share
 import { CHATS_CHANGED_EVENT } from '../lib/chat.ts';
 import { FLASH_CHANGED_EVENT } from '../lib/flash.ts';
 import { hasNewActivity, NOTIFICATIONS_CHANGED_EVENT, readActivitySeen } from '../lib/notifications.ts';
-import { Link, navigate, usePathname } from '../router.tsx';
+import { Link, navigate, usePathname, useSearch } from '../router.tsx';
 import { BellIcon, BoltIcon, CalendarIcon, ChatIcon, ChevronLeftIcon, HomeIcon, ListIcon, PlusBigIcon, SearchIcon, UserIcon, UsersIcon } from './icons.tsx';
 import { venueAdminRoute, venueAdminTabs } from '../lib/venue-admin-mode.ts';
 import type { VenueAdminRoute, VenueAdminSection } from '../lib/venue-admin-mode.ts';
@@ -194,15 +194,16 @@ function MainShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, onChange);
   }, [unreadNews.reload]);
   // Tocou numa notificação da gestão (o link traz `pn`): avisa a API, para a gestão ver quem abriu, e limpa a URL.
+  // Olha toda troca de endereço, não só `popstate`: com o app aberto, o toque chega pelo service worker e vira um
+  // `navigate` (que não dispara `popstate`), e o toque se perdia. O id é lido aqui, na montagem da tela, porque as
+  // telas de dentro rodam antes e algumas trocam o endereço logo de cara (redirecionamento de caminho antigo), levando o `pn` junto.
+  const openedParam = useSearch().get('pn');
   useEffect(() => {
-    const check = () => {
-      const id = takePushOpened();
-      if (id) api.pushOpened(id).catch(() => undefined);
-    };
-    check();
-    window.addEventListener('popstate', check);
-    return () => window.removeEventListener('popstate', check);
-  }, []);
+    if (!openedParam) return;
+    takePushOpened();
+    const id = openedParam.trim();
+    if (id !== '' && id.length <= 64) api.pushOpened(id).catch(() => undefined);
+  }, [openedParam]);
   // Tocar num aviso do aparelho com o app aberto: o service worker pede para abrir a tela certa.
   useEffect(() => {
     if (!('serviceWorker' in navigator)) return;
