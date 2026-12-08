@@ -72,6 +72,11 @@ export class PrismaHunterStore implements HunterStore {
     return rows.map(toState);
   }
 
+  async instagramVenues(limit: number): Promise<(HunterVenueState & { instagram: string })[]> {
+    const rows = await this.prisma.venue.findMany({ where: { isSample: false, instagram: { not: null } }, select: { ...venueSelect, instagram: true }, orderBy: { name: 'asc' }, take: limit });
+    return rows.filter((v) => v.instagram).map((v) => ({ ...toState(v), instagram: v.instagram as string }));
+  }
+
   async transaction<T>(venueId: string, run: (tx: HunterTx) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
       // Trava a linha do local: uma aprovação de dono que chegue agora espera esta publicação terminar (e vale depois dela).
