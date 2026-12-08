@@ -30,6 +30,12 @@ export class PublicController {
     return places.map(({ photoRef, ...p }) => ({ ...p, photoPath: this.photoPath(photoRef) }));
   }
 
+  /** Versões das lojas que a gestão informou: o app pede para atualizar ao abrir (apps/web/src/lib/app-update.ts). */
+  @Get('app-version')
+  appVersion() {
+    return this.core.appVersion.get();
+  }
+
   @Get('explore')
   async explore(@Query() query: Record<string, unknown>) {
     const view = await this.core.publicReads.search(query);

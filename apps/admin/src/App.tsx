@@ -12,6 +12,7 @@ import { PostsPage } from './pages/posts.tsx';
 import { FeedPage } from './pages/feed.tsx';
 import { HunterPage } from './pages/hunter.tsx';
 import { PaymentsPage } from './pages/payments.tsx';
+import { AppVersionPage } from './pages/app-version.tsx';
 import { EventExtrasPage } from './pages/event-extras.tsx';
 import { EventTypesPage } from './pages/event-types.tsx';
 import { useEventKinds } from './event-kinds.ts';
@@ -311,6 +312,8 @@ function Page({ route }: { route: RoutePath }) {
       return <PaymentsPage />;
     case '/hunter':
       return <HunterPage />;
+    case '/versao-app':
+      return <AppVersionPage />;
     case '/auditoria':
       return <AuditPage />;
     default:

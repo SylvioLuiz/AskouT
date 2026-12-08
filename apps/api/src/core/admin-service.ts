@@ -18,6 +18,8 @@ import { TastesCatalog } from './tastes.ts';
 import { EVENT_TYPE_ICONS, EventTypesCatalog } from './event-types.ts';
 import type { EventTypeInput, EventTypeOption } from './event-types.ts';
 import type { TasteInput, TasteOption } from './tastes.ts';
+import { APP_PLATFORMS, loadAppVersion, parseAppVersionInput, saveAppVersion } from './app-version.ts';
+import type { AppVersionConfig } from './app-version.ts';
 import { contentWatchFor } from './content-watch.ts';
 import type { AlertWord, AlertWordInput, ContentAlertView } from './content-watch.ts';
 import { buildExperimentReport } from './reco-experiment.ts';
@@ -229,6 +231,13 @@ function coordOf(value: unknown, current: number, field: 'lat' | 'lng'): number 
 }
 
 /** Valor de um campo como a auditoria guarda (texto, até 500 caracteres; nulo quando vazio). */
+const APP_VERSION_FIELDS: Record<string, string> = {
+  'ios.latest': 'iPhone: mais recente',
+  'ios.minimum': 'iPhone: mínima',
+  'android.latest': 'Android: mais recente',
+  'android.minimum': 'Android: mínima',
+};
+
 function auditValue(v: unknown): string | null {
   if (v === null || v === undefined || v === '') return null;
   if (v instanceof Date) return v.toISOString();
@@ -761,6 +770,27 @@ export class AdminService {
       targetLabel: 'Pacotes de impulsionamento', changes: diffOf({ days: 'dias à venda' }, { days: before }, { days: chosen }),
     });
     return this.paymentsSwitch.state();
+  }
+
+  // ---------- Versão do app (aviso de atualização ao abrir) ----------
+
+  async appVersion(actor: Actor): Promise<AppVersionConfig> {
+    this.assertAdmin(actor);
+    return loadAppVersion(this.deps);
+  }
+
+  /** `{ios: {latest, minimum}, android: {latest, minimum}}`: vale na próxima vez que alguém abrir o app. */
+  async setAppVersion(actor: Actor, input: unknown): Promise<AppVersionConfig> {
+    this.assertAdmin(actor);
+    const config = parseAppVersionInput(input);
+    const before = await loadAppVersion(this.deps);
+    await saveAppVersion(this.deps, config, actor.userId);
+    const flat = (c: AppVersionConfig) => Object.fromEntries(APP_PLATFORMS.flatMap((p) => [[`${p}.latest`, c[p].latest], [`${p}.minimum`, c[p].minimum]]));
+    const changes = diffOf(APP_VERSION_FIELDS, flat(before), flat(config));
+    if (changes.length > 0) {
+      await this.log(actor.userId, 'APP_VERSION_UPDATED', 'SETTING', 'app.version', changesText(changes).join('; ').slice(0, 300), { targetLabel: 'Versão do app', changes });
+    }
+    return config;
   }
 
   // ---------- Configurações de evento ("Pode fumar?", "Estacionamento"...) ----------
