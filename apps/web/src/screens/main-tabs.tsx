@@ -29,6 +29,9 @@ export function HomeScreen() {
   const flash = useAsync(() => api.flashStatus(), []);
   const me = useAsync(() => api.getProfile(user.profile.username), [user.profile.username]);
   const flashOn = flash.data?.active === true;
+  // Eventos criados pelos amigos vêm no topo, antes dos eventos dos locais.
+  const friendsEv = useAsync(() => api.friendsEvents(), []);
+  const friendsEvents = friendsEv.data?.events ?? [];
   const followed = useAsync(() => api.followedEvents(), []);
   const followedEvents = followed.data?.events ?? [];
   // "Para você" entra depois do 15º evento; com menos eventos que isso, continua no meio dos posts.
@@ -82,6 +85,7 @@ export function HomeScreen() {
         setFeedKey((k) => k + 1);
         flash.reload();
         me.reload();
+        friendsEv.reload();
         followed.reload();
         sponsored.reload();
         meetups.reload();
@@ -102,6 +106,21 @@ export function HomeScreen() {
       <OfferBanner reloadKey={feedKey} />
 
       {wide ? null : highlights}
+
+      {friendsEvents.length > 0 ? (
+        <section className="section enter" aria-labelledby="amigos-eventos-titulo">
+          <div className="section__head">
+            <h2 id="amigos-eventos-titulo" className="section__title">
+              {t('Eventos dos seus amigos')}
+            </h2>
+          </div>
+          <ul className="evposters">
+            {friendsEvents.map((event) => (
+              <EventCard key={event.id} event={event} now={now} poster />
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       {followedEvents.length > 0 ? (
         <section className="section enter" aria-labelledby="seguindo-titulo">
