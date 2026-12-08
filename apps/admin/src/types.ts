@@ -735,6 +735,27 @@ export interface RetentionReport {
   d1: ReturnGroup;
   d7: ReturnGroup;
   minSample: number;
+  uniqueUsers: number;
+  avgDailyActive: number;
+  activeDaysPerUser: number | null;
+  frequency: { once: number; few: number; often: number };
+  /** Pessoas ativas por hora do dia (0 a 23, Brasília). */
+  byHour: number[];
+  /** Mesmo tamanho, logo antes do período. null quando faltam dados para comparar. */
+  previous: RetentionPrevious | null;
+  flow: { stayed: number; lost: number; arrived: number } | null;
+}
+
+export interface RetentionPrevious {
+  from: string;
+  to: string;
+  d1: ReturnRate;
+  d7: ReturnRate;
+  uniqueUsers: number;
+  avgDailyActive: number;
+  activeDaysPerUser: number | null;
+  recoCtr: number | null;
+  feedCtr: number | null;
 }
 
 /** Configuração de evento ("Pode fumar?" sim/não, "Estacionamento" texto) que quem cria evento pode responder. */

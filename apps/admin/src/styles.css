@@ -354,6 +354,49 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .legend__row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .legend__title { font-weight: 600; margin-right: 4px; }
 
+/* Retenção: resumo no topo (veredito, números com tendência, frases e gráficos). */
+.health { display: flex; gap: 14px; align-items: center; border-radius: var(--radius); padding: 14px 18px; margin: 0 0 14px; border: 1px solid var(--line); }
+.health--ok { background: var(--ok-bg); color: var(--ok); }
+.health--warn { background: var(--warn-bg); color: var(--warn); }
+.health--bad { background: var(--danger-bg); color: var(--danger); }
+.health--neutral { background: var(--surface); color: var(--ink); }
+.health__icon { font-size: 28px; line-height: 1; }
+.health__title { font-size: 19px; font-weight: 700; margin: 0; }
+.health__sub { margin: 2px 0 0; color: var(--ink); opacity: 0.85; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin-bottom: 14px; }
+.kpi { background: var(--surface); border: 1px solid var(--line); border-left-width: 5px; border-radius: var(--radius); padding: 10px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.kpi--ok { border-left-color: var(--ok); }
+.kpi--warn { border-left-color: var(--warn); }
+.kpi--bad { border-left-color: var(--danger); }
+.kpi--neutral { border-left-color: var(--line); }
+.kpi__label { color: var(--muted); font-size: 12px; }
+.kpi__value { font-size: 26px; line-height: 1.15; font-weight: 650; font-variant-numeric: tabular-nums; }
+.kpi__status { font-size: 12px; font-weight: 600; }
+.kpi__trend { font-size: 12px; color: var(--muted); }
+.trend--good { color: var(--ok); font-weight: 600; }
+.trend--bad { color: var(--danger); font-weight: 600; }
+.takeaways { list-style: none; margin: 0 0 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.takeaways li { display: flex; gap: 8px; align-items: baseline; }
+.takeaways__mark { flex: none; font-size: 12px; font-weight: 700; border-radius: 6px; padding: 0 6px; }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.chart { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
+.chart__title { font-weight: 600; margin: 0 0 2px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .bar { fill: var(--brand); }
+.chart .bar--quiet { fill: color-mix(in srgb, var(--brand) 35%, var(--surface)); }
+.chart .bar:hover, .chart .bar--quiet:hover { fill: color-mix(in srgb, var(--brand) 75%, var(--ink)); }
+.chart .axis { fill: var(--muted); font-size: 10px; }
+.chart .base { stroke: var(--line); stroke-width: 1; }
+.split { display: flex; height: 14px; border-radius: 7px; overflow: hidden; gap: 2px; margin: 8px 0 6px; }
+.split__seg { min-width: 2px; }
+.split__seg--1 { background: color-mix(in srgb, var(--brand) 30%, var(--surface)); }
+.split__seg--2 { background: color-mix(in srgb, var(--brand) 60%, var(--surface)); }
+.split__seg--3 { background: var(--brand); }
+.split-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; }
+.split-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.flow { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+.flow__n { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
 /* Auditoria */
 .audit-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
 .audit-date { display: inline-flex; align-items: center; gap: 6px; }

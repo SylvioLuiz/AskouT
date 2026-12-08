@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { addDay, buildRetentionReport, dayOf, RETENTION_MIN_SAMPLE } from './retention.ts';
+import { addDay, buildRetentionComparison, buildRetentionReport, dayOf, hourOf, RETENTION_MIN_SAMPLE } from './retention.ts';
 import type { DwellRecord } from './types.ts';
 import { rejectsWith } from './testing/helpers.ts';
 import { makeWorld } from './testing/world.ts';
@@ -84,6 +84,42 @@ describe('painel de retenção', () => {
     assert.equal(r.minSample, RETENTION_MIN_SAMPLE);
   });
 
+  it('pessoas únicas, média por dia, dias de uso por pessoa e frequência', () => {
+    const rows = [row('a', 0), row('a', 1), row('a', 2), row('a', 3), row('b', 0), row('b', 1), row('c', 0)];
+    const r = buildRetentionReport(rows, NOW, 4);
+    assert.equal(r.uniqueUsers, 3);
+    assert.equal(r.avgDailyActive, (3 + 2 + 1 + 1) / 4);
+    assert.equal(r.activeDaysPerUser, 7 / 3);
+    assert.deepEqual(r.frequency, { once: 1, few: 1, often: 1 });
+  });
+
+  it('horário de uso no fuso do Brasil, contando pessoa, dia e hora uma vez', () => {
+    const r = buildRetentionReport([row('a', 0), row('a', 0), row('b', 0)], NOW, 1);
+    assert.equal(hourOf(NOW), 12);
+    assert.equal(r.byHour[12], 2);
+    assert.equal(r.byHour.reduce((x, y) => x + y, 0), 2);
+  });
+
+  it('compara com o período anterior e mostra quem continuou, sumiu e chegou', () => {
+    // Período atual: dias 0 a 6. Anterior: dias 7 a 13.
+    const rows = [row('fica', 1), row('fica', 9), row('some', 10), row('chega', 2), row('fica', 8)];
+    const r = buildRetentionComparison(rows, NOW, 7);
+    assert.equal(r.previous?.from, addDay(r.from, -7));
+    assert.equal(r.previous?.to, addDay(r.from, -1));
+    assert.equal(r.previous?.uniqueUsers, 2);
+    assert.deepEqual(r.previous?.d1, { sample: 3, returned: 1, rate: 1 / 3 }, 'fica@9 voltou no 8; fica@8 e some@10 não');
+    assert.equal(r.uniqueUsers, 2);
+    assert.deepEqual(r.flow, { stayed: 1, lost: 1, arrived: 1 });
+  });
+
+  it('com corte por limite, some a comparação e o período atual só é marcado se perdeu dados', () => {
+    const inteiro = buildRetentionComparison([row('a', 0), row('a', 10)], NOW, 7, true);
+    assert.equal(inteiro.truncated, false, 'o dado mais antigo que sobrou é de antes do período atual');
+    assert.equal(inteiro.previous, null);
+    assert.equal(inteiro.flow, null);
+    assert.equal(buildRetentionComparison([row('a', 0), row('a', 3)], NOW, 7, true).truncated, true);
+  });
+
   it('soma de dias', () => {
     assert.equal(addDay('2026-10-31', 1), '2026-11-01');
     assert.equal(addDay('2026-03-01', -1), '2026-02-28');
@@ -118,5 +154,7 @@ describe('rota do painel', () => {
     assert.equal(r.sources.RECO.impressions, 1);
     assert.equal(r.sources.RECO.clicks, 1);
     assert.equal(r.sources.FEED.impressions, 1);
+    assert.equal(r.uniqueUsers, 1);
+    assert.deepEqual(r.flow, { stayed: 0, lost: 0, arrived: 1 });
   });
 });
