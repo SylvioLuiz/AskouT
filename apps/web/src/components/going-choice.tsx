@@ -98,3 +98,36 @@ export function GoingChoiceSheet({ onChoose, onClose, busy, event }: { onChoose:
     document.body,
   );
 }
+
+/**
+ * Ao desmarcar o "Eu vou" de um evento em que a pessoa já postou flash: pergunta se quer mesmo desmarcar
+ * e avisa que os flashes dela no evento serão apagados. Só confirma (desmarca e apaga) se ela aceitar.
+ */
+export function UngoingFlashSheet({ count, onConfirm, onClose, busy }: { count?: number; onConfirm: () => void; onClose: () => void; busy?: boolean }) {
+  return createPortal(
+    <Sheet title={t('Desmarcar “Eu vou”?')} onClose={busy ? () => {} : onClose}>
+      <p className="muted going-choice__text">
+        {count === 1 ? t('Você postou um flash neste evento. Se desmarcar, ele será apagado.') : t('Você postou flashes neste evento. Se desmarcar, eles serão apagados.')}
+      </p>
+      <div className="sheetactions">
+        <Button full variant="danger" loading={busy} onClick={onConfirm}>
+          {count === 1 ? t('Desmarcar e apagar flash') : t('Desmarcar e apagar flashes')}
+        </Button>
+        <Button full variant="secondary" disabled={busy} onClick={onClose}>
+          {t('Continuar indo')}
+        </Button>
+      </div>
+    </Sheet>,
+    document.body,
+  );
+}
+
+/** Quantos flashes no ar a pessoa tem no evento (0 se não der para conferir: desmarca como sempre). */
+export async function myFlashCount(eventId: string): Promise<number> {
+  try {
+    const { groups } = await api.eventStories(eventId);
+    return groups.find((g) => g.mine)?.items.length ?? 0;
+  } catch {
+    return 0;
+  }
+}

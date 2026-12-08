@@ -48,7 +48,7 @@ import { t } from '../lib/i18n/index.ts';
 import { trackTicketClick } from '../components/sponsored-view.tsx';
 import { splitEventTitle } from '../lib/event-title.ts';
 import { LiveTag } from '../components/live-tag.tsx';
-import { GoingChoiceSheet } from '../components/going-choice.tsx';
+import { GoingChoiceSheet, UngoingFlashSheet, myFlashCount } from '../components/going-choice.tsx';
 import { EventReminderSheet } from '../components/event-reminders.tsx';
 import { EventSkeleton } from '../components/skeletons.tsx';
 import { PullRefresh } from '../components/pull-refresh.tsx';
@@ -266,6 +266,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const [editingReminders, setEditingReminders] = useState(false);
   // Cancelou a presença estando no grupo do evento: pergunta se sai do grupo também (e da votação da data dele).
   const [askLeaveGroup, setAskLeaveGroup] = useState(false);
+  /** Desmarcando com flash postado: quantos flashes serão apagados se a pessoa confirmar. */
+  const [ungoingFlashes, setUngoingFlashes] = useState<number | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
   const [groupBusy, setGroupBusy] = useState(false);
   const [groupProblem, setGroupProblem] = useState<string | undefined>();
@@ -349,7 +351,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
     }
   }
 
-  async function toggleGoing() {
+  async function toggleGoing(deleteStories = false) {
     if (!e) return;
     if (visitor) {
       askLogin(t('Entre para dizer “Eu vou”, ver quem vai e receber os avisos do evento.'));
@@ -363,12 +365,22 @@ export function EventScreen({ eventId }: { eventId: string }) {
     setGoBusy(true);
     setProblem(undefined);
     try {
-      setFresh(await api.eventCancel(e.id));
+      // Com flash postado no evento: pergunta antes, porque os flashes são apagados junto.
+      if (!deleteStories && meId && e.storyUserIds.includes(meId)) {
+        const flashes = await myFlashCount(e.id);
+        if (flashes > 0) {
+          setUngoingFlashes(flashes);
+          return;
+        }
+      }
+      setFresh(await api.eventCancel(e.id, deleteStories));
+      if (deleteStories) setStoryGroups((groups) => groups.filter((g) => !g.mine));
       if (e.group && !e.isOwner) setAskLeaveGroup(true);
     } catch (failure) {
       setProblem(toApiError(failure).message);
     } finally {
       setGoBusy(false);
+      if (deleteStories) setUngoingFlashes(undefined);
     }
   }
 
@@ -755,6 +767,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
                   </p>
                 ) : null}
                 {choosing ? <GoingChoiceSheet {...(e.startsAt && e.endsAt ? { event: { id: e.id, startsAt: e.startsAt, endsAt: e.endsAt } } : {})} busy={goBusy} onChoose={(onProfile) => void confirmGoing(onProfile)} onClose={() => { setChoosing(false); storyAfterGoing.current = false; }} /> : null}
+                {ungoingFlashes !== undefined ? <UngoingFlashSheet count={ungoingFlashes} busy={goBusy} onConfirm={() => void toggleGoing(true)} onClose={() => setUngoingFlashes(undefined)} /> : null}
               </>
             )}
             {/* Admin do evento: convida gente (também em evento privado) e edita pelo menu ⋯. */}

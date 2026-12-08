@@ -141,6 +141,22 @@ test('flash de evento: só quem confirmou presença publica; foto ou vídeo; pá
   assert.equal(media?.mime, 'image/jpeg');
 });
 
+test('desmarcar "Eu vou": sem a opção os flashes ficam; com ela, só os seus saem do ar', async () => {
+  const { w, bia, caio } = await setup();
+  await w.core.eventPages.go(bia, 'e1');
+  await w.core.eventPages.go(caio, 'e1');
+  const kept = await w.core.eventPages.createStory(bia, 'e1', 'image/jpeg', JPG_BYTES());
+  await w.core.eventPages.createStory(caio, 'e1', 'image/jpeg', JPG_BYTES());
+  await w.core.eventPages.cancel(bia, 'e1');
+  assert.deepEqual((await w.core.eventPages.stories(caio, 'e1')).map((g) => g.author.username).sort(), ['bia', 'caio'], 'como antes: o flash fica');
+  await w.core.eventPages.go(bia, 'e1');
+  await w.core.eventPages.createStory(bia, 'e1', 'video/mp4', MP4_BYTES());
+  const page = await w.core.eventPages.cancel(bia, 'e1', true);
+  assert.equal(page.going, false);
+  assert.deepEqual((await w.core.eventPages.stories(caio, 'e1')).map((g) => g.author.username), ['caio'], 'os flashes de quem desmarcou saem; os dos outros ficam');
+  assert.equal(await w.core.eventPages.storyMedia(kept.items[0]!.id), undefined);
+});
+
 test('flash de evento: 24 h ou o fim do evento, o que vier primeiro, e some com o evento', async () => {
   const { w, ana, bia, ev } = await setup();
   await w.core.eventPages.go(bia, 'e1');

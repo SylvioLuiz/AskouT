@@ -791,10 +791,18 @@ export class EventPageService {
     });
   }
 
-  async cancel(viewerId: string, rawId: unknown): Promise<EventPageView> {
+  /**
+   * Desmarca o "Eu vou". Com `deleteStories`, apaga junto os flashes no ar que a pessoa publicou no evento
+   * (o app pergunta antes; sem a opção, os flashes ficam como antes).
+   */
+  async cancel(viewerId: string, rawId: unknown, deleteStories = false): Promise<EventPageView> {
     const { ref, owner } = await this.resolve(viewerId, rawId);
     if (owner?.userId === viewerId) throw forbidden('Você é o dono: o evento já conta com você. Apague o evento se não vai mais acontecer.');
     await this.deps.eventRoom.removeGoing(ref, viewerId);
+    if (deleteStories) {
+      const mine = (await this.deps.eventRoom.listStories(ref, this.deps.clock.now())).filter((s) => s.userId === viewerId);
+      for (const story of mine) await this.deps.eventRoom.deleteStory(story.id);
+    }
     // Não vai mais: sai do grupo do evento (segue convidada e, com a data em votação, segue votando).
     if (ref.source === 'USER') await leaveEventGroups(this.deps, ref.id, viewerId);
     return this.get(viewerId, ref.id);

@@ -335,9 +335,10 @@ export class ExploreController {
     return { items: await this.core.eventPages.listMissed(actor.userId) };
   }
 
+  /** `?deleteStories=1`: apaga também os flashes da pessoa neste evento (o app confirma antes). */
   @Delete('events/:id/going')
-  async cancel(@CurrentActor() actor: Actor, @Param('id') id: string) {
-    return this.presentPage(await this.core.eventPages.cancel(actor.userId, id));
+  async cancel(@CurrentActor() actor: Actor, @Param('id') id: string, @Query('deleteStories') deleteStories?: string) {
+    return this.presentPage(await this.core.eventPages.cancel(actor.userId, id, deleteStories === '1' || deleteStories === 'true'));
   }
 
   private coverPath(cover: EventCoverView | null): string | null {
