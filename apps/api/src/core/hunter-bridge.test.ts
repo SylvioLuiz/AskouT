@@ -26,6 +26,7 @@ function world(opts: { venues?: HunterVenueState[] } = {}) {
     setEnabled: async (v) => { enabled = v; },
     venueByExternalKey: async (k) => [...venues.values()].find((v) => v.externalKey === k),
     searchVenues: async (text) => [...venues.values()].filter((v) => v.name.toLowerCase().includes(text.toLowerCase())),
+    instagramVenues: async () => [...venues.values()].filter((v) => (v as { instagram?: string }).instagram).map((v) => ({ ...v, instagram: (v as unknown as { instagram: string }).instagram })),
     transaction: async (_id, run) => run(tx),
     findLink: async (ref) => { const l = links.get(ref); return l ? { ...l, eventStartsAt: events.get(l.eventId)?.startsAt ?? NOW } : undefined; },
     listLinks: async () => ({ total: links.size, items: [...links.values()].map((l) => ({ ref: l.ref, eventId: l.eventId, title: events.get(l.eventId)?.title ?? '', venueId: l.venueId, venueName: 'Bar', startsAt: NOW, createdAt: NOW })) }),
@@ -141,4 +142,12 @@ test('duplicidade: mesmo título, local e dia não entra de novo (mesmo com outr
   // outro dia ou outro título passam
   assert.equal((await w.bridge.create(body({ ref: 'outra:fonte-3', startsAt: '2027-03-27T22:00:00Z', endsAt: '2027-03-28T03:00:00Z' }))).ok, true);
   assert.equal((await w.bridge.create(body({ ref: 'outra:fonte-4', title: 'Festa Anos 90' }))).ok, true);
+});
+
+test('locais com Instagram: só os que o Hunter pode publicar', async () => {
+  const free = { id: VENUE, name: 'Bar Livre', address: null, lat: -23.5, lng: -46.6, externalKey: null, ownerId: null, claimStatuses: [], instagram: 'barlivre' };
+  const owned = { id: '22222222-2222-4222-8222-222222222222', name: 'Bar com Dono', address: null, lat: -23.5, lng: -46.6, externalKey: null, ownerId: 'u1', claimStatuses: ['APPROVED'], instagram: 'bardono' };
+  const none = { id: '33333333-3333-4333-8333-333333333333', name: 'Bar sem Insta', address: null, lat: -23.5, lng: -46.6, externalKey: null, ownerId: null, claimStatuses: [] };
+  const w = world({ venues: [free, owned, none] as HunterVenueState[] });
+  assert.deepEqual(await w.bridge.instagramVenues(), { venues: [{ id: VENUE, name: 'Bar Livre', lat: -23.5, lng: -46.6, instagram: 'barlivre' }] });
 });

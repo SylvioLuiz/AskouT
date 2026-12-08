@@ -67,6 +67,8 @@ export interface HunterStore {
   setEnabled(enabled: boolean, adminId: string, at: Date): Promise<void>;
   venueByExternalKey(key: string): Promise<HunterVenueState | undefined>;
   searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number): Promise<HunterVenueState[]>;
+  /** Locais com o @ do Instagram cadastrado (para o Hunter ler os posts públicos pela API oficial da Meta). */
+  instagramVenues(limit: number): Promise<(HunterVenueState & { instagram: string })[]>;
   transaction<T>(venueId: string, run: (tx: HunterTx) => Promise<T>): Promise<T>;
   findLink(ref: string): Promise<(HunterLink & { eventStartsAt: Date }) | undefined>;
   listLinks(limit: number, offset: number): Promise<{ total: number; items: HunterListItem[] }>;
@@ -197,6 +199,19 @@ export class HunterBridge {
         const gate = automatedPublishGate(v, v.claimStatuses);
         return { ...v, canPublish: gate.allowed, denied: gate.allowed ? null : gate.reason };
       }),
+    };
+  }
+
+  /**
+   * Locais com Instagram cadastrado em que o Hunter pode publicar (sem responsável e sem pedido pendente). Local com dono
+   * publica os próprios eventos, então fica de fora: o Hunter nem consulta o Instagram dele.
+   */
+  async instagramVenues(): Promise<{ venues: { id: string; name: string; lat: number; lng: number; instagram: string }[] }> {
+    const rows = await this.deps.store.instagramVenues(500);
+    return {
+      venues: rows
+        .filter((v) => automatedPublishGate(v, v.claimStatuses).allowed)
+        .map((v) => ({ id: v.id, name: v.name, lat: v.lat, lng: v.lng, instagram: v.instagram })),
     };
   }
 

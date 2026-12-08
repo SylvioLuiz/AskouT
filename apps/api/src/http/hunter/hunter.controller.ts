@@ -86,6 +86,14 @@ export class HunterServiceController {
     return this.bridge.lookupVenues(q);
   }
 
+  /** Locais com @ do Instagram em que o Hunter pode publicar: o Hunter lê os posts públicos deles pela API oficial da Meta. */
+  @Public()
+  @Get('instagram-venues')
+  async instagramVenues(@Headers('authorization') authorization: string | undefined) {
+    this.auth(authorization);
+    return this.bridge.instagramVenues();
+  }
+
   /** Busca de lugares no Google para o painel do Hunter (`q`, e `lat`/`lng` da região para ordenar). */
   @Public()
   @Get('google/search')
