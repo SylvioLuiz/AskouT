@@ -1598,6 +1598,10 @@ export class InMemoryConversationRepository implements ConversationRepository {
     return [...this.prefs.entries()].filter(([key, v]) => key.endsWith(`|${userId}`) && v.pinnedAt !== null && this.participants.get(key.split('|')[0] as string)?.has(userId)).length;
   }
 
+  async listCommunityIds(): Promise<string[]> {
+    return [...this.conversations.values()].filter((c) => c.type === 'GROUP' && c.community === true).map((c) => c.id);
+  }
+
   async mutedUserIds(conversationId: string): Promise<string[]> {
     return [...this.prefs.entries()].filter(([key, v]) => key.startsWith(`${conversationId}|`) && v.muted).map(([key]) => key.split('|')[1] as string);
   }

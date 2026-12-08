@@ -499,6 +499,8 @@ export interface ConversationRepository {
   countPinned(userId: string): Promise<number>;
   /** Quem silenciou a conversa (não recebe aviso das mensagens dela). */
   mutedUserIds(conversationId: string): Promise<string[]>;
+  /** Ids das conversas de todos os grupos de amigos (para o aviso semanal da sequência). */
+  listCommunityIds(): Promise<string[]>;
   /** Bytes da mensagem de voz (só de mensagens kind AUDIO). */
   findAudio(messageId: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
   /** Marca que `userId` ouviu a mensagem de voz (só a primeira vez conta). */
