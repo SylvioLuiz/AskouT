@@ -1796,6 +1796,8 @@ export interface DiscoveryRepository {
   countTipsSince(authorId: string, since: Date): Promise<number>;
   /** Locais (não de exemplo) com horário de funcionamento a até `radiusM` metros, sem ordem garantida. */
   listVenuesWithHoursNear(center: { lat: number; lng: number }, radiusM: number, limit: number): Promise<VenueRecord[]>;
+  /** Locais de verdade no raio, com ou sem horário (o Descobrir escolhe pelo clima). */
+  listVenuesNear(center: { lat: number; lng: number }, radiusM: number, limit: number): Promise<VenueRecord[]>;
   /** Endereços dos locais de verdade (sem exemplo), para montar a lista de cidades do Descobrir. */
   listVenueAddresses(limit: number): Promise<{ address: string; lat: number; lng: number }[]>;
   /**

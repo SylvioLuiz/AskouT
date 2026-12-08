@@ -605,11 +605,11 @@ export class DiscoveryService {
     const { discovery, places, clock } = this.deps;
     const now = clock.now();
     const until = answers.has('TODAY') ? endOfLocalDay(now) : new Date(now.getTime() + 3 * DAY_MS);
-    const [catalog, events, open, withHours, wishes, visited, followed] = await Promise.all([
+    const [catalog, events, open, nearby, wishes, visited, followed] = await Promise.all([
       loadTastes(this.deps),
       places.findEventsNear(center, radiusM, now, until, 60),
       this.openNowAt(center, radiusM),
-      answers.has('TODAY') ? Promise.resolve([] as VenueRecord[]) : discovery.listVenuesWithHoursNear(center, radiusM, DISCOVER_SCAN),
+      discovery.listVenuesNear(center, radiusM, DISCOVER_SCAN * 2),
       discovery.listWishes(actorId, WISH_MAX),
       places.listCheckinVenueIds(actorId, 500),
       places.listFollowedVenueIds(actorId),
@@ -638,13 +638,24 @@ export class DiscoveryService {
       const c = venue ? take(venue) : undefined;
       if (c && item.offer) c.offer = { id: item.offer.id, text: item.offer.text };
     }
-    for (const venue of withHours) take(venue);
+    for (const venue of nearby) take(venue);
     // Fora de "hoje", só entra local aberto agora ou com evento quando a pessoa pede para sair hoje.
     const soon = new Date(now.getTime() + 90 * 60_000);
+    // "Agora": evento que só começa mais tarde não conta.
+    if (answers.has('NOW')) for (const c of pool.values()) if (c.event && c.event.startsAt > soon) c.event = null;
+    // Antes de cortar a lista: primeiro quem tem evento ou está aberto e quem combina com o clima pedido.
+    const moodTastes: Record<string, string[]> = { MUSIC: ['NIGHT', 'SHOW'], FOOD: ['FOOD'], CULTURE: ['CULTURE'], OUTDOOR: ['OUTDOOR'], CALM: ['CAFE', 'CULTURE', 'OUTDOOR', 'FOOD'], MEET: ['NIGHT', 'SHOW', 'BAR', 'GAMES', 'RPG'] };
+    const wanted = [...answers].flatMap((a) => moodTastes[a] ?? []);
+    const fit = (c: Cand) => {
+      const tastes = tasteIdsOfCategory(catalog, c.venue.category);
+      return (c.event ? 2 : 0) + (c.openUntil ? 2 : 0) + (wanted.some((t) => tastes.includes(t)) ? 1 : 0);
+    };
+    // Hoje/agora: entra quem tem evento, quem está aberto e quem não cadastrou horário (escolhido pelo clima).
+    // Só sai quem tem horário e está fechado agora.
     const list = [...pool.values()]
-      .filter((c) => !answers.has('TODAY') || c.event || c.openUntil)
-      .filter((c) => !answers.has('NOW') || c.openUntil || (c.event && c.event.startsAt <= soon))
+      .filter((c) => !answers.has('TODAY') || c.event || c.openUntil || !c.venue.hours)
       .filter((c) => !answers.has('FREE') || c.event?.free)
+      .sort((a, b) => fit(b) - fit(a))
       .slice(0, DISCOVER_SCAN);
 
     const scored: { c: Cand; score: number; reasons: string[]; rating: number | null; distanceM: number }[] = [];
@@ -664,6 +675,7 @@ export class DiscoveryService {
         reasons.push(c.event.startsAt <= now ? `Está rolando agora: ${c.event.title}` : today ? `Tem evento hoje: ${c.event.title}` : `Tem evento nos próximos dias: ${c.event.title}`);
         if (answers.has('TODAY') && today) score += 1;
       }
+      if (!c.openUntil && !c.event && answers.has('TODAY')) score -= c.venue.hours ? 0 : 0.5;
       if (c.openUntil) {
         score += answers.has('TODAY') ? 1.5 : 0.5;
         reasons.push(`Aberto agora, até ${c.openUntil}`);
@@ -707,27 +719,27 @@ export class DiscoveryService {
       }
       if (answers.has('MUSIC')) {
         if (loud) {
-          score += 1.5;
+          score += 2;
           reasons.push('Tem música e agito');
-        } else score -= 1;
+        } else score -= 1.5;
       }
       if (answers.has('FOOD')) {
         if (tastes.has('FOOD')) {
-          score += 1.5;
+          score += 2;
           reasons.push('Bom para comer');
-        } else score -= 0.5;
+        } else score -= 1.5;
       }
       if (answers.has('CULTURE')) {
         if (tastes.has('CULTURE')) {
-          score += 1.5;
+          score += 2;
           reasons.push('Programa cultural');
-        } else score -= 0.5;
+        } else score -= 1.5;
       }
       if (answers.has('OUTDOOR')) {
         if (tastes.has('OUTDOOR')) {
-          score += 1.5;
+          score += 2;
           reasons.push('Ao ar livre');
-        } else score -= 0.5;
+        } else score -= 1.5;
       }
       if (answers.has('FREE') && c.event?.free && !answers.has('BUDGET')) reasons.push('Entrada gratuita');
       if (answers.has('RATED')) {

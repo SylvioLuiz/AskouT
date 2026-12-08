@@ -206,7 +206,14 @@ test('Descobrir: entrada grátis, agora e raio escolhido', async () => {
   assert.ok(music.items[0]?.reasons.includes('Tem música e agito'));
 
   const now0 = await service.discover(ana, { answers: ['NOW'], lat: here.lat, lng: here.lng });
-  assert.ok(!now0.items.some((i) => i.venue.id === 'bar'), 'o samba só começa daqui a 9 horas');
+  assert.equal(now0.items.find((i) => i.venue.id === 'bar')?.event ?? null, null, 'o samba só começa daqui a 9 horas');
+  assert.ok(!now0.items.some((i) => i.venue.id === 'balada'), 'a balada tem horário e está fechada agora');
+
+  // Sem evento: local sem horário cadastrado entra pelo clima.
+  await w.places.createVenue({ id: 'museu', name: 'Museu', address: null, category: 'museum', lat: -23.582, lng: -46.652, isSample: false });
+  const culture = await service.discover(ana, { answers: ['TODAY', 'CULTURE'], lat: here.lat, lng: here.lng });
+  assert.equal(culture.items[0]?.venue.id, 'museu');
+  assert.ok(culture.items[0]?.reasons.includes('Programa cultural'));
 
   const tiny = await service.discover(ana, { answers: [], lat: -10, lng: -50, radiusKm: 1 });
   assert.equal(tiny.items.length, 0);
