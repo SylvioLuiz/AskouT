@@ -63,6 +63,28 @@ export async function confirmReferralReturn(deps: Pick<CoreDeps, 'clock' | 'refe
   await deps.referrals.qualify(userId, now);
 }
 
+/**
+ * Quem entrou pelo convite já começa amigo de quem convidou: seguimento aceito nos dois sentidos,
+ * mesmo com perfil privado (quem compartilhou o link já topou). Avisa quem convidou.
+ * Usado no convite normal e no vínculo feito pela gestão.
+ */
+export async function befriendInvite(deps: Pick<CoreDeps, 'follows' | 'clock' | 'notifier' | 'users'>, inviteeId: string, inviterId: string): Promise<void> {
+  const { follows, clock, notifier, users } = deps;
+  const now = clock.now();
+  await follows.save({ followerId: inviteeId, followeeId: inviterId, status: 'ACCEPTED', createdAt: now });
+  await follows.save({ followerId: inviterId, followeeId: inviteeId, status: 'ACCEPTED', createdAt: now });
+  const invitee = (await users.findProfilesByIds([inviteeId]))[0]?.username;
+  await notifier.notify({
+    userId: inviterId,
+    type: 'FOLLOW_NEW',
+    title: `${invitee ?? 'Alguém'} entrou pelo seu convite`,
+    body: 'Vocês já são amigos no AskouT',
+    url: invitee ? `/u/${encodeURIComponent(invitee)}` : '/atividades',
+    dedupeKey: `follow-new:${inviteeId}`,
+    actorId: inviteeId,
+  });
+}
+
 export class ReferralService {
   private readonly deps: CoreDeps;
 
@@ -84,7 +106,7 @@ export class ReferralService {
     if (!inviter || inviter.status !== ACTIVE) return { counted: false };
     if (await blocks.existsEitherWay(actor.userId, inviter.id)) return { counted: false };
     const created = await referrals.create({ inviteeId: actor.userId, inviterId: inviter.id, createdAt: now, qualifiedAt: null });
-    if (created) await this.befriend(actor.userId, inviter.id);
+    if (created) await befriendInvite(this.deps, actor.userId, inviter.id);
     return { counted: created };
   }
 
@@ -125,27 +147,6 @@ export class ReferralService {
     if (await blocks.existsEitherWay(actor.userId, inviter.id)) return none;
     const profile = (await users.findProfilesByIds([inviter.id]))[0];
     return profile ? { inviter: toPublicProfile(profile) } : none;
-  }
-
-  /**
-   * Quem entrou pelo convite já começa amigo de quem convidou: seguimento aceito nos dois sentidos,
-   * mesmo com perfil privado (quem compartilhou o link já topou). Avisa quem convidou.
-   */
-  private async befriend(inviteeId: string, inviterId: string): Promise<void> {
-    const { follows, clock, notifier, users } = this.deps;
-    const now = clock.now();
-    await follows.save({ followerId: inviteeId, followeeId: inviterId, status: 'ACCEPTED', createdAt: now });
-    await follows.save({ followerId: inviterId, followeeId: inviteeId, status: 'ACCEPTED', createdAt: now });
-    const invitee = (await users.findProfilesByIds([inviteeId]))[0]?.username;
-    await notifier.notify({
-      userId: inviterId,
-      type: 'FOLLOW_NEW',
-      title: `${invitee ?? 'Alguém'} entrou pelo seu convite`,
-      body: 'Vocês já são amigos no AskouT',
-      url: invitee ? `/u/${encodeURIComponent(invitee)}` : '/atividades',
-      dedupeKey: `follow-new:${inviteeId}`,
-      actorId: inviteeId,
-    });
   }
 
   /** Chamado quando a pessoa abre o app: se já passou tempo suficiente desde o cadastro, o convite dela passa a contar. */

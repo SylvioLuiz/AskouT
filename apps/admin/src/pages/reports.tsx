@@ -62,9 +62,9 @@ function answeringFirst(spec: ActionSpec, reporter: string, resolve: (note: stri
   return {
     ...spec,
     replyTo: reporter,
-    run: async (note, date, choice, reply) => {
+    run: async (note, date, choice, reply, text) => {
       if (reply) await resolve(note, reply);
-      await spec.run(note, date, choice, '');
+      await spec.run(note, date, choice, '', text);
     },
   };
 }

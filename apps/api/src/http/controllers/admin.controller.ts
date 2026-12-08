@@ -312,6 +312,14 @@ export class AdminController {
     return this.core.admin.setUserBirthDate(actor, id, b.birthDate, b.note);
   }
 
+  /** `{inviter: '@usuário', note}`: registra quem convidou a pessoa, quando o convite se perdeu (motivo obrigatório). */
+  @Post('users/:id/inviter')
+  @HttpCode(200)
+  linkInviter(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.admin.linkInviter(actor, id, b.inviter, b.note);
+  }
+
   /** `{note}`: desliga a verificação em duas etapas da conta (motivo obrigatório, exceto na própria). Apaga segredo e códigos de recuperação. */
   @Post('users/:id/mfa/disable')
   @HttpCode(200)

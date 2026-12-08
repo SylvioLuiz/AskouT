@@ -27,6 +27,7 @@ import type { LoginMethod, LoginSummary, LoginSurface } from './login-log.ts';
 import type { Actor, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
 import { ADMIN_SORTS, AUDIT_ACTOR_KINDS, AUDIT_TARGET_TYPES, REPORT_RESOLUTIONS } from './types.ts';
 import { ReportInboxService, replyText } from './report-inbox.ts';
+import { REFERRAL_CONFIRM_AFTER_HOURS, befriendInvite } from './referral-service.ts';
 import type { ReportType } from './report-inbox.ts';
 
 export const ADMIN_PAGE_DEFAULT = 25;
@@ -545,6 +546,43 @@ export class AdminService {
       targetLabel: await this.userLabel(target.id), changes: [{ field: 'data de nascimento', before, after: parsed.birthDate }],
     });
     return { id: target.id, birthDate: parsed.birthDate };
+  }
+
+  /**
+   * Registra quem convidou uma pessoa quando o convite se perdeu no cadastro (link aberto fora do app, loja que não
+   * repassou o convite etc.). Tem o mesmo efeito do convite normal: as duas viram amigas e quem convidou é avisado.
+   * Diferenças: vale em qualquer idade da conta, e se a conta já tem mais de REFERRAL_CONFIRM_AFTER_HOURS o convite já
+   * entra confirmado (conta para o selo), porque o retorno ao app não confirmaria mais contas antigas.
+   * Só quando a pessoa ainda não tem quem convidou (o convite nunca troca). Motivo obrigatório; fica na auditoria.
+   */
+  async linkInviter(actor: Actor, userId: unknown, rawInviter: unknown, note: unknown): Promise<{ id: string; invitedBy: { id: string; username: string }; confirmed: boolean }> {
+    this.assertAdmin(actor);
+    const target = typeof userId === 'string' && userId.length <= 64 ? await this.deps.users.findById(userId) : undefined;
+    if (!target) throw notFound('Usuário não encontrado');
+    const username = normalizeUsername(typeof rawInviter === 'string' ? rawInviter : '');
+    if (usernameProblem(username)) throw validationError('Dados inválidos', { inviter: 'Informe o @usuário de quem convidou' });
+    const reason = noteText(note, true);
+    const inviterProfile = await this.deps.users.findProfileByUsername(username);
+    const inviter = inviterProfile ? await this.deps.users.findById(inviterProfile.userId) : undefined;
+    if (!inviter || !inviterProfile) throw notFound(`Não achamos @${username}`);
+    if (inviter.id === target.id) throw validationError('Dados inválidos', { inviter: 'A pessoa não pode ter convidado a si mesma' });
+    if (inviter.status !== 'ACTIVE') throw conflict(`@${inviterProfile.username} está suspensa: convite de conta suspensa não conta`);
+    if (await this.deps.blocks.existsEitherWay(target.id, inviter.id)) throw conflict('Há bloqueio entre as duas contas');
+    if (await this.deps.referrals.hasInvitee(target.id)) throw conflict('Essa pessoa já tem quem convidou registrado');
+    const now = this.deps.clock.now();
+    const confirmed = now.getTime() - target.createdAt.getTime() >= REFERRAL_CONFIRM_AFTER_HOURS * 3_600_000;
+    // A data do convite é a do cadastro: é quando a pessoa "entrou" na lista de quem convidou.
+    const created = await this.deps.referrals.create({ inviteeId: target.id, inviterId: inviter.id, createdAt: target.createdAt, qualifiedAt: confirmed ? now : null });
+    if (!created) throw conflict('Essa pessoa já tem quem convidou registrado');
+    await befriendInvite(this.deps, target.id, inviter.id);
+    await this.log(actor.userId, 'REFERRAL_LINKED_BY_ADMIN', 'USER', target.id, reason, {
+      targetLabel: await this.userLabel(target.id),
+      changes: [
+        { field: 'convidada por', before: null, after: `@${inviterProfile.username}` },
+        { field: 'convite confirmado', before: null, after: confirmed ? 'sim' : 'não (confirma quando voltar ao app)' },
+      ],
+    });
+    return { id: target.id, invitedBy: { id: inviter.id, username: inviterProfile.username }, confirmed };
   }
 
   /**

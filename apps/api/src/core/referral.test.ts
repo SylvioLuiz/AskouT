@@ -186,3 +186,45 @@ test('convite depois de instalar: ignora toques velhos, de conta inexistente ou 
   await w.core.referrals.recordClick('outra', 'ana');
   assert.equal(w.referrals.clicks.length, 1, 'toques velhos são apagados');
 });
+
+test('gestão: registra quem convidou quando o convite se perdeu, com os mesmos efeitos do convite normal', async () => {
+  const w = makeWorld();
+  const ana = await w.signUp('ana');
+  const adm = await w.signUp('adm');
+  w.users.users.get(adm.user.id)!.role = 'ADMIN';
+  const A = { userId: adm.user.id, role: 'ADMIN' as const };
+  const bia = await w.signUp('bia');
+  const caio = await w.signUp('caio');
+  w.clock.tick(40 * DAY);
+
+  await assert.rejects(w.core.admin.linkInviter(actorOf(ana), bia.user.id, 'ana', 'x'), { code: 'FORBIDDEN' });
+  await assert.rejects(w.core.admin.linkInviter(A, bia.user.id, 'ana', ''), { code: 'VALIDATION' }, 'motivo obrigatório');
+  await assert.rejects(w.core.admin.linkInviter(A, bia.user.id, '!!', 'x'), { code: 'VALIDATION' });
+  await assert.rejects(w.core.admin.linkInviter(A, bia.user.id, 'bia', 'x'), { code: 'VALIDATION' }, 'a si mesma');
+  await assert.rejects(w.core.admin.linkInviter(A, bia.user.id, 'ninguem', 'x'), { code: 'NOT_FOUND' });
+  await assert.rejects(w.core.admin.linkInviter(A, 'nao-existe', 'ana', 'x'), { code: 'NOT_FOUND' });
+  setStatus(w, ana.user.id, 'SUSPENDED');
+  await assert.rejects(w.core.admin.linkInviter(A, bia.user.id, 'ana', 'x'), { code: 'CONFLICT' }, 'quem convidou suspensa');
+  setStatus(w, ana.user.id, 'ACTIVE');
+  await w.core.blocks.block(caio.user.id, ana.user.id);
+  await assert.rejects(w.core.admin.linkInviter(A, caio.user.id, 'ana', 'x'), { code: 'CONFLICT' }, 'bloqueio');
+
+  // Conta antiga (passou da janela do convite normal): entra e já conta como confirmada.
+  const r = await w.core.admin.linkInviter(A, bia.user.id, '@Ana', 'Entrou pelo link da Ana, contou no suporte');
+  assert.deepEqual(r, { id: bia.user.id, invitedBy: { id: ana.user.id, username: 'ana' }, confirmed: true });
+  assert.equal((await w.follows.get(bia.user.id, ana.user.id))?.status, 'ACCEPTED');
+  assert.equal((await w.follows.get(ana.user.id, bia.user.id))?.status, 'ACCEPTED');
+  const overview = await w.core.referrals.overview(actorOf(ana));
+  assert.deepEqual([overview.brought, overview.confirmed], [1, 1]);
+  assert.equal(overview.people[0]!.joinedAt.getTime(), w.users.users.get(bia.user.id)!.createdAt.getTime(), 'data do convite é a do cadastro');
+  await assert.rejects(w.core.admin.linkInviter(A, bia.user.id, 'caio', 'x'), { code: 'CONFLICT' }, 'nunca troca');
+
+  const [row] = (await w.core.admin.audit(A, { action: 'REFERRAL_LINKED_BY_ADMIN' })).items;
+  assert.deepEqual([row!.adminId, row!.targetId, row!.targetLabel, row!.note], [adm.user.id, bia.user.id, '@bia', 'Entrou pelo link da Ana, contou no suporte']);
+
+  // Conta nova (menos de um dia): fica pendente até voltar ao app, como no convite normal.
+  const dani = await w.signUp('dani');
+  assert.equal((await w.core.admin.linkInviter(A, dani.user.id, 'ana', 'Perdeu o convite')).confirmed, false);
+  const after = await w.core.referrals.overview(actorOf(ana));
+  assert.deepEqual([after.brought, after.confirmed], [2, 1]);
+});
