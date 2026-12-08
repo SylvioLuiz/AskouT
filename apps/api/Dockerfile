@@ -21,7 +21,11 @@ RUN npx prisma generate --schema apps/api/prisma/schema.prisma
 
 ENV NODE_ENV=production
 EXPOSE 3000
-# Aplica as migrações pendentes, aplica em segundo plano os SQL de prisma/sql (restrições; ver apps/api/scripts/apply-sql.mjs), dispara em segundo plano o histórico de exemplo com lugares do Google (roda uma vez por
-# banco; ver apps/api/scripts/seed-history-places.ts), importa em segundo plano os eventos reais do Juicy Santos e da
-# Prefeitura de Mogi (a cada deploy, sem duplicar; IMPORT_EVENTS=off desliga; ver apps/api/scripts/import-real-events.ts) e sobe a API. A porta vem da variável PORT (a hospedagem define).
-CMD ["sh", "-c", "npx prisma migrate deploy --schema apps/api/prisma/schema.prisma && (node apps/api/scripts/apply-sql.mjs &) && (npx tsx apps/api/scripts/seed-history-places.ts &) && (npx tsx apps/api/scripts/import-real-events.ts --apply &) && exec npx tsx --tsconfig apps/api/tsconfig.build.json apps/api/src/http/main.ts"]
+# Aplica as migrações pendentes e sobe a API. Em segundo plano, com prioridade baixa (nice) para não disputar CPU com a API:
+# aplica os SQL de prisma/sql (restrições; ver apps/api/scripts/apply-sql.mjs) e, BACKGROUND_DELAY segundos depois
+# (padrão 120, para a API terminar de subir e o deploy anterior sair do ar), roda um depois do outro o histórico de exemplo
+# com lugares do Google (uma vez por banco; ver apps/api/scripts/seed-history-places.ts) e a importação dos eventos reais
+# (a cada deploy, sem duplicar; IMPORT_EVENTS=off desliga; ver apps/api/scripts/import-real-events.ts).
+# Antes tudo rodava junto com a subida da API, e vários deploys seguidos deixavam os endpoints com timeout.
+# A porta vem da variável PORT (a hospedagem define).
+CMD ["sh", "-c", "npx prisma migrate deploy --schema apps/api/prisma/schema.prisma && (nice -n 19 node apps/api/scripts/apply-sql.mjs &) && ((sleep ${BACKGROUND_DELAY:-120}; nice -n 19 npx tsx apps/api/scripts/seed-history-places.ts; nice -n 19 npx tsx apps/api/scripts/import-real-events.ts --apply) &) && exec npx tsx --tsconfig apps/api/tsconfig.build.json apps/api/src/http/main.ts"]
