@@ -30,16 +30,16 @@ export function matchRoute(pathname: string): RoutePath {
 }
 
 /**
- * Menu lateral da gestão: o Painel fica solto no topo e o resto vai em grupos por área.
+ * Menu lateral da gestão: o Painel e o Hunter ficam soltos no topo e o resto vai em grupos por área.
  * Toda rota nova precisa entrar em um grupo (o teste de rotas confere).
  */
-export const MENU_TOP: readonly RoutePath[] = ['/'];
+export const MENU_TOP: readonly RoutePath[] = ['/', '/hunter'];
 
 export const MENU_GROUPS: readonly { id: string; label: string; items: readonly RoutePath[] }[] = [
   { id: 'pessoas', label: 'Pessoas', items: ['/pessoas', '/convites'] },
   { id: 'moderacao', label: 'Moderação', items: ['/denuncias', '/filtro-palavras'] },
   { id: 'conteudo', label: 'Conteúdo', items: ['/posts', '/feed', '/gostos'] },
-  { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/pedidos', '/eventos', '/tipos-evento', '/config-eventos', '/hunter'] },
+  { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/pedidos', '/eventos', '/tipos-evento', '/config-eventos'] },
   { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes', '/notificacoes-automaticas', '/quem-topa-hoje'] },
   { id: 'relatorios', label: 'Relatórios', items: ['/retencao', '/pagamentos'] },
   { id: 'sistema', label: 'Sistema', items: ['/versao-app', '/auditoria'] },
