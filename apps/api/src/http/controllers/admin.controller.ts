@@ -417,9 +417,16 @@ export class AdminController {
     return this.core.judicial.preservedAccounts(actor);
   }
 
+  /** Lista de locais. Filtros: `owner`, `events`, `sample` (yes/no), `category` (`-` = sem tipo), `source` (GOOGLE/OSM/MANUAL), `claim=pending`, `kind` (ORGANIZATION/USER_CREATED). */
   @Get('venues')
-  venues(@CurrentActor() actor: Actor, @Query() q: { q?: unknown; limit?: unknown; offset?: unknown; sort?: unknown; dir?: unknown }) {
+  venues(@CurrentActor() actor: Actor, @Query() q: { q?: unknown; limit?: unknown; offset?: unknown; sort?: unknown; dir?: unknown; owner?: unknown; category?: unknown; source?: unknown; events?: unknown; claim?: unknown; sample?: unknown; kind?: unknown }) {
     return this.core.admin.searchVenues(actor, q);
+  }
+
+  /** Tipos em uso nos locais, para o filtro da lista. */
+  @Get('venues/categories')
+  venueCategories(@CurrentActor() actor: Actor) {
+    return this.core.admin.venueCategories(actor);
   }
 
   /** Cadastra um local (mesmos campos da edição; sem `lat`/`lng`, a posição sai do endereço). */

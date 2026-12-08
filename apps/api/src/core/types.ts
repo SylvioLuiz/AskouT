@@ -1003,6 +1003,24 @@ export interface AdminUserRow {
   lastAppOpenAt: Date | null;
 }
 
+/** Filtros da lista de locais na gestão. Ausente = não filtra. */
+export interface AdminVenueFilter {
+  /** Tem responsável (dono aprovado) ou não. */
+  owner?: boolean;
+  /** Tipo exato; `''` = sem tipo. */
+  category?: string;
+  /** De onde veio: Google, OpenStreetMap ou cadastrado aqui (sem origem externa). */
+  source?: 'GOOGLE' | 'OSM' | 'MANUAL';
+  /** Tem eventos ou não. */
+  events?: boolean;
+  /** Só os com pedido de responsável aguardando análise. */
+  pendingClaim?: boolean;
+  /** Dado de teste ou não. */
+  sample?: boolean;
+  /** Organização (bateria, atlética…) ou local criado do zero por alguém no app. */
+  kind?: 'ORGANIZATION' | 'USER_CREATED';
+}
+
 export interface AdminVenueRow {
   id: string;
   name: string;

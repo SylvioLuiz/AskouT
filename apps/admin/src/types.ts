@@ -157,6 +157,18 @@ export interface UserActivityItem {
   pending: boolean;
 }
 
+/** Filtros da lista de locais (vão na query; ausente = todos). */
+export interface VenueFilter {
+  owner?: 'yes' | 'no';
+  /** Tipo exato; `-` = sem tipo. */
+  category?: string;
+  source?: 'GOOGLE' | 'OSM' | 'MANUAL';
+  events?: 'yes' | 'no';
+  claim?: 'pending';
+  sample?: 'yes' | 'no';
+  kind?: 'ORGANIZATION' | 'USER_CREATED';
+}
+
 export interface VenueRow {
   id: string;
   name: string;

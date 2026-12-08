@@ -4,6 +4,7 @@ import { query } from './labels.ts';
 import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
+  VenueFilter,
   AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView } from './types.ts';
 
 export class ApiError extends Error {
@@ -183,7 +184,8 @@ export const api = {
     request<{ items: UserActivityItem[]; nextCursor: string | null }>('GET', `/admin/users/${encodeURIComponent(id)}/activity${query({ kind: p.kind || undefined, cursor: p.cursor ?? undefined })}`),
   setUserStatus: (id: string, status: 'ACTIVE' | 'SUSPENDED', note: string) => request<unknown>('PUT', `/admin/users/${encodeURIComponent(id)}/status`, { status, note }),
 
-  venues: (p: { q: string; offset: number; sort?: Sort }) => request<Page<VenueRow>>('GET', `/admin/venues${query({ q: p.q, offset: p.offset, limit: getPageSize(), ...sortParams(p.sort) })}`),
+  venues: (p: { q: string; offset: number; sort?: Sort; filter?: VenueFilter }) => request<Page<VenueRow>>('GET', `/admin/venues${query({ q: p.q, ...p.filter, offset: p.offset, limit: getPageSize(), ...sortParams(p.sort) })}`),
+  venueCategories: () => request<{ items: { category: string; count: number }[] }>('GET', '/admin/venues/categories'),
   venue: (id: string) => request<VenueDetail>('GET', `/admin/venues/${encodeURIComponent(id)}`),
   createVenue: (body: VenueEdit, note: string) => request<VenueDetail>('POST', '/admin/venues', { ...body, note }),
   googleSuggest: (text: string, sessionToken: string) => request<{ available: boolean; items: GoogleSuggestion[] }>('POST', '/admin/venues/google/suggest', { text, sessionToken }),

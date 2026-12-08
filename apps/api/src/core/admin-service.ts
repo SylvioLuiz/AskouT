@@ -26,7 +26,7 @@ import { buildExperimentReport } from './reco-experiment.ts';
 import type { ExperimentReport, RecoExperiment, RecoExperimentState } from './reco-experiment.ts';
 import { LoginLogService } from './login-log.ts';
 import type { LoginMethod, LoginSummary, LoginSurface } from './login-log.ts';
-import type { Actor, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
+import type { Actor, AdminVenueFilter, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
 import { ADMIN_SORTS, AUDIT_ACTOR_KINDS, AUDIT_TARGET_TYPES, REPORT_RESOLUTIONS } from './types.ts';
 import { ReportInboxService, replyText } from './report-inbox.ts';
 import { REFERRAL_CONFIRM_AFTER_HOURS, befriendInvite } from './referral-service.ts';
@@ -1032,10 +1032,17 @@ export class AdminService {
 
   // ---------- Locais, eventos e posts ----------
 
-  async searchVenues(actor: Actor, query: ListQuery & { q?: unknown }): Promise<AdminPage<AdminVenueRow>> {
+  async searchVenues(actor: Actor, query: ListQuery & { q?: unknown; owner?: unknown; category?: unknown; source?: unknown; events?: unknown; claim?: unknown; sample?: unknown; kind?: unknown }): Promise<AdminPage<AdminVenueRow>> {
     this.assertAdmin(actor);
     const text = queryText(query.q);
-    return this.paged(query, (page) => this.deps.admin.searchVenues(text, page), () => this.deps.admin.countList('VENUES', { text }), ADMIN_SORTS.venues);
+    const filter = venueFilterOf(query);
+    return this.paged(query, (page) => this.deps.admin.searchVenues(text, page, filter), () => this.deps.admin.countVenues(text, filter), ADMIN_SORTS.venues);
+  }
+
+  /** Tipos em uso nos locais (para o filtro da lista), do mais comum ao menos comum. */
+  async venueCategories(actor: Actor): Promise<{ items: { category: string; count: number }[] }> {
+    this.assertAdmin(actor);
+    return { items: await this.deps.admin.venueCategories() };
   }
 
   /** Abre um local: cadastro, origem, responsável, seguidores e eventos. */
@@ -2000,4 +2007,21 @@ export class AdminService {
     const excerpt = snippet(text);
     return { targetLabel: excerpt ? `${author}: “${excerpt}”` : author, changes: diffOf({ author: 'autor', text: 'conteúdo' }, { author, text: snippet(text, 500) }, {}) };
   }
+}
+
+/** Lê os filtros da lista de locais da query (`yes`/`no` nos sim-ou-não); valor desconhecido é ignorado. */
+function venueFilterOf(q: { owner?: unknown; category?: unknown; source?: unknown; events?: unknown; claim?: unknown; sample?: unknown; kind?: unknown }): AdminVenueFilter {
+  const yesNo = (v: unknown) => (v === 'yes' ? true : v === 'no' ? false : undefined);
+  const f: AdminVenueFilter = {};
+  const owner = yesNo(q.owner);
+  if (owner !== undefined) f.owner = owner;
+  if (typeof q.category === 'string' && q.category.length <= 80) f.category = q.category === '-' ? '' : q.category;
+  if (q.source === 'GOOGLE' || q.source === 'OSM' || q.source === 'MANUAL') f.source = q.source;
+  const events = yesNo(q.events);
+  if (events !== undefined) f.events = events;
+  if (q.claim === 'pending') f.pendingClaim = true;
+  const sample = yesNo(q.sample);
+  if (sample !== undefined) f.sample = sample;
+  if (q.kind === 'ORGANIZATION' || q.kind === 'USER_CREATED') f.kind = q.kind;
+  return f;
 }

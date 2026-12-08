@@ -495,6 +495,27 @@ test('tabelas da gestão ordenam pela coluna pedida, nas duas direções, e recu
   await rejectsWith(w.core.admin.searchUsers(A, { sort: 'email', dir: 'up' }), 'VALIDATION');
 });
 
+test('lista de locais filtra por responsável, tipo, origem, eventos e teste', async () => {
+  const { w, A, ana } = await setup();
+  await w.places.createVenue({ id: 'v2', name: 'Arena', address: null, category: 'Casa de show', lat: -23.5, lng: -46.6, isSample: true, externalKey: 'google:abc' });
+  await w.places.createVenue({ id: 'v3', name: 'Clube', address: null, category: null, lat: -23.5, lng: -46.6, isSample: false, ownerId: ana });
+  const names = async (q: Record<string, string>) => (await w.core.admin.searchVenues(A, q)).items.map((r) => r.name).sort();
+  const all = await names({});
+  assert.ok(all.includes('Arena') && all.includes('Clube'));
+  assert.ok((await names({ owner: 'yes' })).includes('Clube'));
+  assert.ok(!(await names({ owner: 'no' })).includes('Clube'));
+  assert.deepEqual(await names({ category: 'Casa de show' }), ['Arena']);
+  assert.ok((await names({ category: '-' })).includes('Clube'));
+  assert.deepEqual(await names({ source: 'GOOGLE' }), ['Arena']);
+  assert.ok(!(await names({ source: 'MANUAL' })).includes('Arena'));
+  assert.deepEqual(await names({ sample: 'yes' }), ['Arena']);
+  assert.ok(!(await names({ events: 'yes' })).includes('Arena'));
+  const page = await w.core.admin.searchVenues(A, { source: 'GOOGLE' });
+  assert.equal(page.total, 1);
+  const cats = await w.core.admin.venueCategories(A);
+  assert.ok(cats.items.some((c) => c.category === 'Casa de show' && c.count === 1));
+});
+
 test('detalhe da pessoa: cadastro inteiro, amigos, seguidores e eventos', async () => {
   const { w, A, U, ana, bia, caio } = await setup();
   await w.core.follows.follow(caio, ana);

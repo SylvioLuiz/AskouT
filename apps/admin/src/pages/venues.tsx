@@ -3,7 +3,7 @@ import { api, appUrl, venueMediaUrl } from '../api.ts';
 import { VENUE_COVER, VENUE_LOGO, resizeImage } from '../image.ts';
 import { useAsync, useDebounced } from '../hooks.ts';
 import { CLAIM_LABEL, EVENT_KIND_LABEL, FEED_POLICY_LABEL, formatDate, formatDateTime, formatEventWhen, plural } from '../labels.ts';
-import type { FeedPolicy, GeocodeHit, GoogleSuggestion, VenueDetail, VenueRow } from '../types.ts';
+import type { FeedPolicy, GeocodeHit, GoogleSuggestion, VenueDetail, VenueFilter, VenueRow } from '../types.ts';
 import { ActionDialog, Badge, Loadable, Modal, PageHead, Pager, SearchBox, SortTh } from '../ui.tsx';
 import { useSort } from '../sort.ts';
 import type { ActionSpec } from '../ui.tsx';
@@ -694,7 +694,18 @@ export function VenuesPage() {
     toggle(column, first);
     setOffset(0);
   };
-  const list = useAsync(() => api.venues({ q, offset, sort }), [q, offset, sort]);
+  const [filter, setFilter] = useState<VenueFilter>({});
+  const change = (patch: Partial<VenueFilter>) => {
+    setFilter((f) => {
+      const next: Record<string, string | undefined> = { ...f, ...patch };
+      for (const k of Object.keys(next)) if (!next[k]) delete next[k];
+      return next as VenueFilter;
+    });
+    setOffset(0);
+  };
+  const filterKey = JSON.stringify(filter);
+  const categories = useAsync(() => api.venueCategories(), []);
+  const list = useAsync(() => api.venues({ q, offset, sort, filter }), [q, offset, sort, filterKey]);
   useReloadOnChange(list.reload);
   const openRecord = useOpenRecord();
   const setOpenId = (id: string) => openRecord({ kind: 'venue', id });
@@ -709,6 +720,53 @@ export function VenuesPage() {
           Adicionar local
         </button>
       </PageHead>
+      <div className="audit-filters" role="group" aria-label="Filtros">
+        <select className="select" aria-label="Responsável" value={filter.owner ?? ''} onChange={(e) => change({ owner: (e.target.value || undefined) as VenueFilter['owner'] })}>
+          <option value="">Com ou sem responsável</option>
+          <option value="yes">Com responsável</option>
+          <option value="no">Sem responsável</option>
+        </select>
+        <select className="select" aria-label="Pedido de responsável" value={filter.claim ?? ''} onChange={(e) => change({ claim: (e.target.value || undefined) as VenueFilter['claim'] })}>
+          <option value="">Qualquer pedido</option>
+          <option value="pending">Pedido de responsável pendente</option>
+        </select>
+        <select className="select" aria-label="Tipo" value={filter.category ?? ''} onChange={(e) => change({ category: e.target.value || undefined })}>
+          <option value="">Qualquer tipo</option>
+          <option value="-">Sem tipo</option>
+          {(categories.data?.items ?? []).map((c) => (
+            <option key={c.category} value={c.category}>
+              {c.category} ({c.count})
+            </option>
+          ))}
+          {filter.category && filter.category !== '-' && !categories.data?.items.some((c) => c.category === filter.category) ? <option value={filter.category}>{filter.category}</option> : null}
+        </select>
+        <select className="select" aria-label="Origem" value={filter.source ?? ''} onChange={(e) => change({ source: (e.target.value || undefined) as VenueFilter['source'] })}>
+          <option value="">Qualquer origem</option>
+          <option value="GOOGLE">Google</option>
+          <option value="OSM">OpenStreetMap</option>
+          <option value="MANUAL">Cadastrado aqui ou no app</option>
+        </select>
+        <select className="select" aria-label="Eventos" value={filter.events ?? ''} onChange={(e) => change({ events: (e.target.value || undefined) as VenueFilter['events'] })}>
+          <option value="">Com ou sem eventos</option>
+          <option value="yes">Com eventos</option>
+          <option value="no">Sem eventos</option>
+        </select>
+        <select className="select" aria-label="Espécie" value={filter.kind ?? ''} onChange={(e) => change({ kind: (e.target.value || undefined) as VenueFilter['kind'] })}>
+          <option value="">Estabelecimentos e organizações</option>
+          <option value="ORGANIZATION">Só organizações</option>
+          <option value="USER_CREATED">Criados por alguém no app</option>
+        </select>
+        <select className="select" aria-label="Dado de teste" value={filter.sample ?? ''} onChange={(e) => change({ sample: (e.target.value || undefined) as VenueFilter['sample'] })}>
+          <option value="">Reais e de teste</option>
+          <option value="no">Só reais</option>
+          <option value="yes">Só de teste</option>
+        </select>
+        {Object.keys(filter).length > 0 ? (
+          <button type="button" className="btn btn--small" onClick={() => { setFilter({}); setOffset(0); }}>
+            Limpar filtros
+          </button>
+        ) : null}
+      </div>
       <Loadable state={list} empty="Nenhum local encontrado." isEmpty={(d) => d.items.length === 0}>
         {(page) => (
           <>

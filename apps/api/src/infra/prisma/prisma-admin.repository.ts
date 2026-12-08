@@ -3,7 +3,7 @@ import { isUuid } from './helpers.ts';
 import { dayOf } from '../../core/retention.ts';
 import type { AdminCountKind, AdminRepository } from '../../core/ports.ts';
 import type {
-  AdminConversationReportRow, AdminUserReportRow, AdminPersonRef, AdminEventPerson, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, ClaimStatus, EventKind, FeedPolicy, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow,
+  AdminConversationReportRow, AdminUserReportRow, AdminPersonRef, AdminEventPerson, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, ClaimStatus, EventKind, FeedPolicy, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AdminVenueFilter,
   AuditAction, AuditActorKind, AuditChange, AuditFilter, AuditRecord, AuditRow, AuditTargetType, ExternalProvider, Page, PageSort, PostReportReason, ReportResolution, UserStatus,
 } from '../../core/types.ts';
 
@@ -110,10 +110,10 @@ export class PrismaAdminRepository implements AdminRepository {
     return r.count > 0;
   }
 
-  async searchVenues(text: string, page: Page): Promise<AdminVenueRow[]> {
+  async searchVenues(text: string, page: Page, filter: AdminVenueFilter = {}): Promise<AdminVenueRow[]> {
     const q = text.trim();
     const rows = await this.prisma.venue.findMany({
-      where: venueWhere(q),
+      where: venueWhere(q, filter),
       orderBy: [...venueOrder(page.sort), { id: 'asc' }], skip: page.offset, take: page.limit,
       select: { id: true, name: true, address: true, category: true, isSample: true, owner: { select: { id: true, profile: { select: { username: true } } } }, _count: { select: { events: true } } },
     });
@@ -121,6 +121,17 @@ export class PrismaAdminRepository implements AdminRepository {
       id: v.id, name: v.name, address: v.address, category: v.category, isSample: v.isSample,
       owner: v.owner ? { id: v.owner.id, username: v.owner.profile?.username ?? MISSING } : null, eventsCount: v._count.events,
     }));
+  }
+
+  async countVenues(text: string, filter: AdminVenueFilter = {}): Promise<number> {
+    return this.prisma.venue.count({ where: venueWhere(text.trim(), filter) });
+  }
+
+  async venueCategories(): Promise<{ category: string; count: number }[]> {
+    const rows = await this.prisma.venue.groupBy({ by: ['category'], where: { category: { not: null } }, _count: { _all: true } });
+    return rows
+      .flatMap((r) => (r.category && r.category.trim() ? [{ category: r.category, count: r._count._all }] : []))
+      .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category, 'pt-BR'));
   }
 
   async searchPlaceEvents(text: string, page: Page): Promise<AdminPlaceEventRow[]> {
@@ -794,8 +805,20 @@ function userWhere(q: string, status: UserStatus | undefined): Prisma.UserWhereI
     ...(q ? { OR: [{ email: contains(q) }, { profile: { username: contains(q) } }, { profile: { displayName: contains(q) } }] } : {}),
   };
 }
-function venueWhere(q: string): Prisma.VenueWhereInput {
-  return q ? { OR: [{ name: contains(q) }, { address: contains(q) }] } : {};
+function venueWhere(q: string, f: AdminVenueFilter = {}): Prisma.VenueWhereInput {
+  const and: Prisma.VenueWhereInput[] = [];
+  if (q) and.push({ OR: [{ name: contains(q) }, { address: contains(q) }] });
+  if (f.owner !== undefined) and.push({ ownerId: f.owner ? { not: null } : null });
+  if (f.category !== undefined) and.push(f.category === '' ? { OR: [{ category: null }, { category: '' }] } : { category: f.category });
+  if (f.source === 'GOOGLE') and.push({ externalKey: { startsWith: 'google:' } });
+  if (f.source === 'OSM') and.push({ externalKey: { startsWith: 'osm:' } });
+  if (f.source === 'MANUAL') and.push({ externalKey: null });
+  if (f.events !== undefined) and.push({ events: f.events ? { some: {} } : { none: {} } });
+  if (f.pendingClaim) and.push({ claims: { some: { status: 'PENDING' } } });
+  if (f.sample !== undefined) and.push({ isSample: f.sample });
+  if (f.kind === 'ORGANIZATION') and.push({ isOrganization: true });
+  if (f.kind === 'USER_CREATED') and.push({ isUserCreated: true });
+  return and.length ? { AND: and } : {};
 }
 function eventWhere(q: string): Prisma.PlaceEventWhereInput {
   return q ? { OR: [{ title: contains(q) }, { venue: { name: contains(q) } }] } : {};

@@ -83,7 +83,7 @@ import type {
   ConsentEventRecord,
   CloakroomSettingRecord,
   CloakroomTicketRecord,
-  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditAction, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
+  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditAction, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
 } from '../types.ts';
 import type { RegionRecord, BoostPlacement, BoostRecord, BoostStatKind, BoostStatRow, BoostStatus, EventStoryMeta, EventStoryRecord, NotificationMuteSettings, EventStoryReportRecord, ExternalProvider, IdentityClaims } from '../types.ts';
 import { DELETED_BODY } from '../types.ts';
@@ -3621,16 +3621,39 @@ export class InMemoryAdminRepository implements AdminRepository {
     return true;
   }
 
-  async searchVenues(text: string, page: Page) {
+  async searchVenues(text: string, page: Page, filter: AdminVenueFilter = {}) {
     const q = fold(text.trim());
     const rows: AdminVenueRow[] = [];
+    const pending = new Set([...this.claims.claims.values()].filter((c) => c.status === 'PENDING').map((c) => c.venueId));
     for (const v of this.places.venues.values()) {
       if (q && !fold(`${v.name} ${v.address ?? ''}`).includes(q)) continue;
-      rows.push({ id: v.id, name: v.name, address: v.address, category: v.category, isSample: v.isSample, owner: v.ownerId ? { id: v.ownerId, username: this.username(v.ownerId) } : null, eventsCount: [...this.places.events.values()].filter((e) => e.venueId === v.id).length });
+      const eventsCount = [...this.places.events.values()].filter((e) => e.venueId === v.id).length;
+      const f = filter;
+      if (f.owner !== undefined && Boolean(v.ownerId) !== f.owner) continue;
+      if (f.category !== undefined && (f.category === '' ? Boolean(v.category) : v.category !== f.category)) continue;
+      if (f.source === 'GOOGLE' && !v.externalKey?.startsWith('google:')) continue;
+      if (f.source === 'OSM' && !v.externalKey?.startsWith('osm:')) continue;
+      if (f.source === 'MANUAL' && v.externalKey) continue;
+      if (f.events !== undefined && eventsCount > 0 !== f.events) continue;
+      if (f.pendingClaim && !pending.has(v.id)) continue;
+      if (f.sample !== undefined && v.isSample !== f.sample) continue;
+      if (f.kind === 'ORGANIZATION' && !v.isOrganization) continue;
+      if (f.kind === 'USER_CREATED' && !v.isUserCreated) continue;
+      rows.push({ id: v.id, name: v.name, address: v.address, category: v.category, isSample: v.isSample, owner: v.ownerId ? { id: v.ownerId, username: this.username(v.ownerId) } : null, eventsCount });
     }
     rows.sort((a, b) => a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1));
     sortRows(rows, page, { name: (r) => r.name, category: (r) => r.category, owner: (r) => r.owner?.username ?? null, events: (r) => r.eventsCount });
     return rows.slice(page.offset, page.offset + page.limit);
+  }
+
+  async countVenues(text: string, filter: AdminVenueFilter = {}) {
+    return (await this.searchVenues(text, { limit: Number.MAX_SAFE_INTEGER, offset: 0 }, filter)).length;
+  }
+
+  async venueCategories() {
+    const counts = new Map<string, number>();
+    for (const v of this.places.venues.values()) if (v.category?.trim()) counts.set(v.category, (counts.get(v.category) ?? 0) + 1);
+    return [...counts].map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count || a.category.localeCompare(b.category, 'pt-BR'));
   }
 
   async searchPlaceEvents(text: string, page: Page) {
