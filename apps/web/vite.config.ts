@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import type { PluginOption } from 'vite';
+import { hoverOnlyPointer } from './src/lib/hover-only-pointer.ts';
 
 // Em desenvolvimento, tudo que começa com /api vai para a API local (porta 3000),
 // então o navegador só fala com um endereço e não há CORS para configurar.
@@ -17,6 +18,8 @@ if (useHttps) {
 
 export default defineConfig({
   plugins,
+  // Todo `:hover` só vale com mouse; no toque ele "grudava" no app (ver src/lib/hover-only-pointer.ts).
+  css: { postcss: { plugins: [hoverOnlyPointer()] } },
   server: {
     port: 5173,
     host: useHttps ? true : undefined,
