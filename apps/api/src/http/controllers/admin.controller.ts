@@ -509,7 +509,7 @@ export class AdminController {
   }
 
   @Get('place-events')
-  placeEvents(@CurrentActor() actor: Actor, @Query() q: { q?: unknown; limit?: unknown; offset?: unknown; sort?: unknown; dir?: unknown }) {
+  placeEvents(@CurrentActor() actor: Actor, @Query() q: { q?: unknown; source?: unknown; limit?: unknown; offset?: unknown; sort?: unknown; dir?: unknown }) {
     return this.core.admin.searchPlaceEvents(actor, q);
   }
 

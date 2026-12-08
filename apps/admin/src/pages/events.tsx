@@ -9,6 +9,7 @@ import { CheckInput, DateTimeInput, LinkedList, Mono, PersonLink, RecordLink, Re
 import type { RecordSection } from '../record.tsx';
 import { useSort } from '../sort.ts';
 import type { ActionSpec } from '../ui.tsx';
+import { deletePostAction } from './posts.tsx';
 
 const STATUS_LABEL = { UPCOMING: 'Por vir', LIVE: 'Acontecendo agora', PAST: 'Já passou' } as const;
 const STATUS_TONE = { UPCOMING: 'info', LIVE: 'ok', PAST: undefined } as const;
@@ -210,7 +211,7 @@ export function deleteEventAction(id: string, title: string, when: string): Acti
 }
 
 /** Mesmo local + mesmo nome (sem diferenciar maiúsculas): o mesmo evento em outra data. */
-const titleKey = (e: PlaceEventRow) => `${e.venue.id}|${e.title.trim().toLocaleLowerCase('pt-BR')}`;
+const titleKey = (e: PlaceEventRow) => `${e.source}|${e.venue.id ?? e.author?.id ?? ''}|${e.title.trim().toLocaleLowerCase('pt-BR')}`;
 
 type EventSort = 'title' | 'venue' | 'startsAt' | 'kind';
 
@@ -227,10 +228,11 @@ export function EventsPage() {
   const list = useAsync(() => api.placeEvents({ q, offset, sort }), [q, offset, sort]);
   useReloadOnChange(list.reload);
   const openRecord = useOpenRecord();
-  const setOpenId = (id: string) => openRecord({ kind: 'event', id });
+  // Evento de pessoa é um post: abre a ficha do post.
+  const openEvent = (e: PlaceEventRow) => openRecord({ kind: e.source === 'USER' ? 'post' : 'event', id: e.id });
   return (
     <>
-      <PageHead title="Eventos" hint="Eventos de locais. Os eventos criados por pessoas aparecem em Posts (filtro “só eventos”).">
+      <PageHead title="Eventos" hint="Eventos de locais e eventos criados por pessoas (marcados “De pessoa”; a ficha deles é a do post).">
         <SearchBox value={text} onChange={(v) => { setText(v); setOffset(0); }} placeholder="Buscar por evento ou local…" label="Buscar evento" />
       </PageHead>
       <Loadable state={list} empty="Nenhum evento encontrado." isEmpty={(d) => d.items.length === 0}>
@@ -259,14 +261,15 @@ export function EventsPage() {
                     return (
                       <tr key={e.id} className={status === 'PAST' ? 'is-past' : undefined}>
                         <td>
-                          <button type="button" className="linkbtn" onClick={() => setOpenId(e.id)} aria-label={`Abrir o detalhe de ${e.title}, ${when}`}>
+                          <button type="button" className="linkbtn" onClick={() => openEvent(e)} aria-label={`Abrir o detalhe de ${e.title}, ${when}`}>
                             <strong>{e.title}</strong>
                           </button>{' '}
-                          {status === 'LIVE' ? <Badge tone="ok">Agora</Badge> : null} {e.isFree ? <Badge tone="ok">Grátis</Badge> : null} {e.isSample ? <Badge>Teste</Badge> : null}
+                          {e.source === 'USER' ? <Badge tone="info">De pessoa</Badge> : null} {status === 'LIVE' ? <Badge tone="ok">Agora</Badge> : null} {e.isFree ? <Badge tone="ok">Grátis</Badge> : null} {e.isSample ? <Badge>Teste</Badge> : null}
+                          {e.author ? <div className="muted small">por <PersonLink id={e.author.id} username={e.author.username} /></div> : null}
                           {repeats ? <div className="muted small">Mesmo nome mais de uma vez nesta página: veja a data</div> : null}
                         </td>
                         <td>
-                          {e.venue.name}
+                          {e.venue.name === '' ? <span className="muted">Sem lugar</span> : e.venue.name}
                           {e.venue.address ? <div className="muted small">{e.venue.address}</div> : null}
                         </td>
                         <td>
@@ -278,13 +281,13 @@ export function EventsPage() {
                         <td>{EVENT_KIND_LABEL[e.kind] ?? e.kind}</td>
                         <td className="num">{e.goingCount}</td>
                         <td className="right">
-                          <button type="button" className="btn btn--small" onClick={() => setOpenId(e.id)}>
+                          <button type="button" className="btn btn--small" onClick={() => openEvent(e)}>
                             Detalhes
                           </button>{' '}
                           <button
                             type="button"
                             className="btn btn--small btn--danger-quiet"
-                            onClick={() => setAction(deleteEventAction(e.id, e.title, when))}
+                            onClick={() => setAction(e.author ? deletePostAction({ id: e.id, author: e.author }) : deleteEventAction(e.id, e.title, when))}
                           >
                             Apagar
                           </button>

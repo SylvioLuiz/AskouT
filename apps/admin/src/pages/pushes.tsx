@@ -159,7 +159,7 @@ function RecordPick({ kind, value, onChange }: { kind: 'EVENT' | 'VENUE'; value:
     const timer = window.setTimeout(() => {
       const load =
         kind === 'EVENT'
-          ? api.placeEvents({ q: term, offset: 0 }).then((page) => page.items.slice(0, 8).map((e) => ({ id: e.id, label: e.title, sub: `${e.venue.name} · ${formatDateTime(e.startsAt)}` })))
+          ? api.placeEvents({ q: term, offset: 0, source: 'PLACE' }).then((page) => page.items.slice(0, 8).map((e) => ({ id: e.id, label: e.title, sub: `${e.venue.name} · ${formatDateTime(e.startsAt)}` })))
           : api.venues({ q: term, offset: 0 }).then((page) => page.items.slice(0, 8).map((v) => ({ id: v.id, label: v.name, ...(v.address ? { sub: v.address } : {}) })));
       load.then(setHits, () => setHits([])).finally(() => setLoading(false));
     }, 250);
