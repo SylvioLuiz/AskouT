@@ -163,7 +163,7 @@ function Form({ state, onSaved }: { state: NowNudgeState; onSaved: (s: NowNudgeS
           <label className="check">
             <input type="checkbox" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} /> Mandar sozinho nos dias e horários marcados
           </label>
-          <p className="muted small">Vai para todo mundo com o app nos aparelhos escolhidos, no começo da hora marcada (horário de Brasília). Cada envio aparece também em Notificações, com o relatório de entrega.</p>
+          <p className="muted small">Sai no começo da hora marcada (horário de Brasília), nos aparelhos escolhidos. Para não virar spam, cada pessoa recebe no máximo 2 por semana, com pelo menos 44 h entre um e outro, e só se abriu o app nos últimos 30 dias, tem amigos e ainda não ligou o NOW no dia. Quem desligou o “Quem topa hoje?” em Notificações não recebe. Cada envio aparece também em Notificações, com o relatório de entrega.</p>
         </section>
         <section className="pushform__step">
           <h3>2. Mensagem</h3>
