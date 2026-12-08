@@ -793,7 +793,7 @@ export function PushDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                           </td>
                           <td>{PLATFORM[x.platform]}</td>
                           <td>
-                            <Badge tone={RESULT[x.result].tone}>{RESULT[x.result].label}</Badge>
+                            {x.openedAt && x.result === 'SENT' ? <Badge tone="info">Abriu</Badge> : <Badge tone={RESULT[x.result].tone}>{RESULT[x.result].label}</Badge>}
                           </td>
                           <td>{formatDateTime(x.at)}</td>
                           <td>{x.openedAt ? formatDateTime(x.openedAt) : <span className="muted">—</span>}</td>
