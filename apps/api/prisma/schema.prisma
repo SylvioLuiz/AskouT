@@ -613,6 +613,8 @@ model Message {
   postEventId    String?  @db.Uuid
   /// Duração da mensagem de voz em ms (kind = AUDIO); os bytes ficam em MessageAudio.
   audioMs        Int?
+  /// Onda sonora da mensagem de voz: 48 barras, um caractere cada (0 a 31 em base 32). Áudios antigos não têm.
+  audioWave      String?
   /// GIF da Giphy (mensagem de texto com `body` "GIF"): id e endereço (https, servidor da Giphy).
   gifId          String?
   gifUrl         String?

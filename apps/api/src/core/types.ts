@@ -342,6 +342,8 @@ export interface MessageRecord {
   postEventId?: string | null;
   /** Duração da mensagem de voz em ms (kind AUDIO). O áudio em si fica à parte. */
   audioMs?: number | null;
+  /** Onda sonora da mensagem de voz, compacta (ver `parseAudioWave` em audio.ts). Áudios antigos não têm. */
+  audioWave?: string | null;
   /** GIF (Giphy) anexado: mensagem kind TEXT com `body` "GIF". */
   gifId?: string | null;
   gifUrl?: string | null;

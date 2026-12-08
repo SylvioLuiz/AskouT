@@ -1477,6 +1477,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Ao aceitar, o lugar chega sugerido na conversa.": "Al aceptar, el lugar llega sugerido en la conversación.",
   "Parar de compartilhar": "Dejar de compartir",
   "Parar de compartilhar sua localização? {name} deixa de ver onde você está.": "¿Dejar de compartir tu ubicación? {name} deja de ver dónde estás.",
+  "Posição do áudio": "Posición del audio",
   "Pausar áudio": "Pausar audio",
   "Pedido aprovado.": "Solicitud aprobada.",
   "Pedido cancelado.": "Solicitud cancelada.",

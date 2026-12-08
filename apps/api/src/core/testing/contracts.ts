@@ -1121,10 +1121,11 @@ export function defineRepositoryContract(
         const c = await h.conversations.getOrCreateDirect(ana, bia, randomUUID(), at(0));
         const id = randomUUID();
         const bytes = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
-        await h.conversations.addMessage({ ...msg(c.id, ana, 'Mensagem de voz', 1), id, kind: 'AUDIO', audioMs: 3400 }, { mime: 'audio/webm', data: bytes });
+        await h.conversations.addMessage({ ...msg(c.id, ana, 'Mensagem de voz', 1), id, kind: 'AUDIO', audioMs: 3400, audioWave: '0'.repeat(24) + 'v'.repeat(24) }, { mime: 'audio/webm', data: bytes });
         const [m] = await h.conversations.listMessages(c.id, 10);
         assert.equal(m!.kind, 'AUDIO');
         assert.equal(m!.audioMs, 3400);
+        assert.equal(m!.audioWave, '0'.repeat(24) + 'v'.repeat(24));
         const audio = await h.conversations.findAudio(id);
         assert.equal(audio!.mime, 'audio/webm');
         assert.deepEqual(Array.from(audio!.data), Array.from(bytes));
@@ -1138,6 +1139,7 @@ export function defineRepositoryContract(
         const text = (await h.conversations.listMessages(c.id, 10)).at(-1)!;
         assert.equal(await h.conversations.findAudio(text.id), undefined, 'texto não tem áudio');
         assert.ok(!text.audioMs, 'texto não tem duração');
+        assert.ok(!text.audioWave, 'texto não tem onda');
       });
 
       it('foto/vídeo: bytes à parte; resposta; apagar para todos limpa texto, bytes e reações; compartilhados sem apagadas', async () => {

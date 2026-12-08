@@ -3,7 +3,7 @@ import { extractMentions } from './mentions.ts';
 import { canOpenByInvite, recordCardInvites } from './event-invites.ts';
 import { buildEventCards } from './event-card.ts';
 import type { EventCardView } from './event-card.ts';
-import { decodeAudioDataUrl, parseAudioDuration } from './audio.ts';
+import { audioWaveValues, decodeAudioDataUrl, parseAudioDuration, parseAudioWave } from './audio.ts';
 import { decodeImageDataUrl } from './image.ts';
 import { parseChatFile, parseChatMedia } from './media.ts';
 import type { ChatFile } from './media.ts';
@@ -69,7 +69,8 @@ export interface MessageView {
    * `played`: em mensagem sua, alguém da conversa já ouviu; em mensagem de outra pessoa, você já ouviu
    * (o "ouvido" do WhatsApp/Instagram).
    */
-  audio: { durationMs: number; played: boolean } | null;
+  /** `waveform`: a onda sonora (48 números de 0 a 100), quando o app que gravou mandou; áudios antigos não têm. */
+  audio: { durationMs: number; played: boolean; waveform?: number[] } | null;
   /** GIF (Giphy): mensagem de texto com `body` "GIF" e este anexo. */
   gif: CommentGif | null;
   /** Story respondido/reagido: a conversa mostra o story anexado. */
@@ -282,6 +283,8 @@ export interface SendInput {
   /** Mensagem de voz: data URL do áudio gravado e `audioMs` (duração). */
   audio?: unknown;
   audioMs?: unknown;
+  /** Onda sonora da gravação: 48 números de 0 a 100 (ver `parseAudioWave`). Opcional. */
+  audioWave?: unknown;
   /** Foto ou vídeo já lido do corpo da requisição (bytes e tipo). */
   media?: { mime: unknown; data: unknown };
   /** GIF da Giphy: `{ id, url }`, validado em `parseCommentGif`. */
@@ -391,7 +394,7 @@ function toMessageView(m: MessageRecord, actorId: string, extras: ViewExtras = {
     meetup: gone ? null : (extras.meetup ?? null),
     event: gone ? null : (extras.event ?? null),
     venue: gone ? null : (extras.venue ?? null),
-    audio: !gone && m.kind === 'AUDIO' && m.audioMs ? { durationMs: m.audioMs, played: audioPlayed(m, actorId, extras.playedBy ?? []) } : null,
+    audio: !gone && m.kind === 'AUDIO' && m.audioMs ? voiceView(m.audioMs, audioPlayed(m, actorId, extras.playedBy ?? []), m.audioWave) : null,
     gif: gone ? null : gifOf(m),
     storyId: gone ? null : (m.storyId ?? null),
     story: gone ? null : (extras.story ?? null),
@@ -421,6 +424,11 @@ function storyBody(m: MessageRecord, actorId: string, story: MessageStoryView | 
     if (m.body.startsWith(prefix)) return yours + m.body.slice(prefix.length);
   }
   return m.body;
+}
+
+function voiceView(durationMs: number, played: boolean, wave: string | null | undefined): { durationMs: number; played: boolean; waveform?: number[] } {
+  const waveform = audioWaveValues(wave);
+  return waveform ? { durationMs, played, waveform } : { durationMs, played };
 }
 
 function audioPlayed(m: MessageRecord, actorId: string, playedBy: readonly string[]): boolean {
@@ -913,6 +921,7 @@ export class ConversationService {
     let audio: { mime: string; data: Uint8Array } | undefined;
     let media: ChatMedia | undefined;
     let audioMs: number | null = null;
+    let audioWave: string | null = null;
     let gif: CommentGif | null = null;
     let file: ChatFile | undefined;
     if (hasFile) {
@@ -930,6 +939,7 @@ export class ConversationService {
     } else if (hasAudio) {
       const decoded = decodeAudioDataUrl(input.audio);
       audioMs = parseAudioDuration(input.audioMs);
+      audioWave = parseAudioWave(input.audioWave);
       audio = { mime: decoded.mime, data: new Uint8Array(decoded.bytes) };
       kind = 'AUDIO';
       body = 'Mensagem de voz';
@@ -969,7 +979,7 @@ export class ConversationService {
     if (recent >= MESSAGES_PER_MINUTE) throw rateLimited('Você está enviando mensagens rápido demais. Espere um instante.', 30);
 
     const replyToId = await this.parseReply(conversationId, input.replyToId);
-    const message: MessageRecord = { id: ids.next(), conversationId, senderId: actorId, kind, body, suggestion, response: null, respondedAt: null, meetupId: null, eventId, postEventId, audioMs, replyToId, ...(input.storyId ? { storyId: input.storyId } : {}), ...(profileUserId ? { profileUserId } : {}), ...(gif ? { gifId: gif.id, gifUrl: gif.url } : {}), createdAt: now };
+    const message: MessageRecord = { id: ids.next(), conversationId, senderId: actorId, kind, body, suggestion, response: null, respondedAt: null, meetupId: null, eventId, postEventId, audioMs, ...(audioWave ? { audioWave } : {}), replyToId, ...(input.storyId ? { storyId: input.storyId } : {}), ...(profileUserId ? { profileUserId } : {}), ...(gif ? { gifId: gif.id, gifUrl: gif.url } : {}), createdAt: now };
     await conversations.addMessage(message, audio ?? (media ? { mime: media.mime, data: media.data } : file ? { mime: file.mime, data: file.data } : undefined));
     const asRequest = delivery === 'REQUEST' && otherId !== null;
     if (asRequest && (conversation.requestToId !== otherId || conversation.requestDeclinedAt)) {

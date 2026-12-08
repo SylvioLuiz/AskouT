@@ -902,8 +902,8 @@ export function createApi(deps: ApiDeps) {
     },
     sendText: (conversationId: string, body: string, replyToId?: string) =>
       request<ChatMessage>('POST', `/conversations/${id(conversationId)}/messages`, { body: { body, ...(replyToId ? { replyToId } : {}) } }),
-    sendAudio: (conversationId: string, audio: string, audioMs: number, replyToId?: string) =>
-      request<ChatMessage>('POST', `/conversations/${id(conversationId)}/messages`, { body: { audio, audioMs, ...(replyToId ? { replyToId } : {}) } }),
+    sendAudio: (conversationId: string, audio: string, audioMs: number, replyToId?: string, audioWave?: number[]) =>
+      request<ChatMessage>('POST', `/conversations/${id(conversationId)}/messages`, { body: { audio, audioMs, ...(audioWave ? { audioWave } : {}), ...(replyToId ? { replyToId } : {}) } }),
     /** Foto ou vídeo: o arquivo vai cru no corpo (sem base64), com o tipo no Content-Type. */
     sendMedia: async (conversationId: string, file: Blob, replyToId?: string): Promise<ChatMessage> => {
       const token = deps.getToken();
