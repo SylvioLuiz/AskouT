@@ -67,6 +67,10 @@ export interface DiscoveryVenueView {
 
 export interface WishStatus {
   wanted: boolean;
+  /** "Já fui": marcado à mão ou com check-in feito no local. */
+  been: boolean;
+  /** Tem check-in no local: o "Já fui" vale sozinho e não dá para tirar. */
+  beenByCheckin: boolean;
   /** Amigos que também querem ir (só amigos: quem se segue nos dois sentidos). */
   friends: PublicProfile[];
 }
@@ -304,22 +308,50 @@ export class DiscoveryService {
     const friendIds = await this.friendIds(actorId);
     const wanting = friendIds.length === 0 ? [] : await discovery.listWishersAmong(venue.id, friendIds);
     if (added && wanting.length > 0) await this.notifyMatches(actorId, venue, wanting, now);
-    return { wanted: true, friends: await this.profiles(wanting.slice(0, FRIENDS_SHOWN)) };
+    return { wanted: true, ...(await this.beenOf(actorId, venue.id)), friends: await this.profiles(wanting.slice(0, FRIENDS_SHOWN)) };
   }
 
   async unwish(actorId: string, rawVenueId: unknown): Promise<WishStatus> {
     const venueId = parseId(rawVenueId, 'Local');
     await this.deps.discovery.removeWish(actorId, venueId);
-    return { wanted: false, friends: [] };
+    return { wanted: false, ...(await this.beenOf(actorId, venueId)), friends: [] };
   }
 
-  /** Para o botão da página do local. */
+  /** Para os botões da página do local. */
   async wishStatus(actorId: string, rawVenueId: unknown): Promise<WishStatus> {
     const venueId = parseId(rawVenueId, 'Local');
     const { discovery } = this.deps;
     const friendIds = await this.friendIds(actorId);
-    const [wanted, wanting] = await Promise.all([discovery.hasWish(actorId, venueId), friendIds.length === 0 ? [] : discovery.listWishersAmong(venueId, friendIds)]);
-    return { wanted, friends: await this.profiles(wanting.slice(0, FRIENDS_SHOWN)) };
+    const [wanted, been, wanting] = await Promise.all([
+      discovery.hasWish(actorId, venueId),
+      this.beenOf(actorId, venueId),
+      friendIds.length === 0 ? [] : discovery.listWishersAmong(venueId, friendIds),
+    ]);
+    return { wanted, ...been, friends: await this.profiles(wanting.slice(0, FRIENDS_SHOWN)) };
+  }
+
+  // ---------- "Já fui" ----------
+
+  /** Marca que a pessoa já conheceu o local. Quem foi não precisa mais dele no "Quero ir": sai da lista. */
+  async markBeen(actorId: string, rawVenueId: unknown): Promise<WishStatus> {
+    const venue = await this.listableVenue(rawVenueId);
+    const { discovery, clock } = this.deps;
+    await discovery.addBeen(actorId, venue.id, clock.now());
+    await discovery.removeWish(actorId, venue.id);
+    return this.wishStatus(actorId, venue.id);
+  }
+
+  /** Tira a marca feita à mão. Se houver check-in no local, continua valendo "Já fui". */
+  async unmarkBeen(actorId: string, rawVenueId: unknown): Promise<WishStatus> {
+    const venueId = parseId(rawVenueId, 'Local');
+    await this.deps.discovery.removeBeen(actorId, venueId);
+    return this.wishStatus(actorId, venueId);
+  }
+
+  private async beenOf(actorId: string, venueId: string): Promise<{ been: boolean; beenByCheckin: boolean }> {
+    const [marked, lastCheckin] = await Promise.all([this.deps.discovery.hasBeen(actorId, venueId), this.deps.places.lastVenueCheckin(venueId, actorId)]);
+    const beenByCheckin = lastCheckin !== undefined;
+    return { been: marked || beenByCheckin, beenByCheckin };
   }
 
   /** A lista da pessoa, mais recentes primeiro, com os amigos que também querem cada lugar. */

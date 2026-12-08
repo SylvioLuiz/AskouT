@@ -1784,6 +1784,11 @@ export interface DiscoveryRepository {
   listWishersAmong(venueId: string, userIds: readonly string[]): Promise<string[]>;
   /** Marca que o par (em qualquer ordem) já foi avisado do match neste local. false se já tinha sido. */
   claimWishMatch(venueId: string, a: string, b: string, at: Date): Promise<boolean>;
+  /** Marca "Já fui" no local. false se já estava marcado ou o local não existe. */
+  addBeen(userId: string, venueId: string, at: Date): Promise<boolean>;
+  /** Tira a marca "Já fui". false se não estava. */
+  removeBeen(userId: string, venueId: string): Promise<boolean>;
+  hasBeen(userId: string, venueId: string): Promise<boolean>;
   /** Grava a dica e a foto (quando houver). */
   createTip(tip: VenueTipRecord, photo: { mime: string; data: Uint8Array } | null): Promise<void>;
   /** Dicas do local, mais nova primeiro. */

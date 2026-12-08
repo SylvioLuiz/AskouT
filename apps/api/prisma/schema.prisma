@@ -283,6 +283,7 @@ model User {
   venueRatings      VenueRating[]
   venueCheckins     VenueCheckin[]
   venueWishes       VenueWish[]
+  venueBeen         VenueBeen[]
   venueWishMatchesA VenueWishMatch[] @relation("WishMatchA")
   venueWishMatchesB VenueWishMatch[] @relation("WishMatchB")
   venueTips         VenueTip[]
@@ -1090,6 +1091,7 @@ model Venue {
   checkinCode VenueCheckinCode?
   checkins  VenueCheckin[]
   wishes    VenueWish[]
+  been      VenueBeen[]
   wishMatches VenueWishMatch[]
   tips      VenueTip[]
   menu      VenueMenu?
@@ -1646,6 +1648,20 @@ model VenueCheckin {
 
 /// "Quero ir": local que a pessoa salvou para ir um dia. Dois amigos com o mesmo local recebem um aviso (match).
 model VenueWish {
+  userId    String   @db.Uuid
+  venueId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@id([userId, venueId])
+  @@index([venueId])
+  @@index([userId, createdAt])
+}
+
+/// "Já fui": a pessoa marcou que já conheceu o local (sem precisar do QR de check-in). Marcar tira o local do "Quero ir".
+model VenueBeen {
   userId    String   @db.Uuid
   venueId   String   @db.Uuid
   createdAt DateTime @default(now())

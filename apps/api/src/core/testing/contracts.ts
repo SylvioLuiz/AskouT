@@ -1900,6 +1900,20 @@ export function defineRepositoryContract(
         assert.equal(await h.discovery.hasWish(ana, v.id), false);
       });
 
+      it('"Já fui": marcar, conferir e tirar', async () => {
+        const ana = await newUser('ana');
+        const v: VenueRecord = { id: randomUUID(), name: 'Bar', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        await h.places.createVenue(v);
+        assert.equal(await h.discovery.hasBeen(ana, v.id), false);
+        assert.equal(await h.discovery.addBeen(ana, v.id, at(1)), true);
+        assert.equal(await h.discovery.addBeen(ana, v.id, at(2)), false, 'já estava');
+        assert.equal(await h.discovery.addBeen(ana, randomUUID(), at(2)), false, 'local que não existe');
+        assert.equal(await h.discovery.hasBeen(ana, v.id), true);
+        assert.equal(await h.discovery.removeBeen(ana, v.id), true);
+        assert.equal(await h.discovery.removeBeen(ana, v.id), false);
+        assert.equal(await h.discovery.hasBeen(ana, v.id), false);
+      });
+
       it('dicas dos locais: com e sem foto, mais nova primeiro, contagem por pessoa e apagar', async () => {
         const ana = await newUser('ana');
         const v: VenueRecord = { id: randomUUID(), name: 'Bar', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };

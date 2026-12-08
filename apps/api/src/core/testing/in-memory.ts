@@ -4910,6 +4910,7 @@ export class InMemoryLoginEventRepository implements LoginEventRepository {
 export class InMemoryDiscoveryRepository implements DiscoveryRepository {
   readonly wishes = new Map<string, VenueWishRecord>();
   readonly matches = new Set<string>();
+  readonly been = new Map<string, Date>();
   readonly tips = new Map<string, VenueTipRecord>();
   readonly tipPhotos = new Map<string, { mime: string; data: Uint8Array }>();
   private readonly places: InMemoryPlaceRepository;
@@ -4927,6 +4928,21 @@ export class InMemoryDiscoveryRepository implements DiscoveryRepository {
 
   async removeWish(userId: string, venueId: string) {
     return this.wishes.delete(`${userId}|${venueId}`);
+  }
+
+  async addBeen(userId: string, venueId: string, at: Date) {
+    const key = `${userId}|${venueId}`;
+    if (this.been.has(key) || !this.places.venues.has(venueId)) return false;
+    this.been.set(key, at);
+    return true;
+  }
+
+  async removeBeen(userId: string, venueId: string) {
+    return this.been.delete(`${userId}|${venueId}`);
+  }
+
+  async hasBeen(userId: string, venueId: string) {
+    return this.been.has(`${userId}|${venueId}`);
   }
 
   async hasWish(userId: string, venueId: string) {

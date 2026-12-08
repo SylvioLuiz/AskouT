@@ -873,6 +873,8 @@ export function createApi(deps: ApiDeps) {
     wishStatus: (venueId: string) => request<WishStatus>('GET', `/venues/${id(venueId)}/wish`),
     wishVenue: (venueId: string) => request<WishStatus>('PUT', `/venues/${id(venueId)}/wish`),
     unwishVenue: (venueId: string) => request<WishStatus>('DELETE', `/venues/${id(venueId)}/wish`),
+    markBeenVenue: (venueId: string) => request<WishStatus>('PUT', `/venues/${id(venueId)}/been`),
+    unmarkBeenVenue: (venueId: string) => request<WishStatus>('DELETE', `/venues/${id(venueId)}/been`),
     venueTips: (venueId: string) => request<{ items: VenueTip[]; textMax: number; photoMaxBytes: number }>('GET', `/venues/${id(venueId)}/tips`),
     /** `photo`: data URL (JPEG/PNG/WebP até 300 KB). */
     createVenueTip: (venueId: string, text: string, photo?: string) => request<VenueTip>('POST', `/venues/${id(venueId)}/tips`, { body: { text, ...(photo ? { photo } : {}) } }),

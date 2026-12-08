@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
+import { CheckIcon } from '../components/icons.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -39,7 +40,7 @@ import {
   slotLabel,
   structureLabel,
 } from '../lib/discovery.ts';
-import type { DiscoverAnswer, DiscoverResult, DiscoverSuggestion, DiscoverWhen, DiscoveryVenue, RoulettePick, VenueDetails, VenueMenu, VenueTip, WhoWasThere } from '../lib/discovery.ts';
+import type { DiscoverAnswer, DiscoverResult, DiscoverSuggestion, DiscoverWhen, DiscoveryVenue, RoulettePick, VenueDetails, VenueMenu, VenueTip, WhoWasThere, WishStatus } from '../lib/discovery.ts';
 import type { PublicProfile } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
@@ -351,29 +352,44 @@ export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
   );
 }
 
-// ---------- Quero ir ----------
+// ---------- Quero ir e Já fui ----------
 
+/** "Quero ir" e "Já fui" da página do local. Marcar "Já fui" tira o local do "Quero ir"; quem já foi pode querer voltar. */
 export function WishButton({ venueId }: { venueId: string }) {
   const status = useAsync(() => api.wishStatus(venueId), [venueId]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'wish' | 'been' | undefined>();
   const [error, setError] = useState<string | undefined>();
   const wanted = status.data?.wanted ?? false;
-  async function flip() {
-    setBusy(true);
+  const been = status.data?.been ?? false;
+  const byCheckin = status.data?.beenByCheckin ?? false;
+  async function run(which: 'wish' | 'been', call: () => Promise<WishStatus>) {
+    setBusy(which);
     setError(undefined);
     try {
-      status.setData(wanted ? await api.unwishVenue(venueId) : await api.wishVenue(venueId));
+      status.setData(await call());
     } catch (failure) {
       setError(toApiError(failure).message);
     } finally {
-      setBusy(false);
+      setBusy(undefined);
     }
   }
+  const flipWish = () => run('wish', () => (wanted ? api.unwishVenue(venueId) : api.wishVenue(venueId)));
+  const flipBeen = () => run('been', () => (been ? api.unmarkBeenVenue(venueId) : api.markBeenVenue(venueId)));
   const friends = status.data?.friends ?? [];
   return (
     <>
-      <Button variant={wanted ? 'secondary' : 'quiet'} loading={busy} aria-pressed={wanted} onClick={flip}>
-        {wanted ? t('Na sua lista') : t('Quero ir')}
+      <Button variant={wanted ? 'secondary' : 'quiet'} loading={busy === 'wish'} disabled={busy === 'been'} aria-pressed={wanted} onClick={flipWish}>
+        {wanted ? t('Na sua lista') : been ? t('Quero voltar') : t('Quero ir')}
+      </Button>
+      <Button
+        variant={been ? 'secondary' : 'quiet'}
+        loading={busy === 'been'}
+        disabled={busy === 'wish' || byCheckin}
+        aria-pressed={been}
+        title={byCheckin ? t('Você fez check-in aqui') : undefined}
+        onClick={flipBeen}
+      >
+        {been ? (<><CheckIcon /> {t('Já fui')}</>) : t('Já fui')}
       </Button>
       {friends.length > 0 ? (
         <p className="muted vwish__friends">

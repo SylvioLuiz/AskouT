@@ -15,6 +15,10 @@ export interface DiscoveryVenue {
 
 export interface WishStatus {
   wanted: boolean;
+  /** "Já fui": marcado à mão ou com check-in no local. */
+  been: boolean;
+  /** Tem check-in no local: o "Já fui" não dá para tirar. */
+  beenByCheckin: boolean;
   friends: PublicProfile[];
 }
 

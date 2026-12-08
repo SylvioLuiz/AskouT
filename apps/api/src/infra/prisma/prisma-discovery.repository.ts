@@ -38,6 +38,28 @@ export class PrismaDiscoveryRepository implements DiscoveryRepository {
     return (await this.prisma.venueWish.deleteMany({ where: { userId, venueId } })).count > 0;
   }
 
+  async addBeen(userId: string, venueId: string, at: Date): Promise<boolean> {
+    if (!isUuid(userId) || !isUuid(venueId)) return false;
+    try {
+      await this.prisma.venueBeen.create({ data: { userId, venueId, createdAt: at } });
+      return true;
+    } catch (failure) {
+      // Já estava (P2002) ou o local/pessoa não existe (P2003).
+      if (isKnownError(failure, 'P2002') || isKnownError(failure, 'P2003')) return false;
+      throw failure;
+    }
+  }
+
+  async removeBeen(userId: string, venueId: string): Promise<boolean> {
+    if (!isUuid(userId) || !isUuid(venueId)) return false;
+    return (await this.prisma.venueBeen.deleteMany({ where: { userId, venueId } })).count > 0;
+  }
+
+  async hasBeen(userId: string, venueId: string): Promise<boolean> {
+    if (!isUuid(userId) || !isUuid(venueId)) return false;
+    return (await this.prisma.venueBeen.count({ where: { userId, venueId } })) > 0;
+  }
+
   async hasWish(userId: string, venueId: string): Promise<boolean> {
     if (!isUuid(userId) || !isUuid(venueId)) return false;
     return (await this.prisma.venueWish.count({ where: { userId, venueId } })) > 0;

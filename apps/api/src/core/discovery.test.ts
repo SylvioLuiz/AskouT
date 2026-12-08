@@ -74,6 +74,34 @@ test('"Quero ir": entra na lista, avisa os dois amigos uma vez só e mostra quem
   await rejectsWith(w.core.discovery.wish(ana, 'nao-existe'), 'NOT_FOUND');
 });
 
+test('"Já fui": marcar tira do "Quero ir", tirar volta ao normal e check-in vale como "Já fui"', async () => {
+  const { w, ana } = await setup();
+  await w.core.discovery.wish(ana, 'bar');
+  const marked = await w.core.discovery.markBeen(ana, 'bar');
+  assert.equal(marked.been, true);
+  assert.equal(marked.beenByCheckin, false);
+  assert.equal(marked.wanted, false, 'quem já foi sai do Quero ir');
+  assert.deepEqual((await w.core.discovery.wishes(ana)).items, []);
+
+  // Dá para querer voltar sem perder o "Já fui".
+  const again = await w.core.discovery.wish(ana, 'bar');
+  assert.equal(again.wanted, true);
+  assert.equal(again.been, true);
+
+  const unmarked = await w.core.discovery.unmarkBeen(ana, 'bar');
+  assert.equal(unmarked.been, false);
+  assert.equal(unmarked.wanted, true);
+
+  await w.places.addVenueCheckin({ id: 'ck', venueId: 'cafe', userId: ana, createdAt: w.clock.now() });
+  const byCheckin = await w.core.discovery.wishStatus(ana, 'cafe');
+  assert.equal(byCheckin.been, true);
+  assert.equal(byCheckin.beenByCheckin, true);
+  assert.equal((await w.core.discovery.unmarkBeen(ana, 'cafe')).been, true, 'check-in continua valendo');
+
+  await rejectsWith(w.core.discovery.markBeen(ana, 'exemplo'), 'NOT_FOUND');
+  await rejectsWith(w.core.discovery.markBeen(ana, 'nao-existe'), 'NOT_FOUND');
+});
+
 test('"Quero ir": quem bloqueou some da lista de amigos e não recebe aviso', async () => {
   const { w, ana, bia } = await setup();
   await w.core.discovery.wish(ana, 'cafe');

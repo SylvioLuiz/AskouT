@@ -37,6 +37,17 @@ export class DiscoveryController {
     return this.core.discovery.unwish(actor.userId, id);
   }
 
+  /** "Já fui": marca que conheceu o local (e tira do "Quero ir"). */
+  @Put('venues/:id/been')
+  markBeen(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.discovery.markBeen(actor.userId, id);
+  }
+
+  @Delete('venues/:id/been')
+  unmarkBeen(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.discovery.unmarkBeen(actor.userId, id);
+  }
+
   @Get('venues/:id/tips')
   tips(@CurrentActor() actor: Actor, @Param('id') id: string) {
     return this.core.discovery.tips(actor, id);
