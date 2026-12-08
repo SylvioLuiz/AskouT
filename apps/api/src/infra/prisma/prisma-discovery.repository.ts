@@ -206,4 +206,25 @@ export class PrismaDiscoveryRepository implements DiscoveryRepository {
     const row = await this.prisma.venueMenuFile.findUnique({ where: { id: fileId }, select: { venueId: true, mime: true, data: true } });
     return row ? { venueId: row.venueId, mime: row.mime, data: new Uint8Array(row.data) } : undefined;
   }
+
+  async recordVenueVisit(visit: { venueId: string; userId: string; day: string; at: Date; closed: boolean }): Promise<boolean> {
+    if (!isUuid(visit.venueId) || !isUuid(visit.userId)) return false;
+    try {
+      await this.prisma.venueVisit.create({ data: { venueId: visit.venueId, userId: visit.userId, day: visit.day, at: visit.at, closed: visit.closed } });
+      return true;
+    } catch (failure) {
+      if (isKnownError(failure, 'P2002') || isKnownError(failure, 'P2003')) return false;
+      throw failure;
+    }
+  }
+
+  async listVenueVisitsSince(venueId: string, since: Date, limit: number): Promise<{ userId: string; at: Date; closed: boolean }[]> {
+    if (!isUuid(venueId) || limit <= 0) return [];
+    return this.prisma.venueVisit.findMany({ where: { venueId, at: { gte: since } }, orderBy: [{ at: 'desc' }, { userId: 'asc' }], take: limit, select: { userId: true, at: true, closed: true } });
+  }
+
+  async countVenueWishers(venueId: string): Promise<number> {
+    if (!isUuid(venueId)) return 0;
+    return this.prisma.venueWish.count({ where: { venueId } });
+  }
 }

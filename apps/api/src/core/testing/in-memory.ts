@@ -5055,4 +5055,25 @@ export class InMemoryDiscoveryRepository implements DiscoveryRepository {
     const file = this.menuFiles.get(fileId);
     return file ? { venueId: file.venueId, mime: file.mime, data: new Uint8Array(file.data) } : undefined;
   }
+
+  readonly visits = new Map<string, { venueId: string; userId: string; day: string; at: Date; closed: boolean }>();
+
+  async recordVenueVisit(visit: { venueId: string; userId: string; day: string; at: Date; closed: boolean }) {
+    const key = `${visit.venueId}|${visit.userId}|${visit.day}`;
+    if (this.visits.has(key) || !this.places.venues.has(visit.venueId)) return false;
+    this.visits.set(key, { ...visit, at: new Date(visit.at) });
+    return true;
+  }
+
+  async listVenueVisitsSince(venueId: string, since: Date, limit: number) {
+    return [...this.visits.values()]
+      .filter((v) => v.venueId === venueId && v.at >= since)
+      .sort((a, b) => b.at.getTime() - a.at.getTime())
+      .slice(0, Math.max(0, limit))
+      .map((v) => ({ userId: v.userId, at: new Date(v.at), closed: v.closed }));
+  }
+
+  async countVenueWishers(venueId: string) {
+    return [...this.wishes.values()].filter((w) => w.venueId === venueId).length;
+  }
 }

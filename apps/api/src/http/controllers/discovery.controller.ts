@@ -140,4 +140,40 @@ export class DiscoveryController {
     const file = await this.core.venueMenus.file(id);
     return new StreamableFile(file.data, { type: file.mime });
   }
+
+  /** "Quem estava lá" num evento que já acabou (lista só para quem esteve e ligou a opção). */
+  @Get('events/:id/who-was-there')
+  whoWasThere(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.whoWasThere.list(actor.userId, id);
+  }
+
+  /** Opção "Aparecer para quem estava no mesmo rolê". */
+  @Get('me/who-was-there')
+  whoWasThereStatus(@CurrentActor() actor: Actor) {
+    return this.core.whoWasThere.status(actor.userId);
+  }
+
+  @Put('me/who-was-there')
+  setWhoWasThere(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.core.whoWasThere.setVisible(actor.userId, asBody(body)['visible']);
+  }
+
+  /** "Vocês já estiveram em N rolês juntos" no perfil (0 quando um dos dois não ligou a opção). */
+  @Get('profiles/:id/together')
+  together(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.whoWasThere.together(actor.userId, id);
+  }
+
+  /** O app avisa que a página do local foi aberta (conta para os números do dono). */
+  @Post('venues/:id/visit')
+  @HttpCode(200)
+  recordVisit(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.venueInsights.recordVisit(actor.userId, id);
+  }
+
+  /** Números do local para quem administra: `?days=7|30|90`. */
+  @Get('venues/:id/insights')
+  insights(@CurrentActor() actor: Actor, @Param('id') id: string, @Query('days') days: string | undefined) {
+    return this.core.venueInsights.insights(actor.userId, id, days);
+  }
 }

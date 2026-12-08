@@ -1807,6 +1807,12 @@ export interface DiscoveryRepository {
   deleteMenuFile(venueId: string, fileId: string, at: Date): Promise<boolean>;
   /** Bytes de um arquivo do cardápio. */
   findMenuFile(fileId: string): Promise<{ venueId: string; mime: string; data: Uint8Array } | undefined>;
+  /** Marca que a pessoa abriu a página do local nesse dia (uma vez por dia; false se já tinha). */
+  recordVenueVisit(visit: { venueId: string; userId: string; day: string; at: Date; closed: boolean }): Promise<boolean>;
+  /** Visitas à página do local desde `since`, da mais nova à mais antiga. */
+  listVenueVisitsSince(venueId: string, since: Date, limit: number): Promise<{ userId: string; at: Date; closed: boolean }[]>;
+  /** Quantas pessoas têm o local na lista "Quero ir". */
+  countVenueWishers(venueId: string): Promise<number>;
 }
 
 export interface CoreDeps {

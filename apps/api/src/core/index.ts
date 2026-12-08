@@ -41,6 +41,7 @@ import { OfferService } from './offer-service.ts';
 import { DiscoveryService } from './discovery-service.ts';
 import { WhoWasThereService } from './who-was-there-service.ts';
 import { VenueMenuService } from './venue-menu-service.ts';
+import { VenueInsightsService } from './venue-insights-service.ts';
 import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
 import { AppReleaseService, loadAppVersion } from './app-version.ts';
@@ -114,6 +115,7 @@ export function createCore(input: CoreInput) {
     /** "Quem estava lá": quem esteve no mesmo evento, só com quem deixou ligado. */
     whoWasThere: new WhoWasThereService(deps),
     venueMenus: new VenueMenuService(deps),
+    venueInsights: new VenueInsightsService(deps),
     auth,
     referrals,
     badges,

@@ -286,6 +286,7 @@ model User {
   venueWishMatchesA VenueWishMatch[] @relation("WishMatchA")
   venueWishMatchesB VenueWishMatch[] @relation("WishMatchB")
   venueTips         VenueTip[]
+  venueVisits       VenueVisit[]
   reviewedClaims    VenueClaim[]  @relation("ClaimReviewer")
   guestListEntries GuestListEntry[]
 }
@@ -1092,6 +1093,7 @@ model Venue {
   wishMatches VenueWishMatch[]
   tips      VenueTip[]
   menu      VenueMenu?
+  visits    VenueVisit[]
   posts  Post[]
   comments PostComment[]
   /// Quem pode publicar no feed da página do rolê.
@@ -2695,4 +2697,22 @@ model VenueMenuFile {
   menu VenueMenu @relation(fields: [venueId], references: [venueId], onDelete: Cascade)
 
   @@index([venueId, position])
+}
+
+/// Quem abriu a página do local em cada dia (uma linha por pessoa e dia), marcando se estava fechado pelo horário.
+/// Só para os números do dono, que veem contas e nunca a lista. Linhas com mais de 180 dias podem ser apagadas.
+model VenueVisit {
+  venueId String   @db.Uuid
+  userId  String   @db.Uuid
+  /// Dia em São Paulo (AAAA-MM-DD).
+  day     String
+  at      DateTime
+  closed  Boolean
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([venueId, userId, day])
+  @@index([venueId, at])
+  @@index([userId])
 }

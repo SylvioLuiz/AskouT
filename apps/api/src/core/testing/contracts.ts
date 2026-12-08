@@ -1965,6 +1965,23 @@ export function defineRepositoryContract(
         assert.equal((await h.discovery.getMenu(v.id))?.files.length, 1);
       });
 
+      it('visitas à página do local: uma por pessoa e dia, mais nova primeiro, e quantos querem ir', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const v: VenueRecord = { id: randomUUID(), name: 'Visitado', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        await h.places.createVenue(v);
+        const t = new Date('2026-10-10T20:00:00Z');
+        assert.equal(await h.discovery.recordVenueVisit({ venueId: v.id, userId: ana, day: '2026-10-10', at: t, closed: true }), true);
+        assert.equal(await h.discovery.recordVenueVisit({ venueId: v.id, userId: ana, day: '2026-10-10', at: new Date(t.getTime() + 1000), closed: false }), false);
+        assert.equal(await h.discovery.recordVenueVisit({ venueId: v.id, userId: bia, day: '2026-10-11', at: new Date(t.getTime() + 86_400_000), closed: false }), true);
+        const list = await h.discovery.listVenueVisitsSince(v.id, t, 10);
+        assert.deepEqual(list.map((x) => [x.userId, x.closed]), [[bia, false], [ana, true]]);
+        assert.equal((await h.discovery.listVenueVisitsSince(v.id, new Date(t.getTime() + 1), 10)).length, 1);
+        assert.equal(await h.discovery.countVenueWishers(v.id), 0);
+        await h.discovery.addWish(ana, v.id, t);
+        assert.equal(await h.discovery.countVenueWishers(v.id), 1);
+      });
+
       it('ficha do local (acessibilidade, público, lotação) grava e volta igual', async () => {
         const details = { accessibility: ['WHEELCHAIR_ENTRANCE' as const], accessibilityNotes: 'Rampa na lateral', minAge: 18, ageRanges: ['25-34' as const], audience: ['LGBT_FRIENDLY' as const], capacity: 120, structure: ['OUTDOOR_AREA' as const], structureNotes: null };
         const v: VenueRecord = { id: randomUUID(), name: 'Com ficha', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, details };

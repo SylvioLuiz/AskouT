@@ -76,3 +76,17 @@ CREATE TABLE "VenueMenuFile" (
 );
 CREATE INDEX "VenueMenuFile_venueId_position_idx" ON "VenueMenuFile"("venueId", "position");
 ALTER TABLE "VenueMenuFile" ADD CONSTRAINT "VenueMenuFile_venueId_fkey" FOREIGN KEY ("venueId") REFERENCES "VenueMenu"("venueId") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Números do dono: quem abriu a página do local por dia e se estava fechado.
+CREATE TABLE "VenueVisit" (
+    "venueId" UUID NOT NULL,
+    "userId" UUID NOT NULL,
+    "day" TEXT NOT NULL,
+    "at" TIMESTAMP(3) NOT NULL,
+    "closed" BOOLEAN NOT NULL,
+    CONSTRAINT "VenueVisit_pkey" PRIMARY KEY ("venueId", "userId", "day")
+);
+CREATE INDEX "VenueVisit_venueId_at_idx" ON "VenueVisit"("venueId", "at");
+CREATE INDEX "VenueVisit_userId_idx" ON "VenueVisit"("userId");
+ALTER TABLE "VenueVisit" ADD CONSTRAINT "VenueVisit_venueId_fkey" FOREIGN KEY ("venueId") REFERENCES "Venue"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "VenueVisit" ADD CONSTRAINT "VenueVisit_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE CASCADE ON UPDATE CASCADE;
