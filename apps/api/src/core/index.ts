@@ -39,6 +39,7 @@ import { InterestService } from './interest-service.ts';
 import { MatchService } from './match-service.ts';
 import { OfferService } from './offer-service.ts';
 import { DiscoveryService } from './discovery-service.ts';
+import { WhoWasThereService } from './who-was-there-service.ts';
 import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
 import { AppReleaseService, loadAppVersion } from './app-version.ts';
@@ -109,6 +110,8 @@ export function createCore(input: CoreInput) {
     offers: new OfferService(deps),
     /** Dias sem evento: "Quero ir", dicas dos locais, "Aberto agora", roleta, "Descobrir" e Top 10 por nicho. */
     discovery: new DiscoveryService(deps),
+    /** "Quem estava lá": quem esteve no mesmo evento, só com quem deixou ligado. */
+    whoWasThere: new WhoWasThereService(deps),
     auth,
     referrals,
     badges,

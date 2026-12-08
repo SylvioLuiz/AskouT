@@ -268,6 +268,7 @@ export const NOTIFICATION_TYPE_LABEL: Record<string, string> = {
   VENUE_CALENDAR: 'Agenda do local',
   VENUE_EVENT: 'Evento de local seguido',
   WISH_MATCH: 'Amigo também quer ir',
+  WHO_WAS_THERE: 'Quem estava no rolê',
   FEED_PENDING: 'Feed: aguardando aprovação',
   FEED_APPROVED: 'Feed: aprovado',
   FEED_REJECTED: 'Feed: recusado',
