@@ -210,7 +210,7 @@ export class AdminController {
   @Post('pushes')
   schedulePush(@CurrentActor() actor: Actor, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.adminPushes.schedule(actor, { title: b.title, body: b.body, url: b.url, audience: b.audience, userIds: b.userIds, areas: b.areas, platforms: b.platforms, sendAt: b.sendAt });
+    return this.core.adminPushes.schedule(actor, { title: b.title, body: b.body, url: b.url, audience: b.audience, userIds: b.userIds, areas: b.areas, platforms: b.platforms, inactive: b.inactive, sendAt: b.sendAt });
   }
 
   /** Municípios e estados pelo nome (`?q=`), para a notificação por localização. */
@@ -224,7 +224,7 @@ export class AdminController {
   @HttpCode(200)
   previewPush(@CurrentActor() actor: Actor, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.adminPushes.preview(actor, { audience: b.audience, userIds: b.userIds, areas: b.areas, platforms: b.platforms });
+    return this.core.adminPushes.preview(actor, { audience: b.audience, userIds: b.userIds, areas: b.areas, platforms: b.platforms, inactive: b.inactive });
   }
 
   /** Detalhe com a entrega: quem recebeu e em qual aparelho. */

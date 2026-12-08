@@ -3,7 +3,7 @@ import { api, ApiError } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { formatDateTime } from '../labels.ts';
 import { PersonLink } from '../record.tsx';
-import type { AdminPushItem, GeocodeHit, PushArea, PushAudience, PushPlatform, PushPreview, UserRow } from '../types.ts';
+import type { AdminPushDetail, AdminPushItem, GeocodeHit, PushArea, PushAudience, PushInactive, PushPlatform, PushPreview, UserRow } from '../types.ts';
 import { Badge, Loadable, Modal, PageHead, RecordCount } from '../ui.tsx';
 
 const TITLE_MAX = 80;
@@ -18,6 +18,61 @@ const PLATFORM: Record<PushPlatform, string> = { IOS: 'iPhone', ANDROID: 'Androi
 const RESULT = { SENT: { label: 'Entregue ao aparelho', tone: 'ok' }, GONE: { label: 'App desinstalado / token vencido', tone: 'warn' }, FAILED: { label: 'Falhou', tone: 'bad' } } as const;
 
 type Person = { id: string; username: string; displayName: string };
+
+const pct = (rate: number | null) => (rate === null ? '—' : `${Math.round(rate * 100)}%`);
+const daysAgo = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000));
+
+/** "Quem sumiu (7 a 60 dias)" para a lista e o resumo. */
+function inactiveLabel(i: { minDays: number; maxDays: number | null }): string {
+  return i.maxDays === null ? `Quem sumiu há ${i.minDays}+ dias` : `Quem sumiu há ${i.minDays} a ${i.maxDays} dias`;
+}
+
+const MIN_DAYS = [3, 7, 14, 30, 60] as const;
+const MAX_DAYS = [null, 30, 60, 90, 180, 365] as const;
+const CONTROL = [0, 10, 20] as const;
+
+/** Escolher quem sumiu: há quantos dias sem abrir o app e quanto fica de fora para comparar. */
+function InactivePicker({ value, onChange }: { value: PushInactive; onChange: (next: PushInactive) => void }) {
+  const maxOptions = MAX_DAYS.filter((m) => m === null || m > value.minDays);
+  return (
+    <div className="pushpick">
+      <label className="pushform__label" htmlFor="push-inactive-min">Sem abrir o app há pelo menos</label>
+      <select
+        id="push-inactive-min"
+        className="pushform__input"
+        value={value.minDays}
+        onChange={(e) => {
+          const minDays = Number(e.target.value);
+          onChange({ ...value, minDays, maxDays: value.maxDays !== null && value.maxDays <= minDays ? null : value.maxDays });
+        }}
+      >
+        {MIN_DAYS.map((d) => (
+          <option key={d} value={d}>
+            {d} dias
+          </option>
+        ))}
+      </select>
+      <label className="pushform__label" htmlFor="push-inactive-max">E no máximo</label>
+      <select id="push-inactive-max" className="pushform__input" value={value.maxDays ?? ''} onChange={(e) => onChange({ ...value, maxDays: e.target.value === '' ? null : Number(e.target.value) })}>
+        {maxOptions.map((d) => (
+          <option key={d ?? 'none'} value={d ?? ''}>
+            {d === null ? 'Sem limite' : `${d} dias`}
+          </option>
+        ))}
+      </select>
+      <span className="pushform__label">Deixar de fora para comparar</span>
+      <Choice
+        label="Deixar de fora para comparar"
+        value={String(value.controlPct)}
+        onChange={(v) => onChange({ ...value, controlPct: Number(v) })}
+        options={CONTROL.map((c) => ({ value: String(c), label: c === 0 ? 'Ninguém' : `${c}%` }))}
+      />
+      <p className="muted small">
+        Conta a última vez que a pessoa abriu o app, fez login ou viu algum conteúdo (sem nada disso, o dia do cadastro). Contas suspensas ficam de fora. A parte deixada de fora é sorteada e não recebe nada: depois do envio, comparamos quem voltou entre quem recebeu e quem não recebeu, e a diferença é o efeito da notificação.
+      </p>
+    </div>
+  );
+}
 
 /** Escolher pessoas: busca na lista de pessoas e junta em chips (uma ou várias). */
 function PeoplePicker({ value, onChange }: { value: Person[]; onChange: (next: Person[]) => void }) {
@@ -337,7 +392,13 @@ function PushReview({ preview, audience, when, busy, error, onBack, onConfirm }:
           </div>
         ) : null}
       </div>
-      {preview.truncated ? <p className="notice notice--warn">Área muito grande: lemos as primeiras 50 mil regiões salvas, então pode ter mais gente do que o número acima.</p> : null}
+      {audience === 'INACTIVE' && preview.control ? (
+        <p className="notice">
+          Dessas pessoas, cerca de {plural(preview.control, 'fica', 'ficam')} de fora e não {preview.control === 1 ? 'recebe' : 'recebem'}: são sorteadas ao confirmar e servem para comparar quem volta sem a notificação.
+        </p>
+      ) : null}
+      {preview.truncated && audience === 'INACTIVE' ? <p className="notice notice--warn">Muita gente: pegamos as 20 mil pessoas que sumiram há menos tempo.</p> : null}
+      {preview.truncated && audience !== 'INACTIVE' ? <p className="notice notice--warn">Área muito grande: lemos as primeiras 50 mil regiões salvas, então pode ter mais gente do que o número acima.</p> : null}
       {nobody ? <p className="notice notice--bad">Ninguém nesse público tem o app nos aparelhos escolhidos. Ajuste para quem vai ou os aparelhos.</p> : null}
       {preview.items.length > 0 ? (
         <div className="pushreview__list">
@@ -346,6 +407,7 @@ function PushReview({ preview, audience, when, busy, error, onBack, onConfirm }:
               <tr>
                 <th>Pessoa</th>
                 {audience === 'AREA' ? <th>Região</th> : null}
+                {audience === 'INACTIVE' ? <th>Sumiu há</th> : null}
                 <th>Aparelhos</th>
               </tr>
             </thead>
@@ -356,6 +418,7 @@ function PushReview({ preview, audience, when, busy, error, onBack, onConfirm }:
                     <PersonLink id={p.id} username={p.username} /> <span className="muted small">{p.displayName}</span>
                   </td>
                   {audience === 'AREA' ? <td>{p.place ?? <span className="muted">—</span>}</td> : null}
+                  {audience === 'INACTIVE' ? <td>{p.lastActiveAt ? `${daysAgo(p.lastActiveAt)} dias` : <span className="muted">—</span>}</td> : null}
                   <td>{p.platforms.length > 0 ? p.platforms.map((x) => PLATFORM[x]).join(' e ') : <span className="muted">sem o app</span>}</td>
                 </tr>
               ))}
@@ -365,6 +428,7 @@ function PushReview({ preview, audience, when, busy, error, onBack, onConfirm }:
       ) : null}
       {preview.items.length < preview.people ? <p className="muted small">Mostrando {plural(preview.items.length, 'pessoa', 'pessoas')} de {preview.people.toLocaleString('pt-BR')}, primeiro quem tem o app.</p> : null}
       {audience === 'AREA' && when === 'later' ? <p className="muted small">A lista fica guardada agora: quem salvar a região na área depois de agendar não entra.</p> : null}
+      {audience === 'INACTIVE' && when === 'later' ? <p className="muted small">A lista fica guardada agora: quem voltar ao app antes do envio ainda recebe, e quem sumir depois de agendar não entra.</p> : null}
       {error ? <p className="notice notice--bad">{error}</p> : null}
       <div className="pushreview__actions">
         <button type="button" className="btn" onClick={onBack} disabled={busy}>
@@ -387,6 +451,7 @@ function NewPush({ onDone }: { onDone: () => void }) {
   const [audience, setAudience] = useState<PushAudience>('USERS');
   const [people, setPeople] = useState<Person[]>([]);
   const [areas, setAreas] = useState<PushArea[]>([]);
+  const [inactive, setInactive] = useState<PushInactive>({ minDays: 7, maxDays: 60, controlPct: 10 });
   const [review, setReview] = useState<PushPreview | undefined>();
   const [platforms, setPlatforms] = useState<PushPlatform[]>(['IOS', 'ANDROID']);
   const [when, setWhen] = useState<'now' | 'later'>('now');
@@ -415,6 +480,7 @@ function NewPush({ onDone }: { onDone: () => void }) {
     userIds: audience === 'USERS' ? people.map((p) => p.id) : [],
     areas: audience === 'AREA' ? areas.map((a) => (a.kind === 'RADIUS' ? a : { kind: a.kind, code: a.code, label: a.label })) : [],
     platforms,
+    ...(audience === 'INACTIVE' ? { inactive } : {}),
   };
 
   const failed = (failure: unknown, fallback: string) => {
@@ -509,9 +575,17 @@ function NewPush({ onDone }: { onDone: () => void }) {
 
         <section className="pushform__step">
           <h3>3. Para quem</h3>
-          <Choice label="Para quem" value={audience} onChange={setAudience} options={[{ value: 'USERS', label: 'Pessoas escolhidas' }, { value: 'AREA', label: 'Por localização' }, { value: 'ALL', label: 'Todo mundo com o app' }] as const} />
-          {audience === 'USERS' ? <PeoplePicker value={people} onChange={setPeople} /> : audience === 'AREA' ? <AreaPicker value={areas} onChange={setAreas} /> : <p className="muted small">Vai para todas as pessoas com o app instalado e avisos ligados.</p>}
-          {problems.userIds || problems.areas || problems.audience ? <span className="muted small">{problems.userIds ?? problems.areas ?? problems.audience}</span> : null}
+          <Choice label="Para quem" value={audience} onChange={setAudience} options={[{ value: 'USERS', label: 'Pessoas escolhidas' }, { value: 'AREA', label: 'Por localização' }, { value: 'INACTIVE', label: 'Quem sumiu' }, { value: 'ALL', label: 'Todo mundo com o app' }] as const} />
+          {audience === 'USERS' ? (
+            <PeoplePicker value={people} onChange={setPeople} />
+          ) : audience === 'AREA' ? (
+            <AreaPicker value={areas} onChange={setAreas} />
+          ) : audience === 'INACTIVE' ? (
+            <InactivePicker value={inactive} onChange={setInactive} />
+          ) : (
+            <p className="muted small">Vai para todas as pessoas com o app instalado e avisos ligados.</p>
+          )}
+          {problems.userIds || problems.areas || problems.inactive || problems.audience ? <span className="muted small">{problems.userIds ?? problems.areas ?? problems.inactive ?? problems.audience}</span> : null}
           <span className="pushform__label">Aparelhos</span>
           <div className="seg" role="group" aria-label="Aparelhos">
             {(['IOS', 'ANDROID'] as const).map((p) => (
@@ -529,6 +603,7 @@ function NewPush({ onDone }: { onDone: () => void }) {
           <Choice label="Quando" value={when} onChange={setWhen} options={[{ value: 'now', label: 'Enviar agora' }, { value: 'later', label: 'Agendar' }] as const} />
           {when === 'later' ? <input className="pushform__input pushform__date" type="datetime-local" value={sendAt} onChange={(e) => setSendAt(e.target.value)} aria-label="Data e hora do envio" /> : null}
           {problems.sendAt ? <span className="muted small">{problems.sendAt}</span> : null}
+          {audience === 'INACTIVE' ? <span className="muted small">Dica: agende para o horário de pico (Retenção mostra as horas com mais gente no app).</span> : null}
         </section>
       </div>
 
@@ -545,6 +620,8 @@ function NewPush({ onDone }: { onDone: () => void }) {
             Para:{' '}
             {everyone
               ? 'todo mundo'
+              : audience === 'INACTIVE'
+                ? `${inactiveLabel(inactive).toLowerCase()}${inactive.controlPct > 0 ? ` (${inactive.controlPct}% de fora)` : ''}`
               : audience === 'AREA'
                 ? areas.length === 0
                   ? '—'
@@ -580,6 +657,77 @@ function NewPush({ onDone }: { onDone: () => void }) {
   );
 }
 
+/** Quem voltou ao app depois de uma notificação para quem sumiu, contra o grupo que ficou de fora. */
+function Comeback({ c, sentAt }: { c: NonNullable<AdminPushDetail['comeback']>; sentAt: string | null }) {
+  const lift = c.lift;
+  return (
+    <section className="pushcomeback">
+      <h3>Quem voltou ao app</h3>
+      <div className="pushreview__totals">
+        <div>
+          <strong>
+            {c.sent.returned.toLocaleString('pt-BR')} <span className="muted small">de {c.sent.people.toLocaleString('pt-BR')}</span>
+          </strong>
+          <span className="muted small">voltaram ({pct(c.sent.rate)}) da lista de envio</span>
+        </div>
+        <div>
+          <strong>{c.sent.viaPush.toLocaleString('pt-BR')}</strong>
+          <span className="muted small">pelo toque na notificação</span>
+        </div>
+        <div>
+          <strong>{c.sent.afterPush.toLocaleString('pt-BR')}</strong>
+          <span className="muted small">depois, abrindo o app sozinhas</span>
+        </div>
+        {c.control ? (
+          <div>
+            <strong>
+              {c.control.returned.toLocaleString('pt-BR')} <span className="muted small">de {c.control.people.toLocaleString('pt-BR')}</span>
+            </strong>
+            <span className="muted small">voltaram ({pct(c.control.rate)}) entre quem ficou de fora</span>
+          </div>
+        ) : null}
+      </div>
+      {lift !== null ? (
+        <p className={lift > 0 ? 'notice notice--ok' : 'notice'}>
+          {lift > 0
+            ? `A notificação trouxe de volta ${Math.round(lift)} pontos percentuais a mais do que quem não recebeu.`
+            : lift < 0
+              ? `Quem não recebeu voltou ${Math.round(-lift)} pontos percentuais a mais: a notificação não ajudou desta vez.`
+              : 'Quem recebeu e quem ficou de fora voltaram na mesma proporção.'}
+          {c.control && c.control.people < 30 ? ' Com menos de 30 pessoas de fora, é só um palpite.' : ''}
+        </p>
+      ) : (
+        <p className="muted small">Sem grupo de fora, não dá para separar quem voltou por causa da notificação de quem voltaria de qualquer jeito.</p>
+      )}
+      <p className="muted small">
+        Conta quem tocou na notificação ou abriu o app depois do envio{sentAt ? ` (${formatDateTime(sentAt)})` : ''}. Das {c.sent.people.toLocaleString('pt-BR')} pessoas que receberiam, {c.sent.reached.toLocaleString('pt-BR')} tinham um aparelho que recebeu. A data mostrada é a última vez que a pessoa abriu o app.
+      </p>
+      {c.people.length > 0 ? (
+        <div className="pushreview__list">
+          <table className="table">
+            <thead>
+              <tr>
+                <th>Pessoa</th>
+                <th>Como voltou</th>
+                <th>Última abertura</th>
+              </tr>
+            </thead>
+            <tbody>
+              {c.people.map((p, i) => (
+                <tr key={p.user?.id ?? i}>
+                  <td>{p.user ? <PersonLink id={p.user.id} username={p.user.username} /> : <span className="muted">conta apagada</span>}</td>
+                  <td>{p.viaPush ? <Badge tone="ok">Tocou na notificação</Badge> : <Badge tone="info">Voltou depois</Badge>}</td>
+                  <td>{formatDateTime(p.returnedAt)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
 export function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const detail = useAsync(() => api.pushDetail(id), [id]);
   const [busy, setBusy] = useState(false);
@@ -601,6 +749,7 @@ export function PushDetail({ id, onClose, onChanged }: { id: string; onClose: ()
             <p>
               <Badge tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Badge> {d.platforms.map((p) => PLATFORM[p]).join(' e ')} · {d.audience === 'ALL' ? 'todo mundo' : `${d.recipients ?? d.users.length} ${(d.recipients ?? d.users.length) === 1 ? 'pessoa' : 'pessoas'}`}
               {d.audience === 'AREA' && d.areaLabel ? ` em ${d.areaLabel}` : ''}
+              {d.inactive ? ` · ${inactiveLabel(d.inactive).toLowerCase()}${d.inactive.control > 0 ? ` · ${d.inactive.control} de fora para comparar` : ''}` : ''}
             </p>
             <h3>{d.title}</h3>
             <p>{d.body}</p>
@@ -612,6 +761,7 @@ export function PushDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                 <span>Cancelar envio</span>
               </button>
             ) : null}
+            {d.status === 'SENT' && d.comeback ? <Comeback c={d.comeback} sentAt={d.sentAt} /> : null}
             {d.status === 'SENT' ? (
               <>
                 <h3>Entrega ({d.delivered} de {d.total} aparelhos)</h3>
@@ -631,6 +781,7 @@ export function PushDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                         <th>Resultado</th>
                         <th>Hora</th>
                         <th>Abriu</th>
+                        {d.comeback ? <th>Voltou</th> : null}
                       </tr>
                     </thead>
                     <tbody>
@@ -646,6 +797,7 @@ export function PushDetail({ id, onClose, onChanged }: { id: string; onClose: ()
                           </td>
                           <td>{formatDateTime(x.at)}</td>
                           <td>{x.openedAt ? formatDateTime(x.openedAt) : <span className="muted">—</span>}</td>
+                          {d.comeback ? <td>{x.returnedAt ? formatDateTime(x.returnedAt) : <span className="muted">—</span>}</td> : null}
                         </tr>
                       ))}
                     </tbody>
@@ -675,7 +827,7 @@ export function PushesPage() {
   }, [pending, list.reload]);
   return (
     <>
-      <PageHead title="Notificações" hint="Manda um aviso no celular (iPhone e/ou Android) para uma pessoa, várias, por cidade, estado ou raio, ou todo mundo, agora ou numa hora marcada. Antes de mandar, mostra a lista de quem recebe. Depois do envio, veja para quem e em qual aparelho chegou.">
+      <PageHead title="Notificações" hint="Manda um aviso no celular (iPhone e/ou Android) para uma pessoa, várias, por cidade, estado ou raio, para quem sumiu, ou todo mundo, agora ou numa hora marcada. Antes de mandar, mostra a lista de quem recebe. Depois do envio, veja para quem e em qual aparelho chegou, e, para quem sumiu, quem voltou ao app.">
         <button type="button" className="btn btn--primary" onClick={() => setCreating(true)}>
           Nova notificação
         </button>
@@ -702,7 +854,7 @@ export function PushesPage() {
                     <div className="muted small">{p.body}</div>
                   </td>
                   <td>
-                    {p.audience === 'ALL' ? 'Todo mundo' : p.audience === 'AREA' ? `${p.areaLabel ?? 'Por localização'} (${p.recipients ?? 0} ${p.recipients === 1 ? 'pessoa' : 'pessoas'} na área)` : p.users.map((u) => `@${u.username}`).join(', ')}
+                    {p.audience === 'ALL' ? 'Todo mundo' : p.audience === 'INACTIVE' && p.inactive ? `${inactiveLabel(p.inactive)} (${p.recipients ?? 0} ${p.recipients === 1 ? 'pessoa' : 'pessoas'}${p.inactive.control > 0 ? ` + ${p.inactive.control} de fora` : ''})` : p.audience === 'AREA' ? `${p.areaLabel ?? 'Por localização'} (${p.recipients ?? 0} ${p.recipients === 1 ? 'pessoa' : 'pessoas'} na área)` : p.users.map((u) => `@${u.username}`).join(', ')}
                     <div className="muted small">{p.platforms.map((x) => PLATFORM[x]).join(' e ')}</div>
                   </td>
                   <td>

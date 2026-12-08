@@ -840,7 +840,13 @@ export interface TopInviter {
 }
 
 export type PushPlatform = 'IOS' | 'ANDROID';
-export type PushAudience = 'ALL' | 'USERS' | 'AREA';
+export type PushAudience = 'ALL' | 'USERS' | 'AREA' | 'INACTIVE';
+/** Quem sumiu: sem abrir o app há pelo menos minDays (e no máximo maxDays); controlPct% fica de fora para comparar. */
+export interface PushInactive {
+  minDays: number;
+  maxDays: number | null;
+  controlPct: number;
+}
 /** Área da notificação por localização: município ou estado (IBGE), ou um círculo em volta de um ponto. */
 export type PushArea = { kind: 'CITY' | 'STATE'; code: string; label: string } | { kind: 'RADIUS'; lat: number; lng: number; radiusKm: number; label: string };
 export interface PushPreview {
@@ -849,7 +855,9 @@ export interface PushPreview {
   withApp: number;
   devices: number;
   truncated: boolean;
-  items: { id: string; username: string; displayName: string; platforms: PushPlatform[]; place: string | null }[];
+  items: { id: string; username: string; displayName: string; platforms: PushPlatform[]; place: string | null; lastActiveAt?: string }[];
+  /** Só em INACTIVE: quantas pessoas ficam de fora para comparar. */
+  control?: number;
 }
 export interface AdminPushItem {
   id: string;
@@ -862,6 +870,8 @@ export interface AdminPushItem {
   /** Quantas pessoas na lista (USERS e AREA); null em ALL. */
   recipients: number | null;
   areaLabel: string | null;
+  /** Só em INACTIVE. */
+  inactive: { minDays: number; maxDays: number | null; control: number } | null;
   platforms: PushPlatform[];
   sendAt: string;
   status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'CANCELED';
@@ -876,7 +886,21 @@ export interface AdminPushItem {
 export interface AdminPushDetail extends AdminPushItem {
   /** Pessoas com pelo menos um aparelho que recebeu (base da taxa de abertura). */
   reached: number;
-  deliveries: { user: { id: string; username: string; displayName: string } | null; platform: PushPlatform; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED'; at: string; openedAt: string | null }[];
+  deliveries: { user: { id: string; username: string; displayName: string } | null; platform: PushPlatform; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED'; at: string; openedAt: string | null; returnedAt?: string | null }[];
+  /** Só em INACTIVE já enviada. */
+  comeback?: PushComeback;
+}
+export interface PushComebackGroup {
+  people: number;
+  returned: number;
+  rate: number | null;
+}
+export interface PushComeback {
+  sent: PushComebackGroup & { reached: number; viaPush: number; afterPush: number };
+  control: PushComebackGroup | null;
+  /** Pontos percentuais a mais de volta de quem recebeu sobre quem ficou de fora. */
+  lift: number | null;
+  people: { user: { id: string; username: string; displayName: string } | null; returnedAt: string; viaPush: boolean }[];
 }
 export interface AdminPushInput {
   title: string;
@@ -886,6 +910,7 @@ export interface AdminPushInput {
   userIds: string[];
   areas: PushArea[];
   platforms: PushPlatform[];
+  inactive?: PushInactive;
   sendAt?: string;
 }
 

@@ -2543,6 +2543,33 @@ export class InMemoryPushSubscriptionRepository implements PushSubscriptionRepos
 export class InMemoryAdminPushRepository implements AdminPushRepository {
   readonly rows = new Map<string, AdminPushRecord>();
   readonly deliveries: AdminPushDeliveryRecord[] = [];
+  /** Atividade extra (login, conteúdo visto) por pessoa, para os testes de "quem sumiu". */
+  readonly activity = new Map<string, Date>();
+  private readonly users: InMemoryUserRepository | undefined;
+
+  constructor(users?: InMemoryUserRepository) {
+    this.users = users;
+  }
+
+  async listInactive(before: Date, after: Date | null, limit: number): Promise<{ userId: string; lastActiveAt: Date }[]> {
+    const out: { userId: string; lastActiveAt: Date }[] = [];
+    for (const u of this.users?.users.values() ?? []) {
+      if (u.status !== 'ACTIVE') continue;
+      const times = [u.createdAt, u.lastAppOpenAt, this.activity.get(u.id)].filter((d): d is Date => d instanceof Date);
+      const last = new Date(Math.max(...times.map((d) => d.getTime())));
+      if (last < before && (!after || last >= after)) out.push({ userId: u.id, lastActiveAt: last });
+    }
+    return out.sort((a, b) => b.lastActiveAt.getTime() - a.lastActiveAt.getTime()).slice(0, limit);
+  }
+
+  async lastAppOpens(userIds: string[]): Promise<Map<string, Date>> {
+    const out = new Map<string, Date>();
+    for (const id of userIds) {
+      const at = this.users?.users.get(id)?.lastAppOpenAt;
+      if (at) out.set(id, at);
+    }
+    return out;
+  }
 
   async create(record: AdminPushRecord): Promise<void> {
     this.rows.set(record.id, { ...record });
