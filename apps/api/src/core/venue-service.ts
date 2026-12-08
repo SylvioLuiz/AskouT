@@ -1,3 +1,5 @@
+import { parseVenueDetails } from './venue-details.ts';
+import type { VenueDetails } from './venue-details.ts';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { dailySession, isDailyEvent } from './daily-session.ts';
 import { decodeImageDataUrl } from './image.ts';
@@ -108,6 +110,8 @@ export interface VenueRequestInput {
   /** Data URL de um documento que mostre que o local é da pessoa (CNPJ, alvará ou comprovante; PDF ou imagem até 2 MB). */
   document?: unknown;
   note?: unknown;
+  /** Ficha do local (acessibilidade, público, lotação e estrutura). Opcional. */
+  details?: unknown;
 }
 
 /** Pedido para criar a página de uma organização (da facul ou não: atlética, coletivo, produtora, empresa...). */
@@ -228,6 +232,8 @@ export interface VenueProfileView {
   category: string | null;
   description: string | null;
   hours: VenueHours | null;
+  /** Ficha: acessibilidade, público, lotação e estrutura. */
+  details: VenueDetails | null;
   /** https ou caminho da capa enviada (a borda HTTP monta o endereço). */
   coverUrl: string | null;
   /** Logo: https ou caminho da logo enviada. */
@@ -310,6 +316,8 @@ export interface VenueProfileInput {
   logoData?: unknown;
   /** @ do Instagram: "@bardoze", "bardoze" ou o link do perfil. Vazio/nulo remove. */
   instagram?: unknown;
+  /** Ficha: acessibilidade, público, lotação e estrutura. Ausente mantém; nulo apaga. */
+  details?: unknown;
 }
 
 export const TICKET_URL_MAX = 500;
@@ -709,6 +717,7 @@ export class VenueService {
       category: venue.category,
       description: venue.description ?? null,
       hours: venue.hours ?? null,
+      details: venue.details ?? null,
       coverUrl: venue.coverUrl ?? null,
       logoUrl: venue.logoUrl ?? null,
       photoRef: venue.photoRef ?? null,
@@ -796,6 +805,7 @@ export class VenueService {
     const instagram = input.instagram === undefined ? (venue.instagram ?? null) : instagramHandle(input.instagram);
     // Horário inválido recusa já na conferência, antes de gravar qualquer coisa.
     if (input.hours !== undefined) parseHours(input.hours);
+    if (input.details !== undefined) parseVenueDetails(input.details);
     return { name, address, category, description, coverUrl: cover.url, logoUrl: logo.url, instagram };
   }
 
@@ -815,10 +825,11 @@ export class VenueService {
     const description = input.description === undefined ? (venue.description ?? null) : text(input.description, VENUE_DESCRIPTION_MAX, 'description', 'Descrição');
     const hours = input.hours === undefined ? (venue.hours ?? null) : parseHours(input.hours);
     const instagram = input.instagram === undefined ? (venue.instagram ?? null) : instagramHandle(input.instagram);
+    const details = input.details === undefined ? (venue.details ?? null) : parseVenueDetails(input.details);
     const now = this.deps.clock.now().getTime();
     const cover = resolveImage({ url: input.imageUrl, data: input.imageData }, venue.coverUrl ?? null, `/venues/${venue.id}/cover`, VENUE_COVER_MAX_BYTES, '250 KB', () => venueCoverPath(venue.id, now));
     const logo = resolveImage({ url: input.logoUrl, data: input.logoData }, venue.logoUrl ?? null, `/venues/${venue.id}/logo`, VENUE_LOGO_MAX_BYTES, '125 KB', () => venueLogoPath(venue.id, now), { url: 'logoUrl', data: 'logoData' });
-    await this.deps.places.updateVenueProfile(venue.id, { name, address, category, description, hours, coverUrl: cover.url, logoUrl: logo.url, instagram });
+    await this.deps.places.updateVenueProfile(venue.id, { name, address, category, description, hours, coverUrl: cover.url, logoUrl: logo.url, instagram, details });
     const ownCover = cover.url !== null && cover.url.startsWith(`/venues/${venue.id}/cover`);
     const ownLogo = logo.url !== null && logo.url.startsWith(`/venues/${venue.id}/logo`);
     if (cover.upload) await this.deps.places.setVenueCover(venue.id, cover.upload.mime, cover.upload.bytes);
@@ -895,6 +906,7 @@ export class VenueService {
     const category = normalizeCategory(text(input.category, VENUE_CATEGORY_MAX, 'category', 'Tipo'));
     const address = text(input.address, VENUE_ADDRESS_MAX, 'address', 'Endereço', true) as string;
     const note = text(input.note, CLAIM_NOTE_MAX, 'note', 'Mensagem');
+    const details = parseVenueDetails(input.details);
     const { lat, lng } = input;
     if (typeof lat !== 'number' || typeof lng !== 'number' || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
       throw validationError('Dados inválidos', { location: 'Informe onde fica o local (use a localização do aparelho no local)' });
@@ -903,7 +915,7 @@ export class VenueService {
     if (pending >= CLAIMS_PENDING_MAX) throw conflict(`Você já tem ${CLAIMS_PENDING_MAX} pedidos em análise. Espere a resposta antes de pedir outro`);
     const doc = decodeClaimDocument(input.document);
     const now = this.deps.clock.now();
-    const venue: VenueRecord = { id: this.deps.ids.next(), name, address, category, lat, lng, isSample: false, ownerId: null, isUserCreated: true };
+    const venue: VenueRecord = { id: this.deps.ids.next(), name, address, category, lat, lng, isSample: false, ownerId: null, isUserCreated: true, details };
     await this.deps.places.createVenue(venue);
     const claim: VenueClaimRecord = { id: this.deps.ids.next(), venueId: venue.id, userId, status: 'PENDING', note, documentMime: doc.mime, reviewNote: null, reviewedBy: null, reviewedAt: null, createdAt: now };
     await this.deps.claims.create(claim, doc.bytes);

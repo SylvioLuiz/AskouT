@@ -1,3 +1,4 @@
+import type { VenueDetails } from './discovery.ts';
 // Formatos que a API devolve (ver apps/api/src/core). Só tipos: nada aqui roda.
 
 export type Role = 'USER' | 'VENUE_OWNER' | 'ADMIN';
@@ -50,11 +51,11 @@ export interface ProfileView {
   badges?: ProfileBadge[];
 }
 
-export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW';
+export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW' | 'EXPLORER';
 
 export interface ProfileBadge {
   id: BadgeId;
-  /** Amigos (REFERRAL), eventos (ORGANIZER e REGULAR) ou pessoas (NOW). */
+  /** Amigos (REFERRAL), eventos (ORGANIZER e REGULAR), pessoas (NOW) ou locais (EXPLORER). */
   count: number;
   /** Mínimo para ganhar o selo. */
   threshold: number;
@@ -458,7 +459,7 @@ export interface MeetupView {
   canManage: boolean;
 }
 
-export type NotificationType = 'MESSAGE' | 'MEETUP_INVITE' | 'MEETUP_ACCEPTED' | 'MEETUP_CANCELLED' | 'GROUP_REMOVED' | 'FOLLOW_REQUEST' | 'FOLLOW_ACCEPTED' | 'FOLLOW_NEW' | 'FLASH_INVITE' | 'POST_TAG' | 'POST_LIKE' | 'POST_COMMENT' | 'VENUE_CLAIM' | 'EVENT_REMINDER' | 'VENUE_CALENDAR' | 'VENUE_EVENT' | 'FEED_PENDING' | 'FEED_APPROVED' | 'FEED_REJECTED' | 'FEED_COMMENT' | 'FEED_MENTION' | 'FEED_REACTION' | 'FEED_NOTICE' | 'FEED_NEW_POST' | 'VENUE_TEAM' | 'ALBUM_SUMMARY' | 'GUEST_LIST' | 'EVENT_ADMIN' | 'EVENT_UPDATE' | 'REPORT_REPLY';
+export type NotificationType = 'MESSAGE' | 'MEETUP_INVITE' | 'MEETUP_ACCEPTED' | 'MEETUP_CANCELLED' | 'GROUP_REMOVED' | 'FOLLOW_REQUEST' | 'FOLLOW_ACCEPTED' | 'FOLLOW_NEW' | 'FLASH_INVITE' | 'POST_TAG' | 'POST_LIKE' | 'POST_COMMENT' | 'VENUE_CLAIM' | 'EVENT_REMINDER' | 'VENUE_CALENDAR' | 'VENUE_EVENT' | 'FEED_PENDING' | 'FEED_APPROVED' | 'FEED_REJECTED' | 'FEED_COMMENT' | 'FEED_MENTION' | 'FEED_REACTION' | 'FEED_NOTICE' | 'FEED_NEW_POST' | 'VENUE_TEAM' | 'ALBUM_SUMMARY' | 'GUEST_LIST' | 'EVENT_ADMIN' | 'EVENT_UPDATE' | 'REPORT_REPLY' | 'WISH_MATCH' | 'WHO_WAS_THERE';
 
 export interface NotificationItem {
   id: string;
@@ -1236,6 +1237,17 @@ export interface ExploreParams {
   offset?: number;
   /** A pessoa pediu para procurar o nome também no Google. */
   google?: boolean;
+  /** Texto só dentro do raio (busca no mapa, "Buscar nesta área"). */
+  area?: boolean;
+}
+
+/** Sugestões enquanto digita na busca do Explorar. */
+export interface ExploreSuggest {
+  q: string;
+  venues: { id: string; name: string; category: string | null; distanceM: number | null }[];
+  events: { id: string; title: string; startsAt: string; endsAt: string; venueName: string }[];
+  tags: { tag: string; count: number }[];
+  people: { userId: string; username: string; displayName: string; avatarUrl: string | null }[];
 }
 
 export interface PostImage {
@@ -1370,6 +1382,8 @@ export interface VenueRequestBody {
   lng: number;
   document: string;
   note?: string;
+  /** Ficha do local (opcional). */
+  details?: VenueDetails | null;
 }
 
 /** Pedido para criar a página de uma organização (da facul ou não). */
@@ -1543,6 +1557,8 @@ export interface VenueProfile {
   regulars: VenueRegular[];
   /** Amigos que já confirmaram presença aqui. */
   friendsWent: { count: number; sample: PublicProfile[] };
+  /** Ficha: acessibilidade, público, lotação e estrutura. Nulo quando o local não preencheu. */
+  details?: VenueDetails | null;
 }
 
 export interface VenueRegular {
@@ -1575,6 +1591,8 @@ export interface VenueProfileBody {
   imageData?: string;
   logoUrl?: string | null;
   logoData?: string;
+  /** Ficha do local; ausente mantém a gravada. */
+  details?: VenueDetails | null;
 }
 
 export interface VenueEventBody {

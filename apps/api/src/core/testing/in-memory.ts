@@ -49,6 +49,7 @@ import type {
   BoostRepository,
   BoostStatsRepository,
   OfferRepository,
+  DiscoveryRepository,
   RegionRepository,
   ConsentRepository,
   CloakroomRepository,
@@ -67,7 +68,7 @@ import type {
   UserRepository,
   EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository, AutoPushFilter, AutoPushRecord, AutoPushRepository } from '../ports.ts';
 import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
-import { compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
+import { compareFor, compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
 import { DEFAULT_SOUNDS, type NotificationSoundSettings } from '../notification-sounds.ts';
@@ -75,6 +76,10 @@ import type {
   DirectActivityRow,
   DwellRecord,
   VenueOfferRecord,
+  VenueMenuFileRecord,
+  VenueTipRecord,
+  VenueTopCandidate,
+  VenueWishRecord,
   ConsentEventRecord,
   CloakroomSettingRecord,
   CloakroomTicketRecord,
@@ -1804,7 +1809,7 @@ export class InMemoryPlaceRepository implements PlaceRepository {
 
   async updateVenueProfile(venueId: string, patch: VenueProfilePatch) {
     const v = this.venues.get(venueId);
-    if (v) this.venues.set(venueId, { ...v, ...patch, instagram: patch.instagram === undefined ? v.instagram : patch.instagram, hours: patch.hours ? patch.hours.map((d) => (d ? { ...d } : null)) : null });
+    if (v) this.venues.set(venueId, { ...v, ...patch, instagram: patch.instagram === undefined ? v.instagram : patch.instagram, details: patch.details === undefined ? (v.details ?? null) : patch.details, hours: patch.hours ? patch.hours.map((d) => (d ? { ...d } : null)) : null });
   }
 
   async setVenueCover(venueId: string, mime: string, data: Uint8Array) {
@@ -1904,6 +1909,12 @@ export class InMemoryPlaceRepository implements PlaceRepository {
   async lastVenueCheckin(venueId: string, userId: string) {
     const times = this.venueCheckins.filter((c) => c.venueId === venueId && c.userId === userId).map((c) => c.createdAt.getTime());
     return times.length === 0 ? undefined : new Date(Math.max(...times));
+  }
+
+  async listCheckinVenueIds(userId: string, limit: number) {
+    const last = new Map<string, number>();
+    for (const c of this.venueCheckins) if (c.userId === userId) last.set(c.venueId, Math.max(last.get(c.venueId) ?? 0, c.createdAt.getTime()));
+    return [...last].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, limit).map(([id]) => id);
   }
 
   async countVenueCheckinsByUser(venueId: string) {
@@ -2060,7 +2071,7 @@ export class InMemoryPlaceRepository implements PlaceRepository {
       const m = matchEvent(event, venue, query);
       if (m) out.push(m);
     }
-    return out.sort(compareMatchesAt(query.from)).slice(query.offset ?? 0, (query.offset ?? 0) + query.limit);
+    return out.sort(compareFor(query)).slice(query.offset ?? 0, (query.offset ?? 0) + query.limit);
   }
 
   async findEvent(id: string) {
@@ -4869,5 +4880,200 @@ export class InMemoryLoginEventRepository implements LoginEventRepository {
 
   async recent(userId: string, limit: number): Promise<LoginEventRecord[]> {
     return this.rows.filter((r) => r.userId === userId).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
+  }
+}
+
+/** "Quero ir", dicas e contas do Top 10 em memória. Lê locais, notas e check-ins do repositório de locais. */
+export class InMemoryDiscoveryRepository implements DiscoveryRepository {
+  readonly wishes = new Map<string, VenueWishRecord>();
+  readonly matches = new Set<string>();
+  readonly tips = new Map<string, VenueTipRecord>();
+  readonly tipPhotos = new Map<string, { mime: string; data: Uint8Array }>();
+  private readonly places: InMemoryPlaceRepository;
+
+  constructor(places: InMemoryPlaceRepository) {
+    this.places = places;
+  }
+
+  async addWish(userId: string, venueId: string, at: Date) {
+    const key = `${userId}|${venueId}`;
+    if (this.wishes.has(key) || !this.places.venues.has(venueId)) return false;
+    this.wishes.set(key, { userId, venueId, createdAt: at });
+    return true;
+  }
+
+  async removeWish(userId: string, venueId: string) {
+    return this.wishes.delete(`${userId}|${venueId}`);
+  }
+
+  async hasWish(userId: string, venueId: string) {
+    return this.wishes.has(`${userId}|${venueId}`);
+  }
+
+  async listWishes(userId: string, limit: number) {
+    return [...this.wishes.values()]
+      .filter((w) => w.userId === userId && this.places.venues.has(w.venueId))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.venueId < b.venueId ? -1 : 1))
+      .slice(0, limit)
+      .map((w) => ({ ...w }));
+  }
+
+  async countWishes(userId: string) {
+    return [...this.wishes.values()].filter((w) => w.userId === userId && this.places.venues.has(w.venueId)).length;
+  }
+
+  async listWishersAmong(venueId: string, userIds: readonly string[]) {
+    return userIds.filter((id) => this.wishes.has(`${id}|${venueId}`));
+  }
+
+  async claimWishMatch(venueId: string, a: string, b: string) {
+    const key = `${venueId}|${[a, b].sort().join('|')}`;
+    if (this.matches.has(key)) return false;
+    this.matches.add(key);
+    return true;
+  }
+
+  async createTip(tip: VenueTipRecord, photo: { mime: string; data: Uint8Array } | null) {
+    if (!this.places.venues.has(tip.venueId)) return;
+    this.tips.set(tip.id, { ...tip });
+    if (photo) this.tipPhotos.set(tip.id, { mime: photo.mime, data: new Uint8Array(photo.data) });
+  }
+
+  async listTips(venueId: string, limit: number) {
+    return [...this.tips.values()]
+      .filter((t) => t.venueId === venueId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(0, limit)
+      .map((t) => ({ ...t }));
+  }
+
+  async findTip(id: string) {
+    const t = this.tips.get(id);
+    return t ? { ...t } : undefined;
+  }
+
+  async deleteTip(id: string) {
+    this.tipPhotos.delete(id);
+    return this.tips.delete(id);
+  }
+
+  async findTipPhoto(id: string) {
+    return this.tipPhotos.get(id);
+  }
+
+  async countTipsSince(authorId: string, since: Date) {
+    return [...this.tips.values()].filter((t) => t.authorId === authorId && t.createdAt >= since).length;
+  }
+
+  async listVenuesWithHoursNear(center: { lat: number; lng: number }, radiusM: number, limit: number) {
+    return [...this.places.venues.values()].filter((v) => !v.isSample && v.hours && distanceMeters(center, v) <= radiusM).slice(0, limit).map((v) => ({ ...v }));
+  }
+
+  async topCandidates(since: Date, limit: number) {
+    const rows = new Map<string, VenueTopCandidate>();
+    const row = (venueId: string) => {
+      const venue = this.places.venues.get(venueId);
+      if (!venue || venue.isSample || venue.isOrganization) return undefined;
+      let r = rows.get(venueId);
+      if (!r) rows.set(venueId, (r = { venue: { ...venue }, ratingCount: 0, ratingSum: 0, checkins: 0, wishes: 0 }));
+      return r;
+    };
+    for (const [key, stars] of this.places.venueRatings) {
+      const r = row(key.split('|')[1] as string);
+      if (r) {
+        r.ratingCount += 1;
+        r.ratingSum += stars;
+      }
+    }
+    for (const c of this.places.venueCheckins) if (c.createdAt >= since) { const r = row(c.venueId); if (r) r.checkins += 1; }
+    for (const w of this.wishes.values()) { const r = row(w.venueId); if (r) r.wishes += 1; }
+    return [...rows.values()].sort((a, b) => b.ratingCount - a.ratingCount || (a.venue.id < b.venue.id ? -1 : 1)).slice(0, limit);
+  }
+
+  async listCheckinUserIds(venueId: string, from: Date, to: Date, limit: number) {
+    const out: string[] = [];
+    for (const c of this.places.venueCheckins) {
+      if (c.venueId === venueId && c.createdAt >= from && c.createdAt <= to && !out.includes(c.userId)) out.push(c.userId);
+    }
+    return out.slice(0, Math.max(0, limit));
+  }
+
+  async listCheckinsOf(userId: string, since: Date, limit: number) {
+    return this.places.venueCheckins
+      .filter((c) => c.userId === userId && c.createdAt >= since)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, Math.max(0, limit))
+      .map((c) => ({ venueId: c.venueId, createdAt: new Date(c.createdAt) }));
+  }
+
+  async listVenueCheckinsSince(venueId: string, since: Date, limit: number) {
+    return this.places.venueCheckins
+      .filter((c) => c.venueId === venueId && c.createdAt >= since)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, Math.max(0, limit))
+      .map((c) => ({ userId: c.userId, createdAt: new Date(c.createdAt) }));
+  }
+
+  readonly menus = new Map<string, { text: string | null; updatedAt: Date }>();
+  readonly menuFiles = new Map<string, VenueMenuFileRecord & { data: Uint8Array }>();
+
+  async getMenu(venueId: string) {
+    const menu = this.menus.get(venueId);
+    if (!menu || !this.places.venues.has(venueId)) return undefined;
+    const files = [...this.menuFiles.values()]
+      .filter((f) => f.venueId === venueId)
+      .sort((a, b) => a.position - b.position)
+      .map(({ data: _data, ...f }) => ({ ...f, createdAt: new Date(f.createdAt) }));
+    return { venueId, text: menu.text, updatedAt: new Date(menu.updatedAt), files };
+  }
+
+  async setMenuText(venueId: string, text: string | null, at: Date) {
+    if (!this.places.venues.has(venueId)) return;
+    this.menus.set(venueId, { text, updatedAt: at });
+  }
+
+  async addMenuFile(file: Omit<VenueMenuFileRecord, 'position' | 'size'>, data: Uint8Array, max: number) {
+    if (!this.places.venues.has(file.venueId)) return false;
+    const mine = [...this.menuFiles.values()].filter((f) => f.venueId === file.venueId);
+    if (mine.length >= max) return false;
+    const position = mine.reduce((top, f) => Math.max(top, f.position), 0) + 1;
+    this.menuFiles.set(file.id, { ...file, position, size: data.length, data: new Uint8Array(data) });
+    this.menus.set(file.venueId, { text: this.menus.get(file.venueId)?.text ?? null, updatedAt: file.createdAt });
+    return true;
+  }
+
+  async deleteMenuFile(venueId: string, fileId: string, at: Date) {
+    const file = this.menuFiles.get(fileId);
+    if (!file || file.venueId !== venueId) return false;
+    this.menuFiles.delete(fileId);
+    const menu = this.menus.get(venueId);
+    if (menu) menu.updatedAt = at;
+    return true;
+  }
+
+  async findMenuFile(fileId: string) {
+    const file = this.menuFiles.get(fileId);
+    return file ? { venueId: file.venueId, mime: file.mime, data: new Uint8Array(file.data) } : undefined;
+  }
+
+  readonly visits = new Map<string, { venueId: string; userId: string; day: string; at: Date; closed: boolean }>();
+
+  async recordVenueVisit(visit: { venueId: string; userId: string; day: string; at: Date; closed: boolean }) {
+    const key = `${visit.venueId}|${visit.userId}|${visit.day}`;
+    if (this.visits.has(key) || !this.places.venues.has(visit.venueId)) return false;
+    this.visits.set(key, { ...visit, at: new Date(visit.at) });
+    return true;
+  }
+
+  async listVenueVisitsSince(venueId: string, since: Date, limit: number) {
+    return [...this.visits.values()]
+      .filter((v) => v.venueId === venueId && v.at >= since)
+      .sort((a, b) => b.at.getTime() - a.at.getTime())
+      .slice(0, Math.max(0, limit))
+      .map((v) => ({ userId: v.userId, at: new Date(v.at), closed: v.closed }));
+  }
+
+  async countVenueWishers(venueId: string) {
+    return [...this.wishes.values()].filter((w) => w.venueId === venueId).length;
   }
 }

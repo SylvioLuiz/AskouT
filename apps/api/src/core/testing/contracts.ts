@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import { DomainError } from '../errors.ts';
-import type { ReferralRepository, AppSettingsRepository, BoostStatsRepository, DwellRepository, RegionRepository, BoostRepository, AlbumRepository, VenueStoryRepository, OfferRepository, EventRoomRepository, FeedRepository, GuestListRepository, EventShoppingRepository, ConversationRepository, MeetupRepository, NotificationRepository, ProfileEventRepository, SchedulingRepository, PostRepository, PushSubscriptionRepository, PlaceRepository, VenueClaimRepository,
+import type { DiscoveryRepository, ReferralRepository, AppSettingsRepository, BoostStatsRepository, DwellRepository, RegionRepository, BoostRepository, AlbumRepository, VenueStoryRepository, OfferRepository, EventRoomRepository, FeedRepository, GuestListRepository, EventShoppingRepository, ConversationRepository, MeetupRepository, NotificationRepository, ProfileEventRepository, SchedulingRepository, PostRepository, PushSubscriptionRepository, PlaceRepository, VenueClaimRepository,
   CalendarRepository, AdminRepository, AvailabilityRepository, FlashRepository, BlockRepository, FollowRepository, PendingSignupRepository, PasswordResetRepository, UserRepository } from '../ports.ts';
 import type { VenueOfferRecord, DwellRecord, PostRecord, BoostRecord, MeetupRecord, MessageRecord, PlaceEventRecord, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, SuggestionCard, VenueRecord, PendingSignup, Profile, User, UserStatus } from '../types.ts';
 import { DELETED_BODY } from '../types.ts';
@@ -23,6 +23,7 @@ export interface RepoHarness {
   boosts: BoostRepository;
   boostStats: BoostStatsRepository;
   offers: OfferRepository;
+  discovery: DiscoveryRepository;
   settings: AppSettingsRepository;
   dwell: DwellRepository;
   regions: RegionRepository;
@@ -1864,6 +1865,154 @@ export function defineRepositoryContract(
         const counts = (await h.places.countVenueCheckinsByUser(v.id)).sort((a, b) => b.count - a.count);
         assert.deepEqual(counts, [{ userId: ana, count: 2 }, { userId: bia, count: 1 }]);
         assert.deepEqual(await h.places.countVenueCheckinsByUser('nao-e-uuid'), []);
+        const other: VenueRecord = { ...v, id: randomUUID(), name: 'Outro bar' };
+        await h.places.createVenue(other);
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: other.id, userId: ana, createdAt: at(4) });
+        assert.deepEqual(await h.places.listCheckinVenueIds(ana, 10), [v.id, other.id], 'locais diferentes, do check-in mais recente primeiro');
+        assert.deepEqual(await h.places.listCheckinVenueIds(ana, 1), [v.id]);
+        assert.deepEqual(await h.places.listCheckinVenueIds('nao-e-uuid', 10), []);
+      });
+
+      it('"Quero ir": salvar, listar, quem mais quer e aviso de match uma vez por par', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const caio = await newUser('caio');
+        const v: VenueRecord = { id: randomUUID(), name: 'Bar', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        const w: VenueRecord = { ...v, id: randomUUID(), name: 'Outro' };
+        await h.places.createVenue(v);
+        await h.places.createVenue(w);
+        assert.equal(await h.discovery.addWish(ana, v.id, at(1)), true);
+        assert.equal(await h.discovery.addWish(ana, v.id, at(2)), false, 'já estava');
+        assert.equal(await h.discovery.addWish(ana, w.id, at(3)), true);
+        assert.equal(await h.discovery.addWish(ana, randomUUID(), at(3)), false, 'local que não existe');
+        assert.equal(await h.discovery.addWish(bia, v.id, at(4)), true);
+        assert.deepEqual((await h.discovery.listWishes(ana, 10)).map((x) => x.venueId), [w.id, v.id], 'mais recente primeiro');
+        assert.equal((await h.discovery.listWishes(ana, 1)).length, 1);
+        assert.equal(await h.discovery.countWishes(ana), 2);
+        assert.equal(await h.discovery.hasWish(bia, v.id), true);
+        assert.equal(await h.discovery.hasWish(bia, w.id), false);
+        assert.deepEqual(await h.discovery.listWishersAmong(v.id, [bia, caio, 'nao-e-uuid']), [bia]);
+        assert.equal(await h.discovery.claimWishMatch(v.id, ana, bia, at(5)), true);
+        assert.equal(await h.discovery.claimWishMatch(v.id, bia, ana, at(6)), false, 'o par vale nos dois sentidos');
+        assert.equal(await h.discovery.claimWishMatch(w.id, ana, bia, at(6)), true, 'outro local é outro match');
+        assert.equal(await h.discovery.removeWish(ana, v.id), true);
+        assert.equal(await h.discovery.removeWish(ana, v.id), false);
+        assert.equal(await h.discovery.hasWish(ana, v.id), false);
+      });
+
+      it('dicas dos locais: com e sem foto, mais nova primeiro, contagem por pessoa e apagar', async () => {
+        const ana = await newUser('ana');
+        const v: VenueRecord = { id: randomUUID(), name: 'Bar', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        await h.places.createVenue(v);
+        const a = { id: randomUUID(), venueId: v.id, authorId: ana, text: 'Peça o drink da casa', photoMime: null, createdAt: at(1) };
+        const b = { id: randomUUID(), venueId: v.id, authorId: ana, text: 'Mesa na varanda', photoMime: 'image/jpeg', createdAt: at(2) };
+        await h.discovery.createTip(a, null);
+        await h.discovery.createTip(b, { mime: 'image/jpeg', data: new Uint8Array([0xff, 0xd8, 0xff, 1]) });
+        assert.deepEqual((await h.discovery.listTips(v.id, 10)).map((x) => x.id), [b.id, a.id]);
+        assert.equal((await h.discovery.findTip(a.id))?.text, a.text);
+        assert.deepEqual([...((await h.discovery.findTipPhoto(b.id))?.data ?? [])], [0xff, 0xd8, 0xff, 1]);
+        assert.equal(await h.discovery.findTipPhoto(a.id), undefined);
+        assert.equal(await h.discovery.countTipsSince(ana, at(2)), 1);
+        assert.equal(await h.discovery.deleteTip(b.id), true);
+        assert.equal(await h.discovery.deleteTip(b.id), false);
+        assert.equal(await h.discovery.findTipPhoto(b.id), undefined, 'a foto vai junto');
+        assert.equal(await h.discovery.findTip('nao-e-uuid'), undefined);
+      });
+
+      it('check-ins por período: quem estava no local, os da pessoa e os do local', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const v: VenueRecord = { id: randomUUID(), name: 'Bar', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        const other: VenueRecord = { ...v, id: randomUUID(), name: 'Outro' };
+        await h.places.createVenue(v);
+        await h.places.createVenue(other);
+        const t0 = new Date('2026-10-10T23:00:00Z');
+        const at = (h0: number) => new Date(t0.getTime() + h0 * 3_600_000);
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: ana, createdAt: at(0) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: ana, createdAt: at(1) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: bia, createdAt: at(2) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: bia, createdAt: at(30) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: other.id, userId: ana, createdAt: at(3) });
+        assert.deepEqual(await h.discovery.listCheckinUserIds(v.id, at(-1), at(5), 10), [ana, bia]);
+        assert.deepEqual(await h.discovery.listCheckinUserIds(v.id, at(1.5), at(5), 10), [bia]);
+        assert.deepEqual((await h.discovery.listCheckinsOf(ana, at(0.5), 10)).map((c) => c.venueId), [other.id, v.id]);
+        assert.deepEqual((await h.discovery.listVenueCheckinsSince(v.id, at(1), 10)).map((c) => [c.userId, c.createdAt.toISOString()]), [[bia, at(30).toISOString()], [bia, at(2).toISOString()], [ana, at(1).toISOString()]]);
+      });
+
+      it('cardápio: texto, arquivos em ordem, teto e apagar só do próprio local', async () => {
+        const v: VenueRecord = { id: randomUUID(), name: 'Com cardápio', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        const other: VenueRecord = { ...v, id: randomUUID(), name: 'Outro' };
+        await h.places.createVenue(v);
+        await h.places.createVenue(other);
+        assert.equal(await h.discovery.getMenu(v.id), undefined);
+        const t = new Date('2026-10-10T20:00:00Z');
+        await h.discovery.setMenuText(v.id, 'Drinks\nCaipirinha 25', t);
+        const pdf = new Uint8Array(Buffer.from('%PDF-1.4 x'));
+        const a = randomUUID();
+        const b = randomUUID();
+        assert.equal(await h.discovery.addMenuFile({ id: a, venueId: v.id, mime: 'application/pdf', createdAt: t }, pdf, 2), true);
+        assert.equal(await h.discovery.addMenuFile({ id: b, venueId: v.id, mime: 'image/png', createdAt: new Date(t.getTime() + 1000) }, new Uint8Array([1, 2, 3]), 2), true);
+        assert.equal(await h.discovery.addMenuFile({ id: randomUUID(), venueId: v.id, mime: 'image/png', createdAt: t }, new Uint8Array([1]), 2), false, 'teto');
+        const menu = await h.discovery.getMenu(v.id);
+        assert.equal(menu?.text, 'Drinks\nCaipirinha 25');
+        assert.deepEqual(menu?.files.map((f) => [f.id, f.mime, f.size, f.position]), [[a, 'application/pdf', pdf.length, 1], [b, 'image/png', 3, 2]]);
+        assert.deepEqual([...(await h.discovery.findMenuFile(a))!.data], [...pdf]);
+        assert.equal(await h.discovery.deleteMenuFile(other.id, a, t), false, 'não é do outro local');
+        assert.equal(await h.discovery.deleteMenuFile(v.id, a, t), true);
+        assert.equal(await h.discovery.findMenuFile(a), undefined);
+        await h.discovery.setMenuText(v.id, null, t);
+        assert.equal((await h.discovery.getMenu(v.id))?.text, null);
+        assert.equal((await h.discovery.getMenu(v.id))?.files.length, 1);
+      });
+
+      it('visitas à página do local: uma por pessoa e dia, mais nova primeiro, e quantos querem ir', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const v: VenueRecord = { id: randomUUID(), name: 'Visitado', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        await h.places.createVenue(v);
+        const t = new Date('2026-10-10T20:00:00Z');
+        assert.equal(await h.discovery.recordVenueVisit({ venueId: v.id, userId: ana, day: '2026-10-10', at: t, closed: true }), true);
+        assert.equal(await h.discovery.recordVenueVisit({ venueId: v.id, userId: ana, day: '2026-10-10', at: new Date(t.getTime() + 1000), closed: false }), false);
+        assert.equal(await h.discovery.recordVenueVisit({ venueId: v.id, userId: bia, day: '2026-10-11', at: new Date(t.getTime() + 86_400_000), closed: false }), true);
+        const list = await h.discovery.listVenueVisitsSince(v.id, t, 10);
+        assert.deepEqual(list.map((x) => [x.userId, x.closed]), [[bia, false], [ana, true]]);
+        assert.equal((await h.discovery.listVenueVisitsSince(v.id, new Date(t.getTime() + 1), 10)).length, 1);
+        assert.equal(await h.discovery.countVenueWishers(v.id), 0);
+        await h.discovery.addWish(ana, v.id, t);
+        assert.equal(await h.discovery.countVenueWishers(v.id), 1);
+      });
+
+      it('ficha do local (acessibilidade, público, lotação) grava e volta igual', async () => {
+        const details = { accessibility: ['WHEELCHAIR_ENTRANCE' as const], accessibilityNotes: 'Rampa na lateral', minAge: 18, ageRanges: ['25-34' as const], audience: ['LGBT_FRIENDLY' as const], capacity: 120, structure: ['OUTDOOR_AREA' as const], structureNotes: null };
+        const v: VenueRecord = { id: randomUUID(), name: 'Com ficha', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, details };
+        await h.places.createVenue(v);
+        assert.deepEqual((await h.places.findVenue(v.id))?.details, details);
+        await h.places.updateVenueProfile(v.id, { name: 'Com ficha', address: null, category: 'bar', description: null, hours: null, coverUrl: null, logoUrl: null });
+        assert.deepEqual((await h.places.findVenue(v.id))?.details, details, 'ausente mantém');
+        await h.places.updateVenueProfile(v.id, { name: 'Com ficha', address: null, category: 'bar', description: null, hours: null, coverUrl: null, logoUrl: null, details: null });
+        assert.equal((await h.places.findVenue(v.id))?.details ?? null, null);
+      });
+
+      it('locais com horário perto e candidatos do Top 10', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const hours = [null, null, null, null, null, { open: '18:00', close: '02:00' }, { open: '18:00', close: '02:00' }];
+        const near: VenueRecord = { id: randomUUID(), name: 'Perto', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        const far: VenueRecord = { ...near, id: randomUUID(), name: 'Longe', lat: -22.9 };
+        const noHours: VenueRecord = { ...near, id: randomUUID(), name: 'Sem horário' };
+        const sample: VenueRecord = { ...near, id: randomUUID(), name: 'Exemplo', isSample: true };
+        for (const x of [near, far, noHours, sample]) await h.places.createVenue(x);
+        for (const x of [near, far, sample]) await h.places.updateVenueProfile(x.id, { name: x.name, address: null, category: 'bar', description: null, hours, coverUrl: null, logoUrl: null, instagram: null });
+        assert.deepEqual((await h.discovery.listVenuesWithHoursNear({ lat: -23.5, lng: -46.6 }, 2000, 10)).map((x) => x.id), [near.id]);
+
+        await h.places.rateVenue(ana, near.id, 5, at(1));
+        await h.places.rateVenue(bia, near.id, 4, at(1));
+        await h.places.rateVenue(ana, sample.id, 5, at(1));
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: noHours.id, userId: ana, createdAt: at(10) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: noHours.id, userId: ana, createdAt: at(1) });
+        await h.discovery.addWish(bia, noHours.id, at(2));
+        const top = await h.discovery.topCandidates(at(5), 10);
+        assert.deepEqual(top.map((c) => [c.venue.name, c.ratingCount, c.ratingSum, c.checkins, c.wishes]), [['Perto', 2, 9, 0, 0], ['Sem horário', 0, 0, 1, 1]], 'sem exemplo; só check-ins desde `since`');
       });
 
       it('posts em nome do local só entram pelo local, nunca pelo perfil de quem postou', async () => {

@@ -20,6 +20,9 @@ import type { VenueEventDraft } from '../lib/venue.ts';
 import { Link, useSearch } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
+import { VenueDetailsEditor } from './discovery.tsx';
+import type { VenueDetails } from '../lib/discovery.ts';
+import { CheckinQrSheet } from './checkin.tsx';
 
 function readAsDataUrl(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -235,6 +238,8 @@ export function NewVenueSheet({ onClose, onSent }: { onClose: () => void; onSent
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
+  const [details, setDetails] = useState<VenueDetails | null>(null);
+  const [showDetails, setShowDetails] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -261,6 +266,7 @@ export function NewVenueSheet({ onClose, onSent }: { onClose: () => void; onSent
         lng: where.position.lng,
         document: await readAsDataUrl(file),
         ...(note.trim() ? { note: note.trim() } : {}),
+        ...(details ? { details } : {}),
       });
       onSent();
     } catch (failure) {
@@ -298,6 +304,13 @@ export function NewVenueSheet({ onClose, onSent }: { onClose: () => void; onSent
         </Button>
         {file ? <p className="claim__file">{file.name}</p> : null}
         <Field label={t('Mensagem (opcional)')} value={note} onChange={setNote} multiline maxLength={CLAIM_NOTE_MAX} hint={t('Até {CLAIM_NOTE_MAX} caracteres', { CLAIM_NOTE_MAX })} />
+        {showDetails ? (
+          <VenueDetailsEditor value={details} onChange={setDetails} />
+        ) : (
+          <Button variant="quiet" onClick={() => setShowDetails(true)}>
+            {t('Preencher a ficha: acessibilidade, público e estrutura')}
+          </Button>
+        )}
         {message ? <Notice tone="error">{message}</Notice> : null}
         <div className="claim__actions">
           <Button full loading={busy} disabled={!ready} onClick={send}>
@@ -533,6 +546,7 @@ export function VenuesScreen() {
   const search = useSearch();
   const [creatingOrg, setCreatingOrg] = useState(search.get('criar') === 'organizacao');
   const [sent, setSent] = useState(false);
+  const [qrFor, setQrFor] = useState<{ id: string; name: string } | undefined>();
   /** Botão flutuante "Criar local": escolher a origem, buscar no Google, criar do zero ou pedir o local do Google. */
   const [creating, setCreating] = useState<'choose' | 'google' | 'scratch' | undefined>(search.get('criar') === 'local' ? 'choose' : undefined);
   const [fromGoogle, setFromGoogle] = useState<{ id: string; name: string; address: string | null } | undefined>();
@@ -546,6 +560,7 @@ export function VenuesScreen() {
 
   return (
     <>
+      {qrFor ? <CheckinQrSheet venueId={qrFor.id} venueName={qrFor.name} onClose={() => setQrFor(undefined)} /> : null}
       <PageHead title={t('Meus locais e organizações')} back="/perfil" subtitle={t('Locais e páginas de organização que você administra no AskouT.')} />
       {sent ? <Notice tone="ok">{t('Pedido enviado. Um administrador vai analisar o documento e você recebe um aviso com a resposta.')}</Notice> : null}
       {mine.loading && !mine.data ? <Loading /> : null}
@@ -586,6 +601,17 @@ export function VenuesScreen() {
                     <VenueLine venue={v} />
                     {mine.data?.managed.some((m) => m.id === v.id) ? <span className="venuerow__sub">{t('Você é administrador')}</span> : null}
                   </Link>
+                  <div className="venuerow__tools">
+                    <Button small variant="secondary" onClick={() => setQrFor({ id: v.id, name: v.name })}>
+                      {t('Imprimir QR de check-in')}
+                    </Button>
+                    <Link to={`/bares/${encodeURIComponent(v.id)}/numeros`} className="btn btn--quiet btn--small">
+                      {t('Números')}
+                    </Link>
+                    <Link to={`/bares/${encodeURIComponent(v.id)}/cardapio`} className="btn btn--quiet btn--small">
+                      {t('Cardápio')}
+                    </Link>
+                  </div>
                 </li>
               ))}
             </ul>

@@ -282,6 +282,11 @@ model User {
   region            UserRegion?
   venueRatings      VenueRating[]
   venueCheckins     VenueCheckin[]
+  venueWishes       VenueWish[]
+  venueWishMatchesA VenueWishMatch[] @relation("WishMatchA")
+  venueWishMatchesB VenueWishMatch[] @relation("WishMatchB")
+  venueTips         VenueTip[]
+  venueVisits       VenueVisit[]
   reviewedClaims    VenueClaim[]  @relation("ClaimReviewer")
   guestListEntries GuestListEntry[]
 }
@@ -1048,6 +1053,8 @@ model Venue {
   description String?
   /// JSON com 7 posições (domingo a sábado): {open, close} ou null (fechado).
   hoursJson   String?
+  /// Ficha: acessibilidade, público, lotação e estrutura (JSON conferido pelo servidor).
+  detailsJson String?
   /// https ou `/venues/:id/cover?v=` (capa enviada, bytes em VenueCover).
   coverUrl    String?
   /// https ou `/venues/:id/logo?v=` (logo enviada, bytes em VenueLogo).
@@ -1082,6 +1089,11 @@ model Venue {
   ratings   VenueRating[]
   checkinCode VenueCheckinCode?
   checkins  VenueCheckin[]
+  wishes    VenueWish[]
+  wishMatches VenueWishMatch[]
+  tips      VenueTip[]
+  menu      VenueMenu?
+  visits    VenueVisit[]
   posts  Post[]
   comments PostComment[]
   /// Quem pode publicar no feed da página do rolê.
@@ -1628,6 +1640,64 @@ model VenueCheckin {
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([venueId, userId, createdAt])
+  @@index([userId, createdAt])
+  @@index([venueId, createdAt])
+}
+
+/// "Quero ir": local que a pessoa salvou para ir um dia. Dois amigos com o mesmo local recebem um aviso (match).
+model VenueWish {
+  userId    String   @db.Uuid
+  venueId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@id([userId, venueId])
+  @@index([venueId])
+  @@index([userId, createdAt])
+}
+
+/// Aviso de match do "Quero ir" já mandado para o par (userA < userB) neste local: não repete.
+model VenueWishMatch {
+  venueId   String   @db.Uuid
+  userA     String   @db.Uuid
+  userB     String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  a     User  @relation("WishMatchA", fields: [userA], references: [id], onDelete: Cascade)
+  b     User  @relation("WishMatchB", fields: [userB], references: [id], onDelete: Cascade)
+
+  @@id([venueId, userA, userB])
+  @@index([userA])
+  @@index([userB])
+}
+
+/// Dica de alguém sobre o local ("peça o drink da casa"), com foto opcional em VenueTipPhoto.
+model VenueTip {
+  id        String   @id @default(uuid()) @db.Uuid
+  venueId   String   @db.Uuid
+  authorId  String   @db.Uuid
+  text      String
+  photoMime String?
+  createdAt DateTime @default(now())
+
+  venue  Venue         @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  photo  VenueTipPhoto?
+
+  @@index([venueId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+/// Foto da dica (JPEG/PNG/WebP até 300 KB), servida em `/venue-tips/:id/photo`.
+model VenueTipPhoto {
+  tipId String @id @db.Uuid
+  mime  String
+  data  Bytes
+
+  tip VenueTip @relation(fields: [tipId], references: [id], onDelete: Cascade)
 }
 
 /// Logo do estabelecimento enviada do aparelho (JPEG/PNG/WebP até 128 KB), servida em `/venues/:id/logo`.
@@ -2602,4 +2672,47 @@ model LegalHoldPreservation {
 
   @@index([userId])
   @@index([kind, createdAt])
+}
+
+/// Cardápio do local: texto simples (uma seção por bloco, um item por linha) e arquivos em VenueMenuFile.
+model VenueMenu {
+  venueId   String   @id @db.Uuid
+  text      String?
+  updatedAt DateTime @default(now())
+
+  venue Venue           @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  files VenueMenuFile[]
+}
+
+/// PDF ou foto do cardápio, servido em `/venue-menu-files/:id`.
+model VenueMenuFile {
+  id        String   @id @db.Uuid
+  venueId   String   @db.Uuid
+  mime      String
+  size      Int
+  data      Bytes
+  position  Int
+  createdAt DateTime @default(now())
+
+  menu VenueMenu @relation(fields: [venueId], references: [venueId], onDelete: Cascade)
+
+  @@index([venueId, position])
+}
+
+/// Quem abriu a página do local em cada dia (uma linha por pessoa e dia), marcando se estava fechado pelo horário.
+/// Só para os números do dono, que veem contas e nunca a lista. Linhas com mais de 180 dias podem ser apagadas.
+model VenueVisit {
+  venueId String   @db.Uuid
+  userId  String   @db.Uuid
+  /// Dia em São Paulo (AAAA-MM-DD).
+  day     String
+  at      DateTime
+  closed  Boolean
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([venueId, userId, day])
+  @@index([venueId, at])
+  @@index([userId])
 }

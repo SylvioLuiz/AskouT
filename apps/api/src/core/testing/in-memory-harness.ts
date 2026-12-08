@@ -26,6 +26,7 @@ import {
   InMemoryAppSettingsRepository,
   InMemoryBoostRepository,
   InMemoryOfferRepository,
+  InMemoryDiscoveryRepository,
   InMemoryDwellRepository,
   InMemoryBoostStatsRepository,
   InMemoryRegionRepository,
@@ -66,6 +67,7 @@ export async function makeInMemoryHarness(): Promise<RepoHarness> {
   let admin = new InMemoryAdminRepository({ users, posts, conversations, places, claims, eventRoom });
   let notifications = new InMemoryNotificationRepository();
   let pushSubscriptions = new InMemoryPushSubscriptionRepository();
+  let discovery = new InMemoryDiscoveryRepository(places);
 
   // Os repositórios são trocados no reset; o proxy abaixo sempre aponta para os atuais.
   return {
@@ -95,6 +97,9 @@ export async function makeInMemoryHarness(): Promise<RepoHarness> {
     },
     get offers() {
       return offers;
+    },
+    get discovery() {
+      return discovery;
     },
     get settings() {
       return settings;
@@ -198,6 +203,7 @@ export async function makeInMemoryHarness(): Promise<RepoHarness> {
       admin = new InMemoryAdminRepository({ users, posts, conversations, places, claims, eventRoom });
       notifications = new InMemoryNotificationRepository();
       pushSubscriptions = new InMemoryPushSubscriptionRepository();
+      discovery = new InMemoryDiscoveryRepository(places);
     },
     async close() {},
   };

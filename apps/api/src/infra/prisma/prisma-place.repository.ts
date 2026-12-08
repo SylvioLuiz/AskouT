@@ -1,8 +1,9 @@
+import { readVenueDetails } from '../../core/venue-details.ts';
 import type { PostponedState } from '../../core/event-changes.ts';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { isUuid } from './helpers.ts';
 import { boundingBox, distanceMeters } from '../../core/geo.ts';
-import { compactName, compareMatchesAt, fold, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
+import { compactName, compareFor, searchWords, compareMatchesAt, fold, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
 import type { EventSearchQuery, PlaceRepository } from '../../core/ports.ts';
 import type { PlaceEventRecord, VenueHours, VenueManagerRecord, VenueProfilePatch, VenueRecord } from '../../core/types.ts';
 
@@ -30,6 +31,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
         id: v.id, name: v.name, address: v.address, category: v.category, lat: v.lat, lng: v.lng, isSample: v.isSample, ownerId: v.ownerId ?? null,
         description: v.description ?? null, hoursJson: v.hours ? JSON.stringify(v.hours) : null, coverUrl: v.coverUrl ?? null, logoUrl: v.logoUrl ?? null, instagram: v.instagram ?? null,
         externalKey: v.externalKey ?? null, photoRef: v.photoRef ?? null, photoAuthor: v.photoAuthor ?? null, isOrganization: v.isOrganization ?? false, isUserCreated: v.isUserCreated ?? false,
+        detailsJson: v.details ? JSON.stringify(v.details) : null,
       },
     });
   }
@@ -38,7 +40,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
     if (!isUuid(venueId)) return;
     await this.prisma.venue.updateMany({
       where: { id: venueId },
-      data: { name: patch.name, address: patch.address, category: patch.category, description: patch.description, hoursJson: patch.hours ? JSON.stringify(patch.hours) : null, coverUrl: patch.coverUrl, logoUrl: patch.logoUrl, instagram: patch.instagram },
+      data: { name: patch.name, address: patch.address, category: patch.category, description: patch.description, hoursJson: patch.hours ? JSON.stringify(patch.hours) : null, coverUrl: patch.coverUrl, logoUrl: patch.logoUrl, instagram: patch.instagram, ...(patch.details === undefined ? {} : { detailsJson: patch.details ? JSON.stringify(patch.details) : null }) },
     });
   }
 
@@ -172,6 +174,12 @@ export class PrismaPlaceRepository implements PlaceRepository {
     if (!isUuid(venueId)) return [];
     const rows = await this.prisma.venueCheckin.groupBy({ by: ['userId'], where: { venueId }, _count: { _all: true } });
     return rows.map((r) => ({ userId: r.userId, count: r._count._all }));
+  }
+
+  async listCheckinVenueIds(userId: string, limit: number): Promise<string[]> {
+    if (!isUuid(userId) || limit <= 0) return [];
+    const rows = await this.prisma.venueCheckin.groupBy({ by: ['venueId'], where: { userId }, _max: { createdAt: true }, orderBy: [{ _max: { createdAt: 'desc' } }, { venueId: 'asc' }], take: limit });
+    return rows.map((r) => r.venueId);
   }
 
   async clearVenueRating(userId: string, venueId: string): Promise<void> {
@@ -348,7 +356,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
       const m = matchEvent(toEvent(r), toVenue(r.venue), q);
       if (m) out.push(m);
     }
-    return out.sort(compareMatchesAt(q.from)).slice(q.offset ?? 0, (q.offset ?? 0) + q.limit);
+    return out.sort(compareFor(q)).slice(q.offset ?? 0, (q.offset ?? 0) + q.limit);
   }
 
   /**
@@ -363,7 +371,15 @@ export class PrismaPlaceRepository implements PlaceRepository {
     if (q.text) {
       const pattern = `%${like(fold(q.text))}%`;
       const categories = q.venueCategories && q.venueCategories.length > 0 ? Prisma.sql` OR v.category IN (${Prisma.join([...q.venueCategories])})` : Prisma.empty;
-      conditions.push(Prisma.sql`(${folded(Prisma.sql`e.title`)} LIKE ${pattern} OR ${folded(Prisma.sql`v.name`)} LIKE ${pattern} OR array_to_string(e.tags, ' ') LIKE ${pattern}${categories})`);
+      // Palavra a palavra: cada uma no título, no local, no endereço, numa #, no tipo do evento ou num tipo do local dela.
+      const words = searchWords(q.text).map((w) => {
+        const p = `%${like(w)}%`;
+        const cats = q.categoriesByWord?.[w];
+        const byCat = cats && cats.length > 0 ? Prisma.sql` OR v.category IN (${Prisma.join([...cats])})` : Prisma.empty;
+        return Prisma.sql`(${folded(Prisma.sql`e.title`)} LIKE ${p} OR ${folded(Prisma.sql`v.name`)} LIKE ${p} OR ${folded(Prisma.sql`coalesce(v.address, '')`)} LIKE ${p} OR array_to_string(e.tags, ' ') LIKE ${p} OR lower(e.kind::text) LIKE ${p}${byCat})`;
+      });
+      const byWords = words.length > 0 ? Prisma.sql` OR (${Prisma.join(words, ' AND ')})` : Prisma.empty;
+      conditions.push(Prisma.sql`(${folded(Prisma.sql`e.title`)} LIKE ${pattern} OR ${folded(Prisma.sql`v.name`)} LIKE ${pattern} OR array_to_string(e.tags, ' ') LIKE ${pattern}${categories}${byWords})`);
     }
     if (q.tagPrefix) conditions.push(Prisma.sql`EXISTS (SELECT 1 FROM unnest(e.tags) AS t(tag) WHERE t.tag LIKE ${`${like(q.tagPrefix)}%`})`);
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
@@ -503,16 +519,16 @@ export class PrismaPlaceRepository implements PlaceRepository {
 }
 
 interface EventRow { id: string; venueId: string; title: string; description: string | null; startsAt: Date; endsAt: Date; kind: PlaceEventRecord['kind']; isFree: boolean; imageUrl: string | null; tags: string[]; ticketUrl: string | null; postponedAt?: Date | null; postponedFrom?: Date | null; isSample: boolean }
-interface VenueRow { id: string; name: string; address: string | null; category: string | null; lat: number; lng: number; isSample: boolean; ownerId?: string | null; description?: string | null; hoursJson?: string | null; coverUrl?: string | null; logoUrl?: string | null; instagram?: string | null; externalKey?: string | null; photoRef?: string | null; photoAuthor?: string | null; isOrganization?: boolean; isUserCreated?: boolean }
+export interface VenueRow { id: string; name: string; address: string | null; category: string | null; lat: number; lng: number; isSample: boolean; ownerId?: string | null; description?: string | null; hoursJson?: string | null; coverUrl?: string | null; logoUrl?: string | null; instagram?: string | null; externalKey?: string | null; photoRef?: string | null; photoAuthor?: string | null; isOrganization?: boolean; isUserCreated?: boolean; detailsJson?: string | null }
 
 function toEvent(r: EventRow): PlaceEventRecord {
   return { id: r.id, venueId: r.venueId, title: r.title, description: r.description, startsAt: r.startsAt, endsAt: r.endsAt, kind: r.kind, isFree: r.isFree, imageUrl: r.imageUrl, tags: [...r.tags], ticketUrl: r.ticketUrl, postponedAt: r.postponedAt ?? null, postponedFrom: r.postponedFrom ?? null, isSample: r.isSample };
 }
 
-function toVenue(v: VenueRow): VenueRecord {
+export function toVenue(v: VenueRow): VenueRecord {
   return {
     id: v.id, name: v.name, address: v.address, category: v.category, lat: v.lat, lng: v.lng, isSample: v.isSample, ownerId: v.ownerId ?? null,
-    description: v.description ?? null, hours: parseHours(v.hoursJson), coverUrl: v.coverUrl ?? null, logoUrl: v.logoUrl ?? null, instagram: v.instagram ?? null, externalKey: v.externalKey ?? null, photoRef: v.photoRef ?? null, photoAuthor: v.photoAuthor ?? null, isOrganization: v.isOrganization ?? false, isUserCreated: v.isUserCreated ?? false,
+    description: v.description ?? null, hours: parseHours(v.hoursJson), coverUrl: v.coverUrl ?? null, logoUrl: v.logoUrl ?? null, instagram: v.instagram ?? null, externalKey: v.externalKey ?? null, photoRef: v.photoRef ?? null, photoAuthor: v.photoAuthor ?? null, isOrganization: v.isOrganization ?? false, isUserCreated: v.isUserCreated ?? false, details: readVenueDetails(v.detailsJson),
   };
 }
 

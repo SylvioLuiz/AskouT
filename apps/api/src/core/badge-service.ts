@@ -17,6 +17,9 @@ import type { Actor, EventRef } from './types.ts';
  *    REGULAR_PER_ORGANIZER eventos: um amigo criando vários eventos vazios não basta.
  *  - NOW "Topa tudo": encontrou pelo NOW (convite aceito) NOW_MIN_PEOPLE pessoas diferentes. Conta pessoas, não
  *    encontros: repetir encontros com a mesma conta não adianta. Só contas ativas e sem bloqueio.
+ *  - EXPLORER "Explorador": fez check-in pelo QR em EXPLORER_MIN_VENUES locais diferentes. Conta locais, não
+ *    check-ins (voltar ao mesmo bar não adianta). Não contam locais de exemplo, organizações, nem locais que a
+ *    própria pessoa administra (dona ou equipe), que têm o QR na mão.
  *
  * A pessoa pode esconder qualquer selo do perfil; escondido, só ela o vê (marcado como escondido).
  */
@@ -26,18 +29,19 @@ export const REGULAR_MIN_EVENTS = 10;
 export const REGULAR_MIN_CROWD = 3;
 export const REGULAR_PER_ORGANIZER = 2;
 export const NOW_MIN_PEOPLE = 5;
+export const EXPLORER_MIN_VENUES = 5;
 /** Quantos itens recentes olhar em cada conta (eventos criados, presenças e encontros). */
 export const BADGE_SCAN_LIMIT = 300;
 /** As contagens de quem visita ficam guardadas por este tempo (o próprio perfil sempre recalcula). */
 export const BADGE_CACHE_MS = 10 * 60_000;
 const BADGE_CACHE_MAX = 5000;
 
-export const BADGE_IDS = ['REFERRAL', 'ORGANIZER', 'REGULAR', 'NOW'] as const;
+export const BADGE_IDS = ['REFERRAL', 'ORGANIZER', 'REGULAR', 'NOW', 'EXPLORER'] as const;
 export type BadgeId = (typeof BADGE_IDS)[number];
 
 export interface ProfileBadgeView {
   id: BadgeId;
-  /** Amigos confirmados (REFERRAL), eventos (ORGANIZER e REGULAR) ou pessoas (NOW). */
+  /** Amigos confirmados (REFERRAL), eventos (ORGANIZER e REGULAR), pessoas (NOW) ou locais (EXPLORER). */
   count: number;
   /** Mínimo para ganhar o selo (o app mostra na explicação). */
   threshold: number;
@@ -77,6 +81,7 @@ export class BadgeService {
     if (counts.ORGANIZER >= 1) all.push({ id: 'ORGANIZER', count: counts.ORGANIZER, threshold: ORGANIZER_MIN_GUESTS, hidden: hidden.has('ORGANIZER') });
     if (counts.REGULAR >= REGULAR_MIN_EVENTS) all.push({ id: 'REGULAR', count: counts.REGULAR, threshold: REGULAR_MIN_EVENTS, hidden: hidden.has('REGULAR') });
     if (counts.NOW >= NOW_MIN_PEOPLE) all.push({ id: 'NOW', count: counts.NOW, threshold: NOW_MIN_PEOPLE, hidden: hidden.has('NOW') });
+    if (counts.EXPLORER >= EXPLORER_MIN_VENUES) all.push({ id: 'EXPLORER', count: counts.EXPLORER, threshold: EXPLORER_MIN_VENUES, hidden: hidden.has('EXPLORER') });
     return self ? all : all.filter((b) => !b.hidden);
   }
 
@@ -106,8 +111,8 @@ export class BadgeService {
     const cached = this.cache.get(userId);
     if (!fresh && cached && now - cached.at < BADGE_CACHE_MS) return cached.counts;
     const related = new Set(await this.deps.blocks.listRelatedIds(userId));
-    const [ORGANIZER, REGULAR, NOW] = await Promise.all([this.organizedEvents(userId, related), this.attendedEvents(userId, related), this.nowPeople(userId, related)]);
-    const counts = { ORGANIZER, REGULAR, NOW };
+    const [ORGANIZER, REGULAR, NOW, EXPLORER] = await Promise.all([this.organizedEvents(userId, related), this.attendedEvents(userId, related), this.nowPeople(userId, related), this.exploredVenues(userId)]);
+    const counts = { ORGANIZER, REGULAR, NOW, EXPLORER };
     if (this.cache.size >= BADGE_CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
     this.cache.delete(userId);
     this.cache.set(userId, { at: now, counts });
@@ -182,6 +187,19 @@ export class BadgeService {
     if (!post || post.eventStartsAt === null) return null;
     const endsAt = post.eventEndsAt ?? new Date(post.eventStartsAt.getTime() + DEFAULT_EVENT_HOURS * HOUR_MS);
     return { endsAt, organizer: post.venueId ? `V:${post.venueId}` : `U:${post.authorId}`, ownerId: post.authorId };
+  }
+
+  /** Locais diferentes com check-in pelo QR, fora os de exemplo, as organizações e os que a pessoa administra. */
+  private async exploredVenues(userId: string): Promise<number> {
+    const { places } = this.deps;
+    let total = 0;
+    for (const venueId of await places.listCheckinVenueIds(userId, BADGE_SCAN_LIMIT)) {
+      const venue = await places.findVenue(venueId);
+      if (!venue || venue.isSample || venue.isOrganization || venue.ownerId === userId) continue;
+      if ((await places.findVenueManager(venue.id, userId))?.status === 'ACCEPTED') continue;
+      total += 1;
+    }
+    return total;
   }
 
   /** Pessoas diferentes encontradas pelo NOW (álbuns dos encontros guardam quem foi). */

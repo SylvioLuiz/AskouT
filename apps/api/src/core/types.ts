@@ -418,6 +418,8 @@ export interface VenueRecord {
   isOrganization?: boolean;
   /** Criado do zero por alguém no app (pedido com documento). Sem dono, fica fora das buscas. */
   isUserCreated?: boolean;
+  /** Ficha: acessibilidade, público, lotação e estrutura. Nulo = sem ficha. */
+  details?: import('./venue-details.ts').VenueDetails | null;
 }
 
 /** Abre e fecha em "HH:MM"; `close` menor ou igual a `open` significa que passa da meia-noite. */
@@ -438,6 +440,8 @@ export interface VenueProfilePatch {
   logoUrl: string | null;
   /** Ausente mantém o que está gravado. */
   instagram?: string | null;
+  /** Ficha do local. Ausente mantém o que está gravado. */
+  details?: import('./venue-details.ts').VenueDetails | null;
 }
 
 export type ClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
@@ -549,7 +553,7 @@ export interface MeetupRecord {
 
 // ---------- Avisos ----------
 
-export type NotificationType = 'MESSAGE' | 'MEETUP_INVITE' | 'MEETUP_ACCEPTED' | 'MEETUP_CANCELLED' | 'GROUP_REMOVED' | 'FOLLOW_REQUEST' | 'FOLLOW_ACCEPTED' | 'FOLLOW_NEW' | 'FLASH_INVITE' | 'POST_TAG' | 'POST_LIKE' | 'POST_COMMENT' | 'VENUE_CLAIM' | 'EVENT_REMINDER' | 'VENUE_CALENDAR' | 'VENUE_EVENT' | 'FEED_PENDING' | 'FEED_APPROVED' | 'FEED_REJECTED' | 'FEED_COMMENT' | 'FEED_MENTION' | 'FEED_REACTION' | 'FEED_NOTICE' | 'FEED_NEW_POST' | 'VENUE_TEAM' | 'ALBUM_SUMMARY' | 'GUEST_LIST' | 'EVENT_ADMIN' | 'EVENT_UPDATE' | 'REPORT_REPLY';
+export type NotificationType = 'MESSAGE' | 'MEETUP_INVITE' | 'MEETUP_ACCEPTED' | 'MEETUP_CANCELLED' | 'GROUP_REMOVED' | 'FOLLOW_REQUEST' | 'FOLLOW_ACCEPTED' | 'FOLLOW_NEW' | 'FLASH_INVITE' | 'POST_TAG' | 'POST_LIKE' | 'POST_COMMENT' | 'VENUE_CLAIM' | 'EVENT_REMINDER' | 'VENUE_CALENDAR' | 'VENUE_EVENT' | 'FEED_PENDING' | 'FEED_APPROVED' | 'FEED_REJECTED' | 'FEED_COMMENT' | 'FEED_MENTION' | 'FEED_REACTION' | 'FEED_NOTICE' | 'FEED_NEW_POST' | 'VENUE_TEAM' | 'ALBUM_SUMMARY' | 'GUEST_LIST' | 'EVENT_ADMIN' | 'EVENT_UPDATE' | 'REPORT_REPLY' | 'WISH_MATCH' | 'WHO_WAS_THERE';
 
 /** O que a pessoa silenciou no push (o aviso continua no sino). `all` vale para tudo; `chats` e `events` só para o seu grupo de avisos; `nudges` só para o "Quem topa hoje?". */
 export interface NotificationMuteSettings {
@@ -1364,6 +1368,9 @@ export type AuditAction =
   | 'RECO_EXPERIMENT_ENABLED'
   | 'RECO_EXPERIMENT_CHANGED'
   | 'RECO_EXPERIMENT_DISABLED'
+  | 'VENUE_TOP_SHOWN'
+  | 'VENUE_TOP_HIDDEN'
+  | 'VENUE_TIP_REMOVED'
   // Gestão (antes sem registro)
   | 'ADMIN_LOGIN'
   | 'ADMIN_PASSWORD_CHANGED'
@@ -1839,4 +1846,50 @@ export interface EventExpenseRecord {
   payerId: string | null;
   note: string | null;
   createdAt: Date;
+}
+
+/** "Quero ir": local que a pessoa salvou para ir um dia. */
+export interface VenueWishRecord {
+  userId: string;
+  venueId: string;
+  createdAt: Date;
+}
+
+/** Dica de alguém sobre um local ("peça o drink da casa"), com foto opcional (bytes guardados à parte). */
+export interface VenueTipRecord {
+  id: string;
+  venueId: string;
+  authorId: string;
+  text: string;
+  /** Tipo da foto, quando a dica tem foto. */
+  photoMime: string | null;
+  createdAt: Date;
+}
+
+/** Arquivo do cardápio (PDF ou foto), sem os bytes, que ficam à parte. */
+export interface VenueMenuFileRecord {
+  id: string;
+  venueId: string;
+  mime: string;
+  size: number;
+  /** Ordem no cardápio (menor primeiro). */
+  position: number;
+  createdAt: Date;
+}
+
+/** Cardápio do local: texto simples (uma seção por bloco) e arquivos. */
+export interface VenueMenuRecord {
+  venueId: string;
+  text: string | null;
+  updatedAt: Date;
+  files: VenueMenuFileRecord[];
+}
+
+/** Local com as contas que entram no Top 10 (notas, check-ins recentes e quantos querem ir). */
+export interface VenueTopCandidate {
+  venue: VenueRecord;
+  ratingCount: number;
+  ratingSum: number;
+  checkins: number;
+  wishes: number;
 }

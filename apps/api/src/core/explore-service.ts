@@ -2,7 +2,7 @@ import { byDayAndNightlife } from './explore-priority.ts';
 import { dailySession, isDailyEvent } from './daily-session.ts';
 import { ratingView } from './venue-service.ts';
 import { notFound, validationError } from './errors.ts';
-import { fold, nameMatches, normalizeTag, placeMatchesQuery } from './explore-match.ts';
+import { fold, nameMatches, normalizeTag, placeMatchesQuery, searchWords } from './explore-match.ts';
 import { distanceMeters } from './geo.ts';
 import { VISITOR_ID } from './visitor.ts';
 import { categoriesForText, loadTastes, tasteIdsOfEvent } from './tastes.ts';
@@ -115,6 +115,17 @@ export interface ExploreInput {
   hot?: unknown;
   /** A pessoa pediu "Procurar no Google" na busca por nome. */
   google?: unknown;
+  /** Busca com texto só dentro do raio (a busca no mapa, "Buscar nesta área"). Sem isto, texto procura em qualquer distância. */
+  area?: unknown;
+}
+
+/** Sugestões enquanto a pessoa digita: poucas linhas de cada, pelo começo das palavras. */
+export interface ExploreSuggestView {
+  q: string;
+  venues: { id: string; name: string; category: string | null; distanceM: number | null }[];
+  events: { id: string; title: string; startsAt: string; endsAt: string; venueName: string }[];
+  tags: { tag: string; count: number }[];
+  people: { userId: string; username: string; displayName: string; avatarUrl: string | null }[];
 }
 
 export interface ExploreEventItem {
@@ -482,8 +493,10 @@ export class ExploreService {
     const text = isTag ? '' : rawQ;
     // Sem texto, vale o raio escolhido (padrão 100 km). Busca por nome ou #tag procura em qualquer distância e vai trazendo mais conforme rola.
     const searching = rawQ !== '';
-    const searchRadiusM = searching ? EXPLORE_SEARCH_RADIUS_M : radiusM;
-    const base = { center, radiusM: center && !searching ? radiusM : undefined, from, to, kind, freeOnly, limit: EVENT_LIMIT + 1, offset };
+    // "Buscar nesta área" (mapa): o texto também respeita o raio.
+    const inArea = parseBool(input.area) && center !== undefined;
+    const searchRadiusM = searching && !inArea ? EXPLORE_SEARCH_RADIUS_M : radiusM;
+    const base = { center, radiusM: center && (!searching || inArea) ? radiusM : undefined, from, to, kind, freeOnly, limit: EVENT_LIMIT + 1, offset };
     const slicePage = <T,>(rows: T[]): { rows: T[]; hasMore: boolean } => ({ rows: rows.slice(0, EVENT_LIMIT), hasMore: rows.length > EVENT_LIMIT });
     // Eventos de pessoas entram em todas as páginas: cada página leva os que começam entre o primeiro evento de local dela
     // e o primeiro da página seguinte (a primeira página leva também os de antes; a última, os de depois).
@@ -551,8 +564,9 @@ export class ExploreService {
     const foldedTag = normalizeTag(text);
     // Palavra de tipo ("balada"): os tipos de local que ela cobre trazem os locais e também os eventos desses locais.
     const categories = await this.categoriesOfText(text);
+    const categoriesByWord = await this.categoriesByWord(text);
     const [found, tags, venues, people] = await Promise.all([
-      places.searchEvents({ ...base, text, venueCategories: categories }),
+      places.searchEvents({ ...base, text, venueCategories: categories, categoriesByWord, relevance: true }),
       first && foldedTag ? places.listTags(foldedTag, from, to, TAG_LIMIT) : Promise.resolve([]),
       first ? places.searchVenues(text, center, searchRadiusM, VENUE_LIMIT) : Promise.resolve([]),
       first && withPeople && text.length >= 2 ? this.profiles.search(actorId, text, PEOPLE_LIMIT).catch(() => []) : Promise.resolve([]),
@@ -560,7 +574,7 @@ export class ExploreService {
     const page = slicePage(found);
     const window = hot || !withPeople ? undefined : peopleWindow(found);
     const fromPeople = window ? await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text), ...window }) : [];
-    if (!first) return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: page.hasMore };
+    if (!first) return { ...empty, events: hot ? await toItems(page.rows) : mixByRelevance(await toItems(page.rows), fromPeople), hasMore: page.hasMore };
     // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
     const byCategory = categories.length > 0 ? await places.listVenuesByCategories(categories, center, searchRadiusM, CATEGORY_VENUE_LIMIT) : [];
     const named = new Set(venues.map((v) => v.venue.id));
@@ -576,7 +590,57 @@ export class ExploreService {
       limit: VENUE_LIMIT,
     });
 
-    return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
+    return { ...empty, events: hot ? await toItems(page.rows) : mixByRelevance(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
+  }
+
+  /**
+   * Sugestões enquanto digita: até 4 locais (pelo nome, mais perto primeiro), 3 eventos dos próximos 30 dias, 3 # e
+   * 3 pessoas. Leve de propósito: sem lugares de fora (Google/OSM) e sem contar seguidores.
+   */
+  async suggest(actorId: string, input: { q?: unknown; lat?: unknown; lng?: unknown }): Promise<ExploreSuggestView> {
+    const raw = typeof input.q === 'string' ? input.q.trim() : '';
+    // eslint-disable-next-line no-control-regex
+    if (raw.length > EXPLORE_QUERY_MAX || /[\u0000-\u001f\u007f]/.test(raw)) throw validationError('Busca inválida', { q: `Até ${EXPLORE_QUERY_MAX} caracteres, sem caracteres de controle` });
+    const text = raw.replace(/^#+/, '').trim();
+    const empty: ExploreSuggestView = { q: raw, venues: [], events: [], tags: [], people: [] };
+    if (text.length < 2) return empty;
+    const lat = parseNumber(input.lat, 'lat');
+    const lng = parseNumber(input.lng, 'lng');
+    const center = lat !== undefined && lng !== undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
+    const now = this.deps.clock.now();
+    const to = new Date(now.getTime() + EXPLORE_DEFAULT_SPAN_DAYS * DAY_MS);
+    const onlyTags = raw.startsWith('#');
+    const [venues, events, tags, people] = await Promise.all([
+      onlyTags ? Promise.resolve([]) : this.deps.places.searchVenues(text, center, 0, 4),
+      onlyTags ? Promise.resolve([]) : this.deps.places.searchEvents({ ...(center ? { center } : {}), from: now, to, text, relevance: true, limit: 3, prefilterCap: 200 }),
+      normalizeTag(text) ? this.deps.places.listTags(normalizeTag(text), now, to, 3) : Promise.resolve([]),
+      onlyTags ? Promise.resolve([]) : this.profiles.search(actorId, text, 3).catch(() => []),
+    ]);
+    return {
+      q: raw,
+      venues: venues.map(({ venue, distanceM }) => ({ id: venue.id, name: venue.name, category: venue.category, distanceM: distanceM === null ? null : Math.round(distanceM) })),
+      events: events.map(({ event, venue }) => {
+        const item = toEventItem(event, venue, null, now);
+        return { id: item.id, title: item.title, startsAt: item.startsAt, endsAt: item.endsAt, venueName: venue.name };
+      }),
+      tags,
+      people: people.map((p) => ({ userId: p.userId, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl })),
+    };
+  }
+
+  /** Para cada palavra da busca (3 letras ou mais), os tipos de local com ela no nome ("balada" → as baladas). */
+  private async categoriesByWord(text: string): Promise<Record<string, readonly string[]>> {
+    const words = searchWords(text).filter((w) => w.length >= 3);
+    if (words.length < 2) return {};
+    // Só o tipo com a palavra no nome ("balada" → Balada): pelos gostos, "samba" traria todos os bares.
+    const rows = await this.deps.places.countVenuesByCategory();
+    const out: Record<string, readonly string[]> = {};
+    for (const w of words) {
+      const own = new RegExp(`(?<![a-z0-9])${w}`);
+      const cats = [...new Set(rows.map((r) => r.category).filter((c): c is string => c !== null && own.test(fold(c))))];
+      if (cats.length > 0) out[w] = cats;
+    }
+    return out;
   }
 
   /** Tipos de local cadastrados que têm a palavra digitada (ou são de um gosto que usa essa palavra). */
@@ -850,6 +914,11 @@ export class ExploreService {
 }
 
 /** Junta os eventos dos locais (patrocinados primeiro, como vieram) com os das pessoas: por dia, com bares, noite e baladas na frente. */
+/** Busca com texto: patrocinados, depois a ordem de relevância que veio do banco, e por fim os eventos de pessoas. */
+function mixByRelevance(placeItems: ExploreEventItem[], peopleItems: ExploreEventItem[]): ExploreEventItem[] {
+  return [...placeItems.filter((i) => i.sponsored), ...placeItems.filter((i) => !i.sponsored), ...peopleItems];
+}
+
 function mixByStart(placeItems: ExploreEventItem[], peopleItems: ExploreEventItem[]): ExploreEventItem[] {
   const sponsored = placeItems.filter((i) => i.sponsored);
   const rest = byDayAndNightlife([...placeItems.filter((i) => !i.sponsored), ...peopleItems]);

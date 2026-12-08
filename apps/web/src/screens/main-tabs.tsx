@@ -5,7 +5,8 @@ import { useUser } from '../auth.tsx';
 import { ForYou } from '../components/for-you.tsx';
 import { DiscoverSection } from '../components/discover.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, Suspense, useMemo, useState } from 'react';
+import { lazyWithReload } from '../lib/chunk-reload.ts';
 import { agendaEvents, nextPlan, planWhenLabel } from '../lib/agenda.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import { PullRefresh } from '../components/pull-refresh.tsx';
@@ -22,6 +23,8 @@ import { t } from '../lib/i18n/index.ts';
 import { useWideDesktop } from '../lib/use-desktop.ts';
 
 const FOR_YOU_AFTER_EVENTS = 15;
+// A roleta "Não sei o que fazer hoje" vem num pedaço à parte, para não pesar a Home.
+const RouletteCard = lazyWithReload(() => import('./discovery.tsx').then((m) => ({ default: m.RouletteCard })));
 
 export function HomeScreen() {
   useTitle(t('Home'));
@@ -76,6 +79,10 @@ export function HomeScreen() {
             </span>
           </Link>
         ) : null}
+
+        <Suspense fallback={null}>
+          <RouletteCard />
+        </Suspense>
     </>
   );
 

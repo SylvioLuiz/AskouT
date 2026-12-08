@@ -46,11 +46,13 @@ function categoryOf(type: NotificationType): Category {
     case 'VENUE_EVENT':
     case 'EVENT_ADMIN':
     case 'EVENT_UPDATE':
+    case 'WISH_MATCH':
       return 'event';
     case 'FOLLOW_REQUEST':
     case 'FOLLOW_ACCEPTED':
     case 'FOLLOW_NEW':
     case 'POST_TAG':
+    case 'WHO_WAS_THERE':
       return 'social';
     case 'FLASH_INVITE':
       return 'now';
@@ -76,10 +78,12 @@ function CategoryIcon({ type }: { type: NotificationType }) {
     case 'VENUE_CALENDAR':
     case 'VENUE_EVENT':
     case 'EVENT_UPDATE':
+    case 'WISH_MATCH':
       return <CalendarIcon />;
     case 'FOLLOW_REQUEST':
     case 'FOLLOW_ACCEPTED':
     case 'FOLLOW_NEW':
+    case 'WHO_WAS_THERE':
       return <UserPlusIcon />;
     case 'POST_TAG':
     case 'ALBUM_SUMMARY':

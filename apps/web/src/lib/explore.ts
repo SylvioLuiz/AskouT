@@ -1,7 +1,7 @@
 import { t } from '../lib/i18n/index.ts';
 import type { EventKind, ExplorePlace } from './types.ts';
 
-export type RangeId = 'today' | 'tomorrow' | 'week' | 'weekend' | 'nextweek' | 'month' | 'any';
+export type RangeId = 'today' | 'tonight' | 'tomorrow' | 'friday' | 'saturday' | 'sunday' | 'week' | 'weekend' | 'nextweek' | 'month' | 'any';
 
 /** Filtro "Quando" com que o Explorar abre (e volta ao limpar os filtros): os próximos 30 dias, para a lista não ficar curta. */
 export const DEFAULT_RANGE: RangeId = 'any';
@@ -26,8 +26,23 @@ export const RADIUS_MIN_KM = 1;
 export const RADIUS_MAX_KM = 200;
 export const RADIUS_DEFAULT_KM = 100;
 
+/** Períodos que só aparecem quando a pessoa escreve a palavra na busca ("hoje à noite", "sexta") ou toca num atalho. */
+export const EXTRA_RANGES: readonly { id: RangeId; label: string }[] = [
+  { id: 'tonight', label: t('Hoje à noite') },
+  { id: 'friday', label: t('Sexta') },
+  { id: 'saturday', label: t('Sábado') },
+  { id: 'sunday', label: t('Domingo') },
+];
+
 export function rangeLabel(id: RangeId): string {
-  return RANGES.find((r) => r.id === id)?.label ?? 'Hoje';
+  return RANGES.find((r) => r.id === id)?.label ?? EXTRA_RANGES.find((r) => r.id === id)?.label ?? 'Hoje';
+}
+
+/** Próximo dia da semana (0 domingo … 6 sábado) a partir de hoje: hoje mesmo, se for ele. */
+function nextWeekday(now: Date, weekday: number): { from: Date; to: Date } {
+  const ahead = (weekday - now.getDay() + 7) % 7;
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead);
+  return { from: ahead === 0 ? now : start, to: new Date(now.getFullYear(), now.getMonth(), now.getDate() + ahead + 1) };
 }
 
 /**
@@ -41,6 +56,18 @@ export function rangeFor(id: RangeId, now: Date): { from: Date; to: Date } {
   switch (id) {
     case 'today':
       return { from: now, to: day(1) };
+    case 'tonight': {
+      // Das 18h até as 6h do dia seguinte (de madrugada ainda vale a noite de ontem).
+      const base = now.getHours() < 6 ? day(-1) : day(0);
+      const start = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 18);
+      return { from: start > now ? start : now, to: new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1, 6) };
+    }
+    case 'friday':
+      return nextWeekday(now, 5);
+    case 'saturday':
+      return nextWeekday(now, 6);
+    case 'sunday':
+      return nextWeekday(now, 0);
     case 'tomorrow':
       return { from: day(1), to: day(2) };
     case 'week':

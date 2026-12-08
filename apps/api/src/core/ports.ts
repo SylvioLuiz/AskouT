@@ -5,7 +5,7 @@ import type { ContentAlertNotifier, ContentAlertRepository } from './content-wat
 import type { JudicialRepository } from './judicial.ts';
 import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumRecord, PublicAlbumPhoto, VenueReelRecord, AlbumPhotoTag, AlbumPhotoLike, AlbumTagStatus, TagSpot } from './album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from './venue-story.ts';
-import type { EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
+import type { VenueMenuFileRecord, VenueMenuRecord, VenueTipRecord, VenueTopCandidate, VenueWishRecord, EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
 
 /**
  * Portas (interfaces) que a lógica de negócio precisa. As implementações reais
@@ -825,6 +825,8 @@ export interface PlaceRepository {
   lastVenueCheckin(venueId: string, userId: string): Promise<Date | undefined>;
   /** Quantos check-ins cada pessoa tem no local (só quem tem ao menos 1). */
   countVenueCheckinsByUser(venueId: string): Promise<{ userId: string; count: number }[]>;
+  /** Locais diferentes em que a pessoa já fez check-in, do check-in mais recente para o mais antigo (até `limit`). */
+  listCheckinVenueIds(userId: string, limit: number): Promise<string[]>;
 }
 
 export interface CalendarRepository {
@@ -1049,6 +1051,13 @@ export interface EventSearchQuery {
   text?: string;
   /** Com `text`: o evento também vale se o local tiver um destes tipos cadastrados ("balada" traz os eventos das baladas). */
   venueCategories?: readonly string[];
+  /**
+   * Com `text`, palavra a palavra: cada palavra digitada vale se aparece no título, no local, no endereço, numa # ou no tipo,
+   * ou se o local tem um dos tipos dela ("balada pinheiros": as baladas com Pinheiros no endereço). Chave: a palavra sem acento.
+   */
+  categoriesByWord?: Readonly<Record<string, readonly string[]>>;
+  /** Com `text`: ordena pelo que mais combina (nome, depois hoje, depois perto) em vez de só pelo horário. */
+  relevance?: boolean;
   /** Só eventos destes locais. */
   venueIds?: string[];
   /** Quantos pular (paginação: "carregar mais"). */
@@ -1758,6 +1767,61 @@ export interface AreaCatalog {
   locate(lat: number, lng: number): string | undefined;
 }
 
+/** "Quero ir", dicas dos locais, locais com horário perto e as contas do Top 10 (funções para os dias sem evento). */
+export interface DiscoveryRepository {
+  /** Salva o local na lista "Quero ir". false se já estava. */
+  addWish(userId: string, venueId: string, at: Date): Promise<boolean>;
+  /** Tira da lista. false se não estava. */
+  removeWish(userId: string, venueId: string): Promise<boolean>;
+  hasWish(userId: string, venueId: string): Promise<boolean>;
+  /** Lista "Quero ir" da pessoa, mais recente primeiro. */
+  listWishes(userId: string, limit: number): Promise<VenueWishRecord[]>;
+  countWishes(userId: string): Promise<number>;
+  /** Quem, entre `userIds`, também quer ir ao local. */
+  listWishersAmong(venueId: string, userIds: readonly string[]): Promise<string[]>;
+  /** Marca que o par (em qualquer ordem) já foi avisado do match neste local. false se já tinha sido. */
+  claimWishMatch(venueId: string, a: string, b: string, at: Date): Promise<boolean>;
+  /** Grava a dica e a foto (quando houver). */
+  createTip(tip: VenueTipRecord, photo: { mime: string; data: Uint8Array } | null): Promise<void>;
+  /** Dicas do local, mais nova primeiro. */
+  listTips(venueId: string, limit: number): Promise<VenueTipRecord[]>;
+  findTip(id: string): Promise<VenueTipRecord | undefined>;
+  /** Apaga a dica e a foto. false se não existia. */
+  deleteTip(id: string): Promise<boolean>;
+  findTipPhoto(id: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
+  /** Quantas dicas a pessoa escreveu desde `since` (limite por dia). */
+  countTipsSince(authorId: string, since: Date): Promise<number>;
+  /** Locais (não de exemplo) com horário de funcionamento a até `radiusM` metros, sem ordem garantida. */
+  listVenuesWithHoursNear(center: { lat: number; lng: number }, radiusM: number, limit: number): Promise<VenueRecord[]>;
+  /**
+   * Locais com alguma nota, check-in desde `since` ou alguém que quer ir, com essas contas. Fora os de exemplo e as
+   * organizações. Os com mais avaliações primeiro (até `limit`).
+   */
+  topCandidates(since: Date, limit: number): Promise<VenueTopCandidate[]>;
+  /** Quem fez check-in no local entre `from` e `to` (cada pessoa uma vez), para "Quem estava lá". */
+  listCheckinUserIds(venueId: string, from: Date, to: Date, limit: number): Promise<string[]>;
+  /** Check-ins da pessoa desde `since`, do mais novo ao mais antigo. */
+  listCheckinsOf(userId: string, since: Date, limit: number): Promise<{ venueId: string; createdAt: Date }[]>;
+  /** Check-ins do local desde `since` (para os números do dono), do mais novo ao mais antigo. */
+  listVenueCheckinsSince(venueId: string, since: Date, limit: number): Promise<{ userId: string; createdAt: Date }[]>;
+  /** Cardápio do local com a lista de arquivos (sem os bytes). undefined se nunca teve. */
+  getMenu(venueId: string): Promise<VenueMenuRecord | undefined>;
+  /** Grava o texto do cardápio (null apaga o texto, mantendo os arquivos). */
+  setMenuText(venueId: string, text: string | null, at: Date): Promise<void>;
+  /** Acrescenta um arquivo no fim do cardápio. false se o local já tem `max` arquivos. */
+  addMenuFile(file: Omit<VenueMenuFileRecord, 'position' | 'size'>, data: Uint8Array, max: number): Promise<boolean>;
+  /** Tira um arquivo do cardápio do local. false se não era dele. */
+  deleteMenuFile(venueId: string, fileId: string, at: Date): Promise<boolean>;
+  /** Bytes de um arquivo do cardápio. */
+  findMenuFile(fileId: string): Promise<{ venueId: string; mime: string; data: Uint8Array } | undefined>;
+  /** Marca que a pessoa abriu a página do local nesse dia (uma vez por dia; false se já tinha). */
+  recordVenueVisit(visit: { venueId: string; userId: string; day: string; at: Date; closed: boolean }): Promise<boolean>;
+  /** Visitas à página do local desde `since`, da mais nova à mais antiga. */
+  listVenueVisitsSince(venueId: string, since: Date, limit: number): Promise<{ userId: string; at: Date; closed: boolean }[]>;
+  /** Quantas pessoas têm o local na lista "Quero ir". */
+  countVenueWishers(venueId: string): Promise<number>;
+}
+
 export interface CoreDeps {
   /** Retenção legal, registros de acesso e dados para ordem judicial. Sem isto, a proteção judicial fica desligada. */
   judicial?: JudicialRepository;
@@ -1830,6 +1894,8 @@ export interface CoreDeps {
   boosts: BoostRepository;
   boostStats: BoostStatsRepository;
   offers: OfferRepository;
+  /** "Quero ir", dicas dos locais, "Aberto agora" e Top 10. */
+  discovery: DiscoveryRepository;
   dwell: DwellRepository;
   regions: RegionRepository;
   consents: ConsentRepository;

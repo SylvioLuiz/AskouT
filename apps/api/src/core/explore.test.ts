@@ -478,3 +478,47 @@ test('eventos de pessoas aparecem em todas as páginas, cada um uma vez, na pág
   assert.ok(p2.events.some((e) => e.id === late.id), 'o tarde aparece na segunda página');
   assert.ok(!p2.events.some((e) => e.id === early.id), 'sem repetir o da primeira');
 });
+
+test('busca por palavras soltas: cada palavra no título, no local ou no endereço; o que combina no nome vem primeiro', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await w.places.createVenue({ id: 'v-pin', name: 'Bar Cantareira', address: 'Rua dos Pinheiros, 200', category: 'bar', lat: HERE.lat + 0.01, lng: HERE.lng, isSample: false });
+  await w.places.createVenue({ id: 'v-vm', name: 'Casa da Vila', address: 'Vila Mariana', category: 'bar', lat: HERE.lat, lng: HERE.lng + 0.01, isSample: false });
+  const ev = (id: string, venueId: string, title: string, inH: number, tags: string[] = []) =>
+    w.places.createEvent({ id, venueId, title, description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags, startsAt: new Date(w.clock.now().getTime() + inH * H), endsAt: new Date(w.clock.now().getTime() + (inH + 2) * H), isSample: false });
+  await ev('s-pin', 'v-pin', 'Roda de Samba', 50);
+  await ev('s-vm', 'v-vm', 'Samba da Vila', 60);
+  await ev('j-pin', 'v-pin', 'Jazz no Bar', 5);
+  await ev('t-pin', 'v-pin', 'Noite de Choro', 3, ['samba']);
+  const pos = { lat: HERE.lat, lng: HERE.lng };
+  // "samba pinheiros": antes era a frase inteira no nome e não achava nada.
+  const both = await w.core.explore.search(ana!, { ...pos, q: 'samba em pinheiros' });
+  assert.deepEqual(both.events.map((e) => e.id).sort(), ['s-pin', 't-pin']);
+  // Relevância: "samba" no título antes da # e do bar que só entra pelo tipo (mesmo começando antes).
+  const samba = await w.core.explore.search(ana!, { ...pos, q: 'samba' });
+  assert.deepEqual(samba.events.map((e) => e.id), ['s-pin', 's-vm', 't-pin', 'j-pin']);
+});
+
+test('"Buscar nesta área": texto com area respeita o raio; sem area procura em qualquer distância', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  const anywhere = await w.core.explore.search(ana!, { q: 'show', lat: HERE.lat, lng: HERE.lng, radiusKm: 5 });
+  assert.deepEqual(anywhere.events.map((e) => e.id).sort(), ['e1', 'e3']);
+  const inArea = await w.core.explore.search(ana!, { q: 'show', lat: HERE.lat, lng: HERE.lng, radiusKm: 5, area: 'true' });
+  assert.deepEqual(inArea.events.map((e) => e.id), ['e1']);
+});
+
+test('sugestões enquanto digita: locais, eventos, # e pessoas, poucas de cada', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana', 'samuel');
+  await seed(w);
+  const s = await w.core.explore.suggest(ana!, { q: 'sam', lat: HERE.lat, lng: HERE.lng });
+  assert.deepEqual(s.events.map((e) => e.id), ['e1']);
+  assert.equal(s.events[0]!.venueName, 'Bar do Zé');
+  assert.deepEqual(s.tags, [{ tag: 'samba', count: 1 }]);
+  assert.deepEqual(s.people.map((p) => p.username), ['samuel']);
+  const bar = await w.core.explore.suggest(ana!, { q: 'bar do', lat: HERE.lat, lng: HERE.lng });
+  assert.deepEqual(bar.venues.map((v) => v.id), ['v-near']);
+  assert.deepEqual((await w.core.explore.suggest(ana!, { q: 's' })).events, []);
+});

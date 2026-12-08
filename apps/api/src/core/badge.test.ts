@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BADGE_CACHE_MS, GUEST_ACCOUNT_MIN_DAYS, NOW_MIN_PEOPLE, ORGANIZER_MIN_GUESTS, REGULAR_MIN_CROWD, REGULAR_MIN_EVENTS, REGULAR_PER_ORGANIZER } from './badge-service.ts';
+import { BADGE_CACHE_MS, EXPLORER_MIN_VENUES, GUEST_ACCOUNT_MIN_DAYS, NOW_MIN_PEOPLE, ORGANIZER_MIN_GUESTS, REGULAR_MIN_CROWD, REGULAR_MIN_EVENTS, REGULAR_PER_ORGANIZER } from './badge-service.ts';
 import { rejectsWith } from './testing/helpers.ts';
 import { makeWorld } from './testing/world.ts';
 
@@ -127,4 +127,41 @@ test('selos: esconder some para os outros e fica marcado no próprio perfil; vis
   // O selo de convite usa a mesma chave de sempre.
   await w.core.badges.setHidden(session, 'REFERRAL', true);
   assert.equal((await w.core.referrals.overview(session)).badgeHidden, true);
+});
+
+test('Explorador: check-in pelo QR em locais diferentes', async () => {
+  assert.equal(EXPLORER_MIN_VENUES, 5);
+  const w = makeWorld();
+  const ana = (await w.signUp('ana')).user.id;
+  const dono = (await w.signUp('dono')).user.id;
+  const visitor = (await w.signUp('visita')).user.id;
+  const bar = (id: string, extra: Record<string, unknown> = {}) => w.places.createVenue({ id, name: `Bar ${id}`, address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, ownerId: dono, ...extra });
+  const checkIn = async (venueId: string) => {
+    const owner = (await w.places.findVenue(venueId))!.ownerId!;
+    await w.core.venues.checkIn(ana, venueId, (await w.core.venues.checkinCode(owner, venueId)).code);
+  };
+  for (const id of ['b1', 'b2', 'b3', 'b4']) {
+    await bar(id);
+    await checkIn(id);
+  }
+  // Voltar ao mesmo bar não conta de novo.
+  w.clock.tick(7 * H);
+  await checkIn('b1');
+  assert.deepEqual(await badgesOf(w, ana, 'ana'), [], 'com 4 locais ainda não');
+
+  // Local da própria pessoa, de exemplo ou organização não contam.
+  await bar('dela', { ownerId: ana });
+  await checkIn('dela');
+  await bar('exemplo', { isSample: true });
+  await checkIn('exemplo');
+  await bar('bateria', { isOrganization: true });
+  await checkIn('bateria');
+  assert.deepEqual(await badgesOf(w, ana, 'ana'), []);
+
+  await bar('b5');
+  await checkIn('b5');
+  assert.deepEqual(await badgesOf(w, ana, 'ana'), ['EXPLORER:5']);
+  assert.deepEqual(await badgesOf(w, visitor, 'ana'), ['EXPLORER:5'], 'os outros veem o selo');
+  await w.core.badges.setHidden({ userId: ana, role: 'USER' as const }, 'EXPLORER', true);
+  assert.deepEqual(await badgesOf(w, ana, 'ana'), ['EXPLORER:5:hidden']);
 });

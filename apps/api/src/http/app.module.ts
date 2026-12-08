@@ -34,6 +34,7 @@ import { RegionController } from './controllers/region.controller.ts';
 import { CloakroomController } from './controllers/cloakroom.controller.ts';
 import { BoostsController } from './controllers/boosts.controller.ts';
 import { OffersController } from './controllers/offers.controller.ts';
+import { DiscoveryController } from './controllers/discovery.controller.ts';
 import { HealthController } from './controllers/health.controller.ts';
 import { FlashController } from './controllers/flash.controller.ts';
 import { PresenceController } from './controllers/presence.controller.ts';
@@ -64,7 +65,7 @@ import { loadConfig } from './support/config.ts';
 import { CONFIG, PRISMA } from './tokens.ts';
 
 @Module({
-  controllers: [ActivityController, AuthController, ProfilesController, FollowsController, BlocksController, AvailabilityController, CalendarsController, FlashController, PresenceController, ConversationsController, GroupsController, PlacesController, ExploreController, PublicController, GifsController, FeedController, GuestListController, EventShoppingController, VenuesController, BoostsController, OffersController, CloakroomController, HealthController, RecommendationsController, RegionController, AccountController, MeetupsController, DatePollsController, NotificationsController, AvatarController, PostsController, AlbumsController, VenueStoriesController, AdminController, ReferralsController, HunterServiceController, HunterAdminController, WidgetsController, AppReleaseController],
+  controllers: [ActivityController, AuthController, ProfilesController, FollowsController, BlocksController, AvailabilityController, CalendarsController, FlashController, PresenceController, ConversationsController, GroupsController, PlacesController, ExploreController, PublicController, GifsController, FeedController, GuestListController, EventShoppingController, VenuesController, BoostsController, OffersController, DiscoveryController, CloakroomController, HealthController, RecommendationsController, RegionController, AccountController, MeetupsController, DatePollsController, NotificationsController, AvatarController, PostsController, AlbumsController, VenueStoriesController, AdminController, ReferralsController, HunterServiceController, HunterAdminController, WidgetsController, AppReleaseController],
   providers: [
     { provide: CONFIG, useFactory: () => loadConfig(process.env) },
     prismaProvider,

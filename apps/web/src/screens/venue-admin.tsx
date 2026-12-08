@@ -135,10 +135,16 @@ export function VenueAdminHomeScreen({ venueId }: { venueId: string }) {
           {t('Editar perfil')}
         </Button>
         <Button full variant="secondary" onClick={() => setSheet('qr')}>
-          {t('QR code')}
+          {t('QR code de check-in')}
         </Button>
         <Button full variant="secondary" onClick={() => navigate(`/bares/${encodeURIComponent(v.id)}/oferta`)}>
           {t('Oferta relâmpago')}
+        </Button>
+        <Button full variant="secondary" onClick={() => navigate(`/bares/${encodeURIComponent(v.id)}/numeros`)}>
+          {t('Números do local')}
+        </Button>
+        <Button full variant="secondary" onClick={() => navigate(`/bares/${encodeURIComponent(v.id)}/cardapio`)}>
+          {t('Cardápio')}
         </Button>
       </div>
       <section className="section" aria-labelledby="vadmin-next">

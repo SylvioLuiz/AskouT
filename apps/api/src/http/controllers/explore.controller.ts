@@ -49,6 +49,12 @@ export class ExploreController {
     return this.core.explore.sponsored(actor.userId);
   }
 
+  /** Sugestões enquanto digita na busca do Explorar: locais, eventos, # e pessoas, poucas de cada. */
+  @Get('explore/suggest')
+  suggest(@CurrentActor() actor: Actor, @Query() query: Record<string, unknown>) {
+    return this.core.explore.suggest(actor.userId, query);
+  }
+
   /** Explorar: eventos perto (sem q) ou busca de eventos, locais, pessoas e #. A posição só vale para esta consulta. */
   @Get('explore')
   async explore(@CurrentActor() actor: Actor, @Query() query: Record<string, unknown>) {

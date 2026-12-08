@@ -2,6 +2,10 @@ import { useEventTypes } from '../lib/use-event-types.ts';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { ExploreViews } from '../components/explore-views.tsx';
 import { ExploreSearch } from '../components/explore-search.tsx';
+import { NEAR_KM, PlanCard, RefineChips, SearchShortcuts, SearchSuggestions } from '../components/search-extras.tsx';
+import type { PlanChoice, Shortcut } from '../components/search-extras.tsx';
+import { parseSearch } from '../lib/search-words.ts';
+import type { SearchFilters } from '../lib/search-words.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { CreateMeetupSheet } from '../components/meetup.tsx';
@@ -377,7 +381,10 @@ export function ExploreScreen() {
   useEventTypes();
   const [free, setFree] = useState(false);
   const [hot, setHot] = useState(false);
+  // "Perto de mim" (palavra "perto", atalho ou refinar): raio curto, que vale também para a busca com texto.
+  const [near, setNear] = useState(false);
   const me = useUser();
+  const visitorMode = useIsVisitor();
   const [focused, setFocused] = useState(false);
   const [recent, setRecent] = useState<string[]>(() => readRecent(safeStorage(), me.id));
   function commitSearch(term: string) {
@@ -405,6 +412,31 @@ export function ExploreScreen() {
   const inputRef = useRef<HTMLInputElement>(null);
 
   const where = useCurrentPosition();
+  // Palavras que viram filtro ("samba hoje" → "samba" + Hoje): saem do campo e viram etiqueta com ×.
+  function applyWordFilters(filters: SearchFilters) {
+    if (filters.range) {
+      setRange(filters.range);
+      setHot(false);
+    }
+    if (filters.free) setFree(true);
+    if (filters.near && where.position) setNear(true);
+  }
+  function typeQuery(value: string, complete = false) {
+    const parsed = parseSearch(value, complete);
+    if (Object.keys(parsed.filters).length > 0) applyWordFilters(parsed.filters);
+    setQuery(parsed.text);
+  }
+  // Parou de digitar com a palavra no fim ("samba hoje"): vira filtro do mesmo jeito.
+  const settled = useDebounced(query, 900);
+  useEffect(() => {
+    if (settled !== query) return;
+    const parsed = parseSearch(settled, true);
+    if (Object.keys(parsed.filters).length === 0) return;
+    applyWordFilters(parsed.filters);
+    setQuery(parsed.text);
+    // Só quando o texto parado muda.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [settled]);
   const debounced = useDebounced(query, 300);
   const q = effectiveQuery(debounced);
   // Ainda digitando: a busca de verdade sai quando a pessoa para por um instante.
@@ -423,15 +455,16 @@ export function ExploreScreen() {
       google: google || undefined,
       lat: position?.lat,
       lng: position?.lng,
-      // Sem texto vale o raio escolhido (padrão 100 km). Busca por nome ou # procura em qualquer distância.
-      radiusKm: position && !q ? radiusKm : undefined,
+      // Sem texto vale o raio escolhido (padrão 100 km). Busca por nome ou # procura em qualquer distância, a não ser com "Perto de mim".
+      radiusKm: position && (!q || near) ? (near ? NEAR_KM : radiusKm) : undefined,
+      area: near && q ? true : undefined,
       from: from.toISOString(),
       to: to.toISOString(),
       kind: kind ?? undefined,
       free,
       hot,
     });
-  }, [q, google, range, kind, free, hot, radiusKm, position?.lat, position?.lng, waiting]);
+  }, [q, google, range, kind, free, hot, near, radiusKm, position?.lat, position?.lng, waiting]);
 
   const raw = result.data;
   // "Carregar mais" ao rolar: páginas seguintes dos eventos, somadas à primeira (que vem do useAsync acima).
@@ -451,7 +484,8 @@ export function ExploreScreen() {
         q: q || undefined,
         lat: position?.lat,
         lng: position?.lng,
-        radiusKm: position && !q ? radiusKm : undefined,
+        radiusKm: position && (!q || near) ? (near ? NEAR_KM : radiusKm) : undefined,
+        area: near && q ? true : undefined,
         from: from.toISOString(),
         to: to.toISOString(),
         kind: kind ?? undefined,
@@ -462,7 +496,7 @@ export function ExploreScreen() {
     } catch {
       setMore((m) => ({ ...m, hasMore: false, loading: false }));
     }
-  }, [raw, more.loading, range, q, position?.lat, position?.lng, radiusKm, kind, free, serverCount]);
+  }, [raw, more.loading, range, q, position?.lat, position?.lng, radiusKm, near, kind, free, serverCount]);
   // Quando o fim da lista chega perto da tela, busca a próxima página.
   const sentinel = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -496,7 +530,7 @@ export function ExploreScreen() {
   }, [filling, more.loading, loadMore]);
   const now = useMemo(() => new Date(), [data]);
   const searching = q !== '';
-  const filters = activeFilterCount({ range, kind, free, radiusKm, hot }) + (themeFilterNow.size > 0 ? 1 : 0);
+  const filters = activeFilterCount({ range, kind, free, radiusKm, hot }) + (themeFilterNow.size > 0 ? 1 : 0) + (near ? 1 : 0);
 
   function toggleTheme(id: ThemeId) {
     setThemes((current) => {
@@ -513,8 +547,32 @@ export function ExploreScreen() {
     setKind(null);
     setFree(false);
     setHot(false);
+    setNear(false);
     setRadiusKm(RADIUS_DEFAULT_KM);
   }
+
+  function pickShortcut(sc: Shortcut) {
+    if (sc === 'tonight') {
+      setRange('tonight');
+      setHot(false);
+    } else if (sc === 'weekend') {
+      setRange('weekend');
+      setHot(false);
+    } else if (sc === 'free') setFree(true);
+    else if (sc === 'near') setNear(true);
+    else setHot(true);
+    inputRef.current?.blur();
+  }
+
+  function applyPlan(choice: PlanChoice) {
+    setRange(choice.range);
+    setHot(false);
+    setKind(choice.kind);
+    setNear(choice.near && position !== undefined);
+  }
+
+  // Busca sem nada: tira os filtros sozinha (período, grátis, perto, tipo) e avisa o que tirou. Uma vez por texto.
+  const [widenedFor, setWidenedFor] = useState<{ q: string; removed: string[] } | null>(null);
 
   function searchTag(tag: string) {
     setQuery(`#${tag}`);
@@ -530,7 +588,7 @@ export function ExploreScreen() {
   // 'found': achou e trocou os filtros; segue buscando até o resultado novo chegar (o antigo, vazio, ainda está em `raw`).
   const [widening, setWidening] = useState<false | 'searching' | 'found'>(false);
   const staleRaw = useRef<ExploreResult | null | undefined>(undefined);
-  const untouched = q === '' && range === DEFAULT_RANGE && kind === null && !free && !hot && radiusKm === RADIUS_DEFAULT_KM;
+  const untouched = q === '' && range === DEFAULT_RANGE && kind === null && !free && !hot && !near && radiusKm === RADIUS_DEFAULT_KM;
   useEffect(() => {
     alive.current = true;
     return () => {
@@ -595,7 +653,8 @@ export function ExploreScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q, hasResults]);
   const suggestions = buildSuggestions({ tags: raw?.tags ?? [], places: raw?.places ?? [], recent });
-  const showPanel = focused && query.trim() === '' && (recent.length > 0 || suggestions.length > 0);
+  const showPanel = focused && query.trim() === '';
+  const showSuggest = focused && !visitorMode && effectiveQuery(query) !== '';
   function pick(term: string) {
     setQuery(term);
     commitSearch(term);
@@ -621,6 +680,24 @@ export function ExploreScreen() {
       </p>
     ) : null;
   const nothing = data && data.events.length + data.places.length + data.people.length + data.tags.length === 0;
+  const narrowed = range !== DEFAULT_RANGE || free || near || kind !== null || hot;
+  useEffect(() => {
+    if (!searching || !nothing || !narrowed || result.loading || widenedFor?.q === q) return;
+    const removed = [
+      ...(hot ? [t('Bombando')] : range !== DEFAULT_RANGE ? [rangeLabel(range)] : []),
+      ...(near ? [t('Perto de mim')] : []),
+      ...(free ? [t('Grátis')] : []),
+      ...(kind ? [kindLabel(kind)] : []),
+    ];
+    setWidenedFor({ q, removed });
+    setRange(DEFAULT_RANGE);
+    setHot(false);
+    setNear(false);
+    setFree(false);
+    setKind(null);
+    // Só quando chega um resultado vazio.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searching, nothing, narrowed, result.loading, q]);
 
   return (
     <>
@@ -643,8 +720,13 @@ export function ExploreScreen() {
           id="busca"
           inputRef={inputRef}
           value={query}
-          onChange={setQuery}
-          onSubmit={commitSearch}
+          onChange={(value) => typeQuery(value)}
+          onSubmit={(value) => {
+            const parsed = parseSearch(value, true);
+            applyWordFilters(parsed.filters);
+            setQuery(parsed.text);
+            if (effectiveQuery(parsed.text)) commitSearch(parsed.text);
+          }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           busy={typing || (searching && result.loading)}
@@ -653,6 +735,7 @@ export function ExploreScreen() {
         {showPanel ? (
           // onPointerDown evita que o campo perca o foco (e o painel suma) antes do toque valer.
           <div className="searchpanel" onPointerDown={(event) => event.preventDefault()}>
+            <SearchShortcuts onPick={pickShortcut} located={position !== undefined} />
             {recent.length > 0 ? (
               <section aria-label={t('Buscas recentes')}>
                 <div className="searchpanel__head">
@@ -692,9 +775,30 @@ export function ExploreScreen() {
             ) : null}
           </div>
         ) : null}
+        {showSuggest ? (
+          <div onPointerDown={(event) => event.preventDefault()}>
+            <SearchSuggestions query={query} position={position} onTag={(tag) => searchTag(tag)} />
+          </div>
+        ) : null}
       </div>
       <ExploreViews current="list" />
 
+      {!searching && untouched && themes.size === 0 ? <PlanCard located={position !== undefined} onDone={applyPlan} /> : null}
+
+      {searching ? (
+        <RefineChips
+          state={{ range, defaultRange: DEFAULT_RANGE, free, near, kind, hot, located: position !== undefined }}
+          onChange={(patch) => {
+            if (patch.range !== undefined) setRange(patch.range);
+            if (patch.free !== undefined) setFree(patch.free);
+            if (patch.near !== undefined) setNear(patch.near);
+            if (patch.kind !== undefined) setKind(patch.kind);
+            if (patch.hot !== undefined) setHot(patch.hot);
+            setWidenedFor(null);
+          }}
+          onMore={() => setSheet('kind')}
+        />
+      ) : (
       <div className="filters" role="group" aria-label={t('Filtros')}>
         {allThemes.map((theme) => (
           <button key={theme.id} type="button" className={`fchip fchip--theme${themes.has(theme.id) ? ' fchip--on' : ''}`} aria-pressed={themes.has(theme.id)} onClick={() => toggleTheme(theme.id)}>
@@ -714,14 +818,20 @@ export function ExploreScreen() {
           {t('Grátis')}
         </button>
         <button type="button" className={`fchip${radiusKm !== RADIUS_DEFAULT_KM ? ' fchip--on' : ''}`} onClick={() => setSheet('radius')} aria-haspopup="dialog" disabled={!position}>
-          Raio {radiusKm} km <span aria-hidden="true">▾</span>
+          Raio {near ? NEAR_KM : radiusKm} km <span aria-hidden="true">▾</span>
         </button>
+        {near ? (
+          <button type="button" className="fchip fchip--on" onClick={() => setNear(false)} aria-label={t('Tirar o filtro {name}', { name: t('Perto de mim') })}>
+            {t('Perto de mim')} <span aria-hidden="true">×</span>
+          </button>
+        ) : null}
         {filters > 0 ? (
           <button type="button" className="fchip fchip--clear" onClick={clearFilters}>
             {t('Limpar')}
           </button>
         ) : null}
       </div>
+      )}
 
       {where.status === 'denied' || where.status === 'unavailable' ? (
         <p className="muted explore__note">
@@ -790,12 +900,28 @@ export function ExploreScreen() {
               </>
             )
           ) : nothing ? (
-            <EmptyState title={t('Nada encontrado')}>
-              {q.startsWith('#') ? t('Nenhum evento com essa #.') : t('Confira o que digitou ou aumente o raio.')}
+            <EmptyState
+              title={t('Nada encontrado')}
+              action={
+                <Button small variant="secondary" onClick={() => navigate('/descobrir')}>
+                  {t('Descobrir um lugar')}
+                </Button>
+              }
+            >
+              {q.startsWith('#')
+                ? t('Nenhum evento com essa #.')
+                : widenedFor?.q === q
+                  ? t('Nem tirando os filtros apareceu algo. Tente outra palavra ou só o nome do lugar.')
+                  : t('Tente outra palavra ou só o nome do lugar.')}
               {googlePrompt}
             </EmptyState>
           ) : (
             <div className="results">
+              {widenedFor?.q === q && widenedFor.removed.length > 0 ? (
+                <p className="muted explore__auto" role="status">
+                  {t('Nada com {filters}. Mostrando sem esses filtros.', { filters: widenedFor.removed.join(', ') })}
+                </p>
+              ) : null}
               {show('tags') && data.tags.length > 0 ? (
                 <section aria-label={t('Hashtags')}>
                   <h2 className="results__h">{t('Hashtags')}</h2>

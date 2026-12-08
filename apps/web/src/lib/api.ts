@@ -9,6 +9,7 @@ import type { ActivityFilter, ActivityPage } from './activity-log.ts';
 import type { PastFlashPage } from './past-flashes.ts';
 import type { SuggestedPerson } from './suggested-people.ts';
 import type { MyReport } from './my-reports.ts';
+import type { DiscoverAnswer, DiscoverResult, OpenNowItem, RoulettePick, TopNiche, VenueInsights, VenueMenu, VenueTip, WhoWasThere, WishItem, WishStatus } from './discovery.ts';
 import type {
   LinkedAccounts,
   UsernameCheck,
@@ -121,6 +122,7 @@ import type {
   HomeFeedPage,
   PostView,
   ExploreParams,
+  ExploreSuggest,
   SuggestedVenue,
   ExploreResult,
   ExplorePlace,
@@ -540,6 +542,8 @@ export function createApi(deps: ApiDeps) {
     setEventReminders: (eventId: string, reminders: EventReminderOption[] | null) => request<EventReminderEventChoice>('PUT', `/events/${id(eventId)}/reminders`, { body: { reminders } }),
 
     // Explorar
+    exploreSuggest: (q: string, position?: { lat: number; lng: number }) =>
+      request<ExploreSuggest>('GET', `/explore/suggest${toQuery({ q, lat: position?.lat, lng: position?.lng })}`),
     explore: (params: ExploreParams) => {
       const query = new URLSearchParams();
       if (params.q) query.set('q', params.q);
@@ -555,6 +559,7 @@ export function createApi(deps: ApiDeps) {
       if (params.hot) query.set('hot', 'true');
       if (params.offset) query.set('offset', String(params.offset));
       if (params.google) query.set('google', '1');
+      if (params.area) query.set('area', 'true');
       const text = query.toString();
       return visitor() ? request<ExploreResult>('GET', `/public/explore${text ? `?${text}` : ''}`, { auth: false }) : request<ExploreResult>('GET', `/explore${text ? `?${text}` : ''}`);
     },
@@ -863,6 +868,52 @@ export function createApi(deps: ApiDeps) {
     venueCheckin: (venueId: string, code: string) => request<VenueCheckinResult>('POST', `/venues/${id(venueId)}/checkin`, { body: { code } }),
     rateVenue: (venueId: string, stars: number) => request<VenueRating>('PUT', `/venues/${id(venueId)}/rating`, { body: { stars } }),
     clearVenueRating: (venueId: string) => request<VenueRating>('DELETE', `/venues/${id(venueId)}/rating`),
+    /* Dias sem evento: Quero ir, dicas, Aberto agora, roleta, Descobrir, Top 10, Quem estava lá, cardápio e números do dono. */
+    myWishes: () => request<{ items: WishItem[]; max: number }>('GET', '/me/wishes'),
+    wishStatus: (venueId: string) => request<WishStatus>('GET', `/venues/${id(venueId)}/wish`),
+    wishVenue: (venueId: string) => request<WishStatus>('PUT', `/venues/${id(venueId)}/wish`),
+    unwishVenue: (venueId: string) => request<WishStatus>('DELETE', `/venues/${id(venueId)}/wish`),
+    venueTips: (venueId: string) => request<{ items: VenueTip[]; textMax: number; photoMaxBytes: number }>('GET', `/venues/${id(venueId)}/tips`),
+    /** `photo`: data URL (JPEG/PNG/WebP até 300 KB). */
+    createVenueTip: (venueId: string, text: string, photo?: string) => request<VenueTip>('POST', `/venues/${id(venueId)}/tips`, { body: { text, ...(photo ? { photo } : {}) } }),
+    deleteVenueTip: (tipId: string) => request<{ deleted: true }>('DELETE', `/venue-tips/${id(tipId)}`),
+    venueTipPhotoUrl: (path: string) => `${deps.baseUrl}${path}`,
+    openNow: (position: { lat: number; lng: number }, radiusKm?: number) => request<{ items: OpenNowItem[] }>('GET', `/discovery/open-now${toQuery({ lat: position.lat, lng: position.lng, radiusKm })}`),
+    roulette: (position: { lat: number; lng: number }, exclude: string[] = []) => request<{ pick: RoulettePick | null; candidates: number }>('GET', `/discovery/roulette${toQuery({ lat: position.lat, lng: position.lng, exclude: exclude.join(',') })}`),
+    discover: (input: { answers: DiscoverAnswer[]; lat?: number; lng?: number; city?: string; exclude?: string[] }) => request<DiscoverResult>('POST', '/discovery/discover', { body: input }),
+    topAvailable: () => request<{ available: boolean }>('GET', '/discovery/top/available'),
+    venueTop: () => request<{ niches: TopNiche[] }>('GET', '/discovery/top'),
+    whoWasThere: (eventId: string) => request<WhoWasThere>('GET', `/events/${id(eventId)}/who-was-there`),
+    whoWasThereSetting: () => request<{ visible: boolean }>('GET', '/me/who-was-there'),
+    setWhoWasThereSetting: (visible: boolean) => request<{ visible: boolean }>('PUT', '/me/who-was-there', { body: { visible } }),
+    togetherWith: (userId: string) => request<{ count: number }>('GET', `/profiles/${id(userId)}/together`),
+    venueMenu: (venueId: string) => request<{ menu: VenueMenu | null }>('GET', `/venues/${id(venueId)}/menu`),
+    setVenueMenuText: (venueId: string, text: string) => request<{ menu: VenueMenu | null }>('PUT', `/venues/${id(venueId)}/menu/text`, { body: { text } }),
+    addVenueMenuFile: async (venueId: string, file: Blob): Promise<{ menu: VenueMenu | null }> => {
+      const token = deps.getToken();
+      const headers: Record<string, string> = { Accept: 'application/json', 'Content-Type': file.type };
+      if (token !== undefined) headers['Authorization'] = t('Bearer {token}', { token });
+      let response;
+      try {
+        response = await deps.fetch(`${deps.baseUrl}/venues/${id(venueId)}/menu/files`, { method: 'POST', headers, body: file });
+      } catch {
+        throw networkError();
+      }
+      let payload: unknown;
+      try {
+        payload = await response.json();
+      } catch {
+        payload = undefined;
+      }
+      if (response.ok) return payload as { menu: VenueMenu | null };
+      const error = errorFromResponse(response.status, payload, response.headers.get('Retry-After'));
+      if (error.code === 'UNAUTHORIZED' && token !== undefined) deps.onUnauthorized();
+      throw error;
+    },
+    removeVenueMenuFile: (venueId: string, fileId: string) => request<{ menu: VenueMenu | null }>('DELETE', `/venues/${id(venueId)}/menu/files/${id(fileId)}`),
+    venueMenuFileUrl: (path: string) => `${deps.baseUrl}${path}`,
+    recordVenueVisit: (venueId: string) => request<{ ok: true }>('POST', `/venues/${id(venueId)}/visit`),
+    venueInsights: (venueId: string, days: 7 | 30 | 90) => request<VenueInsights>('GET', `/venues/${id(venueId)}/insights?days=${days}`),
     unfollowVenue: (venueId: string) => request<{ following: false; followerCount: number }>('DELETE', `/venues/${id(venueId)}/follow`),
     /** Sininho: liga (e já segue) ou desliga o aviso de cada evento novo. */
     setVenueNotify: (venueId: string, notify: boolean) => request<VenueBell>('PUT', `/venues/${id(venueId)}/notify`, { body: { notify } }),

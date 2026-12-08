@@ -14,6 +14,7 @@ import { EventInviteSheet, PendingInvites } from '../components/event-invite-pic
 import { EventExtrasList } from '../components/event-extras.tsx';
 import { EventPlaylistPlayer } from '../components/event-playlist.tsx';
 import { PostponeChoice } from '../components/event-dates.tsx';
+import { CheckinButton, VenueDetailsLink, WhoWasThereSection } from './discovery.tsx';
 import { CalendarIcon, CalendarPlusIcon, ChatIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, EventKindIcon, LocationIcon, LockIcon, MapIcon, MoreIcon, PlusIcon, RouteIcon, ShareIcon, TicketIcon, UsersIcon } from '../components/icons.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
@@ -1039,6 +1040,10 @@ export function EventScreen({ eventId }: { eventId: string }) {
                     <OpenInMaps className="evinfo__more" lat={e.venue.lat} lng={e.venue.lng} label={e.venue.name} address={e.venue.address}>
                       {t('Abrir no mapa')}
                     </OpenInMaps>
+                    {e.venue.id && !visitor ? <VenueDetailsLink venueId={e.venue.id} venueName={e.venue.name ?? ''} /> : null}
+                    {e.venue.id && !visitor && !dateTbd && e.startsAt && e.endsAt && isLiveNow(e.startsAt, e.endsAt) ? (
+                      <div className="evinfo__checkin"><CheckinButton variant="secondary" /></div>
+                    ) : null}
                   </div>
                 </div>
               ) : null}
@@ -1078,6 +1083,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 </div>
               ) : null}
               {e.source === 'PLACE' && !ended && !visitor ? <CloakroomCard eventId={e.id} /> : null}
+              {ended && !visitor ? <WhoWasThereSection eventId={e.id} /> : null}
               {visitor ? null : (
               <button type="button" className="evinfo__block evinfo__feedlink" onClick={() => showTab('feed')}>
                 <span className="evinfo__title">{t('Publicações')}</span>

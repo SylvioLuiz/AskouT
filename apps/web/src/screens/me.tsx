@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { WhoWasThereToggle } from './discovery.tsx';
 import { NOW_RADIUS_CHOICES_KM, nowRadiusKm, setNowRadiusKm } from '../lib/now-radius.ts';
 import type { FormEvent, ReactNode } from 'react';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PersonRow } from '../components/ui.tsx';
@@ -786,6 +787,7 @@ export function PrivacyScreen() {
       <OpenMessagesSetting isPrivate={isPrivate} />
       <ShowOnlineSetting />
       <AutoTagsSetting />
+      <WhoWasThereToggle />
       <PersonalizeSetting userId={user.profile.userId} onChange={() => setPersonalizeRev((n) => n + 1)} />
       <RegionSetting key={personalizeRev} userId={user.profile.userId} />
       <nav className="linklist" aria-label={t('Privacidade')}>

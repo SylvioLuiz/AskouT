@@ -8,6 +8,7 @@ const EVERY_MS = 2 * 60_000;
 /**
  * A cada 2 minutos: abre o álbum dos eventos que acabaram de começar (com quem confirmou presença) e manda o aviso
  * "Você foi em Bar X ontem?" no dia seguinte, a partir das 10 h (só eventos, não encontros do NOW). Cada pessoa recebe o aviso uma vez só.
+ * Também manda o aviso de "Quem estava lá" do dia seguinte, só para quem ligou a opção.
  */
 @Injectable()
 export class AlbumJobs implements OnApplicationBootstrap, OnApplicationShutdown {
@@ -35,6 +36,12 @@ export class AlbumJobs implements OnApplicationBootstrap, OnApplicationShutdown 
       if (n > 0) this.log.log(`Resumos do dia seguinte enviados: ${n}`);
     } catch (error) {
       this.log.error(`Falha nos álbuns dos encontros: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    try {
+      const sent = await this.core.whoWasThere.sendNotices();
+      if (sent > 0) this.log.log(`Avisos de "Quem estava lá" enviados: ${sent}`);
+    } catch (error) {
+      this.log.error(`Falha nos avisos de "Quem estava lá": ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 }
