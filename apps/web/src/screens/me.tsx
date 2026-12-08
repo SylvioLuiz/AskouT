@@ -27,11 +27,12 @@ import { ConnectContactsCard } from '../components/connect-contacts.tsx';
 import { PeopleSearch } from '../components/people-search.tsx';
 import { matchesPerson } from '../lib/people-search.ts';
 import { ActivityKindIcon, ActivityLog } from '../components/activity-log.tsx';
+import { PastFlashes } from '../components/past-flashes.tsx';
 import { INTERACTIONS_TABS, interactionsPath, tabFromSlug, type InteractionsTab } from '../lib/activity-log.ts';
 import { PhotoPickerSheet } from '../components/photo-picker.tsx';
 import { AvatarCropper } from '../components/avatar-cropper.tsx';
 import { AvatarViewer } from '../components/photo-viewer.tsx';
-import { AlertIcon, BellIcon, BlockIcon, BoltIcon, HeartIcon, ChevronLeftIcon, ChevronRightIcon, DocIcon, GlobeIcon, HelpIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MoonIcon, ShieldIcon, SunIcon, TagIcon, UserIcon, UsersIcon } from '../components/icons.tsx';
+import { AlertIcon, BellIcon, BlockIcon, BoltIcon, CameraIcon, HeartIcon, ChevronLeftIcon, ChevronRightIcon, DocIcon, GlobeIcon, HelpIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MoonIcon, ShieldIcon, SunIcon, TagIcon, UserIcon, UsersIcon } from '../components/icons.tsx';
 import { formatPhone, normalizePhone } from '../lib/phone.ts';
 import { supportMailto } from '../lib/help-mailto.ts';
 import { downloadJson } from '../lib/account.ts';
@@ -1006,7 +1007,7 @@ export function InteractionsScreen() {
       <div className="segtabs intertabs" role="tablist" aria-label={t('Tipos de interação')}>
         {INTERACTIONS_TABS.map((item) => (
           <button key={item.id} type="button" role="tab" id={`intertab-${item.slug}`} aria-selected={tab === item.id} aria-controls="interpanel" className="segtabs__tab intertabs__tab" onClick={() => pick(item.id)}>
-            {item.id === 'MEETUPS' ? <UsersIcon /> : item.id === 'ALL' ? <ListIcon /> : <ActivityKindIcon kind={item.id} />}
+            {item.id === 'MEETUPS' ? <UsersIcon /> : item.id === 'FLASHES' ? <CameraIcon /> : item.id === 'ALL' ? <ListIcon /> : <ActivityKindIcon kind={item.id} />}
             {item.label()}
           </button>
         ))}
@@ -1014,6 +1015,8 @@ export function InteractionsScreen() {
       <div id="interpanel" role="tabpanel" aria-labelledby={`intertab-${INTERACTIONS_TABS.find((item) => item.id === tab)?.slug}`}>
         {tab === 'MEETUPS' ? (
           <MeetupsTab />
+        ) : tab === 'FLASHES' ? (
+          <PastFlashes />
         ) : (
           <>
             {tab === 'ALL' ? <p className="muted">{t('O que você fez no AskouT. Só você vê.')}</p> : null}

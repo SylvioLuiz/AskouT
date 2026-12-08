@@ -5,6 +5,7 @@ import type { BusyBlock, CalendarChoice, CalendarConnection, CalendarOverview } 
 import type { DwellEntry } from './dwell.ts';
 import type { BoostStatEntry } from './boost-stats.ts';
 import type { ActivityFilter, ActivityPage } from './activity-log.ts';
+import type { PastFlashPage } from './past-flashes.ts';
 import type { SuggestedPerson } from './suggested-people.ts';
 import type { MyReport } from './my-reports.ts';
 import type {
@@ -1035,6 +1036,20 @@ export function createApi(deps: ApiDeps) {
     respondMeetup: (meetupId: string, action: 'accept' | 'decline') => request<MeetupView>('POST', `/meetups/${id(meetupId)}/respond`, { body: { action } }),
 
     /** Registro de atividades (o que eu fiz), do mais recente ao mais antigo. `cursor`: o `nextCursor` da página anterior. */
+    /** Seus flashes que já saíram do ar, por evento (só você vê). */
+    pastFlashes: (cursor?: string | null) => request<PastFlashPage>('GET', `/me/stories/past${toQuery({ cursor: cursor ?? undefined })}`),
+    /** Baixa a foto ou o vídeo de um flash seu, mesmo fora do ar (a rota exige o token, então não dá para usar <img src>). */
+    pastFlashMedia: async (storyId: string): Promise<Blob> => {
+      const token = deps.getToken();
+      let response;
+      try {
+        response = await deps.fetch(`${deps.baseUrl}/me/stories/${id(storyId)}/media`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
+      } catch {
+        throw networkError();
+      }
+      if (!response.ok) throw errorFromResponse(response.status, undefined, response.headers.get('Retry-After'));
+      return response.blob();
+    },
     myActivity: (kind: ActivityFilter = 'ALL', cursor?: string | null) => request<ActivityPage>('GET', `/me/activity${toQuery({ kind: kind === 'ALL' ? undefined : kind, cursor: cursor ?? undefined })}`),
 
     // Avisos

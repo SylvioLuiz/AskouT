@@ -1405,6 +1405,11 @@ export interface EventRoomRepository {
   /** Stories no ar publicados também no perfil por estas pessoas (de qualquer evento), do mais antigo ao mais novo, sem os bytes. */
   listProfileStories(userIds: string[], now: Date): Promise<EventStoryMeta[]>;
   findStory(id: string): Promise<EventStoryMeta | undefined>;
+  /**
+   * Stories desta pessoa que já saíram do ar (`expiresAt` até `now`), do mais novo ao mais antigo, sem os bytes.
+   * `before`: continua depois deste (data e id do último da página anterior).
+   */
+  listPastStoriesByUser(userId: string, now: Date, limit: number, before?: { createdAt: Date; id: string }): Promise<EventStoryMeta[]>;
   findStoryMedia(id: string): Promise<{ mime: string; data: Uint8Array; expiresAt: Date } | undefined>;
   deleteStory(id: string): Promise<void>;
   /** Guarda a denúncia (uma por pessoa). Devolve false se esta pessoa já tinha denunciado este story. */
