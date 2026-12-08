@@ -512,6 +512,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
         <PullRefresh onRefresh={pullRefresh}>
         <article className="evpage">
           <section {...coverPress} className={`evhero evhero--${e.kind.toLowerCase()} evtone evtone-${eventTone(e.id)}${coverVideo ? ' evhero--video' : ''}`} aria-label={t('Capa do evento')}>
+            {/* Fundo desfocado da capa: só aparece no computador (no celular fica display: none). */}
+            {cover ? <img className="evhero__backdrop" src={cover} alt="" aria-hidden="true" referrerPolicy="no-referrer" /> : null}
             {cover ? <img className="evhero__img" src={cover} alt="" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} /> : null}
             {coverVideo && playingCover ? <HeroVideo src={coverVideo} poster={cover} /> : null}
             {coverVideo && !playingCover ? (
@@ -564,8 +566,10 @@ export function EventScreen({ eventId }: { eventId: string }) {
             </div>
           </section>
 
-          {/* No celular é transparente (display: contents); no computador vira a coluna da direita, ao lado da capa. */}
+          {/* No celular estes invólucros são transparentes (display: contents); no computador viram as colunas embaixo da capa:
+              à esquerda quem organiza, grupo, abas e informações; à direita (presa ao rolar) números, presença, ações e quem vai. */}
           <div className="evpage__main">
+          <div className="evpage__intro">
 
           {!visitor && (showStoryButton || storyGroups.length > 0) ? (
             <section className="homestories evflashes" aria-label={t('Flashes do evento')}>
@@ -654,7 +658,9 @@ export function EventScreen({ eventId }: { eventId: string }) {
             </div>
           ) : null}
           {e.isPrivate && !e.isOwner ? <p className="evprivate"><LockIcon /> {t('Só quem recebeu o convite vê este evento.')}</p> : null}
+          </div>
 
+          <div className="evpage__side">
           <dl className="evstats">
             <div className="evstats__cell">
               <dt>{t('Confirmados')}</dt>
@@ -944,6 +950,9 @@ export function EventScreen({ eventId }: { eventId: string }) {
             />
           ) : null}
 
+          </div>
+
+          <div className="evpage__body">
           {e.source === 'PLACE' && !visitor ? <GuestListCard eventId={e.id} ended={ended} /> : null}
           {/* Lista de compras e divisão: só em evento de pessoa, para quem está no grupo do evento. */}
           {e.source === 'USER' && !visitor ? <EventShoppingCard eventId={e.id} ended={ended} /> : null}
@@ -1078,6 +1087,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
               )}
             </section>
           )}
+          </div>
           </div>
         </article>
         </PullRefresh>

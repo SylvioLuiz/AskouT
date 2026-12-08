@@ -3,7 +3,9 @@
  * os invólucros que existem só para o desktop são transparentes no celular (display: contents),
  * então os filhos continuam no mesmo fluxo de antes, com os mesmos espaçamentos.
  */
-.explore, .homegrid, .homegrid__main, .evpage__main, .vpage, .vpage__side, .vpage__main, .profilepage, .profilepage__side, .profilepage__main, .notifpage, .notifpage__side, .notifpage__main { display: contents; }
+.explore, .homegrid, .homegrid__main, .evpage__main, .evpage__intro, .evpage__side, .evpage__body, .vpage, .vpage__side, .vpage__main, .profilepage, .profilepage__side, .profilepage__main, .notifpage, .notifpage__side, .notifpage__main { display: contents; }
+/* Fundo desfocado da capa do evento: só no computador. */
+.evhero__backdrop { display: none; }
 /* Títulos que só existem no layout de computador (Notificações). */
 .notifpage__label, .notifpage__title { display: none; }
 
@@ -93,14 +95,6 @@
   .homegrid__foot { display: flex; flex-wrap: wrap; gap: 4px 12px; padding: 4px 8px; font-size: 0.8125rem; color: var(--muted); }
   .homegrid__foot a { color: var(--muted); text-decoration: none; }
   .homegrid__foot a:hover { color: var(--ink); text-decoration: underline; }
-
-  /* ---- Evento: capa à esquerda (presa ao rolar), informações à direita ---- */
-  .content:has(> .evpage), .content:has(> .ptr > .evpage) { max-width: 1180px; }
-  .evpage { display: grid; grid-template-columns: minmax(340px, 0.85fr) minmax(0, 1fr); gap: 0 40px; align-items: start; }
-  .evpage > .evhero { position: sticky; top: 32px; min-height: min(680px, calc(100dvh - 64px)); }
-  .evpage > .evhero .evhero__body { padding: 56px 28px 32px; }
-  .evpage > .evhero .evhero__title { font-size: 1.75rem; }
-  .evpage__main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
 
   /* ---- Local: capa, ações e avisos à esquerda; abas à direita ---- */
   .content:has(> .vpage), .content:has(> .ptr > .vpage) { max-width: 1180px; }
@@ -211,4 +205,60 @@
   .notifpage__side .newsfilters__chip:hover { background: color-mix(in srgb, var(--brand-soft) 60%, transparent); color: var(--ink); }
   .notifpage__side .newsfilters__chip[aria-pressed='true'] { background: transparent; color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--brand); border-radius: 0 10px 10px 0; }
   .notifpage__main { min-height: 420px; }
+}
+
+/* ---- Evento no computador: capa larga no topo (pôster à esquerda sobre o fundo desfocado, título ao lado);
+ * a partir de 1100 px, conteúdo em duas colunas: abas e informações à esquerda, presença e ações num painel à direita. ---- */
+@media (min-width: 900px) {
+  .content:has(> .evpage), .content:has(> .ptr > .evpage) { max-width: 1180px; }
+  .evpage { gap: 20px; }
+  .evpage > .evhero { --evh-poster: 232px; --evh-pad: 32px; justify-content: flex-start; min-height: calc(var(--evh-poster) * 1.25 + var(--evh-pad) * 2); isolation: isolate; }
+  .evpage > .evhero .evhero__backdrop { display: block; position: absolute; inset: -60px; width: calc(100% + 120px); height: calc(100% + 120px); object-fit: cover; filter: blur(48px) saturate(1.25); }
+  /* Pôster (foto ou vídeo da capa) inteiro, sem corte, preso no canto esquerdo. */
+  .evpage > .evhero .evhero__img { z-index: 1; inset: var(--evh-pad) auto auto var(--evh-pad); width: var(--evh-poster); height: auto; aspect-ratio: 4 / 5; border-radius: 20px; box-shadow: 0 18px 48px rgb(0 0 0 / 0.38); }
+  .evpage > .evhero .evhero__videohint { top: calc(var(--evh-pad) + var(--evh-poster) * 1.25 - 44px); left: calc(var(--evh-pad) + var(--evh-poster) / 2); }
+  .evpage > .evhero .evhero__shade { background: linear-gradient(90deg, rgb(10 12 40 / 0.62) 0%, rgb(10 12 40 / 0.42) 55%, rgb(10 12 40 / 0.3) 100%), linear-gradient(to top, rgb(10 12 40 / 0.45), rgb(10 12 40 / 0) 60%); }
+  .evpage > .evhero .evhero__btn { top: 20px; }
+  .evpage > .evhero .evhero__btn--share { right: 20px; }
+  .evpage > .evhero .evhero__btn:hover { background: rgb(10 12 40 / 0.55); }
+  /* Texto à direita do pôster, alinhado à esquerda e no pé da capa. */
+  .evpage > .evhero .evhero__body { align-items: flex-start; gap: 10px; padding: 84px 48px var(--evh-pad) var(--evh-pad); text-align: left; }
+  .evpage > .evhero:has(> .evhero__img) .evhero__body { padding-left: calc(var(--evh-pad) + var(--evh-poster) + 36px); }
+  .evpage > .evhero:has(> .evhero__img) .evhero__btn--back { left: calc(var(--evh-pad) + var(--evh-poster) + 36px - 6px); }
+  .evpage > .evhero:not(:has(> .evhero__img)) .evhero__btn--back { left: 20px; }
+  .evpage > .evhero .evhero__badge { display: none; }
+  .evpage > .evhero .evhero__pills { justify-content: flex-start; }
+  .evpage > .evhero .evhero__title { max-width: 24ch; font-size: 2.5rem; line-height: 1.05; letter-spacing: -0.02em; }
+  .evpage > .evhero .evhero__title.evhero__title--small { font-size: 2rem; }
+  .evpage > .evhero .evhero__place { font-size: 1rem; }
+  .evpage > .evhero .evhero__placelink { min-height: 32px; }
+
+  /* Cartões clicáveis com hover, como nas outras telas do computador. */
+  .evpage .evhost { transition: background-color 0.12s; }
+  .evpage a.evhost:hover, .evpage button.evhost:hover { background: color-mix(in srgb, var(--brand-soft) 45%, var(--surface)); }
+}
+
+@media (min-width: 1100px) {
+  .evpage__main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; grid-template-rows: auto 1fr; gap: 0 32px; align-items: start; }
+  .evpage__intro { display: flex; flex-direction: column; gap: 14px; grid-column: 1; grid-row: 1; min-width: 0; margin-bottom: 20px; }
+  .evpage__intro:empty { display: none; }
+  .evpage__body { display: flex; flex-direction: column; gap: 16px; grid-column: 1; grid-row: 2; min-width: 0; }
+  .evpage__body > .evtabs { margin: 0 0 4px; padding: 0; }
+  /* Painel da direita: números, presença, ações e quem vai, preso ao rolar. */
+  .evpage__side { display: flex; flex-direction: column; gap: 14px; grid-column: 2; grid-row: 1 / 3; position: sticky; top: 32px; max-height: calc(100dvh - 64px); overflow-y: auto; scrollbar-width: thin; padding: 20px; background: var(--surface); border: 0.5px solid var(--line-strong); border-radius: var(--radius-panel); }
+  .evpage__side > .evstats { padding: 0 0 14px; border-bottom: 0.5px solid var(--line); }
+  .evpage__side .evstats__main { font-size: 1.25rem; }
+  .evpage__side .evstats__cell { padding: 0 4px; }
+  .evpage__side .evstats__entry { white-space: nowrap; }
+  .evpage__side .evgo__hint { font-size: 0.8125rem; }
+  .evpage__side > .quickacts { padding: 4px 0 0; gap: 2px; }
+  .evpage__side > .quickacts .quickacts__btn { max-width: none; }
+  .evpage__side > .quickacts .quickacts__label { font-size: 0.75rem; }
+  /* "Quem vai" dentro do painel: sem a borda de cartão, separado por uma linha. */
+  .evpage__side > .evwho { padding: 14px 0 0; border: 0; border-top: 0.5px solid var(--line); border-radius: 0; background: transparent; }
+  .evpage__side > .evwho__empty { margin: 0; padding-top: 14px; border-top: 0.5px solid var(--line); text-align: center; }
+  /* Quando e Onde lado a lado nas informações. */
+  .evpage__body .evinfo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .evpage__body .evinfo > * { grid-column: 1 / -1; }
+  .evpage__body .evinfo > .evinfo__row:has(+ .evinfo__row), .evpage__body .evinfo > .evinfo__row + .evinfo__row { grid-column: auto; }
 }
