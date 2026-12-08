@@ -1791,6 +1791,12 @@ export interface DiscoveryRepository {
    * organizações. Os com mais avaliações primeiro (até `limit`).
    */
   topCandidates(since: Date, limit: number): Promise<VenueTopCandidate[]>;
+  /** Quem fez check-in no local entre `from` e `to` (cada pessoa uma vez), para "Quem estava lá". */
+  listCheckinUserIds(venueId: string, from: Date, to: Date, limit: number): Promise<string[]>;
+  /** Check-ins da pessoa desde `since`, do mais novo ao mais antigo. */
+  listCheckinsOf(userId: string, since: Date, limit: number): Promise<{ venueId: string; createdAt: Date }[]>;
+  /** Check-ins do local desde `since` (para os números do dono), do mais novo ao mais antigo. */
+  listVenueCheckinsSince(venueId: string, since: Date, limit: number): Promise<{ userId: string; createdAt: Date }[]>;
 }
 
 export interface CoreDeps {

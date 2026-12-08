@@ -48,3 +48,9 @@ CREATE TABLE "VenueTipPhoto" (
     CONSTRAINT "VenueTipPhoto_pkey" PRIMARY KEY ("tipId")
 );
 ALTER TABLE "VenueTipPhoto" ADD CONSTRAINT "VenueTipPhoto_tipId_fkey" FOREIGN KEY ("tipId") REFERENCES "VenueTip"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- Ficha do local: acessibilidade, público, lotação e estrutura.
+ALTER TABLE "Venue" ADD COLUMN "detailsJson" TEXT;
+
+-- "Quem estava lá" e números do dono: check-ins do local por período.
+CREATE INDEX "VenueCheckin_venueId_createdAt_idx" ON "VenueCheckin"("venueId", "createdAt");

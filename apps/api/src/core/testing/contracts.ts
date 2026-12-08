@@ -1919,6 +1919,37 @@ export function defineRepositoryContract(
         assert.equal(await h.discovery.findTip('nao-e-uuid'), undefined);
       });
 
+      it('check-ins por período: quem estava no local, os da pessoa e os do local', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const v: VenueRecord = { id: randomUUID(), name: 'Bar', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false };
+        const other: VenueRecord = { ...v, id: randomUUID(), name: 'Outro' };
+        await h.places.createVenue(v);
+        await h.places.createVenue(other);
+        const t0 = new Date('2026-10-10T23:00:00Z');
+        const at = (h0: number) => new Date(t0.getTime() + h0 * 3_600_000);
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: ana, createdAt: at(0) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: ana, createdAt: at(1) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: bia, createdAt: at(2) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: v.id, userId: bia, createdAt: at(30) });
+        await h.places.addVenueCheckin({ id: randomUUID(), venueId: other.id, userId: ana, createdAt: at(3) });
+        assert.deepEqual(await h.discovery.listCheckinUserIds(v.id, at(-1), at(5), 10), [ana, bia]);
+        assert.deepEqual(await h.discovery.listCheckinUserIds(v.id, at(1.5), at(5), 10), [bia]);
+        assert.deepEqual((await h.discovery.listCheckinsOf(ana, at(0.5), 10)).map((c) => c.venueId), [other.id, v.id]);
+        assert.deepEqual((await h.discovery.listVenueCheckinsSince(v.id, at(1), 10)).map((c) => [c.userId, c.createdAt.toISOString()]), [[bia, at(30).toISOString()], [bia, at(2).toISOString()], [ana, at(1).toISOString()]]);
+      });
+
+      it('ficha do local (acessibilidade, público, lotação) grava e volta igual', async () => {
+        const details = { accessibility: ['WHEELCHAIR_ENTRANCE' as const], accessibilityNotes: 'Rampa na lateral', minAge: 18, ageRanges: ['25-34' as const], audience: ['LGBT_FRIENDLY' as const], capacity: 120, structure: ['OUTDOOR_AREA' as const], structureNotes: null };
+        const v: VenueRecord = { id: randomUUID(), name: 'Com ficha', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, details };
+        await h.places.createVenue(v);
+        assert.deepEqual((await h.places.findVenue(v.id))?.details, details);
+        await h.places.updateVenueProfile(v.id, { name: 'Com ficha', address: null, category: 'bar', description: null, hours: null, coverUrl: null, logoUrl: null });
+        assert.deepEqual((await h.places.findVenue(v.id))?.details, details, 'ausente mantém');
+        await h.places.updateVenueProfile(v.id, { name: 'Com ficha', address: null, category: 'bar', description: null, hours: null, coverUrl: null, logoUrl: null, details: null });
+        assert.equal((await h.places.findVenue(v.id))?.details ?? null, null);
+      });
+
       it('locais com horário perto e candidatos do Top 10', async () => {
         const ana = await newUser('ana');
         const bia = await newUser('bia');

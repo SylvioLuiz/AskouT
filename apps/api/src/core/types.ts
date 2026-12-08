@@ -418,6 +418,8 @@ export interface VenueRecord {
   isOrganization?: boolean;
   /** Criado do zero por alguém no app (pedido com documento). Sem dono, fica fora das buscas. */
   isUserCreated?: boolean;
+  /** Ficha: acessibilidade, público, lotação e estrutura. Nulo = sem ficha. */
+  details?: import('./venue-details.ts').VenueDetails | null;
 }
 
 /** Abre e fecha em "HH:MM"; `close` menor ou igual a `open` significa que passa da meia-noite. */
@@ -438,6 +440,8 @@ export interface VenueProfilePatch {
   logoUrl: string | null;
   /** Ausente mantém o que está gravado. */
   instagram?: string | null;
+  /** Ficha do local. Ausente mantém o que está gravado. */
+  details?: import('./venue-details.ts').VenueDetails | null;
 }
 
 export type ClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED';

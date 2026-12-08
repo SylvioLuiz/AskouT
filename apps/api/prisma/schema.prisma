@@ -1052,6 +1052,8 @@ model Venue {
   description String?
   /// JSON com 7 posições (domingo a sábado): {open, close} ou null (fechado).
   hoursJson   String?
+  /// Ficha: acessibilidade, público, lotação e estrutura (JSON conferido pelo servidor).
+  detailsJson String?
   /// https ou `/venues/:id/cover?v=` (capa enviada, bytes em VenueCover).
   coverUrl    String?
   /// https ou `/venues/:id/logo?v=` (logo enviada, bytes em VenueLogo).
@@ -1636,6 +1638,7 @@ model VenueCheckin {
 
   @@index([venueId, userId, createdAt])
   @@index([userId, createdAt])
+  @@index([venueId, createdAt])
 }
 
 /// "Quero ir": local que a pessoa salvou para ir um dia. Dois amigos com o mesmo local recebem um aviso (match).

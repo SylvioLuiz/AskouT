@@ -1808,7 +1808,7 @@ export class InMemoryPlaceRepository implements PlaceRepository {
 
   async updateVenueProfile(venueId: string, patch: VenueProfilePatch) {
     const v = this.venues.get(venueId);
-    if (v) this.venues.set(venueId, { ...v, ...patch, instagram: patch.instagram === undefined ? v.instagram : patch.instagram, hours: patch.hours ? patch.hours.map((d) => (d ? { ...d } : null)) : null });
+    if (v) this.venues.set(venueId, { ...v, ...patch, instagram: patch.instagram === undefined ? v.instagram : patch.instagram, details: patch.details === undefined ? (v.details ?? null) : patch.details, hours: patch.hours ? patch.hours.map((d) => (d ? { ...d } : null)) : null });
   }
 
   async setVenueCover(venueId: string, mime: string, data: Uint8Array) {
@@ -4987,5 +4987,29 @@ export class InMemoryDiscoveryRepository implements DiscoveryRepository {
     for (const c of this.places.venueCheckins) if (c.createdAt >= since) { const r = row(c.venueId); if (r) r.checkins += 1; }
     for (const w of this.wishes.values()) { const r = row(w.venueId); if (r) r.wishes += 1; }
     return [...rows.values()].sort((a, b) => b.ratingCount - a.ratingCount || (a.venue.id < b.venue.id ? -1 : 1)).slice(0, limit);
+  }
+
+  async listCheckinUserIds(venueId: string, from: Date, to: Date, limit: number) {
+    const out: string[] = [];
+    for (const c of this.places.venueCheckins) {
+      if (c.venueId === venueId && c.createdAt >= from && c.createdAt <= to && !out.includes(c.userId)) out.push(c.userId);
+    }
+    return out.slice(0, Math.max(0, limit));
+  }
+
+  async listCheckinsOf(userId: string, since: Date, limit: number) {
+    return this.places.venueCheckins
+      .filter((c) => c.userId === userId && c.createdAt >= since)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, Math.max(0, limit))
+      .map((c) => ({ venueId: c.venueId, createdAt: new Date(c.createdAt) }));
+  }
+
+  async listVenueCheckinsSince(venueId: string, since: Date, limit: number) {
+    return this.places.venueCheckins
+      .filter((c) => c.venueId === venueId && c.createdAt >= since)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, Math.max(0, limit))
+      .map((c) => ({ userId: c.userId, createdAt: new Date(c.createdAt) }));
   }
 }

@@ -141,4 +141,20 @@ export class PrismaDiscoveryRepository implements DiscoveryRepository {
       return venue ? [{ venue, ratingCount: Number(r.rc), ratingSum: Number(r.rs), checkins: Number(r.ck), wishes: Number(r.wc) }] : [];
     });
   }
+
+  async listCheckinUserIds(venueId: string, from: Date, to: Date, limit: number): Promise<string[]> {
+    if (!isUuid(venueId) || limit <= 0) return [];
+    const rows = await this.prisma.venueCheckin.groupBy({ by: ['userId'], where: { venueId, createdAt: { gte: from, lte: to } }, _min: { createdAt: true }, orderBy: [{ _min: { createdAt: 'asc' } }, { userId: 'asc' }], take: limit });
+    return rows.map((r) => r.userId);
+  }
+
+  async listCheckinsOf(userId: string, since: Date, limit: number): Promise<{ venueId: string; createdAt: Date }[]> {
+    if (!isUuid(userId) || limit <= 0) return [];
+    return this.prisma.venueCheckin.findMany({ where: { userId, createdAt: { gte: since } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: limit, select: { venueId: true, createdAt: true } });
+  }
+
+  async listVenueCheckinsSince(venueId: string, since: Date, limit: number): Promise<{ userId: string; createdAt: Date }[]> {
+    if (!isUuid(venueId) || limit <= 0) return [];
+    return this.prisma.venueCheckin.findMany({ where: { venueId, createdAt: { gte: since } }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }], take: limit, select: { userId: true, createdAt: true } });
+  }
 }
