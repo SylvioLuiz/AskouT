@@ -283,6 +283,22 @@ export class ExploreController {
     return new StreamableFile(media.data.subarray(start, end + 1), { type: media.mime, length: end - start + 1 });
   }
 
+  /** Seus flashes que já saíram do ar, por evento (histórico em "Suas interações"). `?cursor=` continua a lista. */
+  @Get('me/stories/past')
+  pastStories(@CurrentActor() actor: Actor, @Query('cursor') cursor: unknown) {
+    return this.core.eventPages.pastStories(actor.userId, cursor);
+  }
+
+  /** A foto ou o vídeo de um flash seu, mesmo fora do ar, para ver e baixar. Exige o token: de outra pessoa dá 404. */
+  @Get('me/stories/:storyId/media')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  async pastStoryMedia(@CurrentActor() actor: Actor, @Param('storyId') storyId: string) {
+    const media = await this.core.eventPages.myStoryMedia(actor.userId, storyId);
+    if (!media) throw new NotFoundException();
+    return new StreamableFile(media.data, { type: media.mime, length: media.data.byteLength });
+  }
+
   /** Eventos em que você confirmou presença e que ainda não acabaram (alimenta a agenda). `recentDays` (até 366) traz também os que já acabaram. */
   @Get('me/events/going')
   async myGoing(@CurrentActor() actor: Actor, @Query('recentDays') recentDays?: string) {

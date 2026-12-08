@@ -199,6 +199,22 @@ export class PrismaEventRoomRepository implements EventRoomRepository {
     return r ? PrismaEventRoomRepository.storyMeta(r) : undefined;
   }
 
+  async listPastStoriesByUser(userId: string, now: Date, limit: number, before?: { createdAt: Date; id: string }): Promise<EventStoryMeta[]> {
+    if (!isUuid(userId)) return [];
+    const where: Prisma.EventStoryWhereInput = { userId, expiresAt: { lte: now } };
+    if (before) where.OR = [{ createdAt: { lt: before.createdAt } }, { createdAt: before.createdAt, id: { lt: before.id } }];
+    const rows = await this.prisma.eventStory.findMany({
+      where,
+      select: PrismaEventRoomRepository.storySelect,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: limit,
+    });
+    return rows.flatMap((r) => {
+      const meta = PrismaEventRoomRepository.storyMeta(r);
+      return meta ? [meta] : [];
+    });
+  }
+
   async findStoryMedia(id: string): Promise<{ mime: string; data: Uint8Array; expiresAt: Date } | undefined> {
     if (!isUuid(id)) return undefined;
     const r = await this.prisma.eventStory.findUnique({ where: { id }, select: { mime: true, data: true, expiresAt: true } });

@@ -159,6 +159,53 @@ test('flash de evento: 24 h ou o fim do evento, o que vier primeiro, e some com 
   await rejectsWith(w.core.eventPages.stories(ana, ev.id), 'NOT_FOUND');
 });
 
+test('flashes passados: depois de sair do ar, só quem publicou vê, por evento, e baixa a mídia', async () => {
+  const { w, ana, bia, caio, ev } = await setup();
+  await w.core.eventPages.go(bia, 'e1');
+  await w.core.eventPages.go(bia, ev.id);
+  await w.core.eventPages.go(caio, 'e1');
+  const a = await w.core.eventPages.createStory(bia, 'e1', 'image/jpeg', JPG_BYTES());
+  w.clock.tick(1000);
+  const b = await w.core.eventPages.createStory(bia, 'e1', 'video/mp4', MP4_BYTES(), false, undefined, { caption: 'oi' });
+  w.clock.tick(1000);
+  const c = await w.core.eventPages.createStory(bia, ev.id, 'image/jpeg', JPG_BYTES());
+  await w.core.eventPages.createStory(caio, 'e1', 'image/jpeg', JPG_BYTES());
+  assert.deepEqual((await w.core.eventPages.pastStories(bia)).groups, [], 'no ar ainda não é passado');
+  w.clock.tick(5 * H); // e1 acabou; o flash do evento da ana (24 h) continua no ar
+  const past = await w.core.eventPages.pastStories(bia);
+  assert.deepEqual(past.groups.map((g) => [g.event?.title, g.items.map((i) => [i.id, i.kind, i.caption])]), [['Piquenique', [[b.items[0]!.id, 'VIDEO', 'oi'], [a.items[0]!.id, 'IMAGE', null]]]]);
+  assert.equal(past.nextCursor, null);
+  assert.equal(await w.core.eventPages.storyMedia(a.items[0]!.id), undefined, 'fora do ar para os outros');
+  assert.equal((await w.core.eventPages.myStoryMedia(bia, a.items[0]!.id))?.mime, 'image/jpeg', 'quem publicou ainda baixa');
+  assert.equal((await w.core.eventPages.myStoryMedia(bia, b.items[0]!.id))?.video, true);
+  assert.equal(await w.core.eventPages.myStoryMedia(ana, a.items[0]!.id), undefined, 'de outra pessoa, não');
+  assert.deepEqual((await w.core.eventPages.pastStories(caio)).groups.map((g) => g.items.length), [1], 'cada um vê só os seus');
+  w.clock.tick(24 * H);
+  assert.deepEqual((await w.core.eventPages.pastStories(bia)).groups.map((g) => [g.event?.title, g.items.length]), [['Corrida', 1], ['Piquenique', 2]], 'o evento do flash mais novo primeiro');
+  assert.equal((await w.core.eventPages.myStoryMedia(bia, c.items[0]!.id))?.mime, 'image/jpeg');
+  await rejectsWith(w.core.eventPages.pastStories(bia, 'lixo'), 'VALIDATION');
+});
+
+test('flashes passados: página e "carregar mais" sem repetir', async () => {
+  const { w, bia, ev } = await setup();
+  const ids: string[] = [];
+  for (let i = 0; i < 70; i += 1) {
+    const now = w.clock.now();
+    const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+    await w.eventRoom.addStory({ id, ref: { source: 'USER', id: ev.id }, userId: bia, mime: 'image/jpeg', video: false, data: JPG_BYTES(), createdAt: now, expiresAt: new Date(now.getTime() + H) });
+    ids.push(id);
+    if (i % 3 === 0) w.clock.tick(1000); // alguns no mesmo instante: o id desempata
+  }
+  w.clock.tick(2 * H);
+  const first = await w.core.eventPages.pastStories(bia);
+  assert.equal(first.groups.flatMap((g) => g.items).length, 60);
+  assert.ok(first.nextCursor);
+  const second = await w.core.eventPages.pastStories(bia, first.nextCursor);
+  assert.equal(second.nextCursor, null);
+  const seen = [...first.groups, ...second.groups].flatMap((g) => g.items.map((i) => i.id));
+  assert.deepEqual(seen, [...ids].reverse(), 'do mais novo ao mais antigo, todos uma vez');
+});
+
 test('flash de evento: depois do fim não publica; apagar é do autor ou do dono; bloqueio esconde; limite por pessoa', async () => {
   const { w, ana, bia, caio, ev } = await setup();
   await w.core.eventPages.go(bia, ev.id);
