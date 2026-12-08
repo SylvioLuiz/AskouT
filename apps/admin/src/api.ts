@@ -4,7 +4,7 @@ import { query } from './labels.ts';
 import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -147,6 +147,8 @@ export const api = {
   schedulePush: (input: AdminPushInput) => request<AdminPushItem>('POST', '/admin/pushes', input),
   pushAreas: (q: string) => request<{ items: Extract<PushArea, { kind: 'CITY' | 'STATE' }>[] }>('GET', `/admin/pushes/areas?q=${encodeURIComponent(q)}`),
   previewPush: (input: Pick<AdminPushInput, 'audience' | 'userIds' | 'areas' | 'platforms' | 'inactive'>) => request<PushPreview>('POST', '/admin/pushes/preview', input),
+  nowNudge: () => request<NowNudgeState>('GET', '/admin/now-nudge'),
+  saveNowNudge: (config: NowNudgeConfig) => request<NowNudgeState>('PUT', '/admin/now-nudge', config),
   cancelPush: (id: string) => request<AdminPushItem>('POST', `/admin/pushes/${encodeURIComponent(id)}/cancel`),
   topInviters: (limit = 20) => request<TopInviter[]>('GET', `/admin/referrals/top${query({ limit })}`),
   recoExperiment: () => request<RecoExperimentState>('GET', '/admin/reco-experiment'),

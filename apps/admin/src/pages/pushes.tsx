@@ -728,7 +728,7 @@ function Comeback({ c, sentAt }: { c: NonNullable<AdminPushDetail['comeback']>; 
   );
 }
 
-function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
+export function PushDetail({ id, onClose, onChanged }: { id: string; onClose: () => void; onChanged: () => void }) {
   const detail = useAsync(() => api.pushDetail(id), [id]);
   const [busy, setBusy] = useState(false);
   async function cancel() {

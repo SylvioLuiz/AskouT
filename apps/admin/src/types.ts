@@ -961,3 +961,36 @@ export interface PreservedAccount {
   deletedAt: string;
   legalHold: boolean;
 }
+
+/** "Quem topa hoje?": dia da semana (0 = domingo) e hora cheia, no horário de Brasília. */
+export interface NowNudgeSlot {
+  day: number;
+  hour: number;
+}
+
+export interface NowNudgeConfig {
+  enabled: boolean;
+  title: string;
+  body: string;
+  slots: NowNudgeSlot[];
+  platforms: ('IOS' | 'ANDROID')[];
+}
+
+export interface NowNudgeRun {
+  pushId: string;
+  slot: string;
+  at: string;
+  status: 'SCHEDULED' | 'SENDING' | 'SENT' | 'CANCELED' | 'MISSING';
+  delivered: number;
+  reached: number;
+  opened: number;
+  turnedOn: number;
+  counting: boolean;
+}
+
+export interface NowNudgeState {
+  config: NowNudgeConfig;
+  next: string | null;
+  peaks: { weeks: number; activity: number[][]; nowOn: number[][]; suggested: NowNudgeSlot[]; fromData: boolean; truncated: boolean };
+  runs: NowNudgeRun[];
+}

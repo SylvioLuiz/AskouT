@@ -239,6 +239,19 @@ export class AdminController {
     return this.core.adminPushes.cancel(actor, id);
   }
 
+  /** "Quem topa hoje?": configuração, horários de pico das últimas semanas e os últimos envios com quem ligou o NOW depois. */
+  @Get('now-nudge')
+  nowNudge(@CurrentActor() actor: Actor) {
+    return this.core.nowNudge.view(actor);
+  }
+
+  /** `{enabled, title, body, slots: [{day: 0-6 (domingo = 0), hour: 0-23}], platforms: ['IOS','ANDROID']}`, horário de Brasília. */
+  @Put('now-nudge')
+  saveNowNudge(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.nowNudge.save(actor, { enabled: b.enabled, title: b.title, body: b.body, slots: b.slots, platforms: b.platforms });
+  }
+
   /**
    * Notificações automáticas (as que o sistema manda sozinho): para quem, situação do envio e aparelhos.
    * `?q=` (texto ou @usuário), `userId`, `type`, `status` (SENT, PARTIAL, FAILED, NO_DEVICE, MUTED), `from`/`to` (AAAA-MM-DD).

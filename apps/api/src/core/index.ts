@@ -1,4 +1,5 @@
 import { AdminPushService } from './admin-push-service.ts';
+import { NowNudgeService } from './now-nudge-service.ts';
 import { AutoPushService } from './auto-push-service.ts';
 import { LoginLogService } from './login-log.ts';
 import { ActivityService } from './activity-service.ts';
@@ -127,6 +128,8 @@ export function createCore(input: CoreInput) {
     eventShopping: new EventShoppingService(deps, eventPages),
     eventReminders: new EventReminderService(deps, input.notifications),
     adminPushes: new AdminPushService({ ...deps, pushSubscriptions: input.pushSubscriptions, push: input.push }),
+    /** "Quem topa hoje?": chamada para ligar o NOW nos dias e horas de pico que a gestão marca. */
+    nowNudge: new NowNudgeService(deps),
     /** Notificações automáticas (as que o sistema manda sozinho): para quem, situação e aparelhos. */
     autoPushes: new AutoPushService(deps),
     /** Logins de cada pessoa (último, quantos e o aparelho). */
