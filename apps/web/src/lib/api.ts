@@ -9,7 +9,7 @@ import type { ActivityFilter, ActivityPage } from './activity-log.ts';
 import type { PastFlashPage } from './past-flashes.ts';
 import type { SuggestedPerson } from './suggested-people.ts';
 import type { MyReport } from './my-reports.ts';
-import type { DiscoverAnswer, DiscoverResult, OpenNowItem, RoulettePick, TopNiche, VenueInsights, VenueMenu, VenueTip, WhoWasThere, WishItem, WishStatus } from './discovery.ts';
+import type { DiscoverAnswer, DiscoverCity, DiscoverResult, OpenNowItem, RoulettePick, TopNiche, VenueInsights, VenueMenu, VenueTip, WhoWasThere, WishItem, WishStatus } from './discovery.ts';
 import type {
   LinkedAccounts,
   UsernameCheck,
@@ -880,7 +880,8 @@ export function createApi(deps: ApiDeps) {
     venueTipPhotoUrl: (path: string) => `${deps.baseUrl}${path}`,
     openNow: (position: { lat: number; lng: number }, radiusKm?: number) => request<{ items: OpenNowItem[] }>('GET', `/discovery/open-now${toQuery({ lat: position.lat, lng: position.lng, radiusKm })}`),
     roulette: (position: { lat: number; lng: number }, exclude: string[] = []) => request<{ pick: RoulettePick | null; candidates: number }>('GET', `/discovery/roulette${toQuery({ lat: position.lat, lng: position.lng, exclude: exclude.join(',') })}`),
-    discover: (input: { answers: DiscoverAnswer[]; lat?: number; lng?: number; city?: string; exclude?: string[] }) => request<DiscoverResult>('POST', '/discovery/discover', { body: input }),
+    discoverCities: () => request<{ items: DiscoverCity[] }>('GET', '/discovery/cities'),
+    discover: (input: { answers: DiscoverAnswer[]; lat?: number; lng?: number; radiusKm?: number; city?: string; exclude?: string[] }) => request<DiscoverResult>('POST', '/discovery/discover', { body: input }),
     topAvailable: () => request<{ available: boolean }>('GET', '/discovery/top/available'),
     venueTop: () => request<{ niches: TopNiche[] }>('GET', '/discovery/top'),
     whoWasThere: (eventId: string) => request<WhoWasThere>('GET', `/events/${id(eventId)}/who-was-there`),

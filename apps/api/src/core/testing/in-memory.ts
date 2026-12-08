@@ -4992,6 +4992,10 @@ export class InMemoryDiscoveryRepository implements DiscoveryRepository {
     return [...this.places.venues.values()].filter((v) => !v.isSample && v.hours && distanceMeters(center, v) <= radiusM).slice(0, limit).map((v) => ({ ...v }));
   }
 
+  async listVenueAddresses(limit: number) {
+    return [...this.places.venues.values()].filter((v) => !v.isSample && !v.isOrganization && v.address).map((v) => v.address as string).slice(0, limit);
+  }
+
   async topCandidates(since: Date, limit: number) {
     const rows = new Map<string, VenueTopCandidate>();
     const row = (venueId: string) => {

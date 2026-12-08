@@ -3,34 +3,43 @@
  * "Quem estava lá", ficha e cardápio do local e os números do dono.
  */
 import { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent } from 'react';
+import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
 import { distanceMeters, formatDistance } from '../lib/flash.ts';
+import { safeImage } from '../lib/explore.ts';
 import { resizePhoto } from '../lib/image.ts';
 import { t } from '../lib/i18n/index.ts';
 import {
   ACCESSIBILITY_OPTIONS,
   AGE_RANGES,
   AUDIENCE_OPTIONS,
-  DISCOVER_ANSWERS,
+  DISCOVER_EXTRAS,
+  DISCOVER_MOODS,
+  DISCOVER_RADII,
+  DISCOVER_WHEN,
   EMPTY_DETAILS,
   MIN_AGES,
   STRUCTURE_OPTIONS,
   accessibilityLabel,
   audienceLabel,
+  categoryLabel,
+  cityLabel,
+  discoverIcon,
   discoverLabel,
+  discoverWhenLabel,
   fileSize,
   isEmptyDetails,
+  matchCities,
   minAgeLabel,
   parseCheckinQr,
   slotLabel,
   structureLabel,
 } from '../lib/discovery.ts';
-import type { DiscoverAnswer, DiscoverResult, DiscoveryVenue, RoulettePick, VenueDetails, VenueMenu, VenueTip, WhoWasThere } from '../lib/discovery.ts';
+import type { DiscoverAnswer, DiscoverResult, DiscoverSuggestion, DiscoverWhen, DiscoveryVenue, RoulettePick, VenueDetails, VenueMenu, VenueTip, WhoWasThere } from '../lib/discovery.ts';
 import type { PublicProfile } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
@@ -698,16 +707,128 @@ function FriendsLine({ pick }: { pick: RoulettePick }) {
 
 // ---------- Descobrir ----------
 
+function DiscoverStep({ n, title, hint, children }: { n: number; title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="dstep" aria-labelledby={`dstep-${n}`}>
+      <header className="dstep__head">
+        <span className="dstep__n" aria-hidden="true">{n}</span>
+        <div className="dstep__text">
+          <h2 id={`dstep-${n}`} className="dstep__title">{title}</h2>
+          {hint ? <p className="dstep__hint">{hint}</p> : null}
+        </div>
+      </header>
+      <div className="dstep__body">{children}</div>
+    </section>
+  );
+}
+
+function DiscoverTile({ icon, label, pressed, onClick, role }: { icon: string; label: string; pressed: boolean; onClick: () => void; role?: 'radio' }) {
+  return (
+    <button type="button" role={role} className="dtile" aria-pressed={pressed} aria-checked={role === 'radio' ? pressed : undefined} onClick={onClick}>
+      <span className="dtile__icon" aria-hidden="true">{icon}</span>
+      <span className="dtile__label">{label}</span>
+    </button>
+  );
+}
+
+function DiscoverCard({ s, showDistance }: { s: DiscoverSuggestion; showDistance: boolean }) {
+  const image = safeImage(s.venue.coverUrl) ?? safeImage(s.venue.logoUrl);
+  const category = categoryLabel(s.venue.category);
+  const where = showDistance ? t('a {distance}', { distance: formatDistance(s.distanceM) }) : s.venue.address;
+  const href = `/bares/${encodeURIComponent(s.venue.id)}`;
+  return (
+    <li className="dcard">
+      <Link to={href} className="dcard__top">
+        <span className={`dcard__thumb${image ? '' : ' dcard__thumb--empty'}`} aria-hidden="true">
+          {image ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" /> : <span>{s.venue.name.trim().charAt(0).toUpperCase()}</span>}
+        </span>
+        <span className="dcard__id">
+          <strong className="dcard__name">{s.venue.name}</strong>
+          <span className="dcard__meta">
+            {category ? <span className="dcard__type">{category}</span> : null}
+            {where ? <span className="dcard__where">{where}</span> : null}
+            {s.rating !== null ? <span className="dcard__rating">{t('{rating} ★', { rating: s.rating.toFixed(1).replace('.', ',') })}</span> : null}
+          </span>
+        </span>
+      </Link>
+      {s.reasons.length > 0 ? (
+        <ul className="dcard__reasons" aria-label={t('Por que combina')}>
+          {s.reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      ) : null}
+      {s.offer ? <p className="roulette__offer">{s.offer.text}</p> : null}
+      <div className="dcard__actions">
+        <Link to={href} className="btn btn--secondary btn--small">
+          {t('Ver o local')}
+        </Link>
+        {s.event ? (
+          <Link to={`/eventos/${encodeURIComponent(s.event.id)}`} className="btn btn--quiet btn--small dcard__event">
+            {t('Ver o evento')}
+          </Link>
+        ) : null}
+      </div>
+    </li>
+  );
+}
+
+function CityPicker({ value, onChange }: { value: string; onChange: (text: string) => void }) {
+  const cities = useAsync(() => api.discoverCities(), []);
+  const all = cities.data?.items ?? [];
+  const chosen = all.find((c) => cityLabel(c) === value);
+  const matches = chosen ? [] : matchCities(all, value);
+  const typed = value.trim().length >= 2;
+  return (
+    <div className="dcity">
+      <Field label={t('Cidade')} value={value} onChange={onChange} maxLength={80} autoComplete="off" placeholder={t('Comece a digitar, ex.: Santos')} />
+      {chosen ? (
+        <p className="dcity__chosen">
+          {t('{n} locais no AskouT em {city}', { n: chosen.venues, city: chosen.name })}
+          <button type="button" className="linkbtn" onClick={() => onChange('')}>
+            {t('Trocar')}
+          </button>
+        </p>
+      ) : (
+        <>
+          <p className="dstep__label">{typed ? t('Cidades com locais no AskouT') : t('Cidades com mais locais no AskouT')}</p>
+          {cities.loading && !cities.data ? <Loading shape="lines" rows={2} /> : null}
+          {matches.length > 0 ? (
+            <ul className="dcity__list" role="listbox" aria-label={t('Cidades')}>
+              {matches.map((c) => (
+                <li key={cityLabel(c)}>
+                  <button type="button" role="option" aria-selected={false} className="dcity__opt" onClick={() => onChange(cityLabel(c))}>
+                    <span className="dcity__name">{c.name}{c.uf ? <span className="dcity__uf"> {c.uf}</span> : null}</span>
+                    <span className="dcity__n">{c.venues === 1 ? t('1 local') : t('{n} locais', { n: c.venues })}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : cities.data && typed ? (
+            <p className="muted">{t('Ainda não temos locais nessa cidade. Dá para buscar mesmo assim.')}</p>
+          ) : null}
+        </>
+      )}
+    </div>
+  );
+}
+
 export function DiscoverScreen() {
   useTitle(t('Descobrir'));
   const where = useCurrentPosition();
-  const [answers, setAnswers] = useState<DiscoverAnswer[]>(['TODAY']);
+  const [when, setWhen] = useState<DiscoverWhen>('TODAY');
+  const [moods, setMoods] = useState<DiscoverAnswer[]>([]);
+  const [extras, setExtras] = useState<DiscoverAnswer[]>([]);
   const [mode, setMode] = useState<'here' | 'city'>('here');
+  const [radiusKm, setRadiusKm] = useState<number>(5);
   const [city, setCity] = useState('');
   const [result, setResult] = useState<DiscoverResult | undefined>();
   const [seen, setSeen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const resultsRef = useRef<HTMLElement>(null);
+
+  const answers: DiscoverAnswer[] = [...(when === 'SOON' ? [] : [when]), ...moods, ...extras];
 
   async function run(more: boolean) {
     setBusy(true);
@@ -716,9 +837,9 @@ export function DiscoverScreen() {
       const exclude = more ? seen : [];
       const input =
         mode === 'city'
-          ? { answers, city, exclude }
+          ? { answers, city: city.replace(/\s+-\s+([A-Z]{2})$/, ', $1'), exclude }
           : where.status === 'ok'
-            ? { answers, lat: where.position.lat, lng: where.position.lng, exclude }
+            ? { answers, lat: where.position.lat, lng: where.position.lng, radiusKm, exclude }
             : undefined;
       if (!input) {
         setError(t('Ligue a localização ou escolha uma cidade.'));
@@ -727,6 +848,7 @@ export function DiscoverScreen() {
       const found = await api.discover(input);
       setResult(found);
       setSeen((s) => [...(more ? s : []), ...found.items.map((i) => i.venue.id)].slice(-30));
+      requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     } catch (failure) {
       setError(toApiError(failure).message);
     } finally {
@@ -734,61 +856,88 @@ export function DiscoverScreen() {
     }
   }
 
-  const canRun = answers.length > 0 && (mode === 'city' ? city.trim().length >= 2 : where.status === 'ok');
+  const canRun = mode === 'city' ? city.trim().length >= 2 : where.status === 'ok';
+  const picked = moods.length + extras.length;
 
   return (
     <>
-      <PageHead title={t('Descobrir')} back="/" />
-      <section className="discover">
-        <h2 className="section__title">{t('O que você quer?')}</h2>
-        <div className="chips discover__answers" role="group" aria-label={t('O que você quer?')}>
-          {DISCOVER_ANSWERS.map((a) => (
-            <button key={a} type="button" className="chip" aria-pressed={answers.includes(a)} onClick={() => setAnswers((cur) => toggle(cur, a))}>
-              {discoverLabel(a)}
+      <PageHead title={t('Descobrir')} subtitle={t('Responda em poucos toques e a gente sugere lugares.')} back="/" />
+      <div className="discover">
+        <DiscoverStep n={1} title={t('Onde?')}>
+          <div className="dseg" role="radiogroup" aria-label={t('Onde?')}>
+            <button type="button" role="radio" aria-checked={mode === 'here'} className="dseg__opt" onClick={() => setMode('here')}>
+              {t('Perto de mim')}
             </button>
-          ))}
+            <button type="button" role="radio" aria-checked={mode === 'city'} className="dseg__opt" onClick={() => setMode('city')}>
+              {t('Em outra cidade')}
+            </button>
+          </div>
+          {mode === 'here' ? (
+            <>
+              <p className="dstep__label">{t('Até que distância?')}</p>
+              <div className="chips" role="radiogroup" aria-label={t('Até que distância?')}>
+                {DISCOVER_RADII.map((km) => (
+                  <button key={km} type="button" role="radio" className="chip chip--small" aria-checked={radiusKm === km} aria-pressed={radiusKm === km} onClick={() => setRadiusKm(km)}>
+                    {t('{km} km', { km })}
+                  </button>
+                ))}
+              </div>
+              {where.status === 'asking' ? <p className="muted">{t('Pegando sua localização…')}</p> : null}
+              {where.status !== 'ok' && where.status !== 'asking' ? <p className="muted">{t('Sem localização. Escolha Em outra cidade e diga onde você está.')}</p> : null}
+            </>
+          ) : (
+            <CityPicker value={city} onChange={setCity} />
+          )}
+        </DiscoverStep>
+
+        <DiscoverStep n={2} title={t('Quando?')}>
+          <div className="dtiles dtiles--3" role="radiogroup" aria-label={t('Quando?')}>
+            {DISCOVER_WHEN.map((w) => (
+              <DiscoverTile key={w} role="radio" icon={discoverIcon(w)} label={discoverWhenLabel(w)} pressed={when === w} onClick={() => setWhen(w)} />
+            ))}
+          </div>
+        </DiscoverStep>
+
+        <DiscoverStep n={3} title={t('Que clima você quer?')} hint={t('Escolha quantos quiser, ou nenhum.')}>
+          <div className="dtiles" role="group" aria-label={t('Que clima você quer?')}>
+            {DISCOVER_MOODS.map((a) => (
+              <DiscoverTile key={a} icon={discoverIcon(a)} label={discoverLabel(a)} pressed={moods.includes(a)} onClick={() => setMoods((cur) => toggle(cur, a))} />
+            ))}
+          </div>
+        </DiscoverStep>
+
+        <DiscoverStep n={4} title={t('Algo mais?')} hint={t('Opcional.')}>
+          <div className="chips" role="group" aria-label={t('Algo mais?')}>
+            {DISCOVER_EXTRAS.map((a) => (
+              <button key={a} type="button" className="chip" aria-pressed={extras.includes(a)} onClick={() => setExtras((cur) => toggle(cur, a))}>
+                <span aria-hidden="true">{discoverIcon(a)} </span>
+                {discoverLabel(a)}
+              </button>
+            ))}
+          </div>
+        </DiscoverStep>
+
+        <div className="discover__go">
+          <Button full loading={busy} disabled={!canRun} onClick={() => run(false)}>
+            {t('Me sugira lugares')}
+          </Button>
+          <p className="muted discover__summary">
+            {[discoverWhenLabel(when), mode === 'city' ? (city.trim() || t('outra cidade')) : t('até {km} km', { km: radiusKm }), picked > 0 ? (picked === 1 ? t('1 preferência') : t('{n} preferências', { n: picked })) : null].filter(Boolean).join(' · ')}
+          </p>
         </div>
-        <h2 className="section__title">{t('Onde?')}</h2>
-        <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Onde?')}>
-          <button type="button" role="tab" aria-selected={mode === 'here'} className="segtabs__tab" onClick={() => setMode('here')}>
-            {t('Perto de mim')}
-          </button>
-          <button type="button" role="tab" aria-selected={mode === 'city'} className="segtabs__tab" onClick={() => setMode('city')}>
-            {t('Em outra cidade')}
-          </button>
-        </div>
-        {mode === 'city' ? <Field label={t('Cidade')} value={city} onChange={setCity} maxLength={80} placeholder={t('Ex.: Florianópolis')} /> : null}
-        {mode === 'here' && where.status !== 'ok' && where.status !== 'asking' ? <p className="muted">{t('Sem localização. Escolha Em outra cidade e diga onde você está.')}</p> : null}
-        <Button full loading={busy} disabled={!canRun} onClick={() => run(false)}>
-          {t('Me sugira lugares')}
-        </Button>
-      </section>
+      </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {result ? (
-        <section className="section">
+        <section className="discover__results" ref={resultsRef}>
           <h2 className="section__title">{t('Sugestões {where}', { where: mode === 'city' ? t('em {city}', { city: result.where }) : result.where })}</h2>
-          {result.items.length === 0 ? <p className="muted">{t('Não achei nada com essas escolhas. Tire uma opção ou tente outra cidade.')}</p> : null}
+          {result.items.length === 0 ? <p className="muted">{t('Não achei nada com essas escolhas. Tire uma opção, aumente a distância ou tente outra cidade.')}</p> : null}
           <ul className="discover__list">
             {result.items.map((s) => (
-              <li key={s.venue.id} className="discover__item">
-                <Link to={`/bares/${encodeURIComponent(s.venue.id)}`} className="discover__venue">
-                  <strong>{s.venue.name}</strong>
-                  <span className="muted">
-                    {[s.venue.category, mode === 'here' ? formatDistance(s.distanceM) : s.venue.address, s.rating !== null ? t('{rating} ★', { rating: s.rating.toFixed(1).replace('.', ',') }) : null].filter(Boolean).join(' · ')}
-                  </span>
-                </Link>
-                <ul className="discover__reasons">
-                  {s.reasons.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
-                </ul>
-                {s.offer ? <p className="roulette__offer">{s.offer.text}</p> : null}
-                {s.event ? <Link to={`/eventos/${encodeURIComponent(s.event.id)}`}>{s.event.title}</Link> : null}
-              </li>
+              <DiscoverCard key={s.venue.id} s={s} showDistance={mode === 'here'} />
             ))}
           </ul>
           {result.notes.map((n) => (
-            <p key={n} className="muted">
+            <p key={n} className="muted discover__note">
               {n}
             </p>
           ))}
