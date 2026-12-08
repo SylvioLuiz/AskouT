@@ -4369,4 +4369,10 @@ export const ES: Readonly<Record<string, string>> = {
   "Rap e hip hop": "Rap y hip hop",
   "Forró": "Forró",
   "MPB": "MPB",
+  "Desmarcar “Eu vou”?": "¿Desmarcar “Voy”?",
+  "Você postou um flash neste evento. Se desmarcar, ele será apagado.": "Publicaste un flash en este evento. Si lo desmarcas, se borrará.",
+  "Você postou flashes neste evento. Se desmarcar, eles serão apagados.": "Publicaste flashes en este evento. Si lo desmarcas, se borrarán.",
+  "Desmarcar e apagar flash": "Desmarcar y borrar flash",
+  "Desmarcar e apagar flashes": "Desmarcar y borrar flashes",
+  "Continuar indo": "Seguir yendo",
 };
