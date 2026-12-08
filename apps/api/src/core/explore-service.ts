@@ -12,7 +12,7 @@ import type { ProfileService } from './profile-service.ts';
 import type { EventKind, ExternalPlace, PlaceEventRecord, PostRecord, Profile, VenueHours, VenueRecord } from './types.ts';
 import { isEventKindKey, loadEventTypes } from './event-types.ts';
 
-export const EXPLORE_DEFAULT_RADIUS_KM = 35;
+export const EXPLORE_DEFAULT_RADIUS_KM = 100;
 export const EXPLORE_MAX_RADIUS_KM = 200;
 /** Busca por nome ou #tag não limita por distância: procura em qualquer lugar (o raio vale só para o que aparece ao abrir). */
 export const EXPLORE_SEARCH_RADIUS_M = 1_000_000;
@@ -60,8 +60,10 @@ const CATEGORY_VENUE_LIMIT = 80;
 const MAP_PLACE_LIMIT = 40;
 const TAG_LIMIT = 10;
 const PEOPLE_LIMIT = 10;
-/** Quantos eventos públicos criados por pessoas entram na lista do Explorar. */
-const PEOPLE_EVENT_LIMIT = 15;
+/** Quantos eventos públicos criados por pessoas entram numa página do Explorar. */
+const PEOPLE_EVENT_LIMIT = 40;
+/** Quantos eventos de pessoas do período são olhados por página do Explorar. */
+const PEOPLE_EVENT_ROWS = 500;
 const DAY_MS = 86_400_000;
 /** Início: quantos eventos dos amigos aparecem no topo (os que começam antes primeiro). */
 export const FRIENDS_EVENTS_LIMIT = 30;
@@ -478,11 +480,20 @@ export class ExploreService {
     const isTag = rawQ.startsWith('#');
     const tag = isTag ? normalizeTag(rawQ) : '';
     const text = isTag ? '' : rawQ;
-    // Sem texto, vale o raio escolhido (padrão 35 km). Busca por nome ou #tag procura em qualquer distância e vai trazendo mais conforme rola.
+    // Sem texto, vale o raio escolhido (padrão 100 km). Busca por nome ou #tag procura em qualquer distância e vai trazendo mais conforme rola.
     const searching = rawQ !== '';
     const searchRadiusM = searching ? EXPLORE_SEARCH_RADIUS_M : radiusM;
     const base = { center, radiusM: center && !searching ? radiusM : undefined, from, to, kind, freeOnly, limit: EVENT_LIMIT + 1, offset };
     const slicePage = <T,>(rows: T[]): { rows: T[]; hasMore: boolean } => ({ rows: rows.slice(0, EVENT_LIMIT), hasMore: rows.length > EVENT_LIMIT });
+    // Eventos de pessoas entram em todas as páginas: cada página leva os que começam entre o primeiro evento de local dela
+    // e o primeiro da página seguinte (a primeira página leva também os de antes; a última, os de depois).
+    const startOf = (r: { event: PlaceEventRecord; venue: VenueRecord; distanceM: number | null }) => toEventItem(r.event, r.venue, r.distanceM, from).startsAt;
+    const peopleWindow = (found: { event: PlaceEventRecord; venue: VenueRecord; distanceM: number | null }[]): { startsFrom?: string; startsBefore?: string } | undefined => {
+      const page = found.slice(0, EVENT_LIMIT);
+      if (offset > 0 && page.length === 0) return undefined;
+      const next = found[EVENT_LIMIT];
+      return { ...(offset > 0 ? { startsFrom: startOf(page[0]!) } : {}), ...(next ? { startsBefore: startOf(next) } : {}) };
+    };
 
     const toItems = async (rows: { event: PlaceEventRecord; venue: VenueRecord; distanceM: number | null }[]): Promise<ExploreEventItem[]> => {
       // Sessão diária que só cai depois do período (a de hoje já acabou e o período é só hoje): fica de fora.
@@ -520,7 +531,9 @@ export class ExploreService {
     const first = offset === 0;
 
     if (rawQ === '') {
-      const [found, people] = await Promise.all([places.searchEvents(base), hot || !first || !withPeople ? Promise.resolve([]) : this.peopleEvents(actorId, { center, radiusM, from, to, kind, freeOnly })]);
+      const found = await places.searchEvents(base);
+      const window = hot || !withPeople ? undefined : peopleWindow(found);
+      const people = window ? await this.peopleEvents(actorId, { center, radiusM, from, to, kind, freeOnly, ...window }) : [];
       const { rows, hasMore } = slicePage(found);
       return { ...empty, events: hot ? await toItems(rows) : mixByStart(await toItems(rows), people), hasMore: !hot && hasMore };
     }
@@ -545,7 +558,9 @@ export class ExploreService {
       first && withPeople && text.length >= 2 ? this.profiles.search(actorId, text, PEOPLE_LIMIT).catch(() => []) : Promise.resolve([]),
     ]);
     const page = slicePage(found);
-    if (!first) return { ...empty, events: await toItems(page.rows), hasMore: page.hasMore };
+    const window = hot || !withPeople ? undefined : peopleWindow(found);
+    const fromPeople = window ? await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text), ...window }) : [];
+    if (!first) return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: page.hasMore };
     // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
     const byCategory = categories.length > 0 ? await places.listVenuesByCategories(categories, center, searchRadiusM, CATEGORY_VENUE_LIMIT) : [];
     const named = new Set(venues.map((v) => v.venue.id));
@@ -561,7 +576,6 @@ export class ExploreService {
       limit: VENUE_LIMIT,
     });
 
-    const fromPeople = hot || !withPeople ? [] : await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text) });
     return { ...empty, events: hot ? await toItems(page.rows) : mixByStart(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
   }
 
@@ -579,17 +593,21 @@ export class ExploreService {
    */
   private async peopleEvents(
     actorId: string,
-    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; limit?: number; rows?: number },
+    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; limit?: number; rows?: number; startsFrom?: string; startsBefore?: string },
   ): Promise<ExploreEventItem[]> {
     if (opts.freeOnly) return [];
     const { posts, places, users, blocks, follows } = this.deps;
     // Começou até 1 dia antes do período e ainda não acabou também vale (evento em andamento).
-    const rows = await posts.listEventsStartingBetween(new Date(opts.from.getTime() - DAY_MS), opts.to, opts.rows ?? 200);
+    const lower = opts.startsFrom ? new Date(Date.parse(opts.startsFrom) - 1) : new Date(opts.from.getTime() - DAY_MS);
+    const upper = opts.startsBefore && new Date(opts.startsBefore) < opts.to ? new Date(opts.startsBefore) : opts.to;
+    const rows = await posts.listEventsStartingBetween(lower, upper, opts.rows ?? PEOPLE_EVENT_ROWS);
     const out: ExploreEventItem[] = [];
     for (const { post } of rows) {
       if (out.length >= (opts.limit ?? PEOPLE_EVENT_LIMIT)) break;
       if (post.eventTitle === null || !post.eventStartsAt || !post.eventEndsAt || post.eventPrivate || post.archivedAt !== null) continue;
       if (post.eventEndsAt.getTime() <= opts.from.getTime() || post.eventStartsAt.getTime() >= opts.to.getTime()) continue;
+      if (opts.startsFrom && post.eventStartsAt.toISOString() < opts.startsFrom) continue;
+      if (opts.startsBefore && post.eventStartsAt.toISOString() >= opts.startsBefore) continue;
       if (opts.kind && post.eventKind !== opts.kind) continue;
       if (opts.needle && !fold(`${post.eventTitle} ${post.placeName ?? ''} ${post.caption ?? ''}`).includes(opts.needle)) continue;
       const venue = post.placeVenueId ? await places.findVenue(post.placeVenueId) : undefined;

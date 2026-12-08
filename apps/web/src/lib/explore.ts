@@ -3,8 +3,8 @@ import type { EventKind, ExplorePlace } from './types.ts';
 
 export type RangeId = 'today' | 'tomorrow' | 'week' | 'weekend' | 'nextweek' | 'month' | 'any';
 
-/** Filtro "Quando" com que o Explorar abre (e volta ao limpar os filtros). */
-export const DEFAULT_RANGE: RangeId = 'week';
+/** Filtro "Quando" com que o Explorar abre (e volta ao limpar os filtros): os próximos 30 dias, para a lista não ficar curta. */
+export const DEFAULT_RANGE: RangeId = 'any';
 
 export const RANGES: readonly { id: RangeId; label: string }[] = [
   { id: 'today', label: t('Hoje') },
@@ -24,7 +24,7 @@ export const HOT_MIN_GOING = 5;
 
 export const RADIUS_MIN_KM = 1;
 export const RADIUS_MAX_KM = 200;
-export const RADIUS_DEFAULT_KM = 35;
+export const RADIUS_DEFAULT_KM = 100;
 
 export function rangeLabel(id: RangeId): string {
   return RANGES.find((r) => r.id === id)?.label ?? 'Hoje';
@@ -90,7 +90,7 @@ export function safeImage(url: string | null): string | null {
   return null;
 }
 
-/** Um passo da busca automática quando a tela abre vazia: período maior, sem tema e/ou raio máximo. */
+/** Um passo da busca automática quando a tela abre vazia: sem tema e/ou raio máximo. */
 export interface WidenStep {
   range: RangeId;
   clearThemes: boolean;
@@ -98,15 +98,13 @@ export interface WidenStep {
 }
 
 /**
- * Do menos para o mais amplo (o Explorar já abre em "Esta semana"): primeiro os próximos 30 dias, depois sem o filtro de tema (vindo da escolha inicial) e por fim o raio máximo.
+ * Do menos para o mais amplo (o Explorar já abre nos próximos 30 dias): primeiro sem o filtro de tema e por fim o raio máximo.
  * Só entra passo que muda alguma coisa: sem tema não há passo "sem tema"; sem localização não há passo de raio.
  */
 export function widenSteps(opts: { hasThemes: boolean; located: boolean }): WidenStep[] {
-  const steps: WidenStep[] = [
-    { range: 'any', clearThemes: false, radiusKm: RADIUS_DEFAULT_KM },
-  ];
-  if (opts.hasThemes) steps.push({ range: 'any', clearThemes: true, radiusKm: RADIUS_DEFAULT_KM });
-  if (opts.located) steps.push({ range: 'any', clearThemes: opts.hasThemes, radiusKm: RADIUS_MAX_KM });
+  const steps: WidenStep[] = [];
+  if (opts.hasThemes) steps.push({ range: DEFAULT_RANGE, clearThemes: true, radiusKm: RADIUS_DEFAULT_KM });
+  if (opts.located) steps.push({ range: DEFAULT_RANGE, clearThemes: opts.hasThemes, radiusKm: RADIUS_MAX_KM });
   return steps;
 }
 
