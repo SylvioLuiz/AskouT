@@ -221,6 +221,11 @@ export class InMemoryUserRepository implements UserRepository {
     if (u && !u.onboardedAt) this.users.set(userId, { ...u, onboardedAt: at });
   }
 
+  async markAppOpened(userId: string, at: Date): Promise<void> {
+    const u = this.users.get(userId);
+    if (u) this.users.set(userId, { ...u, lastAppOpenAt: at });
+  }
+
   async getPhonePrompt(userId: string): Promise<{ count: number; lastAt: Date | null }> {
     return { ...(this.phonePrompts.get(userId) ?? { count: 0, lastAt: null }) };
   }
@@ -3535,10 +3540,10 @@ export class InMemoryAdminRepository implements AdminRepository {
       if (!p) continue;
       if (status && u.status !== status) continue;
       if (q && !fold(`${u.email} ${p.username} ${p.displayName}`).includes(q)) continue;
-      rows.push({ id: u.id, email: u.email, username: p.username, displayName: p.displayName, status: u.status, role: u.role, createdAt: u.createdAt, postsCount: [...this.posts.posts.values()].filter((x) => x.authorId === u.id).length, reportsCount: this.reportsAgainst(u.id), birthDate: u.birthDate ?? null, loginProviders: this.providersOf(u.id) });
+      rows.push({ id: u.id, email: u.email, username: p.username, displayName: p.displayName, status: u.status, role: u.role, createdAt: u.createdAt, postsCount: [...this.posts.posts.values()].filter((x) => x.authorId === u.id).length, reportsCount: this.reportsAgainst(u.id), birthDate: u.birthDate ?? null, loginProviders: this.providersOf(u.id), lastAppOpenAt: u.lastAppOpenAt ?? null });
     }
     rows.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1));
-    sortRows(rows, page, { username: (r) => r.username, email: (r) => r.email, status: (r) => r.status, posts: (r) => r.postsCount, birthDate: (r) => r.birthDate, createdAt: (r) => r.createdAt.getTime() });
+    sortRows(rows, page, { username: (r) => r.username, email: (r) => r.email, status: (r) => r.status, posts: (r) => r.postsCount, birthDate: (r) => r.birthDate, createdAt: (r) => r.createdAt.getTime(), lastAppOpen: (r) => r.lastAppOpenAt?.getTime() ?? null });
     return rows.slice(page.offset, page.offset + page.limit);
   }
 

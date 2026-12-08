@@ -22,6 +22,7 @@ function toUser(row: {
   passwordless?: boolean;
   phone?: string | null;
   phoneVerifiedAt?: Date | null;
+  lastAppOpenAt?: Date | null;
 }): User {
   return {
     id: row.id,
@@ -40,6 +41,7 @@ function toUser(row: {
     passwordless: row.passwordless === true,
     phone: row.phone ?? null,
     phoneVerifiedAt: row.phoneVerifiedAt ?? null,
+    lastAppOpenAt: row.lastAppOpenAt ?? null,
   };
 }
 
@@ -241,6 +243,11 @@ export class PrismaUserRepository implements UserRepository {
   async markOnboarded(userId: string, at: Date): Promise<void> {
     if (!isUuid(userId)) return;
     await this.prisma.user.updateMany({ where: { id: userId, onboardedAt: null }, data: { onboardedAt: at } });
+  }
+
+  async markAppOpened(userId: string, at: Date): Promise<void> {
+    if (!isUuid(userId)) return;
+    await this.prisma.user.updateMany({ where: { id: userId }, data: { lastAppOpenAt: at } });
   }
 
   async getPhonePrompt(userId: string): Promise<{ count: number; lastAt: Date | null }> {

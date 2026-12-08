@@ -104,6 +104,8 @@ export interface AdminUserDetail {
   createdAt: Date;
   birthDate: string | null;
   extra: AdminUserExtras | null;
+  /** Começo da última vez que abriu o app; null se ainda não abriu desde que o registro começou. */
+  lastAppOpenAt: Date | null;
   /** Logins registrados (desde que o registro começou) e os últimos, com o aparelho. */
   logins: AdminUserLogins & { recent: { at: string; method: LoginMethod; surface: LoginSurface; device: string; ip: string | null; userAgent: string | null }[] };
 }
@@ -624,7 +626,7 @@ export class AdminService {
     ]);
     return {
       id: target.id, email: target.email, username: profile.username, displayName: profile.displayName, bio: profile.bio, status: target.status, role: target.role,
-      createdAt: target.createdAt, birthDate: target.birthDate ?? null, extra,
+      createdAt: target.createdAt, birthDate: target.birthDate ?? null, extra, lastAppOpenAt: target.lastAppOpenAt ?? null,
       logins: { ...loginsOf(summaries.get(target.id)), recent: recent.map((r) => ({ at: r.at.toISOString(), method: r.method, surface: r.surface, device: r.device, ip: r.ip, userAgent: r.userAgent })) },
     };
   }
