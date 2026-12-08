@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toApiError } from './lib/errors.ts';
 import type { ApiError } from './lib/errors.ts';
 import { setBaseTitle } from './lib/tab-badge.ts';
+import { shareEqual } from './lib/stable.ts';
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -120,4 +121,15 @@ export function useLiveRefresh(tick: () => void, everyMs: number): void {
       window.removeEventListener(PUSH_EVENT, run);
     };
   }, []);
+}
+
+/**
+ * O mesmo valor de antes enquanto o conteúdo não muda (partilha de estrutura, ver lib/stable.ts): cada recarga traz
+ * objetos novos do servidor, e sem isso tudo o que depende deles redesenhava a cada poucos segundos.
+ */
+export function useShared<T>(value: T): T {
+  const ref = useRef(value);
+  const shared = shareEqual(ref.current, value);
+  ref.current = shared;
+  return shared;
 }

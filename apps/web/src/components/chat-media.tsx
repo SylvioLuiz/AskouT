@@ -12,16 +12,35 @@ import { t } from '../lib/i18n/index.ts';
 // Cache de fotos/vídeos já baixados (o token vai no cabeçalho, então não dá para usar <img src> direto).
 const cache = new Map<string, string>();
 const CACHE_MAX = 60;
+/** Quantos balões na tela usam cada arquivo: esses nunca saem do cache. */
+const users = new Map<string, number>();
+
+/**
+ * Passou do limite: libera os mais antigos que nenhum balão está mostrando. Antes saía o mais antigo de qualquer jeito, e
+ * numa conversa com mais de 60 fotos a foto que ainda estava na tela perdia o endereço e ficava em branco ou quebrada.
+ */
+function trim() {
+  for (const [key, url] of cache) {
+    if (cache.size <= CACHE_MAX) break;
+    if (users.has(key)) continue;
+    URL.revokeObjectURL(url);
+    cache.delete(key);
+  }
+}
 
 function remember(key: string, url: string) {
   cache.set(key, url);
-  if (cache.size > CACHE_MAX) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) {
-      URL.revokeObjectURL(cache.get(oldest) as string);
-      cache.delete(oldest);
-    }
-  }
+  trim();
+}
+
+function hold(key: string): () => void {
+  users.set(key, (users.get(key) ?? 0) + 1);
+  return () => {
+    const left = (users.get(key) ?? 1) - 1;
+    if (left > 0) users.set(key, left);
+    else users.delete(key);
+    trim();
+  };
 }
 
 /** Baixa o arquivo da mensagem (uma vez) e devolve um endereço local para mostrar. `enabled` adia o download (vídeo só ao tocar). */
@@ -29,6 +48,7 @@ export function useMessageMedia(conversationId: string, messageId: string, enabl
   const key = `${conversationId}/${messageId}`;
   const [url, setUrl] = useState<string | undefined>(() => cache.get(key));
   const [failed, setFailed] = useState(false);
+  useEffect(() => hold(key), [key]);
   useEffect(() => {
     if (!enabled || cache.has(key)) {
       setUrl(cache.get(key));
@@ -50,6 +70,43 @@ export function useMessageMedia(conversationId: string, messageId: string, enabl
     };
   }, [conversationId, messageId, enabled, key]);
   return { url, failed };
+}
+
+/**
+ * Tamanho em que cada foto apareceu no balão, guardado no aparelho. Ao abrir a conversa de novo, o espaço da foto já fica
+ * reservado enquanto ela baixa: sem isso, cada foto que terminava de carregar empurrava a conversa (a tela dava saltos).
+ */
+const BOX_KEY = 'askout:chat-media-box';
+const BOX_MAX = 400;
+let boxes: Record<string, [number, number]> | undefined;
+function readBoxes(): Record<string, [number, number]> {
+  if (boxes) return boxes;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BOX_KEY) ?? '{}') as unknown;
+    boxes = parsed && typeof parsed === 'object' ? (parsed as Record<string, [number, number]>) : {};
+  } catch {
+    boxes = {};
+  }
+  return boxes;
+}
+function mediaBox(id: string): { width: number; height: number } | undefined {
+  const box = readBoxes()[id];
+  return Array.isArray(box) && box[0] > 0 && box[1] > 0 ? { width: box[0], height: box[1] } : undefined;
+}
+function rememberBox(id: string, width: number, height: number) {
+  if (width <= 0 || height <= 0) return;
+  const all = readBoxes();
+  const old = all[id];
+  if (old && Math.abs(old[0] - width) < 2 && Math.abs(old[1] - height) < 2) return;
+  delete all[id];
+  all[id] = [Math.round(width), Math.round(height)];
+  const keys = Object.keys(all);
+  for (const key of keys.slice(0, Math.max(0, keys.length - BOX_MAX))) delete all[key];
+  try {
+    localStorage.setItem(BOX_KEY, JSON.stringify(all));
+  } catch {
+    // Sem espaço ou sem acesso: só não reserva o espaço da próxima vez.
+  }
 }
 
 /** Zoom máximo da foto em tela cheia e o do toque duplo. */
@@ -378,7 +435,7 @@ export function MediaGallery({ conversationId, items, startId, onClose }: { conv
 }
 
 /** Foto ou vídeo dentro do balão: a foto aparece sozinha; o vídeo baixa quando a pessoa toca. */
-export function MediaBubble({ message, conversationId, onTap, gallery }: { message: Pick<ChatMessage, 'id' | 'kind' | 'senderName' | 'mine'>; conversationId: string; onTap?: (x: number, y: number) => boolean; /** Fotos e vídeos da conversa: com mais de um, dá para andar entre eles. */ gallery?: GalleryItem[] }) {
+export function MediaBubble({ message, conversationId, onTap, gallery, reserve = false }: { message: Pick<ChatMessage, 'id' | 'kind' | 'senderName' | 'mine'>; conversationId: string; onTap?: (x: number, y: number) => boolean; /** Fotos e vídeos da conversa: com mais de um, dá para andar entre eles. */ gallery?: GalleryItem[]; /** Foto sozinha (fora do álbum): guarda o tamanho e reserva o espaço enquanto baixa. */ reserve?: boolean }) {
   const isVideo = message.kind === 'VIDEO';
   const [wanted, setWanted] = useState(false);
   const [open, setOpen] = useState(false);
@@ -389,6 +446,9 @@ export function MediaBubble({ message, conversationId, onTap, gallery }: { messa
   const media = useMessageMedia(conversationId, message.id, !isVideo || wanted);
   const label = mediaLabel(message);
   const browse = gallery !== undefined && gallery.length > 1 && gallery.some((x) => x.id === message.id);
+  const box = reserve && !isVideo ? mediaBox(message.id) : undefined;
+  const waitBox = box ? { width: box.width, height: box.height, minHeight: 0, maxWidth: '100%' } : undefined;
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     if (isVideo && wanted && media.url) setOpen(true);
@@ -434,14 +494,27 @@ export function MediaBubble({ message, conversationId, onTap, gallery }: { messa
           openTimer.current = window.setTimeout(show, DOUBLE_TAP_MS);
         }}
       >
-        {!isVideo && media.url ? <img src={media.url} alt="" className="mediabubble__img" draggable={false} /> : null}
+        {!isVideo && media.url ? (
+          <img
+            src={media.url}
+            alt=""
+            className="mediabubble__img"
+            draggable={false}
+            // Até a foto decodificar, a <img> fica sem altura: mantém o espaço reservado para a conversa não encolher e voltar.
+            style={waitBox && !shown ? waitBox : undefined}
+            onLoad={(e) => {
+              setShown(true);
+              if (reserve) rememberBox(message.id, e.currentTarget.offsetWidth, e.currentTarget.offsetHeight);
+            }}
+          />
+        ) : null}
         {isVideo ? (
           <span className="mediabubble__play">
             <PlayIcon />
             <span>{wanted && !media.url ? 'Carregando…' : t('Vídeo')}</span>
           </span>
         ) : null}
-        {!isVideo && !media.url ? <span className="mediabubble__wait">{t('Carregando…')}</span> : null}
+        {!isVideo && !media.url ? <span className="mediabubble__wait" style={reserve ? waitBox : undefined}>{t('Carregando…')}</span> : null}
       </button>
       {open && browse ? (
         <MediaGallery conversationId={conversationId} items={gallery} startId={message.id} onClose={() => setOpen(false)} />
