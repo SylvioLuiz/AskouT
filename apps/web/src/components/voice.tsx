@@ -10,12 +10,16 @@ import { haptic } from '../lib/haptics.ts';
 import {
   formatVoiceTime,
   pickVoiceMime,
+  seekPosition,
+  validWave,
   VOICE_BITS_PER_SECOND,
   VOICE_MAX_BYTES,
   VOICE_MAX_MS,
   VOICE_MIN_MS,
   voiceProblemFrom,
   voiceProblemMessage,
+  waveFromPcm,
+  waveHeights,
 } from '../lib/voice.ts';
 import { t } from '../lib/i18n/index.ts';
 
@@ -52,6 +56,31 @@ function toDataUrl(blob: Blob, fallbackMime: string): Promise<string> {
   });
 }
 
+// ---------- Onda sonora ----------
+
+/**
+ * Decodifica o áudio fora do contexto que toca (OfflineAudioContext não usa o alto-falante nem mexe na sessão de
+ * áudio do iPhone) e mede a onda. Qualquer falha ou demora: sem onda (o áudio vai assim mesmo).
+ */
+async function waveFromBlob(blob: Blob, timeoutMs = 2500): Promise<number[] | undefined> {
+  try {
+    const Ctor = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    if (!Ctor) return undefined;
+    const ctx = new Ctor(1, 1, 44_100);
+    const data = await blob.arrayBuffer();
+    const decoded = await Promise.race([
+      decode(ctx as unknown as BaseAudioContext, data),
+      new Promise<undefined>((resolve) => window.setTimeout(() => resolve(undefined), timeoutMs)),
+    ]);
+    return decoded ? waveFromPcm(decoded) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Ondas medidas aqui (áudio antigo, sem onda da API), para não medir de novo quando o balão volta à tela. */
+const measuredWaves = new Map<string, number[]>();
+
 // ---------- Gravar ----------
 
 /** Quem segura o microfone (o botão, fora da barra) termina a gravação por aqui: soltar envia, arrastar cancela. */
@@ -69,7 +98,7 @@ export const VOICE_LOCK_DY = -90;
  * (mãos livres: cancelar no X e enviar na seta; é também o modo do clique no computador).
  * Passando dos 90 s a gravação para e é enviada sozinha.
  */
-export function VoiceRecorderBar({ onSend, onCancel, onProblem, mode = 'locked', slide, control }: { onSend: (audio: string, durationMs: number) => Promise<void>; onCancel: () => void; onProblem: (message: string) => void; mode?: 'hold' | 'locked'; slide?: { dx: number; dy: number }; control?: MutableRefObject<VoiceControl | undefined> }) {
+export function VoiceRecorderBar({ onSend, onCancel, onProblem, mode = 'locked', slide, control }: { onSend: (audio: string, durationMs: number, wave?: number[]) => Promise<void>; onCancel: () => void; onProblem: (message: string) => void; mode?: 'hold' | 'locked'; slide?: { dx: number; dy: number }; control?: MutableRefObject<VoiceControl | undefined> }) {
   const [elapsed, setElapsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const recorder = useRef<MediaRecorder | undefined>(undefined);
@@ -143,8 +172,9 @@ export function VoiceRecorderBar({ onSend, onCancel, onProblem, mode = 'locked',
         return;
       }
       try {
-        const dataUrl = await toDataUrl(blob, mime);
-        await callbacks.current.onSend(dataUrl, Math.min(durationMs, VOICE_MAX_MS));
+        // A onda é medida aqui, uma vez, e vai junto com a mensagem: quem recebe não precisa baixar para ver.
+        const [dataUrl, wave] = await Promise.all([toDataUrl(blob, mime), waveFromBlob(blob)]);
+        await callbacks.current.onSend(dataUrl, Math.min(durationMs, VOICE_MAX_MS), wave);
       } catch (failure) {
         const error = toApiError(failure);
         callbacks.current.onProblem(error.fields['audio'] ?? error.message);
@@ -262,7 +292,7 @@ function audioContext(): AudioContext | undefined {
   return sharedCtx;
 }
 
-function decode(ctx: AudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+function decode(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
   // Safari antigo só aceita a forma com callbacks.
   return new Promise((resolve, reject) => {
     const p = ctx.decodeAudioData(data, resolve, reject);
@@ -319,6 +349,15 @@ export function VoiceBubble({ message, conversationId, receipt = true }: { messa
   const raf = useRef<number | undefined>(undefined);
   const player = useRef<Player>({ pause: () => pause() });
   const key = `${conversationId}:${message.id}`;
+  /** Onda que veio com a mensagem; áudio antigo: medida aqui depois de baixar (até lá, barras neutras). */
+  const sentWave = validWave(message.audio?.waveform);
+  const [measuredWave, setMeasuredWave] = useState<number[] | undefined>(() => measuredWaves.get(key));
+  const wave = sentWave ?? measuredWave;
+  const measuring = useRef(false);
+  const track = useRef<HTMLDivElement | null>(null);
+  /** Arrastando o dedo na onda: a posição mostrada segue o dedo, e o áudio pula ao soltar. */
+  const [dragMs, setDragMs] = useState<number | undefined>(undefined);
+  const dragging = useRef(false);
   /** Arquivo baixado (para mandar ao player nativo). */
   const blob = useRef<Blob | undefined>(undefined);
   /** O player nativo já tem este áudio guardado: tocar de novo não reenvia os bytes. */
@@ -377,10 +416,12 @@ export function VoiceBubble({ message, conversationId, receipt = true }: { messa
       if (nativeCurrent === key) {
         nativeCurrent = undefined;
         // A posição exata vem do nativo; até lá vale a calculada aqui.
+        const pausedAt = offset.current;
         void nativeAudio()
           ?.pause()
           .then((r) => {
-            if (nativeOn.current || !(r.positionMs > 0)) return;
+            // Tocou de novo ou pulou para outro ponto enquanto o nativo respondia: vale o que a pessoa fez.
+            if (nativeOn.current || offset.current !== pausedAt || !(r.positionMs > 0)) return;
             offset.current = r.positionMs / 1000;
             setPosition(r.positionMs);
           })
@@ -458,7 +499,54 @@ export function VoiceBubble({ message, conversationId, receipt = true }: { messa
 
   async function download(): Promise<Blob> {
     if (!blob.current) blob.current = await api.messageAudio(conversationId, message.id);
+    learnWave(blob.current);
     return blob.current;
+  }
+
+  /** Áudio antigo (sem onda guardada): mede a onda do arquivo baixado, uma vez. */
+  function learnWave(from: Blob | AudioBuffer) {
+    if (sentWave || measuring.current || measuredWaves.has(key)) return;
+    measuring.current = true;
+    const done = (w: number[] | undefined) => {
+      if (!w) return;
+      measuredWaves.set(key, w);
+      setMeasuredWave(w);
+    };
+    if (from instanceof Blob) void waveFromBlob(from).then(done);
+    else done(waveFromPcm(from));
+  }
+
+  /** Pula para `ms` (toque ou arrasto na onda, ou setas do teclado). Tocando, continua tocando de lá; parado, fica pausado ali. */
+  function seek(ms: number) {
+    if (!(total > 0)) return;
+    const to = Math.max(0, Math.min(total, ms));
+    offset.current = to / 1000;
+    setPosition(to);
+    if (nativeOn.current && nativeCurrent === key) {
+      const native = nativeAudio();
+      nativeStartedAt.current = performance.now() - to;
+      // O player nativo, com a mesma chave, recomeça do ponto pedido sem reenviar o arquivo.
+      void native
+        ?.play({ key, offsetMs: to })
+        .then((r) => {
+          if (nativeOn.current && nativeCurrent === key) nativeStartedAt.current = performance.now() - r.positionMs;
+        })
+        .catch(() => pause());
+      return;
+    }
+    const ctx = sharedCtx;
+    if (source.current && ctx && buffer.current) {
+      stopSource();
+      stopTicking();
+      start(ctx);
+      return;
+    }
+    if (state !== 'loading') setState(to > 0 ? 'paused' : 'idle');
+  }
+
+  function pointAt(clientX: number): number {
+    const rect = track.current?.getBoundingClientRect();
+    return rect ? seekPosition(clientX, rect.left, rect.width, total) : 0;
   }
 
   /**
@@ -479,6 +567,7 @@ export function VoiceBubble({ message, conversationId, receipt = true }: { messa
       if (!buffer.current) {
         buffer.current = await decode(ctx, await (await download()).arrayBuffer());
         setDecodedMs(buffer.current.duration * 1000);
+        learnWave(buffer.current);
       }
       return { data: toBase64(encodeWav(buffer.current)), mime: 'audio/wav' };
     };
@@ -571,6 +660,7 @@ export function VoiceBubble({ message, conversationId, receipt = true }: { messa
         setState('loading');
         buffer.current = await decode(ctx, await (await download()).arrayBuffer());
         setDecodedMs(buffer.current.duration * 1000);
+        learnWave(buffer.current);
       }
       await resumed;
       start(ctx);
@@ -580,8 +670,11 @@ export function VoiceBubble({ message, conversationId, receipt = true }: { messa
     }
   }
 
-  const shown = state === 'playing' || state === 'paused' ? position : total;
-  const progress = total > 0 ? Math.min(100, (position / total) * 100) : 0;
+  const at = dragMs ?? position;
+  const shown = dragMs !== undefined || state === 'playing' || state === 'paused' ? at : total;
+  const progress = total > 0 ? Math.min(100, (at / total) * 100) : 0;
+  const heights = waveHeights(wave);
+  const bars = heights.map((h, i) => <span key={i} className="voice__wavebar" style={{ height: `${h}%` }} />);
   const receiptLabel = heard ? t('Ouvido') : t('Ainda não ouvido');
   const receiptClass = heard ? ' voice--heard' : message.mine ? '' : ' voice--new';
   return (
@@ -590,8 +683,48 @@ export function VoiceBubble({ message, conversationId, receipt = true }: { messa
         <button type="button" className="voice__btn" onClick={() => void toggle()} aria-label={state === 'playing' ? t('Pausar áudio') : t('Ouvir áudio')} aria-busy={state === 'loading' || undefined}>
           {state === 'playing' ? <PauseIcon /> : <PlayIcon />}
         </button>
-        <div className="voice__track" aria-hidden="true">
-          <div className="voice__bar" style={{ width: `${progress}%` }} />
+        {/* Onda sonora como no Instagram: as barras mostram onde há fala; a parte já tocada fica colorida.
+            Tocar ou arrastar na onda pula para aquele ponto. */}
+        <div
+          ref={track}
+          className={`voice__wave${wave ? '' : ' voice__wave--flat'}`}
+          role="slider"
+          tabIndex={0}
+          aria-label={t('Posição do áudio')}
+          aria-valuemin={0}
+          aria-valuemax={Math.round(total / 1000)}
+          aria-valuenow={Math.round(at / 1000)}
+          aria-valuetext={formatVoiceTime(at)}
+          onPointerDown={(e) => {
+            if (!(total > 0) || e.button > 0) return;
+            dragging.current = true;
+            e.currentTarget.setPointerCapture?.(e.pointerId);
+            setDragMs(pointAt(e.clientX));
+          }}
+          onPointerMove={(e) => {
+            if (dragging.current) setDragMs(pointAt(e.clientX));
+          }}
+          onPointerUp={(e) => {
+            if (!dragging.current) return;
+            dragging.current = false;
+            setDragMs(undefined);
+            seek(pointAt(e.clientX));
+          }}
+          onPointerCancel={() => {
+            dragging.current = false;
+            setDragMs(undefined);
+          }}
+          onKeyDown={(e) => {
+            const step = e.key === 'ArrowRight' ? 5000 : e.key === 'ArrowLeft' ? -5000 : 0;
+            if (!step) return;
+            e.preventDefault();
+            seek(at + step);
+          }}
+        >
+          <div className="voice__wavebars">{bars}</div>
+          <div className="voice__wavebars voice__wavebars--done" style={{ clipPath: `inset(0 ${100 - progress}% 0 0)` }} aria-hidden="true">
+            {bars}
+          </div>
         </div>
         <span className="voice__time">{state === 'error' ? t('Erro ao tocar') : formatVoiceTime(shown)}</span>
       </div>

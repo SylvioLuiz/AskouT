@@ -18,6 +18,7 @@ type MessageRow = {
   eventId: string | null;
   postEventId: string | null;
   audioMs: number | null;
+  audioWave?: string | null;
   gifId: string | null;
   gifUrl: string | null;
   storyId: string | null;
@@ -40,6 +41,7 @@ const toMessage = (r: MessageRow): MessageRecord => ({
   eventId: r.eventId,
   postEventId: r.postEventId,
   audioMs: r.audioMs,
+  audioWave: r.audioWave ?? null,
   gifId: r.gifId,
   gifUrl: r.gifUrl,
   storyId: r.storyId,
@@ -392,6 +394,7 @@ export class PrismaConversationRepository implements ConversationRepository {
         ...(m.eventId ? { eventId: m.eventId } : {}),
         ...(m.postEventId ? { postEventId: m.postEventId } : {}),
         ...(m.audioMs ? { audioMs: m.audioMs } : {}),
+        ...(m.audioWave ? { audioWave: m.audioWave } : {}),
         ...(m.gifId && m.gifUrl ? { gifId: m.gifId, gifUrl: m.gifUrl } : {}),
         ...(m.storyId ? { storyId: m.storyId } : {}),
         ...(m.profileUserId ? { profileUserId: m.profileUserId } : {}),
@@ -522,8 +525,8 @@ export class PrismaConversationRepository implements ConversationRepository {
 
   async addReport(report: ConversationReportRecord): Promise<void> {
     await this.prisma.conversationReport.upsert({
-      where: { conversationId_reporterId: { conversationId: report.conversationId, reporterId: report.reporterId } },
-      create: { id: report.id, conversationId: report.conversationId, reporterId: report.reporterId, reportedUserId: report.reportedUserId, reason: report.reason, details: report.details, evidence: report.evidence, createdAt: report.createdAt },
+      where: { conversationId_reporterId_messageId: { conversationId: report.conversationId, reporterId: report.reporterId, messageId: report.messageId ?? '' } },
+      create: { id: report.id, conversationId: report.conversationId, messageId: report.messageId ?? '', reporterId: report.reporterId, reportedUserId: report.reportedUserId, reason: report.reason, details: report.details, evidence: report.evidence, createdAt: report.createdAt },
       update: { reason: report.reason, details: report.details, evidence: report.evidence, resolvedAt: null, resolvedBy: null, resolution: null, resolutionNote: null },
     });
   }

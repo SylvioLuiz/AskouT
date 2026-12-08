@@ -520,7 +520,7 @@ export interface ConversationRepository {
   setCleared(conversationId: string, userId: string, at: Date): Promise<void>;
   /** Quando a pessoa limpou a conversa pela última vez, ou null. */
   getCleared(conversationId: string, userId: string): Promise<Date | null>;
-  /** Uma denúncia por pessoa e conversa: denunciar de novo atualiza motivo e detalhes. */
+  /** Uma denúncia por pessoa e conversa (ou por mensagem): denunciar de novo atualiza motivo e detalhes. */
   addReport(report: ConversationReportRecord): Promise<void>;
   /** Até quando cada participante leu a conversa (null = nunca abriu). */
   listReads(conversationId: string): Promise<{ userId: string; lastReadAt: Date | null }[]>;
