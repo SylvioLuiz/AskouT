@@ -749,7 +749,8 @@ export function createApi(deps: ApiDeps) {
     deleteVenueStory: (venueId: string, storyId: string) => request<{ deleted: true }>('DELETE', `/me/venues/${id(venueId)}/stories/${id(storyId)}`),
     eventAttended: (eventId: string, went: boolean) => request<EventPage>('PUT', `/events/${id(eventId)}/attended`, { body: { went } }),
     myMissedEvents: () => request<{ items: AttendedEvent[] }>('GET', '/me/events/missed'),
-    eventCancel: (eventId: string) => request<EventPage>('DELETE', `/events/${id(eventId)}/going`),
+    /** `deleteStories`: apaga junto os flashes da pessoa no evento (depois de ela confirmar). */
+    eventCancel: (eventId: string, deleteStories = false) => request<EventPage>('DELETE', `/events/${id(eventId)}/going${deleteStories ? '?deleteStories=1' : ''}`),
 
     // Feed das páginas de evento (`events`) e de rolê (`venues`)
     feed: (where: FeedWhere, targetId: string, query: { cursor?: string | null; limit?: number } = {}) =>
