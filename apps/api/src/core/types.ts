@@ -31,6 +31,8 @@ export interface User {
   phone?: string | null;
   /** Quando o celular atual foi confirmado por SMS. Só celular confirmado serve para entrar sem senha. Trocar o número apaga. */
   phoneVerifiedAt?: Date | null;
+  /** Começo da última vez que a pessoa abriu o app (sinal de presença). */
+  lastAppOpenAt?: Date | null;
 }
 
 /** Para que serve o código mandado por SMS: entrar na conta ou confirmar o celular cadastrado. */
@@ -167,7 +169,7 @@ export interface PageSort {
 
 /** Colunas pelas quais cada tabela paginada da gestão pode ser ordenada (a API recusa outras). */
 export const ADMIN_SORTS = {
-  users: ['username', 'email', 'status', 'posts', 'birthDate', 'createdAt'],
+  users: ['username', 'email', 'status', 'posts', 'birthDate', 'createdAt', 'lastAppOpen'],
   venues: ['name', 'category', 'owner', 'events'],
   events: ['title', 'venue', 'startsAt', 'kind'],
   posts: ['caption', 'author', 'createdAt', 'reports'],
@@ -987,6 +989,8 @@ export interface AdminUserRow {
   birthDate: string | null;
   /** Contas de outra plataforma ligadas (Google, Apple), em ordem alfabética; vazio se só usa e-mail e senha. */
   loginProviders: ExternalProvider[];
+  /** Começo da última vez que abriu o app; null se ainda não abriu desde que o registro começou. */
+  lastAppOpenAt: Date | null;
 }
 
 export interface AdminVenueRow {

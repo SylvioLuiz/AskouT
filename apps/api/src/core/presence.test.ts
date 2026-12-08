@@ -62,3 +62,41 @@ test('online: quem esconde a bolinha some para os outros e também não vê a de
   await w.core.presence.setSettings(bia!, { showOnline: true });
   assert.deepEqual(await w.core.presence.heartbeat(ana!), [bia]);
 });
+
+test('abertura do app: grava a hora só quando começa uma nova abertura e aparece em Pessoas na gestão', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  assert.equal((await w.users.findById(ana!))?.lastAppOpenAt ?? null, null, 'nunca abriu');
+
+  const opened = w.clock.now();
+  await w.core.presence.heartbeat(ana!);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual((await w.users.findById(ana!))?.lastAppOpenAt, opened, 'abriu o app');
+
+  w.clock.tick(30_000);
+  await w.core.presence.heartbeat(ana!);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual((await w.users.findById(ana!))?.lastAppOpenAt, opened, 'sinal seguido com o app aberto não é nova abertura');
+
+  w.core.presence.leave(ana!);
+  w.clock.tick(60_000);
+  const reopened = w.clock.now();
+  await w.core.presence.heartbeat(ana!);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual((await w.users.findById(ana!))?.lastAppOpenAt, reopened, 'voltou do segundo plano: nova abertura');
+
+  w.clock.tick(ONLINE_WINDOW_MS + 1000);
+  const later = w.clock.now();
+  await w.core.presence.heartbeat(ana!);
+  await new Promise((r) => setImmediate(r));
+  assert.deepEqual((await w.users.findById(ana!))?.lastAppOpenAt, later, 'sem sinal além da janela: nova abertura');
+
+  const { chefe, bia } = await w.signUpMany('chefe', 'bia');
+  w.users.users.set(chefe!, { ...w.users.users.get(chefe!)!, role: 'ADMIN' });
+  const A = { userId: chefe!, role: 'ADMIN' as const };
+  const list = await w.core.admin.searchUsers(A, { sort: 'lastAppOpen', dir: 'desc' });
+  assert.deepEqual(list.items.map((u) => u.id).slice(0, 1), [ana], 'quem abriu vem antes de quem nunca abriu');
+  assert.deepEqual(list.items[0]!.lastAppOpenAt, later);
+  assert.equal(list.items.find((u) => u.id === bia)!.lastAppOpenAt, null);
+  assert.deepEqual((await w.core.admin.userDetail(A, ana)).lastAppOpenAt, later);
+});

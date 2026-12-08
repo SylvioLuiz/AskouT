@@ -25,10 +25,17 @@ export class PresenceService {
     this.deps = deps;
   }
 
-  /** O app está aberto e visível para essa pessoa agora. */
+  /**
+   * O app está aberto e visível para essa pessoa agora. Sem sinal anterior dentro da janela de online (app acabou de abrir,
+   * voltou do segundo plano ou o servidor reiniciou), conta como uma nova abertura e grava a hora para a gestão (Pessoas).
+   */
   touch(userId: string): void {
     const now = this.deps.clock.now().getTime();
+    const previous = this.lastSeen.get(userId);
     this.lastSeen.set(userId, now);
+    if (previous === undefined || now - previous > ONLINE_WINDOW_MS) {
+      void this.deps.users.markAppOpened(userId, new Date(now)).catch(() => undefined);
+    }
     // Faxina de quem saiu há muito tempo, para o mapa não crescer sem limite.
     if (this.lastSeen.size > 1000 && Math.random() < 0.01) {
       for (const [id, at] of this.lastSeen) if (now - at > ONLINE_WINDOW_MS * 4) this.lastSeen.delete(id);

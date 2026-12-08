@@ -78,6 +78,8 @@ export interface UserRow {
   loginProviders: ('GOOGLE' | 'APPLE')[];
   /** Logins registrados: quantos, o último e o aparelho dele. */
   logins?: UserLogins;
+  /** Começo da última vez que abriu o app (web ou celular); null se ainda não abriu desde que o registro começou. Ausente em servidor antigo. */
+  lastAppOpenAt?: string | null;
 }
 
 export interface UserLogins {
@@ -187,6 +189,8 @@ export interface UserDetail {
   createdAt: string;
   birthDate: string | null;
   extra: UserExtras | null;
+  /** Começo da última vez que abriu o app. Ausente em servidor antigo. */
+  lastAppOpenAt?: string | null;
   /** Ausente em servidor antigo. */
   logins?: UserLogins & { recent: UserLoginItem[] };
 }
