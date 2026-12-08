@@ -84,6 +84,7 @@ export class PrismaAccountRepository implements AccountRepository {
       groups: groups.map((g) => ({ id: g.group.id, name: g.group.name, role: g.role, joinedAt: iso(g.joinedAt) })),
       flashInvitesSent: flashSent.map((f) => ({ to: who(f.to), status: f.status, createdAt: iso(f.createdAt) })),
       flashInvitesReceived: flashReceived.map((f) => ({ from: who(f.from), status: f.status, createdAt: iso(f.createdAt) })),
+      flashUsage: (await p.flashUsage.findMany({ where: { userId }, select: { kind: true, at: true }, orderBy: { at: 'asc' } })).map((f) => ({ kind: f.kind, at: iso(f.at) })),
       meetingsOrganized: meetingsOrganized.map((m) => ({ id: m.id, title: m.title, status: m.status, startsAt: iso(m.startsAt), createdAt: iso(m.createdAt) })),
       meetingParticipations: meetingParticipations.map((m) => ({ meetingId: m.meetingId, status: m.status, respondedAt: iso(m.respondedAt) })),
       datePollVotes: pollVotes.map((v) => ({ pollId: v.pollId, candidateDate: v.candidateDate, status: v.status, updatedAt: iso(v.updatedAt) })),
