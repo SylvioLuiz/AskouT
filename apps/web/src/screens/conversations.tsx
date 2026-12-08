@@ -24,6 +24,7 @@ import { MessagePopup, ReactionSummary, ReactionsSheet, hasActions } from '../co
 import { Sheet } from '../components/agenda.tsx';
 import { ChatPeek } from '../components/chat-peek.tsx';
 import { ChatAlertsBanner, ChatAlertsButton } from '../components/chat-alerts.tsx';
+import { lookingAtApp } from '../lib/chat-alerts.ts';
 import { pastedImages } from '../lib/chat-paste.ts';
 import { useLongPress } from '../components/tile-press.tsx';
 import { SwipeRow, useTimeReveal } from '../components/swipe-reply.tsx';
@@ -612,7 +613,10 @@ function StoryAttachment({ story, mine }: { story: MessageStory; mine: boolean }
 
 export function ChatScreen({ conversationId }: { conversationId: string }) {
   useEffect(() => () => void (chatLeftAt = Date.now()), []);
-  const loaded = useAsync(() => api.messages(conversationId), [conversationId]);
+  // Conversa ativa, como no WhatsApp Web: só marca como lida com a aba à vista e em foco. Com a aba escondida ou em
+  // segundo plano a conversa continua atualizando, mas as mensagens novas ficam não lidas (contam na aba e avisam);
+  // ao voltar (foco/visibilidade recarregam a conversa), aí sim marca.
+  const loaded = useAsync(() => api.messages(conversationId, { peek: !lookingAtApp() }), [conversationId]);
   useLiveRefresh(loaded.reload, POLL_MS);
   // Cada recarga (a cada 5 s) traz objetos novos: reaproveita os que vieram iguais, para a conversa não redesenhar inteira.
   const view = { ...loaded, data: useShared(loaded.data) };
