@@ -41,7 +41,8 @@ export class InMemoryReportInboxRepository implements ReportInboxRepository {
       out.push(snap('VENUE_STORY', r, 'VENUE_STORY', story ? places.venues.get(story.venueId)?.name : null));
     }
     for (const r of conversations.reports.values()) {
-      out.push(r.reportedUserId ? snap('CONVERSATION', r, 'CONVERSATION', this.username(r.reportedUserId)) : snap('CONVERSATION', r, 'GROUP', conversations.conversations.get(r.conversationId)?.name));
+      if (r.messageId) out.push(snap('CONVERSATION', r, 'MESSAGE', this.username(r.reportedUserId)));
+      else out.push(r.reportedUserId ? snap('CONVERSATION', r, 'CONVERSATION', this.username(r.reportedUserId)) : snap('CONVERSATION', r, 'GROUP', conversations.conversations.get(r.conversationId)?.name));
     }
     for (const [key, r] of users.reports) {
       if (key.endsWith(':BLOCK')) continue;

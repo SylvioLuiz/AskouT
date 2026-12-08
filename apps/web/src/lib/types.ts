@@ -655,7 +655,8 @@ export interface ChatMessage {
   suggestion: SuggestionCard | null;
   /** Mensagem de voz (kind AUDIO): só a duração; o áudio é baixado ao tocar. */
   /** `played`: na sua mensagem, alguém já ouviu; na dos outros, você já ouviu. */
-  audio: { durationMs: number; played?: boolean } | null;
+  /** `waveform`: onda sonora (48 números de 0 a 100); áudios antigos não têm. */
+  audio: { durationMs: number; played?: boolean; waveform?: number[] } | null;
   /** GIF (Giphy): mensagem de texto com este anexo. */
   gif?: CommentGif | null;
   /** Story respondido ou reagido (anexado à mensagem). */

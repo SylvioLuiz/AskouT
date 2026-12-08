@@ -1447,6 +1447,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Participantes": "Participants",
   "Patrocinado": "Sponsored",
   "Pausar": "Pause",
+  "Posição do áudio": "Audio position",
   "Pausar áudio": "Pause audio",
   "Pedido aprovado.": "Request approved.",
   "Pedido cancelado.": "Request canceled.",
@@ -4409,4 +4410,9 @@ export const EN: Readonly<Record<string, string>> = {
   "Nova versão do AskouT": "New version of AskouT",
   "A versão {latest} já está na loja (a sua é a {installed}). Atualize para ter as novidades e correções.": "Version {latest} is now in the store (you have {installed}). Update to get the latest features and fixes.",
   "Há uma versão nova na loja. Atualize para ter as novidades e correções.": "A new version is in the store. Update to get the latest features and fixes.",
+  "Denunciar mensagem de {name}": "Report message from {name}",
+  "Denunciar mensagem": "Report message",
+  "A equipe recebe esta mensagem e algumas ao redor dela, para entender o contexto. Quem enviou não fica sabendo.": "The team gets this message and a few around it to understand the context. The sender won't know.",
+  "Mensagem de {who}": "Message from {who}",
+  "Mensagem no chat": "Chat message",
 };

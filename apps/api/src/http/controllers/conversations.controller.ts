@@ -84,7 +84,7 @@ export class ConversationsController {
   @Post(':id/messages')
   send(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.conversations.send(actor.userId, id, { body: b.body, suggestion: b.suggestion, eventId: b.eventId, profileUsername: b.profileUsername, audio: b.audio, audioMs: b.audioMs, gif: b.gif, replyToId: b.replyToId });
+    return this.core.conversations.send(actor.userId, id, { body: b.body, suggestion: b.suggestion, eventId: b.eventId, profileUsername: b.profileUsername, audio: b.audio, audioMs: b.audioMs, audioWave: b.audioWave, gif: b.gif, replyToId: b.replyToId });
   }
 
   /**
@@ -177,6 +177,13 @@ export class ConversationsController {
   report(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
     return this.core.conversations.report(actor.userId, id, b.reason, b.details);
+  }
+
+  @Post(':id/messages/:messageId/report')
+  @HttpCode(200)
+  reportMessage(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('messageId', new ParseUUIDPipe()) messageId: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.conversations.reportMessage(actor.userId, id, messageId, b.reason, b.details);
   }
 
   @Get(':id/shared')
