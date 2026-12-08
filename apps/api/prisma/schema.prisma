@@ -868,9 +868,15 @@ model AdminPush {
   title       String
   body        String
   url         String
-  /// ALL (todo mundo com o app), USERS (só `userIds`) ou AREA (quem salvou a região nas áreas; `userIds` congelado ao agendar).
+  /// ALL (todo mundo com o app), USERS (só `userIds`), AREA (quem salvou a região nas áreas) ou INACTIVE (quem sumiu).
+  /// Em AREA e INACTIVE, `userIds` é congelado ao agendar.
   audience    String
   userIds     String[]  @db.Uuid
+  /// Só em INACTIVE: há quantos dias a pessoa estava sem abrir o app (mínimo e, se houver, máximo).
+  inactiveMinDays Int?
+  inactiveMaxDays Int?
+  /// Só em INACTIVE: quem sumiu e ficou de fora de propósito (grupo de comparação), para medir a volta sem a notificação.
+  controlIds  String[]  @default([]) @db.Uuid
   /// Só em AREA: as áreas escolhidas, em texto.
   areaLabel   String?
   /// IOS e/ou ANDROID.

@@ -1173,9 +1173,18 @@ export interface AdminPushRecord {
   title: string;
   body: string;
   url: string;
-  /** ALL: todo mundo com o app; USERS: pessoas escolhidas; AREA: quem salvou a região dentro das áreas (lista congelada ao agendar). */
-  audience: 'ALL' | 'USERS' | 'AREA';
+  /**
+   * ALL: todo mundo com o app; USERS: pessoas escolhidas; AREA: quem salvou a região dentro das áreas; INACTIVE: quem sumiu
+   * (sem abrir o app há um tempo). Em AREA e INACTIVE a lista é congelada ao agendar.
+   */
+  audience: 'ALL' | 'USERS' | 'AREA' | 'INACTIVE';
+  /** Quem recebe. Em INACTIVE, sem o grupo de comparação (`controlIds`). */
   userIds: string[];
+  /** Só em INACTIVE: há quantos dias (no mínimo e, se houver, no máximo) a pessoa estava sem abrir o app. */
+  inactiveMinDays?: number | null;
+  inactiveMaxDays?: number | null;
+  /** Só em INACTIVE: quem sumiu e ficou de fora de propósito, para comparar quem volta sem a notificação. */
+  controlIds?: string[];
   /** Só em AREA: as áreas escolhidas, em texto ("Campinas, SP · 10 km de Av. Paulista"). */
   areaLabel: string | null;
   platforms: AdminPushPlatform[];
@@ -1218,6 +1227,13 @@ export interface AdminPushRepository {
   listDeliveries(pushId: string): Promise<AdminPushDeliveryRecord[]>;
   /** A pessoa tocou na notificação: marca as entregas dela ainda não abertas e, se marcou alguma, soma 1 em `opened`. Devolve se contou. */
   markOpened(pushId: string, userId: string, at: Date): Promise<boolean>;
+  /**
+   * Quem sumiu: contas ativas cuja última atividade (abriu o app, fez login ou viu conteúdo; sem nada disso, o cadastro)
+   * foi antes de `before` e, se `after` vier, depois dele. Quem sumiu há menos tempo primeiro.
+   */
+  listInactive(before: Date, after: Date | null, limit: number): Promise<{ userId: string; lastActiveAt: Date }[]>;
+  /** Última vez que cada pessoa abriu o app (quem nunca abriu depois que isso passou a ser gravado fica de fora). */
+  lastAppOpens(userIds: string[]): Promise<Map<string, Date>>;
 }
 
 /** Aparelho que recebeu (ou não) uma notificação automática. */

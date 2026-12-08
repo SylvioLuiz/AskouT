@@ -74,7 +74,7 @@ export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnable
   const notifications = new InMemoryNotificationRepository();
   const pushSubscriptions = new InMemoryPushSubscriptionRepository();
   const push = new FakePushSender();
-  const adminPushes = new InMemoryAdminPushRepository();
+  const adminPushes = new InMemoryAdminPushRepository(users);
   const autoPushes = new InMemoryAutoPushRepository();
   const logins = new InMemoryLoginEventRepository();
   const places = new InMemoryPlaceRepository();

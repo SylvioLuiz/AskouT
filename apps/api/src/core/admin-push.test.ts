@@ -128,3 +128,75 @@ test('por localização: agenda com a lista congelada e entrega só para quem es
     (e: unknown) => (e as { details?: Record<string, string> }).details?.areas === 'Ninguém salvou a região dentro dessas áreas',
   );
 });
+
+test('quem sumiu: a prévia e o envio pegam só quem está sem abrir o app no intervalo', async () => {
+  const { w, ana, bia, caio } = await setup();
+  const { duda, edu } = await w.signUpMany('duda', 'edu');
+  w.clock.tick(10 * 86_400_000);
+  await w.users.markAppOpened(ana, w.clock.now());
+  w.adminPushes.activity.set(edu!, new Date(w.clock.now().getTime() - 2 * 86_400_000));
+  const target = { audience: 'INACTIVE', platforms: ['IOS', 'ANDROID'] };
+  const preview = await w.core.adminPushes.preview(admin(ana), { ...target, inactive: { minDays: 7 } });
+  assert.deepEqual(preview.items.map((p) => p.username).sort(), ['bia', 'caio', 'duda']);
+  assert.ok(preview.items.every((p) => typeof p.lastActiveAt === 'string'));
+  assert.equal(preview.withApp, 2, 'duda não tem o app');
+  assert.equal(preview.control, 0);
+  assert.equal((await w.core.adminPushes.preview(admin(ana), { ...target, inactive: { minDays: 7, maxDays: 9 } })).people, 0, 'sumiram há 10 dias, fora do limite');
+  assert.equal((await w.core.adminPushes.preview(admin(ana), { ...target, inactive: { minDays: 1 } })).people, 4, 'edu entra com 1 dia');
+  await assert.rejects(w.core.adminPushes.preview(admin(ana), { ...target, inactive: { minDays: 7, maxDays: 7 } }), /Confira/);
+  await assert.rejects(w.core.adminPushes.preview(admin(ana), { ...target, inactive: { minDays: 7, controlPct: 80 } }), /Confira/);
+  await assert.rejects(w.core.adminPushes.schedule(admin(ana), { title: 'Oi', body: 'Volta', ...target, inactive: { minDays: 30 } }), /Confira/);
+
+  const created = await w.core.adminPushes.schedule(admin(ana), { title: 'Sentimos sua falta', body: 'Tem rolê no sábado', ...target, inactive: { minDays: 7, maxDays: 60 } });
+  assert.deepEqual(created.inactive, { minDays: 7, maxDays: 60, control: 0 });
+  assert.equal(created.recipients, 3);
+  await w.core.adminPushes.sendDue();
+  assert.deepEqual([...new Set(w.push.sent.map((s) => s.subscription.userId))].sort(), [bia, caio].sort());
+});
+
+test('quem sumiu: grupo de comparação fica de fora e o painel mostra quem voltou pelo toque ou depois', async () => {
+  const { w, ana, bia, caio } = await setup();
+  const { duda, edu } = await w.signUpMany('duda', 'edu');
+  for (const [id, n] of [[duda!, 'd'], [edu!, 'e']] as const) await w.pushSubscriptions.upsert({ userId: id, endpoint: android(n), p256dh: 'fcm', auth: 'fcm', createdAt: w.clock.now(), device: 'Moto' });
+  w.clock.tick(10 * 86_400_000);
+  await w.users.markAppOpened(ana, w.clock.now());
+  const created = await w.core.adminPushes.schedule(admin(ana), { title: 'Oi', body: 'Volta', audience: 'INACTIVE', platforms: ['IOS', 'ANDROID'], inactive: { minDays: 7, controlPct: 50 } });
+  assert.deepEqual([created.recipients, created.inactive?.control], [2, 2]);
+  const record = w.adminPushes.rows.get(created.id)!;
+  assert.equal(new Set([...record.userIds, ...(record.controlIds ?? [])]).size, 4, 'ninguém nos dois grupos');
+  await w.core.adminPushes.sendDue();
+  const sentTo = new Set(w.push.sent.map((s) => s.subscription.userId));
+  assert.ok(record.controlIds!.every((id) => !sentTo.has(id)), 'o grupo de comparação não recebe');
+
+  const [first, second] = record.userIds as [string, string];
+  const [ctrl] = record.controlIds as [string];
+  w.clock.tick(60 * 60_000);
+  await w.core.adminPushes.opened({ userId: first, role: 'USER' }, created.id);
+  await w.users.markAppOpened(first, w.clock.now());
+  w.clock.tick(86_400_000);
+  await w.users.markAppOpened(second, w.clock.now());
+  await w.users.markAppOpened(ctrl, w.clock.now());
+
+  const detail = await w.core.adminPushes.detail(admin(ana), created.id);
+  const c = detail.comeback!;
+  assert.deepEqual([c.sent.people, c.sent.returned, c.sent.viaPush, c.sent.afterPush, c.sent.reached], [2, 2, 1, 1, 2]);
+  assert.deepEqual([c.control?.people, c.control?.returned], [2, 1]);
+  assert.equal(c.lift, 50);
+  assert.deepEqual(c.people.map((p) => [p.user?.id, p.viaPush]), [[second, false], [first, true]]);
+  assert.ok(detail.deliveries.every((d) => typeof d.returnedAt === 'string'));
+  void bia;
+  void caio;
+});
+
+test('quem sumiu: antes de enviar não há painel de volta; outras notificações não têm', async () => {
+  const { w, ana, bia } = await setup();
+  w.clock.tick(10 * 86_400_000);
+  const later = new Date(w.clock.now().getTime() + 60 * 60_000).toISOString();
+  const scheduled = await w.core.adminPushes.schedule(admin(ana), { title: 'Oi', body: 'Volta', audience: 'INACTIVE', platforms: ['ANDROID'], inactive: { minDays: 7 }, sendAt: later });
+  assert.equal((await w.core.adminPushes.detail(admin(ana), scheduled.id)).comeback, undefined);
+  const users = await w.core.adminPushes.schedule(admin(ana), { title: 'Oi', body: 'Oi', audience: 'USERS', userIds: [bia], platforms: ['IOS'] });
+  await w.core.adminPushes.sendDue();
+  const d = await w.core.adminPushes.detail(admin(ana), users.id);
+  assert.equal(d.comeback, undefined);
+  assert.equal(d.inactive, null);
+});
