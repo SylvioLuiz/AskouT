@@ -1,4 +1,6 @@
 # Envia uma build do TestFlight para a revisão da Apple. Só roda à mão: Actions → "iOS → Enviar para revisão" → Run workflow.
+# Com o segredo APP_RELEASE_SECRET (mesmo valor do APP_RELEASE_SECRET da API no Render), também cadastra na Apple o webhook
+# que avisa a API quando a versão é publicada na App Store: aí ela vira a "mais recente do iPhone" em Gestão > Versão do app.
 name: iOS → Enviar para revisão
 on:
   workflow_dispatch:
@@ -22,6 +24,8 @@ jobs:
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
           NOTES: ${{ inputs.notes }}
+          APP_RELEASE_SECRET: ${{ secrets.APP_RELEASE_SECRET }}
+          APP_RELEASE_API: https://api.askout.com.br
         run: |
           mkdir -p "$RUNNER_TEMP/asc"
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"

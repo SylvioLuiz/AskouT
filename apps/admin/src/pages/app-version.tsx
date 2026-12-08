@@ -9,8 +9,8 @@ type Field = 'latest' | 'minimum';
 type Draft = Record<Platform, Record<Field, string>>;
 
 const PLATFORMS: { id: Platform; label: string; where: string }[] = [
-  { id: 'android', label: 'Android', where: 'Google Play Console: o "Nome da versão" (versionName) da versão publicada, ex.: 1.0.3.' },
-  { id: 'ios', label: 'iPhone', where: 'App Store Connect: a versão publicada na App Store, ex.: 1.0.14.' },
+  { id: 'android', label: 'Android', where: 'Muda sozinha quando a Action do AAB roda com faixa produção. À mão: o "Nome da versão" (versionName) publicada, ex.: 1.0.3.' },
+  { id: 'ios', label: 'iPhone', where: 'Muda sozinha quando a Apple publica uma versão enviada pela Action "Enviar para revisão". À mão: a versão da App Store, ex.: 1.0.14.' },
 ];
 
 const toDraft = (c: AppVersionConfig): Draft => ({

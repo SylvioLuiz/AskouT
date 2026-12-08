@@ -5,7 +5,8 @@ import { createPrivateKey, sign } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const APP_ID = process.env.ASC_APP_ID ?? '6826608065';
-const { VERSION, BUILD, NOTES, ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID } = process.env;
+const { VERSION, BUILD, NOTES, ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID, APP_RELEASE_SECRET } = process.env;
+const APP_RELEASE_API = (process.env.APP_RELEASE_API || 'https://api.askout.com.br').replace(/\/+$/, '');
 const b64 = (v) => Buffer.from(typeof v === 'string' ? v : JSON.stringify(v)).toString('base64url');
 function token() {
   const now = Math.floor(Date.now() / 1000);
@@ -54,3 +55,28 @@ if (!sub) sub = (await api('POST', '/v1/reviewSubmissions', { data: { type: 'rev
 await api('POST', '/v1/reviewSubmissionItems', { data: { type: 'reviewSubmissionItems', relationships: { reviewSubmission: { data: { type: 'reviewSubmissions', id: sub.id } }, appStoreVersion: { data: { type: 'appStoreVersions', id: ver.id } } } } }).catch((e) => console.log('Item:', e.message.slice(0, 160)));
 await api('PATCH', `/v1/reviewSubmissions/${sub.id}`, { data: { type: 'reviewSubmissions', id: sub.id, attributes: { submitted: true } } });
 console.log(`Versão ${VERSION} (build ${BUILD}) enviada para revisão da Apple.`);
+
+// 5) Aviso de atualização no app: quando a Apple publicar esta versão, ela vira a "mais recente do iPhone" no painel.
+//    a) Conta para a API qual id da Apple é esta versão; b) garante o webhook da Apple apontando para a API.
+//    Falha aqui não desfaz o envio para revisão: só avisa para atualizar à mão em Gestão > Versão do app.
+if (!APP_RELEASE_SECRET) {
+  console.log('::warning::Sem APP_RELEASE_SECRET: atualize a versão do iPhone à mão em Gestão > Versão do app quando a Apple publicar.');
+} else {
+  try {
+    const res = await fetch(`${APP_RELEASE_API}/app-release/ios-pending`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${APP_RELEASE_SECRET}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ appStoreVersionId: ver.id, version: VERSION }),
+    });
+    if (!res.ok) throw new Error(`API respondeu ${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const url = `${APP_RELEASE_API}/app-release/apple-webhook`;
+    const attributes = { enabled: true, name: 'AskouT: versão publicada', url, secret: APP_RELEASE_SECRET, eventTypes: ['APP_STORE_VERSION_APP_VERSION_STATE_UPDATED'] };
+    const hooks = await api('GET', `/v1/apps/${APP_ID}/webhooks?limit=50`);
+    const hook = hooks.data.find((h) => h.attributes?.url === url);
+    if (hook) await api('PATCH', `/v1/webhooks/${hook.id}`, { data: { type: 'webhooks', id: hook.id, attributes } });
+    else await api('POST', '/v1/webhooks', { data: { type: 'webhooks', attributes, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } });
+    console.log(`Painel: o iPhone passa a ${VERSION} como versão mais recente assim que a Apple publicar (webhook ${hook ? 'atualizado' : 'criado'}).`);
+  } catch (e) {
+    console.log(`::warning::Não consegui preparar a atualização automática da versão do iPhone (${e.message.slice(0, 200)}). Atualize à mão em Gestão > Versão do app.`);
+  }
+}

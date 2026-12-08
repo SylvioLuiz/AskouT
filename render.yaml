@@ -48,6 +48,9 @@ services:
         sync: false
       - key: GOOGLE_PLACES_API_KEY
         sync: false
+      # Versão do app atualizada sozinha pelas Actions e pelo webhook da Apple (mesmo valor no segredo do GitHub).
+      - key: APP_RELEASE_SECRET
+        sync: false
       - key: VAPID_PUBLIC_KEY
         sync: false
       - key: VAPID_PRIVATE_KEY

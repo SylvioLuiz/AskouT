@@ -95,3 +95,75 @@ export function parseAppVersionInput(raw: unknown): AppVersionConfig {
 export async function saveAppVersion(deps: Pick<CoreDeps, 'settings' | 'clock'>, config: AppVersionConfig, adminId: string): Promise<void> {
   await deps.settings.set({ key: APP_VERSION_SETTING_KEY, value: JSON.stringify(config), updatedAt: deps.clock.now(), updatedBy: adminId });
 }
+
+// ---------- Atualização automática da "mais recente" (GitHub Actions e App Store Connect) ----------
+
+/** Versões do iPhone mandadas para revisão, à espera do aviso da Apple: id da versão na Apple → número (ex.: 1.0.15). */
+export const IOS_PENDING_SETTING_KEY = 'app.version.ios-pending';
+const IOS_PENDING_KEPT = 10;
+/** Estados da Apple que querem dizer "já está na App Store" (o novo e o antigo nome). */
+const APPLE_LIVE_STATES = new Set(['READY_FOR_DISTRIBUTION', 'READY_FOR_SALE']);
+
+export type ReleaseResult = { updated: boolean; reason: string };
+
+/**
+ * Quem chama aqui são as automações, não a gestão:
+ * - Action do Android com faixa produção: `published` → a versão vira a mais recente do Android.
+ * - Action da Apple ao mandar para revisão: `pendingIos` → guarda o id da versão na Apple.
+ * - Aviso da Apple (webhook) de que a versão foi publicada: `appleStateChanged` → a versão guardada vira a mais recente do iPhone.
+ * A mais recente nunca volta para trás, e a mínima continua só pela gestão. Cada mudança fica na Auditoria como "Sistema".
+ */
+export class AppReleaseService {
+  private readonly deps: Pick<CoreDeps, 'settings' | 'clock' | 'ids' | 'admin'>;
+
+  constructor(deps: Pick<CoreDeps, 'settings' | 'clock' | 'ids' | 'admin'>) {
+    this.deps = deps;
+  }
+
+  async published(platform: unknown, version: unknown, source: string): Promise<ReleaseResult> {
+    if (platform !== 'ios' && platform !== 'android') throw validationError('Plataforma inválida', { platform: 'Use ios ou android' });
+    if (!isVersion(version)) throw validationError('Versão inválida', { version: 'Use números separados por ponto (ex.: 1.0.14)' });
+    const config = await loadAppVersion(this.deps);
+    const before = config[platform].latest;
+    if (before && compareVersions(version, before) <= 0) return { updated: false, reason: `A mais recente já é ${before}` };
+    config[platform] = { ...config[platform], latest: version };
+    await saveAppVersion(this.deps, config, 'system');
+    await this.deps.admin.addAudit({
+      id: this.deps.ids.next(), adminId: null, actorKind: 'SYSTEM', action: 'APP_VERSION_UPDATED', targetType: 'SETTING', targetId: APP_VERSION_SETTING_KEY,
+      targetLabel: 'Versão do app', note: `${PLATFORM_LABEL[platform]}: ${version} publicada (${source})`.slice(0, 300), createdAt: this.deps.clock.now(),
+      changes: [{ field: `${PLATFORM_LABEL[platform]}: mais recente`, before, after: version }],
+    });
+    return { updated: true, reason: `${PLATFORM_LABEL[platform]}: mais recente agora é ${version}` };
+  }
+
+  private async pending(): Promise<{ id: string; version: string }[]> {
+    const raw = (await this.deps.settings.get(IOS_PENDING_SETTING_KEY))?.value;
+    if (!raw) return [];
+    try {
+      const v = JSON.parse(raw) as unknown;
+      return Array.isArray(v) ? v.filter((p): p is { id: string; version: string } => !!p && typeof p.id === 'string' && isVersion(p.version)) : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async pendingIos(appStoreVersionId: unknown, version: unknown): Promise<ReleaseResult> {
+    if (typeof appStoreVersionId !== 'string' || !/^[\w-]{1,80}$/.test(appStoreVersionId)) throw validationError('Id inválido', { appStoreVersionId: 'Informe o id da versão no App Store Connect' });
+    if (!isVersion(version)) throw validationError('Versão inválida', { version: 'Use números separados por ponto (ex.: 1.0.14)' });
+    const list = [{ id: appStoreVersionId, version }, ...(await this.pending()).filter((p) => p.id !== appStoreVersionId)].slice(0, IOS_PENDING_KEPT);
+    await this.deps.settings.set({ key: IOS_PENDING_SETTING_KEY, value: JSON.stringify(list), updatedAt: this.deps.clock.now(), updatedBy: null });
+    return { updated: false, reason: `iPhone ${version} aguardando a Apple publicar` };
+  }
+
+  /** Corpo do aviso da Apple (APP_STORE_VERSION_APP_VERSION_STATE_UPDATED), já com a assinatura conferida. */
+  async appleStateChanged(payload: unknown): Promise<ReleaseResult> {
+    const data = (payload as { data?: { type?: unknown; attributes?: { newValue?: unknown }; relationships?: { instance?: { data?: { id?: unknown } } } } } | null)?.data;
+    if (data?.type !== 'appStoreVersionAppVersionStateUpdated') return { updated: false, reason: 'Aviso ignorado' };
+    const state = data.attributes?.newValue;
+    if (typeof state !== 'string' || !APPLE_LIVE_STATES.has(state)) return { updated: false, reason: `Estado ${String(state)}: nada a fazer` };
+    const id = data.relationships?.instance?.data?.id;
+    const match = (await this.pending()).find((p) => p.id === id);
+    if (!match) return { updated: false, reason: 'Versão desconhecida (não foi enviada pela Action)' };
+    return this.published('ios', match.version, 'App Store');
+  }
+}

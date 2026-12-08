@@ -9,6 +9,8 @@
 #   ANDROID_KEYSTORE_PASSWORD       senha do arquivo .jks
 #   ANDROID_KEY_ALIAS               nome (alias) da chave dentro do .jks
 #   ANDROID_KEY_PASSWORD            senha da chave (muitas vezes igual à do arquivo)
+#   APP_RELEASE_SECRET              (opcional) mesmo valor do APP_RELEASE_SECRET da API: com faixa produção + completed,
+#                                   a versão vira a "mais recente do Android" em Gestão > Versão do app
 #   PLAY_SERVICE_ACCOUNT_JSON       conteúdo do .json da conta de serviço com acesso ao app no Play Console
 #                                   (só para criar a versão sozinho; sem ele, use Faixa = nenhuma)
 #
@@ -180,6 +182,22 @@ jobs:
           TRACK: ${{ inputs.track }}
           STATUS: ${{ inputs.status }}
         run: echo "### Versão $RELEASE_NAME criada no Google Play (faixa $TRACK, situação $STATUS), com o mapping do R8." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Atualizar a versão mais recente do Android no painel
+        # Só em produção já lançada (completed): o app passa a pedir para quem estiver numa versão anterior atualizar.
+        # Precisa do segredo APP_RELEASE_SECRET (o mesmo valor de APP_RELEASE_SECRET da API no Render); sem ele, só avisa.
+        if: inputs.track == 'production' && inputs.status == 'completed'
+        env:
+          SECRET: ${{ secrets.APP_RELEASE_SECRET }}
+          VERSION: ${{ inputs.versionName }}
+        run: |
+          if [ -z "$SECRET" ]; then echo "::warning::Sem o segredo APP_RELEASE_SECRET: atualize a versão do Android à mão em Gestão > Versão do app."; exit 0; fi
+          body=$(VERSION="$VERSION" python3 -c 'import json,os; print(json.dumps({"platform":"android","version":os.environ["VERSION"]}))')
+          if out=$(curl -sS --fail-with-body -X POST "$VITE_API_URL/app-release/published" -H "Authorization: Bearer $SECRET" -H 'Content-Type: application/json' -d "$body"); then
+            echo "### Painel: $out" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::Não consegui atualizar a versão no painel ($out). Atualize à mão em Gestão > Versão do app."
+          fi
 
       - name: Apagar a chave do runner
         if: always()

@@ -36,3 +36,27 @@ describe('versão do app', () => {
     assert.equal(audit[0]!.changes?.length, 3);
   });
 });
+
+describe('versão mais recente pelas automações das lojas', () => {
+  it('Android em produção vira a mais recente, sem nunca voltar para trás', async () => {
+    const w = makeWorld();
+    assert.equal((await w.core.appReleases.published('android', '1.0.3', 'teste')).updated, true);
+    assert.equal((await w.core.appReleases.published('android', '1.0.2', 'teste')).updated, false);
+    assert.equal((await w.core.appReleases.published('android', '1.0.3', 'teste')).updated, false);
+    assert.deepEqual((await w.core.appVersion.get()).android, { latest: '1.0.3', minimum: null });
+    await rejectsWith(w.core.appReleases.published('web', '1.0', 'teste'), 'VALIDATION');
+  });
+
+  it('iPhone: a versão enviada para revisão só vira a mais recente quando a Apple avisa que publicou', async () => {
+    const w = makeWorld();
+    await w.core.appReleases.pendingIos('abc-123', '1.0.15');
+    const event = (state: string, id = 'abc-123') => ({
+      data: { type: 'appStoreVersionAppVersionStateUpdated', attributes: { newValue: state, oldValue: 'x' }, relationships: { instance: { data: { type: 'appStoreVersions', id } } } },
+    });
+    assert.equal((await w.core.appReleases.appleStateChanged(event('WAITING_FOR_REVIEW'))).updated, false);
+    assert.equal((await w.core.appReleases.appleStateChanged(event('READY_FOR_DISTRIBUTION', 'outra'))).updated, false);
+    assert.equal((await w.core.appVersion.get()).ios.latest, null);
+    assert.equal((await w.core.appReleases.appleStateChanged(event('READY_FOR_DISTRIBUTION'))).updated, true);
+    assert.equal((await w.core.appVersion.get()).ios.latest, '1.0.15');
+  });
+});
