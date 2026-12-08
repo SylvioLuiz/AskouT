@@ -3098,6 +3098,15 @@ export class InMemoryEventRoomRepository implements EventRoomRepository {
     return { ...meta, ref: { ...meta.ref } };
   }
 
+  async listPastStoriesByUser(userId: string, now: Date, limit: number, before?: { createdAt: Date; id: string }): Promise<EventStoryMeta[]> {
+    const after = (s: EventStoryRecord) => !before || s.createdAt.getTime() < before.createdAt.getTime() || (s.createdAt.getTime() === before.createdAt.getTime() && s.id < before.id);
+    return [...this.stories.values()]
+      .filter((s) => s.userId === userId && this.alive(s.ref) && s.expiresAt.getTime() <= now.getTime() && after(s))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(0, limit)
+      .map(({ data: _data, ...meta }) => ({ ...meta, ref: { ...meta.ref } }));
+  }
+
   async findStoryMedia(id: string): Promise<{ mime: string; data: Uint8Array; expiresAt: Date } | undefined> {
     const s = this.stories.get(id);
     return s && this.alive(s.ref) ? { mime: s.mime, data: new Uint8Array(s.data), expiresAt: s.expiresAt } : undefined;

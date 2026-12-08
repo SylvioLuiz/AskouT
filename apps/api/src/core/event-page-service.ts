@@ -100,6 +100,30 @@ export interface ProfileStoryItemView extends EventStoryItemView {
 }
 
 /** Os stories que uma pessoa publicou também no perfil (os seus e os dos amigos). */
+/** Um flash seu que já saiu do ar (histórico em "Suas interações"). Só você vê. */
+export interface PastStoryItemView {
+  id: string;
+  kind: 'IMAGE' | 'VIDEO';
+  caption: string | null;
+  createdAt: string;
+}
+
+/** Seus flashes passados de um evento. `event` é null se o evento não abre mais para você. */
+export interface PastStoryGroupView {
+  eventId: string;
+  event: { id: string; title: string; startsAt: string | null; endsAt: string | null; place: string | null } | null;
+  items: PastStoryItemView[];
+}
+
+export interface PastStoriesView {
+  groups: PastStoryGroupView[];
+  /** Para "Carregar mais"; null quando acabou. */
+  nextCursor: string | null;
+}
+
+/** Quantos flashes passados por página. */
+export const PAST_STORIES_PAGE = 60;
+
 export interface ProfileStoryGroupView {
   author: PublicProfile;
   mine: boolean;
@@ -1016,6 +1040,48 @@ export class EventPageService {
     if (story.userId !== viewerId && owner?.userId !== viewerId) throw forbidden('Só quem publicou ou o dono do evento apaga o flash');
     await this.deps.eventRoom.deleteStory(story.id);
     return { deleted: true };
+  }
+
+  /**
+   * Seus flashes que já saíram do ar, do mais novo ao mais antigo, juntos por evento (na ordem do flash mais novo de cada um).
+   * Uma página traz até {@link PAST_STORIES_PAGE} flashes; o mesmo evento pode continuar na página seguinte.
+   */
+  async pastStories(viewerId: string, rawCursor?: unknown): Promise<PastStoriesView> {
+    let before: { createdAt: Date; id: string } | undefined;
+    if (rawCursor !== undefined && rawCursor !== '') {
+      const m = typeof rawCursor === 'string' && rawCursor.length <= 120 ? /^(\d{1,15})_([0-9A-Za-z-]{1,64})$/.exec(rawCursor) : null;
+      if (!m) throw validationError('Cursor inválido', { cursor: 'Recarregue a lista' });
+      before = { createdAt: new Date(Number(m[1])), id: m[2]! };
+    }
+    const rows = await this.deps.eventRoom.listPastStoriesByUser(viewerId, this.deps.clock.now(), PAST_STORIES_PAGE + 1, before);
+    const page = rows.slice(0, PAST_STORIES_PAGE);
+    const last = page[page.length - 1];
+    const nextCursor = rows.length > PAST_STORIES_PAGE && last ? `${last.createdAt.getTime()}_${last.id}` : null;
+    const refs = new Map(page.map((r) => [r.ref.id, r.ref] as const));
+    const labels = new Map(
+      await Promise.all(
+        [...refs.values()].map(async (ref) => {
+          const label = await this.eventLabel(viewerId, ref);
+          return [ref.id, label ? { id: label.id, title: label.title, startsAt: label.startsAt, endsAt: label.endsAt, place: label.place } : null] as const;
+        }),
+      ),
+    );
+    const groups = new Map<string, PastStoryGroupView>();
+    for (const r of page) {
+      const group = groups.get(r.ref.id) ?? { eventId: r.ref.id, event: labels.get(r.ref.id) ?? null, items: [] };
+      group.items.push({ id: r.id, kind: r.video ? 'VIDEO' : 'IMAGE', caption: r.caption ?? null, createdAt: r.createdAt.toISOString() });
+      groups.set(r.ref.id, group);
+    }
+    return { groups: [...groups.values()], nextCursor };
+  }
+
+  /** A mídia de um flash seu, mesmo depois de sair do ar (para ver e baixar no histórico). De outra pessoa: undefined. */
+  async myStoryMedia(viewerId: string, storyId: unknown): Promise<{ mime: string; data: Uint8Array; video: boolean } | undefined> {
+    if (typeof storyId !== 'string' || storyId === '' || storyId.length > 64) return undefined;
+    const story = await this.deps.eventRoom.findStory(storyId);
+    if (!story || story.userId !== viewerId) return undefined;
+    const media = await this.deps.eventRoom.findStoryMedia(storyId);
+    return media ? { mime: media.mime, data: media.data, video: story.video } : undefined;
   }
 
   /** A mídia de um story, para <img>/<video>. Público (como os stories), mas só enquanto está no ar. */

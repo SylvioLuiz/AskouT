@@ -25,14 +25,15 @@ export interface ActivityPage {
   nextCursor: string | null;
 }
 
-/** Abas da tela "Suas interações", na ordem em que aparecem (como no Instagram). MEETUPS é a lista de encontros. */
-export type InteractionsTab = ActivityFilter | 'MEETUPS';
+/** Abas da tela "Suas interações", na ordem em que aparecem (como no Instagram). MEETUPS é a lista de encontros; FLASHES, os seus flashes passados. */
+export type InteractionsTab = ActivityFilter | 'MEETUPS' | 'FLASHES';
 
 export const INTERACTIONS_TABS: { id: InteractionsTab; slug: string; label: () => string }[] = [
   { id: 'ALL', slug: 'todas', label: () => t('Todas') },
   { id: 'LIKE', slug: 'curtidas', label: () => t('Curtidas') },
   { id: 'COMMENT', slug: 'comentarios', label: () => t('Comentários') },
   { id: 'POST', slug: 'posts', label: () => t('Posts') },
+  { id: 'FLASHES', slug: 'flashes', label: () => t('Flashes') },
   { id: 'FOLLOW', slug: 'seguindo', label: () => t('Seguindo') },
   { id: 'EVENT', slug: 'eventos', label: () => t('Eventos') },
   { id: 'MEETUPS', slug: 'encontros', label: () => t('Encontros') },
