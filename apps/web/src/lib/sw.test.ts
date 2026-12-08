@@ -13,7 +13,7 @@ function loadWorker() {
   const opened: string[] = [];
   const posted: unknown[] = [];
   let focused = 0;
-  let windows: { focus(): Promise<void>; postMessage(m: unknown): void }[] = [];
+  let windows: { focus(): Promise<void>; postMessage(m: unknown): void; url?: string; focused?: boolean; visibilityState?: string }[] = [];
   const self = {
     addEventListener: (name: string, fn: Handler) => handlers.set(name, fn),
     skipWaiting: () => undefined,
@@ -28,6 +28,7 @@ function loadWorker() {
   return {
     shown, opened, posted,
     setWindows: (n: number) => { windows = Array.from({ length: n }, () => ({ focus: async () => void (focused += 1), postMessage: (m: unknown) => void posted.push(m) })); },
+    setWatching: (url: string) => { windows = [{ focus: async () => undefined, postMessage: (m: unknown) => void posted.push(m), url, focused: true, visibilityState: 'visible' }]; },
     focused: () => focused,
     async push(json: unknown, raw = false) {
       let waited: Promise<unknown> = Promise.resolve();
@@ -50,6 +51,15 @@ describe('service worker', () => {
     assert.equal(w.shown[0]!.options['body'], 'Enviou uma mensagem');
     assert.equal(w.shown[0]!.options['tag'], 'msg:1');
     assert.deepEqual(plain(w.shown[0]!.options['data']), { url: '/conversas/1' });
+  });
+  it('conversa ativa: com a conversa aberta e a aba em primeiro plano, não avisa (as outras sim)', async () => {
+    const w = loadWorker();
+    w.setWatching('https://askout.app/conversas/1?x=1');
+    await w.push({ title: 'Bruno', url: '/conversas/1', tag: 'msg:1' });
+    assert.equal(w.shown.length, 0);
+    assert.equal(w.posted.length, 1);
+    await w.push({ title: 'Ana', url: '/conversas/2', tag: 'msg:2' });
+    assert.equal(w.shown[0]!.title, 'Ana');
   });
   it('aceita conteúdo vazio ou inválido e não deixa abrir endereço de fora', async () => {
     const w = loadWorker();

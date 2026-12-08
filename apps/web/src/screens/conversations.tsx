@@ -23,6 +23,8 @@ import { CHAT_FILE_ACCEPT, documentType, fileProblem } from '../lib/chat-file.ts
 import { MessagePopup, ReactionSummary, ReactionsSheet, hasActions } from '../components/message-actions.tsx';
 import { Sheet } from '../components/agenda.tsx';
 import { ChatPeek } from '../components/chat-peek.tsx';
+import { ChatAlertsBanner, ChatAlertsButton } from '../components/chat-alerts.tsx';
+import { pastedImages } from '../lib/chat-paste.ts';
 import { useLongPress } from '../components/tile-press.tsx';
 import { SwipeRow, useTimeReveal } from '../components/swipe-reply.tsx';
 import { useChatBackground } from '../lib/chat-bg.ts';
@@ -142,7 +144,8 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
       }}
     >
     <div className={`convscreen${cameBack ? ' convscreen--back' : ''}`}>
-      <PageHead title={t('Conversas')} />
+      <PageHead title={t('Conversas')} action={<ChatAlertsButton />} />
+      <ChatAlertsBanner />
       <Link to="/grupos" className={`convrequests groupslink${groupInvites > 0 ? ' convrequests--unread' : ''}`}>
         <span className="convrequests__icon" aria-hidden="true">
           <UsersIcon />
@@ -1185,6 +1188,19 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     // Tipo corrigido pela extensão: alguns aparelhos entregam o vídeo sem tipo e o servidor recusava.
     const files = Array.from(event.target.files ?? []).map(withMediaType);
     event.target.value = '';
+    await stageMedia(files);
+  }
+
+  /** Colar (Ctrl+V no computador, "Colar" no celular) uma imagem copiada: entra na mesma prévia das fotos escolhidas. */
+  function pasteMedia(event: ReactClipboardEvent<HTMLTextAreaElement>) {
+    const files = pastedImages(event.clipboardData);
+    if (files.length === 0) return;
+    // Só a imagem: sem isso alguns navegadores colam também o nome do arquivo ou um texto no campo.
+    event.preventDefault();
+    void stageMedia(files);
+  }
+
+  async function stageMedia(files: File[]) {
     if (files.length === 0) return;
     setProblem(undefined);
     const room = STAGED_MAX - staged.length;
@@ -1819,6 +1835,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                     onSelect={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
                     onFocus={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
                     onBlur={() => setCaret(null)}
+                    onPaste={pasteMedia}
                     onKeyDown={(e) => {
                       // Lista de @menção aberta: setas escolhem, Enter/Tab marca a pessoa, Esc fecha.
                       if (mentionPeople.length > 0) {
