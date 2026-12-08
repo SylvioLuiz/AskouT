@@ -1840,3 +1840,30 @@ export interface EventExpenseRecord {
   note: string | null;
   createdAt: Date;
 }
+
+/** "Quero ir": local que a pessoa salvou para ir um dia. */
+export interface VenueWishRecord {
+  userId: string;
+  venueId: string;
+  createdAt: Date;
+}
+
+/** Dica de alguém sobre um local ("peça o drink da casa"), com foto opcional (bytes guardados à parte). */
+export interface VenueTipRecord {
+  id: string;
+  venueId: string;
+  authorId: string;
+  text: string;
+  /** Tipo da foto, quando a dica tem foto. */
+  photoMime: string | null;
+  createdAt: Date;
+}
+
+/** Local com as contas que entram no Top 10 (notas, check-ins recentes e quantos querem ir). */
+export interface VenueTopCandidate {
+  venue: VenueRecord;
+  ratingCount: number;
+  ratingSum: number;
+  checkins: number;
+  wishes: number;
+}

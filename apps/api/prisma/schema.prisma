@@ -282,6 +282,10 @@ model User {
   region            UserRegion?
   venueRatings      VenueRating[]
   venueCheckins     VenueCheckin[]
+  venueWishes       VenueWish[]
+  venueWishMatchesA VenueWishMatch[] @relation("WishMatchA")
+  venueWishMatchesB VenueWishMatch[] @relation("WishMatchB")
+  venueTips         VenueTip[]
   reviewedClaims    VenueClaim[]  @relation("ClaimReviewer")
   guestListEntries GuestListEntry[]
 }
@@ -1082,6 +1086,9 @@ model Venue {
   ratings   VenueRating[]
   checkinCode VenueCheckinCode?
   checkins  VenueCheckin[]
+  wishes    VenueWish[]
+  wishMatches VenueWishMatch[]
+  tips      VenueTip[]
   posts  Post[]
   comments PostComment[]
   /// Quem pode publicar no feed da página do rolê.
@@ -1628,6 +1635,63 @@ model VenueCheckin {
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([venueId, userId, createdAt])
+  @@index([userId, createdAt])
+}
+
+/// "Quero ir": local que a pessoa salvou para ir um dia. Dois amigos com o mesmo local recebem um aviso (match).
+model VenueWish {
+  userId    String   @db.Uuid
+  venueId   String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+
+  @@id([userId, venueId])
+  @@index([venueId])
+  @@index([userId, createdAt])
+}
+
+/// Aviso de match do "Quero ir" já mandado para o par (userA < userB) neste local: não repete.
+model VenueWishMatch {
+  venueId   String   @db.Uuid
+  userA     String   @db.Uuid
+  userB     String   @db.Uuid
+  createdAt DateTime @default(now())
+
+  venue Venue @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  a     User  @relation("WishMatchA", fields: [userA], references: [id], onDelete: Cascade)
+  b     User  @relation("WishMatchB", fields: [userB], references: [id], onDelete: Cascade)
+
+  @@id([venueId, userA, userB])
+  @@index([userA])
+  @@index([userB])
+}
+
+/// Dica de alguém sobre o local ("peça o drink da casa"), com foto opcional em VenueTipPhoto.
+model VenueTip {
+  id        String   @id @default(uuid()) @db.Uuid
+  venueId   String   @db.Uuid
+  authorId  String   @db.Uuid
+  text      String
+  photoMime String?
+  createdAt DateTime @default(now())
+
+  venue  Venue         @relation(fields: [venueId], references: [id], onDelete: Cascade)
+  author User          @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  photo  VenueTipPhoto?
+
+  @@index([venueId, createdAt])
+  @@index([authorId, createdAt])
+}
+
+/// Foto da dica (JPEG/PNG/WebP até 300 KB), servida em `/venue-tips/:id/photo`.
+model VenueTipPhoto {
+  tipId String @id @db.Uuid
+  mime  String
+  data  Bytes
+
+  tip VenueTip @relation(fields: [tipId], references: [id], onDelete: Cascade)
 }
 
 /// Logo do estabelecimento enviada do aparelho (JPEG/PNG/WebP até 128 KB), servida em `/venues/:id/logo`.

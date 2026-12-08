@@ -49,6 +49,7 @@ import type {
   BoostRepository,
   BoostStatsRepository,
   OfferRepository,
+  DiscoveryRepository,
   RegionRepository,
   ConsentRepository,
   CloakroomRepository,
@@ -75,6 +76,9 @@ import type {
   DirectActivityRow,
   DwellRecord,
   VenueOfferRecord,
+  VenueTipRecord,
+  VenueTopCandidate,
+  VenueWishRecord,
   ConsentEventRecord,
   CloakroomSettingRecord,
   CloakroomTicketRecord,
@@ -1904,6 +1908,12 @@ export class InMemoryPlaceRepository implements PlaceRepository {
   async lastVenueCheckin(venueId: string, userId: string) {
     const times = this.venueCheckins.filter((c) => c.venueId === venueId && c.userId === userId).map((c) => c.createdAt.getTime());
     return times.length === 0 ? undefined : new Date(Math.max(...times));
+  }
+
+  async listCheckinVenueIds(userId: string, limit: number) {
+    const last = new Map<string, number>();
+    for (const c of this.venueCheckins) if (c.userId === userId) last.set(c.venueId, Math.max(last.get(c.venueId) ?? 0, c.createdAt.getTime()));
+    return [...last].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, limit).map(([id]) => id);
   }
 
   async countVenueCheckinsByUser(venueId: string) {
@@ -4869,5 +4879,113 @@ export class InMemoryLoginEventRepository implements LoginEventRepository {
 
   async recent(userId: string, limit: number): Promise<LoginEventRecord[]> {
     return this.rows.filter((r) => r.userId === userId).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
+  }
+}
+
+/** "Quero ir", dicas e contas do Top 10 em memória. Lê locais, notas e check-ins do repositório de locais. */
+export class InMemoryDiscoveryRepository implements DiscoveryRepository {
+  readonly wishes = new Map<string, VenueWishRecord>();
+  readonly matches = new Set<string>();
+  readonly tips = new Map<string, VenueTipRecord>();
+  readonly tipPhotos = new Map<string, { mime: string; data: Uint8Array }>();
+  private readonly places: InMemoryPlaceRepository;
+
+  constructor(places: InMemoryPlaceRepository) {
+    this.places = places;
+  }
+
+  async addWish(userId: string, venueId: string, at: Date) {
+    const key = `${userId}|${venueId}`;
+    if (this.wishes.has(key) || !this.places.venues.has(venueId)) return false;
+    this.wishes.set(key, { userId, venueId, createdAt: at });
+    return true;
+  }
+
+  async removeWish(userId: string, venueId: string) {
+    return this.wishes.delete(`${userId}|${venueId}`);
+  }
+
+  async hasWish(userId: string, venueId: string) {
+    return this.wishes.has(`${userId}|${venueId}`);
+  }
+
+  async listWishes(userId: string, limit: number) {
+    return [...this.wishes.values()]
+      .filter((w) => w.userId === userId && this.places.venues.has(w.venueId))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.venueId < b.venueId ? -1 : 1))
+      .slice(0, limit)
+      .map((w) => ({ ...w }));
+  }
+
+  async countWishes(userId: string) {
+    return [...this.wishes.values()].filter((w) => w.userId === userId && this.places.venues.has(w.venueId)).length;
+  }
+
+  async listWishersAmong(venueId: string, userIds: readonly string[]) {
+    return userIds.filter((id) => this.wishes.has(`${id}|${venueId}`));
+  }
+
+  async claimWishMatch(venueId: string, a: string, b: string) {
+    const key = `${venueId}|${[a, b].sort().join('|')}`;
+    if (this.matches.has(key)) return false;
+    this.matches.add(key);
+    return true;
+  }
+
+  async createTip(tip: VenueTipRecord, photo: { mime: string; data: Uint8Array } | null) {
+    if (!this.places.venues.has(tip.venueId)) return;
+    this.tips.set(tip.id, { ...tip });
+    if (photo) this.tipPhotos.set(tip.id, { mime: photo.mime, data: new Uint8Array(photo.data) });
+  }
+
+  async listTips(venueId: string, limit: number) {
+    return [...this.tips.values()]
+      .filter((t) => t.venueId === venueId)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(0, limit)
+      .map((t) => ({ ...t }));
+  }
+
+  async findTip(id: string) {
+    const t = this.tips.get(id);
+    return t ? { ...t } : undefined;
+  }
+
+  async deleteTip(id: string) {
+    this.tipPhotos.delete(id);
+    return this.tips.delete(id);
+  }
+
+  async findTipPhoto(id: string) {
+    return this.tipPhotos.get(id);
+  }
+
+  async countTipsSince(authorId: string, since: Date) {
+    return [...this.tips.values()].filter((t) => t.authorId === authorId && t.createdAt >= since).length;
+  }
+
+  async listVenuesWithHoursNear(center: { lat: number; lng: number }, radiusM: number, limit: number) {
+    return [...this.places.venues.values()].filter((v) => !v.isSample && v.hours && distanceMeters(center, v) <= radiusM).slice(0, limit).map((v) => ({ ...v }));
+  }
+
+  async topCandidates(since: Date, limit: number) {
+    const rows = new Map<string, VenueTopCandidate>();
+    const row = (venueId: string) => {
+      const venue = this.places.venues.get(venueId);
+      if (!venue || venue.isSample || venue.isOrganization) return undefined;
+      let r = rows.get(venueId);
+      if (!r) rows.set(venueId, (r = { venue: { ...venue }, ratingCount: 0, ratingSum: 0, checkins: 0, wishes: 0 }));
+      return r;
+    };
+    for (const [key, stars] of this.places.venueRatings) {
+      const r = row(key.split('|')[1] as string);
+      if (r) {
+        r.ratingCount += 1;
+        r.ratingSum += stars;
+      }
+    }
+    for (const c of this.places.venueCheckins) if (c.createdAt >= since) { const r = row(c.venueId); if (r) r.checkins += 1; }
+    for (const w of this.wishes.values()) { const r = row(w.venueId); if (r) r.wishes += 1; }
+    return [...rows.values()].sort((a, b) => b.ratingCount - a.ratingCount || (a.venue.id < b.venue.id ? -1 : 1)).slice(0, limit);
   }
 }

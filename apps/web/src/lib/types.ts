@@ -50,11 +50,11 @@ export interface ProfileView {
   badges?: ProfileBadge[];
 }
 
-export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW';
+export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW' | 'EXPLORER';
 
 export interface ProfileBadge {
   id: BadgeId;
-  /** Amigos (REFERRAL), eventos (ORGANIZER e REGULAR) ou pessoas (NOW). */
+  /** Amigos (REFERRAL), eventos (ORGANIZER e REGULAR), pessoas (NOW) ou locais (EXPLORER). */
   count: number;
   /** Mínimo para ganhar o selo. */
   threshold: number;

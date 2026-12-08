@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Sheet } from './agenda.tsx';
-import { BoltIcon, CalendarIcon, TicketIcon, UsersIcon } from './icons.tsx';
+import { BoltIcon, CalendarIcon, MapIcon, TicketIcon, UsersIcon } from './icons.tsx';
 import { Button, Notice } from './ui.tsx';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -41,6 +41,12 @@ const BADGES: Record<BadgeId, BadgeInfo> = {
     name: () => t('Topa tudo'),
     summary: (b) => t('Encontrou {n} pessoas pelo NOW', { n: b.count }),
     rule: (b) => t('Ganha quem se encontra pelo NOW com {n} pessoas diferentes.', { n: b.threshold }),
+  },
+  EXPLORER: {
+    icon: () => <MapIcon />,
+    name: () => t('Explorador'),
+    summary: (b) => t('Fez check-in em {n} rolês diferentes', { n: b.count }),
+    rule: (b) => t('Ganha quem faz check-in pelo QR code em {n} rolês diferentes. Voltar ao mesmo lugar não conta de novo.', { n: b.threshold }),
   },
 };
 
