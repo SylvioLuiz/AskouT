@@ -16,7 +16,7 @@ import { useIsVisitor, useOptionalUser, useUser } from '../auth.tsx';
 import { useVisitorCity } from '../components/visitor.tsx';
 import { safeStorage } from '../lib/hints.ts';
 import { addRecent, buildSuggestions, readRecent, removeRecent, saveRecent } from '../lib/recent-searches.ts';
-import { filterByThemes, themeFilter, themesOfCategory, themesOfEvent, userThemes } from '../lib/themes.ts';
+import { filterByThemes, tastesFirst, themeFilter, themesOfCategory, themesOfEvent, userThemes } from '../lib/themes.ts';
 import type { ThemeId } from '../lib/themes.ts';
 import { useThemes } from '../lib/use-themes.ts';
 import { isLiveNow, liveFirst } from '../lib/live-events.ts';
@@ -395,10 +395,10 @@ export function ExploreScreen() {
     });
   }
   const allThemes = useThemes();
-  const [themes, setThemes] = useState<ReadonlySet<ThemeId>>(() => {
-    // O que a pessoa escolheu no começo vira o filtro inicial, a não ser que ela tenha marcado todos (aí não filtra nada).
-    return themeFilter(userThemes(safeStorage(), me));
-  });
+  // Os gostos escolhidos no começo não filtram a lista: só fazem os eventos deles aparecerem antes no mesmo dia.
+  // O filtro de tema começa vazio e só vale o que a pessoa marcar aqui.
+  const liked = useMemo(() => themeFilter(userThemes(safeStorage(), me)), [me]);
+  const [themes, setThemes] = useState<ReadonlySet<ThemeId>>(() => new Set());
   const [radiusKm, setRadiusKm] = useState(RADIUS_DEFAULT_KM);
   const [sheet, setSheet] = useState<'range' | 'kind' | 'radius' | null>(null);
   const [tab, setTab] = useState<Tab>('all');
@@ -423,7 +423,7 @@ export function ExploreScreen() {
       google: google || undefined,
       lat: position?.lat,
       lng: position?.lng,
-      // Sem texto vale o raio escolhido (padrão 35 km). Busca por nome ou # procura em qualquer distância.
+      // Sem texto vale o raio escolhido (padrão 100 km). Busca por nome ou # procura em qualquer distância.
       radiusKm: position && !q ? radiusKm : undefined,
       from: from.toISOString(),
       to: to.toISOString(),
@@ -439,7 +439,8 @@ export function ExploreScreen() {
   useEffect(() => {
     setMore({ events: [], hasMore: undefined, loading: false });
   }, [raw]);
-  const serverCount = (raw?.events.length ?? 0) + more.events.length;
+  // Posição na lista do servidor: conta só os eventos de locais (os de pessoas vêm junto em cada página, por fora da contagem).
+  const serverCount = [...(raw?.events ?? []), ...more.events].filter((e) => !e.author).length;
   const canLoadMore = !!raw && !hot && (more.hasMore ?? raw.hasMore) === true;
   const loadMore = useCallback(async () => {
     if (!raw || more.loading) return;
@@ -481,11 +482,11 @@ export function ExploreScreen() {
       raw
         ? {
             ...raw,
-            events: liveFirst(filterByThemes([...raw.events, ...more.events], themeFilterNow, themesOfEvent), new Date()),
+            events: liveFirst(tastesFirst(filterByThemes([...raw.events, ...more.events], themeFilterNow, themesOfEvent), q === '' ? liked : NO_THEMES, themesOfEvent), new Date()),
             places: filterByThemes(raw.places, themeFilterNow, (p) => themesOfCategory(p.category)),
           }
         : raw,
-    [raw, more.events, themeFilterNow],
+    [raw, more.events, themeFilterNow, liked, q],
   );
   // Os gostos filtram aqui uma página de 40 eventos do servidor: sobrando poucos, já busca as próximas páginas sozinho
   // (antes a lista parava em 2 ou 3 eventos, ou aparecia vazia, mesmo com muitos outros dos gostos mais adiante).
@@ -524,7 +525,7 @@ export function ExploreScreen() {
   // Abriu sem nada nesta semana: procura sozinho o primeiro filtro mais amplo que tenha evento e já deixa selecionado (uma vez só, e só se a pessoa ainda não mexeu em nada).
   const autoTried = useRef(false);
   const alive = useRef(true);
-  const [autoRange, setAutoRange] = useState<RangeId | null>(null);
+  const [autoNote, setAutoNote] = useState<{ themes: boolean; radiusKm: number } | null>(null);
   // Enquanto procura um período mais amplo, a tela segue "buscando" em vez de piscar o vazio antes da troca.
   // 'found': achou e trocou os filtros; segue buscando até o resultado novo chegar (o antigo, vazio, ainda está em `raw`).
   const [widening, setWidening] = useState<false | 'searching' | 'found'>(false);
@@ -563,7 +564,7 @@ export function ExploreScreen() {
             if (step.clearThemes) setThemes(new Set());
             if (step.radiusKm !== RADIUS_DEFAULT_KM) setRadiusKm(step.radiusKm);
             setRange(step.range);
-            setAutoRange(step.range);
+            setAutoNote({ themes: step.clearThemes, radiusKm: step.radiusKm });
             return;
           }
         } catch {
@@ -768,7 +769,11 @@ export function ExploreScreen() {
               </>
             ) : (
               <>
-                {autoRange !== null && range === autoRange ? <p className="muted explore__auto" role="status">{t('Nada para esta semana. Mostrando: {periodo}.', { periodo: rangeLabel(autoRange) })}</p> : null}
+                {autoNote !== null && radiusKm === autoNote.radiusKm && themes.size === 0 ? (
+                  <p className="muted explore__auto" role="status">
+                    {autoNote.radiusKm !== RADIUS_DEFAULT_KM ? t('Nada por perto. Mostrando eventos em até {km} km.', { km: autoNote.radiusKm }) : t('Nada dos gostos marcados. Mostrando todos os tipos.')}
+                  </p>
+                ) : null}
                 <p className="muted explore__count" aria-live="polite">
                   {pluralize(data.events.length, t('evento'), t('eventos'))} {hot ? t('bombando agora') : data.located ? t('a até {km} km', { km: data.radiusKm }) : t('no período')}
                 </p>

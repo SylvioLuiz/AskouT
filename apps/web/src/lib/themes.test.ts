@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { filterByThemes, keywordsRegExp, normalizeCategory, readThemes, setThemes, saveThemes, THEMES, themeFilter, themeOfCategory, themeOfEvent, themesOfCategory, themesOfEvent, userThemes } from './themes.ts';
+import { filterByThemes, keywordsRegExp, tastesFirst, normalizeCategory, readThemes, setThemes, saveThemes, THEMES, themeFilter, themeOfCategory, themeOfEvent, themesOfCategory, themesOfEvent, userThemes } from './themes.ts';
+import type { ThemeId } from './themes.ts';
 
 describe('RPG e jogos de mesa', () => {
   it('existe, tem ícone e reconhece locais de mesa', () => {
@@ -99,5 +100,20 @@ describe('gostos cadastrados pela gestão', () => {
     } finally {
       setThemes([{ id: 'X', label: 'x', hint: 'x', keywords: ['x'], kinds: [] }]);
     }
+  });
+});
+
+describe('tastesFirst', () => {
+  const ev = (id: string, startsAt: string, theme: ThemeId) => ({ id, startsAt, theme });
+  const of = (e: { theme: ThemeId }) => [e.theme];
+  it('no mesmo dia, os dos gostos vêm antes; o dia continua mandando e nada sai da lista', () => {
+    const list = [
+      ev('teatro-hoje', '2026-12-08T19:00:00-03:00', 'CULTURE'),
+      ev('bar-hoje', '2026-12-08T21:00:00-03:00', 'BAR'),
+      ev('teatro-amanha', '2026-12-09T19:00:00-03:00', 'CULTURE'),
+      ev('bar-amanha', '2026-12-09T22:00:00-03:00', 'BAR'),
+    ];
+    assert.deepEqual(tastesFirst(list, new Set<ThemeId>(['BAR']), of).map((e) => e.id), ['bar-hoje', 'teatro-hoje', 'bar-amanha', 'teatro-amanha']);
+    assert.deepEqual(tastesFirst(list, new Set<ThemeId>(), of).map((e) => e.id), list.map((e) => e.id), 'sem gosto, a ordem não muda');
   });
 });

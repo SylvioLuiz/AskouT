@@ -195,7 +195,7 @@ test('raio de até 200 km; busca por nome ou #tag ignora o raio e vai achar em q
   await w.places.createEvent({ id: 'e-mogi', venueId: 'v-mogi', title: 'Especial Subverso', description: null, kind: 'NIGHT', isFree: false, imageUrl: null, tags: ['rock'], startsAt: new Date(w.clock.now().getTime() + 5 * H), endsAt: new Date(w.clock.now().getTime() + 9 * H), isSample: false });
   const here = { lat: HERE.lat, lng: HERE.lng };
   const open = await w.core.explore.search(ana!, here);
-  assert.ok(!open.events.some((e) => e.id === 'e-mogi'), 'ao abrir vale o raio padrão de 35 km');
+  assert.ok(!open.events.some((e) => e.id === 'e-mogi'), 'ao abrir vale o raio padrão de 100 km');
   assert.ok(!(await w.core.explore.search(ana!, { ...here, radiusKm: 100 })).events.some((e) => e.id === 'e-mogi'));
   assert.ok((await w.core.explore.search(ana!, { ...here, radiusKm: 200 })).events.some((e) => e.id === 'e-mogi'), '200 km é aceito e alcança');
   const byName = await w.core.explore.search(ana!, { ...here, q: 'kill beer' });
@@ -454,4 +454,27 @@ test('Início: eventos criados por amigos vêm no topo, antes dos de locais; que
   // Depois que acaba, sai do topo.
   w.clock.tick(30 * H);
   assert.deepEqual((await w.core.explore.friendsEvents(ana!)).events.map((e) => e.id), [later.id]);
+});
+
+test('eventos de pessoas aparecem em todas as páginas, cada um uma vez, na página do seu horário', async () => {
+  const w = makeWorld();
+  const { ana, bia } = await w.signUpMany('ana', 'bia');
+  await w.places.createVenue({ id: 'v-pag', name: 'Bar da Página', address: null, category: 'bar', lat: HERE.lat, lng: HERE.lng, isSample: false });
+  const start = (h: number) => new Date(w.clock.now().getTime() + h * H);
+  // 50 eventos do local, um por hora: a primeira página leva 40 e a segunda, 10.
+  for (let i = 0; i < 50; i++) {
+    await w.places.createEvent({ id: `pag-${String(i).padStart(2, '0')}`, venueId: 'v-pag', title: `Noite ${i}`, description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags: [], startsAt: start(i + 1), endsAt: start(i + 1.5), isSample: false });
+  }
+  const JPEG = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(10, 1)]).toString('base64')}`;
+  const early = (await w.core.posts.create(bia!, { images: [JPEG], placeVenueId: 'v-pag', event: { title: 'Cedo', startsAt: start(2.2).toISOString() } })) as { id: string };
+  const late = (await w.core.posts.create(bia!, { images: [JPEG], placeVenueId: 'v-pag', event: { title: 'Tarde', startsAt: start(45.2).toISOString() } })) as { id: string };
+  const here = { lat: HERE.lat, lng: HERE.lng };
+  const p1 = await w.core.explore.search(ana!, here);
+  assert.equal(p1.hasMore, true);
+  assert.equal(p1.events.filter((e) => !e.author).length, 40);
+  assert.ok(p1.events.some((e) => e.id === early.id), 'o cedo fica na primeira página');
+  assert.ok(!p1.events.some((e) => e.id === late.id), 'o tarde fica para a página dele');
+  const p2 = await w.core.explore.search(ana!, { ...here, offset: 40 });
+  assert.ok(p2.events.some((e) => e.id === late.id), 'o tarde aparece na segunda página');
+  assert.ok(!p2.events.some((e) => e.id === early.id), 'sem repetir o da primeira');
 });
