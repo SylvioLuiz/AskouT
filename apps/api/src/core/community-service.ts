@@ -2,6 +2,8 @@ import { buildEventCards } from './event-card.ts';
 import type { EventCardView } from './event-card.ts';
 import { hideHistoryFor, parseShareHistory } from './conversation-service.ts';
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
+import { groupStreak } from './group-streak.ts';
+import type { GroupStreakView } from './group-streak.ts';
 import type { CoreDeps } from './ports.ts';
 import type { ConversationRecord, PostRecord, PublicProfile } from './types.ts';
 import { toPublicProfile } from './types.ts';
@@ -42,6 +44,8 @@ export interface CommunitySummaryView {
   canManage: boolean;
   /** Próximo evento do grupo (ou o mais novo sem data), se houver. */
   nextEvent: EventCardView | null;
+  /** Semanas seguidas em que o grupo saiu junto ("vocês saíram 3 semanas seguidas"). */
+  streak: GroupStreakView;
 }
 
 /** Convite pendente visto por quem administra o grupo. */
@@ -65,6 +69,8 @@ export interface CommunityView {
   events: EventCardView[];
   /** Eventos do grupo que já acabaram, os mais recentes primeiro. */
   pastEvents: EventCardView[];
+  /** Semanas seguidas em que o grupo saiu junto ("vocês saíram 3 semanas seguidas"). */
+  streak: GroupStreakView;
 }
 
 type Deps = CoreDeps;
@@ -173,11 +179,12 @@ export class CommunityService {
     for (const s of summaries) {
       const c = s.conversation;
       const memberIds = (await conversations.participantIds(c.id)) ?? [];
-      const ahead = (await this.deps.posts.listByOriginGroup(c.id)).map((r) => r.post).filter((p) => stillAhead(p, now));
+      const posts = (await this.deps.posts.listByOriginGroup(c.id)).map((r) => r.post);
+      const ahead = posts.filter((p) => stillAhead(p, now));
       ahead.sort(byDateAsc);
       const next = ahead[0];
       const card = next ? ((await buildEventCards(this.deps, [next.id])).get(next.id) ?? null) : null;
-      items.push({ conversationId: c.id, name: c.name ?? '', imageUrl: c.imageUrl, memberCount: memberIds.length, canManage: await isManager(this.deps, c, actorId), nextEvent: card });
+      items.push({ conversationId: c.id, name: c.name ?? '', imageUrl: c.imageUrl, memberCount: memberIds.length, canManage: await isManager(this.deps, c, actorId), nextEvent: card, streak: groupStreak(posts, now) });
     }
     items.sort((a, b) => {
       const at = a.nextEvent?.startsAt ? Date.parse(a.nextEvent.startsAt) : Number.POSITIVE_INFINITY;
@@ -221,6 +228,7 @@ export class CommunityService {
       pending: canManage ? await this.pendingViews(actorId, conversation.id) : [],
       events: pick(ahead),
       pastEvents: pick(past),
+      streak: groupStreak(rows, now),
     };
   }
 

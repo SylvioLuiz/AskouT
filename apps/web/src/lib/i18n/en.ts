@@ -4385,4 +4385,13 @@ export const EN: Readonly<Record<string, string>> = {
   "Desmarcar e apagar flash": "Undo and delete flash",
   "Desmarcar e apagar flashes": "Undo and delete flashes",
   "Continuar indo": "Keep going",
+  "Vocês saíram {n} semanas seguidas": "You went out {n} weeks in a row",
+  "Vocês saíram na semana passada": "You went out last week",
+  "Ainda não teve rolê nesta semana. Marquem um até domingo para não perder a sequência.": "No hangout this week yet. Plan one by Sunday to keep the streak.",
+  "Marquem um rolê até domingo para começar uma sequência.": "Plan a hangout by Sunday to start a streak.",
+  "Sigam assim na semana que vem.": "Keep it going next week.",
+  "Tem rolê marcado nesta semana: a sequência continua.": "There's a hangout planned this week: the streak goes on.",
+  "Sequência do grupo": "Group streak",
+  "Marcar rolê": "Plan a hangout",
+  "{n} semanas seguidas": "{n} weeks in a row",
 };

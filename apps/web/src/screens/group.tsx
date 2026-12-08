@@ -13,7 +13,7 @@ import { resizeGroupPhoto, resizePostPhoto } from '../lib/image.ts';
 import { api } from '../client.ts';
 import { useAsync, usePolling, useTitle } from '../hooks.ts';
 import { peopleLabel, toggleId } from '../lib/meetup.ts';
-import type { MeetupView } from '../lib/types.ts';
+import type { GroupStreak, MeetupView } from '../lib/types.ts';
 import { Link, navigate } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { ChatInfoSkeleton } from '../components/skeletons.tsx';
@@ -141,6 +141,7 @@ export function GroupScreen({ conversationId }: { conversationId: string }) {
         )}
       </div>
       {problem && !sheet ? <p className="sugcard__problem" role="alert">{problem}</p> : null}
+      {isCommunity && community.data?.streak ? <StreakCard streak={community.data.streak} conversationId={conversationId} /> : null}
       <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Detalhes do grupo')}>
         {tabs.map((t) => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className="segtabs__tab" onClick={() => setTab(t.id)}>
@@ -455,5 +456,35 @@ export function GroupScreen({ conversationId }: { conversationId: string }) {
         <ManageMeetupSheet meetup={sheet.meetup} excludeIds={data.members.map((m) => m.profile.userId)} onClose={() => setSheet(undefined)} onChanged={() => group.reload()} />
       ) : null}
     </>
+  );
+}
+
+/**
+ * Sequência do grupo de amigos: "vocês saíram 3 semanas seguidas", para dar motivo de marcar o rolê de toda semana.
+ * Aparece a partir de 2 semanas, ou com 1 quando a semana está acabando sem rolê (para começar a sequência).
+ */
+function StreakCard({ streak, conversationId }: { streak: GroupStreak; conversationId: string }) {
+  if (streak.weeks < 2 && !(streak.weeks === 1 && streak.atRisk)) return null;
+  const title = streak.weeks >= 2 ? t('Vocês saíram {n} semanas seguidas', { n: streak.weeks }) : t('Vocês saíram na semana passada');
+  const hint = streak.atRisk
+    ? streak.weeks >= 2
+      ? t('Ainda não teve rolê nesta semana. Marquem um até domingo para não perder a sequência.')
+      : t('Marquem um rolê até domingo para começar uma sequência.')
+    : streak.thisWeek
+      ? t('Sigam assim na semana que vem.')
+      : t('Tem rolê marcado nesta semana: a sequência continua.');
+  return (
+    <section className={`streakcard${streak.atRisk ? ' streakcard--risk' : ''}`} aria-label={t('Sequência do grupo')}>
+      <span className="streakcard__flame" aria-hidden="true">🔥</span>
+      <span className="streakcard__body">
+        <strong>{title}</strong>
+        <span className="muted">{hint}</span>
+        {streak.atRisk ? (
+          <Button small onClick={() => navigate(`/criar?tipo=evento&grupo=${encodeURIComponent(conversationId)}`)}>
+            {t('Marcar rolê')}
+          </Button>
+        ) : null}
+      </span>
+    </section>
   );
 }

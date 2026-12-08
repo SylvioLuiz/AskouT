@@ -757,6 +757,17 @@ export interface CommunitySummary {
   memberCount: number;
   canManage: boolean;
   nextEvent: EventCard | null;
+  streak: GroupStreak;
+}
+
+/** Semanas seguidas em que o grupo de amigos saiu junto (segunda a domingo). */
+export interface GroupStreak {
+  /** Semanas seguidas com rolê, contando a atual se já teve. */
+  weeks: number;
+  /** Já teve rolê nesta semana. */
+  thisWeek: boolean;
+  /** Tem sequência, mas ainda não saíram nesta semana e não tem rolê marcado até domingo. */
+  atRisk: boolean;
 }
 
 /** Página do grupo de amigos: eventos e, para quem administra, os convites pendentes. */
@@ -769,6 +780,7 @@ export interface CommunityDetails {
   pending: { user: PublicProfile; invitedBy: PublicProfile | null; shareHistory: boolean; createdAt: string }[];
   events: EventCard[];
   pastEvents: EventCard[];
+  streak: GroupStreak;
 }
 
 export interface SuggestionItem {

@@ -121,6 +121,12 @@ export function GroupsScreen() {
                       {g.nextEvent.startsAt ? ` · ${formatWhen(g.nextEvent.startsAt, g.nextEvent.endsAt, now)}` : ''}
                     </span>
                   ) : null}
+                  {g.streak.weeks >= 2 ? (
+                    <span className="grouprow__streak">
+                      <span aria-hidden="true">🔥 </span>
+                      {t('{n} semanas seguidas', { n: g.streak.weeks })}
+                    </span>
+                  ) : null}
                 </span>
               </Link>
             </li>
