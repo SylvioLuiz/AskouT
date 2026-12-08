@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Sheet } from './agenda.tsx';
-import { CalendarPlusIcon, ChevronRightIcon, UsersIcon, PhotoIcon } from './icons.tsx';
+import { CalendarPlusIcon, ChevronRightIcon, LocationIcon, PartyIcon, UsersIcon, PhotoIcon } from './icons.tsx';
 import { navigate, rememberScroll } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 
@@ -8,8 +8,11 @@ import { t } from '../lib/i18n/index.ts';
 export const CREATE_POST_PATH = '/criar';
 export const CREATE_EVENT_PATH = '/criar?tipo=evento';
 export const CREATE_GROUP_PATH = '/grupos?criar=1';
+/** Para donos e organizadores: abrem direto a folha certa em Meus locais (o pedido continua indo para análise). */
+export const CREATE_VENUE_PATH = '/locais?criar=local';
+export const CREATE_ORG_PATH = '/locais?criar=organizacao';
 
-/** Folha do botão +: escolher entre criar uma postagem ou um evento. */
+/** Folha do botão +: escolher entre criar uma postagem, um evento ou um grupo; embaixo, local e organização para quem administra. */
 export function CreateChooser({ onClose }: { onClose: () => void }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
@@ -50,6 +53,10 @@ export function CreateChooser({ onClose }: { onClose: () => void }) {
     { to: CREATE_EVENT_PATH, icon: <CalendarPlusIcon />, title: t('Evento'), text: t('Marque um rolê com dia e hora e chame a galera.') },
     { to: CREATE_GROUP_PATH, icon: <UsersIcon />, title: t('Grupo'), text: t('Convide amigos para uma turma e crie eventos que já chegam para todos.') },
   ];
+  const business = [
+    { to: CREATE_VENUE_PATH, icon: <LocationIcon />, title: t('Local'), text: t('Seu bar, balada ou casa de shows no AskouT.') },
+    { to: CREATE_ORG_PATH, icon: <PartyIcon />, title: t('Atlética ou organização'), text: t('Página de atlética, coletivo ou produtora.') },
+  ];
   return (
     <Sheet title={t('O que você quer criar?')} onClose={onClose}>
       <ul className="createpick">
@@ -70,6 +77,26 @@ export function CreateChooser({ onClose }: { onClose: () => void }) {
           </li>
         ))}
       </ul>
+      <h3 className="createpick__section">{t('Para donos e organizadores')}</h3>
+      <ul className="createpick createpick--compact">
+        {business.map((o) => (
+          <li key={o.to}>
+            <button type="button" className="createpick__item" onClick={() => go(o.to)}>
+              <span className="createpick__icon" aria-hidden="true">
+                {o.icon}
+              </span>
+              <span className="createpick__text">
+                <strong>{o.title}</strong>
+                <span className="muted">{o.text}</span>
+              </span>
+              <span className="createpick__chev" aria-hidden="true">
+                <ChevronRightIcon />
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="createpick__note muted">{t('Um administrador do AskouT analisa cada pedido antes de a página ir ao ar.')}</p>
     </Sheet>
   );
 }
