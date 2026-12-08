@@ -65,6 +65,32 @@ export function disableMfaAction(u: { id: string; username: string }, own = fals
   };
 }
 
+/**
+ * Registra quem convidou a pessoa quando o convite se perdeu no cadastro. Mesmo efeito do convite normal: as duas viram
+ * amigas e quem convidou recebe o aviso. Conta com mais de um dia já entra confirmada (conta para o selo). Não troca depois.
+ */
+export function linkInviterAction(u: { id: string; username: string }): ActionSpec {
+  return {
+    title: `Registrar quem convidou @${u.username}`,
+    description: (
+      <>
+        <p>Use quando a pessoa entrou pelo convite de alguém, mas o convite se perdeu no cadastro.</p>
+        <p>
+          Tem o mesmo efeito do convite normal: as duas contas viram amigas (seguem uma à outra) e quem convidou recebe o aviso “entrou pelo seu convite”. Se a conta tem mais
+          de um dia, o convite já entra confirmado e conta para o selo. Depois de registrado não dá para trocar.
+        </p>
+      </>
+    ),
+    confirmLabel: 'Registrar',
+    textLabel: 'Quem convidou',
+    textPlaceholder: '@usuario',
+    textHint: 'O @usuário de quem convidou. Conta suspensa ou com bloqueio entre as duas não vale.',
+    noteLabel: 'Motivo',
+    noteRequired: true,
+    run: (note, _date, _choice, _reply, inviter) => api.linkUserInviter(u.id, inviter, note),
+  };
+}
+
 function People({ items, total, empty }: { items: PersonRef[]; total: number; empty: string }) {
   return (
     <LinkedList
@@ -133,6 +159,7 @@ function UserRecord({ u, onClose, reload }: { u: UserDetailData; onClose: () => 
   const actions: RecordAction[] = [
     { label: 'Suspender', confirm: suspendAction(u), danger: true, hidden: isAdmin || u.status === 'SUSPENDED' },
     { label: 'Reativar', confirm: reactivateAction(u), hidden: isAdmin || u.status !== 'SUSPENDED' },
+    { label: 'Registrar quem convidou', confirm: linkInviterAction(u), hidden: !x || x.invitedBy !== null },
     { label: 'Desligar verificação em 2 etapas', confirm: disableMfaAction(u, u.id === meId), danger: true, hidden: x?.mfaEnabled !== true },
   ];
   const c = x?.counts;

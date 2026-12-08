@@ -1373,6 +1373,8 @@ export type AuditAction =
   | 'MFA_RECOVERY_REGENERATED'
   /** Alguém da gestão desligou a verificação em duas etapas de uma conta (ou da própria). */
   | 'MFA_DISABLED_BY_ADMIN'
+  /** Alguém da gestão registrou quem convidou uma pessoa (o convite se perdeu no cadastro). */
+  | 'REFERRAL_LINKED_BY_ADMIN'
   | 'BOOST_ORDERED'
   | 'BOOST_CANCELLED'
   // Sistema

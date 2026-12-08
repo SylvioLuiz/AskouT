@@ -206,7 +206,11 @@ export interface ActionSpec {
   replyTo?: string;
   /** Respostas prontas para escolher (a primeira já vem preenchida). */
   replyTemplates?: { label: string; text: string }[];
-  run: (note: string, date: string, choice: string, reply: string) => Promise<unknown>;
+  /** Pede um texto curto (ex.: @usuário); chega como quinto argumento de `run`. Obrigatório quando presente. */
+  textLabel?: string;
+  textPlaceholder?: string;
+  textHint?: string;
+  run: (note: string, date: string, choice: string, reply: string, text: string) => Promise<unknown>;
 }
 
 /** Confirma uma ação da gestão, com motivo opcional ou obrigatório. Os motivos ficam na auditoria. */
@@ -217,18 +221,20 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onCl
   const [date, setDate] = useState(spec.dateInitial ?? '');
   const [choice, setChoice] = useState('');
   const choiceId = useId();
+  const [text, setText] = useState('');
+  const textId = useId();
   const dateId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const noteId = useId();
-  const missing = (spec.noteRequired === true && note.trim() === '') || (spec.dateLabel !== undefined && date === '') || (spec.choiceLabel !== undefined && choice === '');
+  const missing = (spec.noteRequired === true && note.trim() === '') || (spec.dateLabel !== undefined && date === '') || (spec.choiceLabel !== undefined && choice === '') || (spec.textLabel !== undefined && text.trim() === '');
 
   async function confirm() {
     if (missing || busy) return;
     setBusy(true);
     setError(undefined);
     try {
-      await spec.run(note.trim(), date, choice, reply.trim());
+      await spec.run(note.trim(), date, choice, reply.trim(), text.trim());
       window.dispatchEvent(new Event(CHANGED_EVENT));
       onDone();
       onClose();
@@ -256,6 +262,13 @@ export function ActionDialog({ spec, onClose, onDone }: { spec: ActionSpec; onCl
           ) : (
             <p className="muted small">Nenhum outro local na lista. Busque pelo nome para o outro aparecer junto e tente de novo.</p>
           )}
+        </div>
+      ) : null}
+      {spec.textLabel ? (
+        <div className="field">
+          <label htmlFor={textId}>{spec.textLabel}</label>
+          <input id={textId} type="text" maxLength={60} value={text} placeholder={spec.textPlaceholder} onChange={(e) => setText(e.target.value)} autoFocus autoComplete="off" />
+          {spec.textHint ? <span className="muted small">{spec.textHint}</span> : null}
         </div>
       ) : null}
       {spec.dateLabel ? (
