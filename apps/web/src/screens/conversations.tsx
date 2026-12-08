@@ -1173,8 +1173,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     setMessages((current) => current.map((x) => (x.id === messageId ? { ...x, ...patch } : x)));
   }
 
-  async function sendVoice(audio: string, durationMs: number) {
-    const message = await api.sendAudio(conversationId, audio, durationMs, replyTo?.id);
+  async function sendVoice(audio: string, durationMs: number, wave?: number[]) {
+    const message = await api.sendAudio(conversationId, audio, durationMs, replyTo?.id, wave);
     stickToEnd.current = true;
     setReplyTo(undefined);
     setMessages((current) => mergeMessages(current, [message]));

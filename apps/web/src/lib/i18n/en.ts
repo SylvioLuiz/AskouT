@@ -1447,6 +1447,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Participantes": "Participants",
   "Patrocinado": "Sponsored",
   "Pausar": "Pause",
+  "Posição do áudio": "Audio position",
   "Pausar áudio": "Pause audio",
   "Pedido aprovado.": "Request approved.",
   "Pedido cancelado.": "Request canceled.",

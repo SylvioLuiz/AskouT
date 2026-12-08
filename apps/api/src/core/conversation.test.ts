@@ -293,6 +293,24 @@ test('distâncias do cartão: só com encontro NOW ativo e os dois compartilhand
 const voice = (head: number[], extra = 40, mime = 'audio/webm;codecs=opus') => `data:${mime};base64,${Buffer.from([...head, ...new Array(extra).fill(7)]).toString('base64')}`;
 const WEBM = [0x1a, 0x45, 0xdf, 0xa3];
 
+test('áudio: guarda a onda sonora da gravação e devolve nos dois lados; onda estranha não impede o envio', async () => {
+  const { w, ana, bia, id } = await friends();
+  const wave = Array.from({ length: 48 }, (_, i) => (i * 37) % 101);
+  const sent = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 3000, audioWave: wave });
+  const back = sent.audio!.waveform!;
+  assert.equal(back.length, 48);
+  // Guardada em 32 níveis: volta perto do valor enviado.
+  back.forEach((v, i) => assert.ok(Math.abs(v - wave[i]!) <= 2, `barra ${i}: ${v} vs ${wave[i]}`));
+  assert.deepEqual((await w.core.conversations.messages(bia, id)).messages.at(-1)!.audio!.waveform, back);
+  for (const bad of [[1, 2, 3], 'abc', new Array(48).fill(0), new Array(48).fill('x'), null]) {
+    const m = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 2000, audioWave: bad });
+    assert.equal(m.kind, 'AUDIO');
+    assert.equal(m.audio!.waveform, undefined);
+  }
+  const clamped = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 2000, audioWave: new Array(48).fill(250) });
+  assert.deepEqual(clamped.audio!.waveform, new Array(48).fill(100));
+});
+
 test('áudio: envia mensagem de voz, só quem está na conversa ouve, e valida o arquivo', async () => {
   const { w, ana, bia, caio, id } = await friends();
   const sent = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 4200 });

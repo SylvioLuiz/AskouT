@@ -4289,8 +4289,13 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .voice { display: flex; flex-direction: column; gap: 4px; min-width: 200px; }
 .voice__row { display: flex; align-items: center; gap: 10px; }
 .voice__btn { display: grid; place-items: center; flex: none; width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; background: var(--brand); color: var(--brand-ink); cursor: pointer; }
-.voice__track { flex: 1; height: 4px; border-radius: 2px; background: var(--line-strong); overflow: hidden; }
-.voice__bar { height: 100%; background: var(--brand); }
+/* Onda sonora: duas camadas iguais de barras; a de cima (cor da marca) é recortada até o ponto tocado. */
+.voice__wave { position: relative; flex: 1; min-width: 0; height: 30px; cursor: pointer; touch-action: none; -webkit-user-select: none; user-select: none; border-radius: 4px; }
+.voice__wave:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.voice__wavebars { position: absolute; inset: 0; display: flex; align-items: center; gap: 2px; color: var(--line-strong); }
+.voice__wavebars--done { color: var(--brand); }
+.voice__wavebar { flex: 1 1 0; min-width: 1.5px; max-width: 4px; border-radius: 2px; background: currentColor; }
+.voice__wave--flat .voice__wavebars:not(.voice__wavebars--done) { opacity: 0.7; }
 .voice__time { flex: none; min-width: 3.2em; text-align: right; font-size: 0.8125rem; font-variant-numeric: tabular-nums; color: var(--muted); }
 /* "Ouvido" escrito por extenso embaixo do áudio: cinza enquanto ninguém ouviu (sua mensagem), destacado na recebida
    ainda não ouvida e azul com ✓ depois de ouvida. */
