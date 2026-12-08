@@ -64,7 +64,7 @@ export class PrismaAccountRepository implements AccountRepository {
     return {
       account: user ? { id: user.id, email: user.email, status: user.status, role: user.role, createdAt: iso(user.createdAt), birthDate: user.birthDate ? user.birthDate.toISOString().slice(0, 10) : null, termsAcceptedAt: user.termsAcceptedAt ? iso(user.termsAcceptedAt) : null, termsVersion: user.termsVersion, phone: user.phone } : null,
       profile: user?.profile ? { username: user.profile.username, displayName: user.profile.displayName, bio: user.profile.bio, isPrivate: user.profile.isPrivate } : null,
-      settings: { timeZone: settings?.timeZone ?? null, notifyPrefs: settings?.notifyPrefs ?? null, notifications: notificationSetting ? { muteAll: notificationSetting.muteAll, muteChats: notificationSetting.muteChats, muteEvents: notificationSetting.muteEvents } : null },
+      settings: { timeZone: settings?.timeZone ?? null, notifyPrefs: settings?.notifyPrefs ?? null, notifications: notificationSetting ? { muteAll: notificationSetting.muteAll, muteChats: notificationSetting.muteChats, muteEvents: notificationSetting.muteEvents, muteNudges: notificationSetting.muteNudges } : null },
       region: region ? { lat: region.lat, lng: region.lng, updatedAt: iso(region.updatedAt) } : null,
       loginProviders: identities.map((i) => ({ provider: i.provider, linkedAt: iso(i.createdAt) })),
       pushDevices: pushCount,

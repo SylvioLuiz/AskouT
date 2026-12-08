@@ -111,3 +111,37 @@ test('quem topa hoje: próximo envio pula a hora atual se já saiu', () => {
   assert.equal(nextSend(slots, now, () => true)?.toISOString(), '2026-10-20T13:00:00.000Z');
   assert.equal(nextSend([], now, () => false), null);
 });
+
+test('quem topa hoje: com os limites por pessoa, a lista sai só com quem pode receber e fica registrada', async () => {
+  const { w, ana, bia, caio } = await setup();
+  const { NowNudgeService } = await import('./now-nudge-service.ts');
+  const queries: unknown[] = [];
+  const recorded: { ids: string[]; at: Date }[] = [];
+  const audience = {
+    // Como o banco: só a Bia passa nos filtros (a Caio já recebeu esta semana, por exemplo).
+    listCandidates: async (q: unknown, after: string | null) => {
+      queries.push(q);
+      return after === null ? [bia] : [];
+    },
+    record: async (ids: string[], at: Date) => {
+      recorded.push({ ids, at });
+    },
+  };
+  const service = new NowNudgeService({ adminPushes: w.adminPushes, settings: w.settings, dwell: w.dwell, flash: w.flash, clock: w.clock, nowNudgeAudience: audience });
+  await service.save(admin(ana), { enabled: true, title: 'Quem topa hoje?', body: 'Liga o NOW', slots: [{ day: 2, hour: 10 }], platforms: ['IOS', 'ANDROID'] });
+  goTo(w, 10, 5);
+  assert.equal(await service.runDue(), true);
+  assert.equal(await service.runDue(), false, 'uma vez por horário');
+  assert.equal(queries.length, 1, 'a lista é montada uma vez só');
+  const q = queries[0] as { maxPerWeek: number; nudgedSince: Date; activeSince: Date; onSince: Date };
+  const now = w.clock.now().getTime();
+  assert.equal(q.maxPerWeek, 2);
+  assert.equal(now - q.nudgedSince.getTime(), 44 * HOUR);
+  assert.equal(now - q.activeSince.getTime(), 30 * 24 * HOUR);
+  assert.equal(q.onSince.toISOString(), '2026-10-13T03:00:00.000Z', 'meia-noite de hoje em Brasília');
+  assert.deepEqual(recorded.map((r) => r.ids), [[bia]]);
+  assert.equal(await w.core.adminPushes.sendDue(), 1);
+  assert.equal(w.push.sent.length, 1, 'só a Bia');
+  assert.equal(w.push.sent[0]!.subscription.userId, bia);
+  assert.ok(!w.push.sent.some((s) => s.subscription.userId === caio));
+});

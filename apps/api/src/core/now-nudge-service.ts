@@ -30,6 +30,16 @@ const RUNS_KEPT = 60;
 const RUNS_SHOWN = 14;
 const ACTIVITY_ROWS_MAX = 150_000;
 const TURNED_ON_ROWS_MAX = 50_000;
+/**
+ * Para não virar spam: cada pessoa recebe no máximo 2 por semana, com pelo menos 44 h entre um e outro, e só quem abriu o
+ * app nos últimos 30 dias, tem pelo menos um amigo e não ligou o NOW no dia. Quem desligou o "Quem topa hoje?" (ou
+ * silenciou todas) em Notificações nunca recebe.
+ */
+export const NOW_NUDGE_MAX_PER_WEEK = 2;
+export const NOW_NUDGE_MIN_GAP_HOURS = 44;
+export const NOW_NUDGE_ACTIVE_DAYS = 30;
+const AUDIENCE_PAGE = 1000;
+const AUDIENCE_MAX = 200_000;
 const HOUR_MS = 3_600_000;
 const DAY_MS = 86_400_000;
 /** Horário de Brasília, sem horário de verão desde 2019 (o mesmo do painel de retenção). */
@@ -94,7 +104,7 @@ interface RunRecord {
   at: string;
 }
 
-type Deps = Pick<CoreDeps, 'adminPushes' | 'settings' | 'dwell' | 'flash' | 'clock'>;
+type Deps = Pick<CoreDeps, 'adminPushes' | 'settings' | 'dwell' | 'flash' | 'clock' | 'nowNudgeAudience'>;
 
 const DEFAULT_CONFIG: NowNudgeConfig = { enabled: false, title: NOW_NUDGE_DEFAULT_TITLE, body: NOW_NUDGE_DEFAULT_BODY, slots: [], platforms: ['IOS', 'ANDROID'] };
 const GUESS_SLOTS: NowNudgeSlot[] = [
@@ -265,8 +275,10 @@ export class NowNudgeService {
     if (runs.some((r) => r.slot === p.label)) return false;
     const id = runPushId(p.label);
     if (await repo.find(id)) return false;
+    // Com os limites por pessoa, a lista é congelada agora (quem pode receber neste horário); sem eles, vai para todo mundo.
+    const userIds = this.deps.nowNudgeAudience ? await this.eligible(now) : null;
     const record: AdminPushRecord = {
-      id, title: config.title, body: config.body, url: NOW_NUDGE_URL, audience: 'ALL', userIds: [], areaLabel: null, platforms: config.platforms,
+      id, title: config.title, body: config.body, url: NOW_NUDGE_URL, audience: userIds ? 'USERS' : 'ALL', userIds: userIds ?? [], areaLabel: null, platforms: config.platforms,
       sendAt: now, status: 'SCHEDULED', createdById: null, createdAt: now, sentAt: null, total: 0, delivered: 0, failed: 0, opened: 0,
     };
     try {
@@ -275,9 +287,34 @@ export class NowNudgeService {
       // Outra instância criou primeiro (mesmo id).
       return false;
     }
+    if (userIds && userIds.length > 0) await this.deps.nowNudgeAudience!.record(userIds, now);
     const next = [{ slot: p.label, pushId: id, at: now.toISOString() }, ...runs].slice(0, RUNS_KEPT);
     await this.deps.settings.set({ key: NOW_NUDGE_RUNS_KEY, value: JSON.stringify(next), updatedAt: now, updatedBy: null });
     return true;
+  }
+
+  /** Quem pode receber agora, dentro dos limites por pessoa. */
+  private async eligible(now: Date): Promise<string[]> {
+    const audience = this.deps.nowNudgeAudience!;
+    const local = new Date(now.getTime() + BRT_OFFSET_MS);
+    const query = {
+      activeSince: new Date(now.getTime() - NOW_NUDGE_ACTIVE_DAYS * DAY_MS),
+      bornBefore: new Date(Date.UTC(now.getUTCFullYear() - 18, now.getUTCMonth(), now.getUTCDate())),
+      nudgedSince: new Date(now.getTime() - NOW_NUDGE_MIN_GAP_HOURS * HOUR_MS),
+      weekSince: new Date(now.getTime() - 7 * DAY_MS),
+      maxPerWeek: NOW_NUDGE_MAX_PER_WEEK,
+      // Meia-noite de hoje no horário de Brasília.
+      onSince: new Date(Math.floor(local.getTime() / DAY_MS) * DAY_MS - BRT_OFFSET_MS),
+    };
+    const out: string[] = [];
+    let after: string | null = null;
+    while (out.length < AUDIENCE_MAX) {
+      const page = await audience.listCandidates(query, after, AUDIENCE_PAGE);
+      out.push(...page);
+      if (page.length < AUDIENCE_PAGE) break;
+      after = page[page.length - 1]!;
+    }
+    return out;
   }
 
   private async runViews(runs: RunRecord[]): Promise<NowNudgeRunView[]> {

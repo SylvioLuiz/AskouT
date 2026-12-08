@@ -2439,7 +2439,7 @@ export class InMemoryNotificationRepository implements NotificationRepository {
   readonly muted = new Map<string, NotificationMuteSettings>();
 
   async getMuteSettings(userId: string): Promise<NotificationMuteSettings> {
-    return { all: false, chats: false, events: false, ...this.muted.get(userId) };
+    return { all: false, chats: false, events: false, nudges: false, ...this.muted.get(userId) };
   }
 
   async setMuteSettings(userId: string, settings: NotificationMuteSettings): Promise<void> {

@@ -52,17 +52,17 @@ export class NotificationsController {
     return this.core.notifications.testPush(actor.userId);
   }
 
-  /** O que está silenciado: `{all, chats, events}`. */
+  /** O que está silenciado: `{all, chats, events, nudges}`. */
   @Get('settings')
   settings(@CurrentActor() actor: Actor) {
     return this.core.notifications.muteSettings(actor.userId);
   }
 
-  /** `{all?, chats?, events?}`: muda só o que vier. */
+  /** `{all?, chats?, events?, nudges?}`: muda só o que vier. */
   @Put('settings')
   setSettings(@CurrentActor() actor: Actor, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.notifications.setMuteSettings(actor.userId, { all: b.all, chats: b.chats, events: b.events });
+    return this.core.notifications.setMuteSettings(actor.userId, { all: b.all, chats: b.chats, events: b.events, nudges: b.nudges });
   }
 
   /** Som do push por grupo: `{chats, invites, arrival, other}`. */

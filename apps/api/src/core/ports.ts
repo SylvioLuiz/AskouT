@@ -317,6 +317,32 @@ export interface PaymentGateway {
 }
 
 /** Configurações do aplicativo que a gestão liga e desliga pelo painel, sem reiniciar nada. */
+/** Quem pode receber o "Quem topa hoje?" agora. Tudo é conferido no banco, numa consulta por página. */
+export interface NowNudgeCandidateQuery {
+  /** Abriu o app desde então. */
+  activeSince: Date;
+  /** Nascida antes disso (ou sem data informada): o NOW é para maiores de 18. */
+  bornBefore: Date;
+  /** Não recebeu o convite desde então (intervalo mínimo entre dois). */
+  nudgedSince: Date;
+  /** Começo da janela do limite por semana e quantos cabem nela. */
+  weekSince: Date;
+  maxPerWeek: number;
+  /** Não ligou o NOW desde então (hoje ela já ligou: não precisa do convite). */
+  onSince: Date;
+}
+
+/** Limites por pessoa do "Quem topa hoje?" (o registro de quem recebeu fica em FlashUsage, kind NUDGE). */
+export interface NowNudgeAudienceRepository {
+  /**
+   * Ids de quem pode receber, em ordem, depois de `after`: conta ativa, com pelo menos um amigo, com aparelho para push,
+   * sem "silenciar todas" nem o próprio convite silenciado, e dentro dos limites da consulta.
+   */
+  listCandidates(query: NowNudgeCandidateQuery, after: string | null, limit: number): Promise<string[]>;
+  /** Grava que essas pessoas receberam o convite. */
+  record(userIds: string[], at: Date): Promise<void>;
+}
+
 export interface AppSettingRecord {
   key: string;
   value: string;
@@ -1739,6 +1765,8 @@ export interface CoreDeps {
   adminPushes?: AdminPushRepository;
   /** Registro das notificações automáticas (as que o sistema manda sozinho). Sem isto, nada é registrado. */
   autoPushes?: AutoPushRepository;
+  /** Limites por pessoa do "Quem topa hoje?". Sem isto, o envio vai para todo mundo com o app (como antes). */
+  nowNudgeAudience?: NowNudgeAudienceRepository;
   /** Registro de logins (último login, quantos e o aparelho, em Pessoas na gestão). Sem isto, nada é registrado. */
   logins?: LoginEventRepository;
   /** Municípios e estados (IBGE) para a notificação por localização. Sem isto, só dá para usar raio. */
