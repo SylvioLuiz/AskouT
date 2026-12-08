@@ -184,6 +184,10 @@ export function cityOfAddress(address: string | null | undefined): { name: strin
   return undefined;
 }
 
+function cityKey(name: string, uf: string | null): string {
+  return `${name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim()}|${uf ?? ''}`;
+}
+
 export interface DiscoverSuggestion {
   venue: DiscoveryVenueView;
   /** Por que combina, em frases curtas para o cartão. */
@@ -581,7 +585,7 @@ export class DiscoveryService {
     let where = 'perto de você';
     let radiusM: number;
     if (cityText !== '') {
-      const found = await this.findCity(cityText);
+      const found = (await this.knownCity(cityText)) ?? (await this.findCity(cityText)) ?? (await this.findCity(cityText.replace(/\s*[-–,]\s*[A-Za-z]{2}$/, '')));
       if (!found) throw validationError('Não encontrei essa cidade', { city: 'Confira o nome da cidade' });
       center = { lat: found.lat, lng: found.lng };
       where = found.name;
@@ -759,24 +763,48 @@ export class DiscoveryService {
   }
 
   /** Cidade pelo nome, só na fonte gratuita (OpenStreetMap). */
-  private cityCache: { at: number; items: DiscoverCity[] } | undefined;
+  private cityCache: { at: number; items: (DiscoverCity & { lat: number; lng: number })[] } | undefined;
 
   /** Cidades onde o AskouT tem locais, as com mais locais primeiro. Guardada por 10 minutos. */
   async cities(): Promise<{ items: DiscoverCity[] }> {
     const now = this.deps.clock.now().getTime();
     if (this.cityCache && now - this.cityCache.at < CITY_CACHE_MS) return { items: this.cityCache.items };
-    const counts = new Map<string, DiscoverCity>();
-    for (const address of await this.deps.discovery.listVenueAddresses(CITY_SCAN)) {
-      const city = cityOfAddress(address);
+    return { items: (await this.cityIndex()).map(({ name, uf, venues }) => ({ name, uf, venues })) };
+  }
+
+  /** Cidades com o centro (mediana dos locais), para o Descobrir achar a cidade sem depender da busca externa. */
+  private async cityIndex(): Promise<(DiscoverCity & { lat: number; lng: number })[]> {
+    const now = this.deps.clock.now().getTime();
+    if (this.cityCache && now - this.cityCache.at < CITY_CACHE_MS) return this.cityCache.items;
+    const counts = new Map<string, DiscoverCity & { lats: number[]; lngs: number[] }>();
+    for (const v of await this.deps.discovery.listVenueAddresses(CITY_SCAN)) {
+      const city = cityOfAddress(v.address);
       if (!city) continue;
-      const key = `${city.name.toLocaleLowerCase('pt-BR')}|${city.uf}`;
-      const row = counts.get(key);
-      if (row) row.venues += 1;
-      else counts.set(key, { name: city.name, uf: city.uf, venues: 1 });
+      const key = cityKey(city.name, city.uf);
+      const row = counts.get(key) ?? { name: city.name, uf: city.uf, venues: 0, lats: [], lngs: [] };
+      row.venues += 1;
+      row.lats.push(v.lat);
+      row.lngs.push(v.lng);
+      counts.set(key, row);
     }
-    const items = [...counts.values()].sort((a, b) => b.venues - a.venues || a.name.localeCompare(b.name, 'pt-BR')).slice(0, CITY_LIST_MAX);
+    const median = (xs: number[]) => [...xs].sort((a, b) => a - b)[Math.floor(xs.length / 2)] ?? 0;
+    const items = [...counts.values()]
+      .sort((a, b) => b.venues - a.venues || a.name.localeCompare(b.name, 'pt-BR'))
+      .slice(0, CITY_LIST_MAX)
+      .map(({ name, uf, venues, lats, lngs }) => ({ name, uf, venues, lat: median(lats), lng: median(lngs) }));
     this.cityCache = { at: now, items };
-    return { items };
+    return items;
+  }
+
+  /** "Mogi das Cruzes - SP", "Mogi das Cruzes, SP" ou só "mogi das cruzes": primeiro nas cidades com locais. */
+  private async knownCity(text: string): Promise<{ name: string; lat: number; lng: number } | undefined> {
+    const m = /^(.*?)\s*[-–,]\s*([A-Za-z]{2})$/.exec(text.trim());
+    const name = (m ? m[1] : text) ?? '';
+    const uf = m?.[2]?.toUpperCase();
+    const index = await this.cityIndex();
+    const hits = index.filter((c) => cityKey(c.name, '') === cityKey(name, '') && (!uf || c.uf === uf));
+    const best = hits[0];
+    return best ? { name: best.name, lat: best.lat, lng: best.lng } : undefined;
   }
 
   private async findCity(text: string): Promise<{ name: string; lat: number; lng: number } | undefined> {

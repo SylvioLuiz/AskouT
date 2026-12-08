@@ -123,10 +123,10 @@ export class PrismaDiscoveryRepository implements DiscoveryRepository {
     return rows.map(toVenue).filter((v) => v.hours && distanceMeters(center, v) <= radiusM).slice(0, limit);
   }
 
-  async listVenueAddresses(limit: number): Promise<string[]> {
+  async listVenueAddresses(limit: number): Promise<{ address: string; lat: number; lng: number }[]> {
     if (limit <= 0) return [];
-    const rows = await this.prisma.venue.findMany({ where: { isSample: false, isOrganization: false, address: { not: null } }, select: { address: true }, take: limit });
-    return rows.flatMap((r) => (r.address ? [r.address] : []));
+    const rows = await this.prisma.venue.findMany({ where: { isSample: false, isOrganization: false, address: { not: null } }, select: { address: true, lat: true, lng: true }, take: limit });
+    return rows.flatMap((r) => (r.address ? [{ address: r.address, lat: r.lat, lng: r.lng }] : []));
   }
 
   async topCandidates(since: Date, limit: number): Promise<VenueTopCandidate[]> {

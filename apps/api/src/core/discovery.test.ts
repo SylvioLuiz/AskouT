@@ -219,13 +219,20 @@ test('Descobrir: cidades com locais, tiradas do endereço', async () => {
   assert.equal(cityOfAddress('Rua A, 1'), undefined);
   assert.equal(cityOfAddress(null), undefined);
 
-  const { w } = await setup();
+  const { w, ana } = await setup();
   await w.places.createVenue({ id: 's1', name: 'Museu', address: 'Praça X, 1 - Centro, Santos - SP, Brasil', category: 'museum', lat: -23.9, lng: -46.3, isSample: false });
-  await w.places.createVenue({ id: 's2', name: 'Bar', address: 'Rua Y, 2 - Gonzaga, Santos - SP', category: 'bar', lat: -23.9, lng: -46.3, isSample: false });
+  await w.places.createVenue({ id: 's2', name: 'Bar', address: 'Rua Y, 2 - Gonzaga, Santos - SP', category: 'bar', lat: -23.9, lng: -46.3, isSample: false, hours: ALL_DAY });
   await w.places.createVenue({ id: 'r1', name: 'Bar', address: 'Rua Z, 3 - Lapa, Rio de Janeiro - RJ', category: 'bar', lat: -22.9, lng: -43.1, isSample: false });
   await w.places.createVenue({ id: 'x1', name: 'Exemplo', address: 'Rua W, 4 - Centro, Exemplópolis - SP', category: 'bar', lat: -22.9, lng: -43.1, isSample: true });
   const { items } = await w.core.discovery.cities();
   assert.deepEqual(items, [{ name: 'Santos', uf: 'SP', venues: 2 }, { name: 'Rio de Janeiro', uf: 'RJ', venues: 1 }]);
+
+  // Cidade escolhida na lista acha o lugar pelos locais, sem depender da busca externa.
+  for (const text of ['Santos - SP', 'Santos, SP', 'santos']) {
+    const found = await w.core.discovery.discover(ana, { answers: [], city: text });
+    assert.equal(found.where, 'Santos', text);
+    assert.ok(found.items.some((i) => i.venue.id === 's2'), text);
+  }
 });
 
 test('Top 10 por nicho: nota com peso, só na gestão até ligar a chave', async () => {
