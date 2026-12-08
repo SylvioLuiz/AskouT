@@ -4404,4 +4404,9 @@ export const ES: Readonly<Record<string, string>> = {
   "Nova versão do AskouT": "Nueva versión de AskouT",
   "A versão {latest} já está na loja (a sua é a {installed}). Atualize para ter as novidades e correções.": "La versión {latest} ya está en la tienda (tú tienes la {installed}). Actualiza para tener las novedades y correcciones.",
   "Há uma versão nova na loja. Atualize para ter as novidades e correções.": "Hay una versión nueva en la tienda. Actualiza para tener las novedades y correcciones.",
+  "Denunciar mensagem de {name}": "Denunciar mensaje de {name}",
+  "Denunciar mensagem": "Denunciar mensaje",
+  "A equipe recebe esta mensagem e algumas ao redor dela, para entender o contexto. Quem enviou não fica sabendo.": "El equipo recibe este mensaje y algunos alrededor para entender el contexto. Quien lo envió no se entera.",
+  "Mensagem de {who}": "Mensaje de {who}",
+  "Mensagem no chat": "Mensaje en el chat",
 };

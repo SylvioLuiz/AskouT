@@ -524,6 +524,8 @@ export interface StoryReportRow {
 export interface ConversationReportRow {
   id: string;
   conversationId: string;
+  /** Mensagem denunciada; null = a conversa toda. */
+  messageId: string | null;
   reason: ReportReason;
   details: string | null;
   evidence: string;

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { CheckCircleIcon, CopyIcon, PlusIcon, ReplyIcon, TrashIcon } from './icons.tsx';
+import { AlertIcon, CheckCircleIcon, CopyIcon, PlusIcon, ReplyIcon, TrashIcon } from './icons.tsx';
+import { ReasonSheet } from './post-actions.tsx';
 import { Sheet } from './agenda.tsx';
 import { Confirm, Notice } from './ui.tsx';
 import { api } from '../client.ts';
@@ -18,10 +19,10 @@ const EDGE = 12;
 
 /**
  * Menu que abre ao segurar a mensagem: a mensagem fica em destaque, a barra de reações logo acima
- * e as opções logo abaixo (reagir, responder, copiar, selecionar, apagar).
+ * e as opções logo abaixo (reagir, responder, copiar, selecionar, denunciar, apagar).
  */
 export function MessagePopup({ message, conversationId, canSend, onClose, onReply, onSelect, onReacted, onDeleted }: { message: ChatMessage; conversationId: string; canSend: boolean; onClose: () => void; onReply: () => void; onSelect: () => void; onReacted: (reactions: ChatReaction[]) => void; onDeleted: (message: ChatMessage) => void }) {
-  const [step, setStep] = useState<'menu' | 'delete' | 'emoji'>('menu');
+  const [step, setStep] = useState<'menu' | 'delete' | 'emoji' | 'report'>('menu');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const [copied, setCopied] = useState(false);
@@ -51,7 +52,7 @@ export function MessagePopup({ message, conversationId, canSend, onClose, onRepl
 
   // Destaca a própria mensagem acima do fundo escurecido e mede onde ficam a barra e o menu.
   useLayoutEffect(() => {
-    if (step === 'emoji') return; // a folha de emojis cobre a conversa; a mensagem não fica por cima dela
+    if (step === 'emoji' || step === 'report') return; // a folha de emojis cobre a conversa; a mensagem não fica por cima dela
     const el = document.getElementById(`msg-${message.id}`);
     el?.classList.add('msg--lifted');
     const place = () => {
@@ -121,6 +122,18 @@ export function MessagePopup({ message, conversationId, canSend, onClose, onRepl
 
   // O "+" troca o menu pela folha com todos os emojis (busca, recentes e categorias), como no Instagram.
   if (step === 'emoji') return <EmojiSheet selected={mine} busy={busy} problem={problem} onPick={(emoji) => void react(emoji)} onClose={onClose} />;
+  if (step === 'report') {
+    return (
+      <ReasonSheet
+        title={message.senderName ? t('Denunciar mensagem de {name}', { name: message.senderName }) : t('Denunciar mensagem')}
+        extra={t('A equipe recebe esta mensagem e algumas ao redor dela, para entender o contexto. Quem enviou não fica sabendo.')}
+        doneText={t('Obrigado por avisar. A equipe vai analisar. Se quiser, bloqueie a pessoa também.')}
+        submit={(reason, details) => api.reportMessage(conversationId, message.id, reason, details)}
+        onClose={onClose}
+        onDone={onClose}
+      />
+    );
+  }
 
   const side = message.mine ? 'msgpop--mine' : 'msgpop--theirs';
   const style = (top: number | undefined) => (top === undefined || !pos ? { visibility: 'hidden' as const } : message.mine ? { top, right: pos.side } : { top, left: pos.side });
@@ -173,6 +186,14 @@ export function MessagePopup({ message, conversationId, canSend, onClose, onRepl
                 <CheckCircleIcon />
               </button>
             </li>
+            {!message.mine && selectable(message) ? (
+              <li>
+                <button type="button" className="msgpop__item msgpop__item--danger" onClick={() => setStep('report')}>
+                  <span>{t('Denunciar')}</span>
+                  <AlertIcon />
+                </button>
+              </li>
+            ) : null}
             {canDelete ? (
               <li>
                 <button type="button" className="msgpop__item msgpop__item--danger" onClick={() => setStep('delete')}>

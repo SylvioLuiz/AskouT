@@ -179,6 +179,13 @@ export class ConversationsController {
     return this.core.conversations.report(actor.userId, id, b.reason, b.details);
   }
 
+  @Post(':id/messages/:messageId/report')
+  @HttpCode(200)
+  reportMessage(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('messageId', new ParseUUIDPipe()) messageId: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.conversations.reportMessage(actor.userId, id, messageId, b.reason, b.details);
+  }
+
   @Get(':id/shared')
   shared(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.core.conversations.shared(actor.userId, id);

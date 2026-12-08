@@ -994,6 +994,7 @@ export function createApi(deps: ApiDeps) {
     assetUrl: (path: string) => `${deps.baseUrl}${path}`,
     clearConversation: (conversationId: string) => request<{ ok: true }>('POST', `/conversations/${id(conversationId)}/clear`),
     reportConversation: (conversationId: string, reason: ReportReason, details?: string) => request<{ reported: true }>('POST', `/conversations/${id(conversationId)}/report`, { body: { reason, ...(details ? { details } : {}) } }),
+    reportMessage: (conversationId: string, messageId: string, reason: ReportReason, details?: string) => request<{ reported: true }>('POST', `/conversations/${id(conversationId)}/messages/${id(messageId)}/report`, { body: { reason, ...(details ? { details } : {}) } }),
     shared: (conversationId: string) => request<SharedView>('GET', `/conversations/${id(conversationId)}/shared`),
     group: (conversationId: string) => request<GroupDetails>('GET', `/conversations/${id(conversationId)}/group`),
     deleteGroup: (conversationId: string) => request<{ deleted: true }>('DELETE', `/conversations/${id(conversationId)}/group`),

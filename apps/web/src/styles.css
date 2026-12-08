@@ -4218,6 +4218,8 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .inlineicon { display: inline-flex; vertical-align: middle; }
 .inlineicon .icon { width: 18px; height: 18px; }
 .reasons { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; }
+/* Aba de denúncia: respiro entre a caixa de detalhes e o botão de enviar. */
+.reasons + .field + .btn { margin-top: 16px; }
 .reasons__item { display: flex; align-items: center; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); cursor: pointer; }
 .reasons__item--on { border-color: var(--brand); background: var(--brand-soft); }
 .comments { display: flex; flex-direction: column; gap: 14px; margin: 0 0 12px; padding: 0; list-style: none; }

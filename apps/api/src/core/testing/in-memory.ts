@@ -1650,7 +1650,9 @@ export class InMemoryConversationRepository implements ConversationRepository {
   }
 
   async addReport(report: ConversationReportRecord): Promise<void> {
-    this.reports.set(`${report.conversationId}|${report.reporterId}`, { ...report });
+    const key = `${report.conversationId}|${report.reporterId}|${report.messageId ?? ''}`;
+    const previous = this.reports.get(key);
+    this.reports.set(key, previous ? { ...report, id: previous.id, createdAt: previous.createdAt, resolvedAt: null, resolvedBy: null, resolution: null, resolutionNote: null } : { ...report });
   }
 
   async listShared(conversationId: string, limit: number, excludeSenderIds: readonly string[] = [], after?: Date): Promise<MessageRecord[]> {
@@ -3676,7 +3678,7 @@ export class InMemoryAdminRepository implements AdminRepository {
       if (open === (r.resolvedAt !== null && r.resolvedAt !== undefined)) continue;
       const reported = r.reportedUserId ? this.users.users.get(r.reportedUserId) : undefined;
       rows.push({
-        id: r.id, conversationId: r.conversationId, reason: r.reason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
+        id: r.id, conversationId: r.conversationId, messageId: r.messageId || null, reason: r.reason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
         reporter: { id: r.reporterId, username: this.username(r.reporterId) },
         reported: r.reportedUserId && reported ? { id: r.reportedUserId, username: this.username(r.reportedUserId), status: reported.status } : null,
         resolvedAt: r.resolvedAt ?? null, resolution: r.resolution ?? null, resolutionNote: r.resolutionNote ?? null,

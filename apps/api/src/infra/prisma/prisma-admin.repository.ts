@@ -178,13 +178,13 @@ export class PrismaAdminRepository implements AdminRepository {
       orderBy: open ? [{ createdAt: 'asc' }, { id: 'asc' }] : [{ resolvedAt: 'desc' }, { id: 'asc' }],
       skip: page.offset, take: page.limit,
       select: {
-        id: true, conversationId: true, reason: true, details: true, evidence: true, createdAt: true, resolvedAt: true, resolution: true, resolutionNote: true,
+        id: true, conversationId: true, messageId: true, reason: true, details: true, evidence: true, createdAt: true, resolvedAt: true, resolution: true, resolutionNote: true,
         reporter: { select: { id: true, profile: { select: { username: true } } } },
         reported: { select: { id: true, status: true, profile: { select: { username: true } } } },
       },
     });
     return rows.map((r) => ({
-      id: r.id, conversationId: r.conversationId, reason: r.reason as PostReportReason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
+      id: r.id, conversationId: r.conversationId, messageId: r.messageId || null, reason: r.reason as PostReportReason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
       reporter: { id: r.reporter.id, username: r.reporter.profile?.username ?? MISSING },
       reported: r.reported ? { id: r.reported.id, username: r.reported.profile?.username ?? MISSING, status: r.reported.status } : null,
       resolvedAt: r.resolvedAt, resolution: r.resolution as ReportResolution | null, resolutionNote: r.resolutionNote,
