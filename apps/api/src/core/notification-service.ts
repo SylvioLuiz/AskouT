@@ -488,13 +488,13 @@ export class NotificationService {
     return this.deps.notifications.getMuteSettings(userId);
   }
 
-  /** Muda só o que vier (`all`, `chats`, `events`, cada um true/false). */
-  async setMuteSettings(userId: string, patch: { all?: unknown; chats?: unknown; events?: unknown }): Promise<NotificationMuteSettings> {
-    for (const key of ['all', 'chats', 'events'] as const) {
+  /** Muda só o que vier (`all`, `chats`, `events`, `nudges`, cada um true/false). */
+  async setMuteSettings(userId: string, patch: { all?: unknown; chats?: unknown; events?: unknown; nudges?: unknown }): Promise<NotificationMuteSettings> {
+    for (const key of ['all', 'chats', 'events', 'nudges'] as const) {
       if (patch[key] !== undefined && typeof patch[key] !== 'boolean') throw validationError('Dados inválidos', { [key]: 'Use true ou false' });
     }
     const current = await this.deps.notifications.getMuteSettings(userId);
-    const next: NotificationMuteSettings = { all: (patch.all as boolean | undefined) ?? current.all, chats: (patch.chats as boolean | undefined) ?? current.chats, events: (patch.events as boolean | undefined) ?? current.events };
+    const next: NotificationMuteSettings = { all: (patch.all as boolean | undefined) ?? current.all, chats: (patch.chats as boolean | undefined) ?? current.chats, events: (patch.events as boolean | undefined) ?? current.events, nudges: (patch.nudges as boolean | undefined) ?? current.nudges };
     await this.deps.notifications.setMuteSettings(userId, next, this.deps.clock.now());
     return next;
   }

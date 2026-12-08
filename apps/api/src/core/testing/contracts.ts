@@ -2112,11 +2112,11 @@ export function defineRepositoryContract(
         assert.equal(await h.notifications.unreadCount(ana), 3);
         assert.equal(await h.notifications.hasUnread(ana, 'k1'), true);
         assert.equal(await h.notifications.hasUnread(ana, 'k9'), false);
-        assert.deepEqual(await h.notifications.getMuteSettings(ana), { all: false, chats: false, events: false }, 'padrão: nada silenciado');
-        await h.notifications.setMuteSettings(ana, { all: false, chats: true, events: false }, at(9));
-        await h.notifications.setMuteSettings(ana, { all: false, chats: true, events: true }, at(9));
-        assert.deepEqual(await h.notifications.getMuteSettings(ana), { all: false, chats: true, events: true });
-        assert.deepEqual(await h.notifications.getMuteSettings(bia), { all: false, chats: false, events: false }, 'é de cada pessoa');
+        assert.deepEqual(await h.notifications.getMuteSettings(ana), { all: false, chats: false, events: false, nudges: false }, 'padrão: nada silenciado');
+        await h.notifications.setMuteSettings(ana, { all: false, chats: true, events: false, nudges: false }, at(9));
+        await h.notifications.setMuteSettings(ana, { all: false, chats: true, events: true, nudges: false }, at(9));
+        assert.deepEqual(await h.notifications.getMuteSettings(ana), { all: false, chats: true, events: true, nudges: false });
+        assert.deepEqual(await h.notifications.getMuteSettings(bia), { all: false, chats: false, events: false, nudges: false }, 'é de cada pessoa');
         assert.equal((await h.notifications.getEventReminderSettings([ana, bia])).size, 0, 'lembretes: quem nunca mexeu segue o padrão');
         await h.notifications.setEventReminderSettings(ana, { reminders: ['1d', '30m'], timeZone: 'America/Manaus' }, at(9));
         await h.notifications.setEventReminderSettings(bia, { reminders: [], timeZone: null }, at(9));
@@ -2125,7 +2125,7 @@ export function defineRepositoryContract(
         assert.deepEqual(reminderSettings.get(bia), { reminders: [], timeZone: null }, 'lista vazia: nenhum lembrete');
         await h.notifications.setEventReminderSettings(ana, { reminders: null, timeZone: 'America/Manaus' }, at(9));
         assert.deepEqual((await h.notifications.getEventReminderSettings([ana])).get(ana), { reminders: null, timeZone: 'America/Manaus' }, 'volta ao padrão e guarda o fuso');
-        assert.deepEqual(await h.notifications.getMuteSettings(ana), { all: false, chats: true, events: true }, 'não mexe no silenciar');
+        assert.deepEqual(await h.notifications.getMuteSettings(ana), { all: false, chats: true, events: true, nudges: false }, 'não mexe no silenciar');
         assert.equal(await h.notifications.markRead(ana, at(10), [ids[0]!, ids[3]!]), 1, 'só marca o que é da pessoa');
         assert.equal(await h.notifications.hasUnread(ana, 'k1'), false, 'lido não segura novos avisos');
         assert.equal(await h.notifications.hasUnread(bia, 'k1'), true);

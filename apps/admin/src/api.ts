@@ -4,7 +4,7 @@ import { query } from './labels.ts';
 import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, NowNudgeOverview, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -152,6 +152,8 @@ export const api = {
   recoExperiment: () => request<RecoExperimentState>('GET', '/admin/reco-experiment'),
   setRecoExperiment: (enabled: boolean, controlPercent: number, note: string) => request<RecoExperimentState>('PUT', '/admin/reco-experiment', { enabled, controlPercent, note }),
   retention: (days: number) => request<RetentionReport>('GET', `/admin/retention${query({ days })}`),
+  nowNudges: () => request<NowNudgeOverview>('GET', '/admin/now-nudges'),
+  setNowNudges: (enabled: boolean) => request<NowNudgeOverview>('PUT', '/admin/now-nudges', { enabled }),
 
   claims: (status: ClaimStatus) => request<Claim[]>('GET', `/admin/claims${query({ status })}`),
   /** Baixa o documento com o token e devolve um endereço temporário para exibir. */

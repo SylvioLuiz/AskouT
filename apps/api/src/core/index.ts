@@ -24,6 +24,7 @@ import { FeedService } from './feed-service.ts';
 import { GuestListService } from './guest-list-service.ts';
 import { EventShoppingService } from './event-shopping-service.ts';
 import { EventReminderService } from './event-reminder-service.ts';
+import { FlashNudgeService } from './flash-nudge-service.ts';
 import { ExploreService } from './explore-service.ts';
 import { PublicService } from './public-service.ts';
 import { VenueService } from './venue-service.ts';
@@ -126,6 +127,8 @@ export function createCore(input: CoreInput) {
     /** Lista de compras e divisão de gastos dos eventos criados por pessoas. */
     eventShopping: new EventShoppingService(deps, eventPages),
     eventReminders: new EventReminderService(deps, input.notifications),
+    /** "Quem topa hoje?": convite para ligar o NOW nos dias e horários de pico. */
+    flashNudges: new FlashNudgeService(deps),
     adminPushes: new AdminPushService({ ...deps, pushSubscriptions: input.pushSubscriptions, push: input.push }),
     /** Notificações automáticas (as que o sistema manda sozinho): para quem, situação e aparelhos. */
     autoPushes: new AutoPushService(deps),

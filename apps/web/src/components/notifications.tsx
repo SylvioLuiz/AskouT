@@ -94,10 +94,11 @@ export function PushCard({ hideInstallHint = false }: { hideInstallHint?: boolea
   );
 }
 
-const MUTE_ROWS: { key: 'all' | 'chats' | 'events'; title: string; help: string }[] = [
+const MUTE_ROWS: { key: 'all' | 'chats' | 'events' | 'nudges'; title: string; help: string }[] = [
   { key: 'all', title: t('Todas'), help: t('Nenhum aviso toca no aparelho. Eles continuam aparecendo no sino.') },
   { key: 'chats', title: t('Conversas'), help: t('Sem push de mensagens e avisos de grupos. Continuam no sino.') },
   { key: 'events', title: t('Eventos'), help: t('Sem push de convites, mudanças e dos lembretes antes do evento. Continuam no sino.') },
+  { key: 'nudges', title: t('Quem topa hoje?'), help: t('Sem o convite para ligar o NOW nos dias de mais movimento (no máximo 2 por semana).') },
 ];
 
 /** Chaves para silenciar avisos: tudo, só conversas ou só eventos. */
@@ -108,7 +109,7 @@ export function MuteCard() {
   const [busy, setBusy] = useState(false);
   const value = override ?? current.data;
 
-  async function toggle(key: 'all' | 'chats' | 'events') {
+  async function toggle(key: 'all' | 'chats' | 'events' | 'nudges') {
     if (!value || busy) return;
     const next = { ...value, [key]: !value[key] };
     setOverride(next);

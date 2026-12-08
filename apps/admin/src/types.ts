@@ -688,6 +688,18 @@ export interface ReturnGroup {
   withoutReco: ReturnRate;
 }
 
+/** "Quem topa hoje?": convite para ligar o NOW nos horários de pico. */
+export interface NowNudgeOverview {
+  enabled: boolean;
+  /** 0 = domingo; hora de Brasília. */
+  slots: { weekday: number; hour: number }[];
+  fromData: boolean;
+  sample: number;
+  last7: { sent: number; turnedOn: number };
+  last28: { sent: number; turnedOn: number };
+  rules: { maxPerWeek: number; minGapHours: number; activeDays: number; conversionHours: number };
+}
+
 export interface RecoExperimentState {
   enabled: boolean;
   controlPercent: number;

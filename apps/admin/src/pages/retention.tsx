@@ -8,6 +8,7 @@ import type { RetentionKind } from '../retention.ts';
 import type { ExperimentReport, GroupReturn, RecoExperimentState, RetentionReport, ReturnGroup, ReturnRate } from '../types.ts';
 import { ActionDialog, Badge, Loadable, PageHead } from '../ui.tsx';
 import { RetentionSummary } from './retention-summary.tsx';
+import { NowNudgeCard } from './now-nudge-card.tsx';
 import type { ActionSpec } from '../ui.tsx';
 
 const PERIODS = [7, 14, 30, 60] as const;
@@ -212,6 +213,9 @@ function Report({ r, experimentSwitch }: { r: RetentionReport; experimentSwitch:
       <RetentionLegend min={r.minSample} />
       <ReturnTable title="Voltou no dia seguinte" g={r.d1} min={r.minSample} kind="d1" />
       <ReturnTable title="Voltou 7 dias depois" g={r.d7} min={r.minSample} kind="d7" />
+
+      <h2 className="section">Quem topa hoje?</h2>
+      <NowNudgeCard />
 
       <h2 className="section">Teste A/B</h2>
       {experimentSwitch}

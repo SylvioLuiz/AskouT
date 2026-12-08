@@ -71,7 +71,7 @@ export interface FlashVisibilityView {
 }
 
 /** Quem `userId` não enxerga no Flash: quem ele ocultou e quem o ocultou dele. */
-function unseenBy(userId: string, rows: FlashHiddenRecord[]): string[] {
+export function unseenBy(userId: string, rows: FlashHiddenRecord[]): string[] {
   const out: string[] = [];
   for (const r of rows) {
     if (r.ownerId === userId && r.hideTheirs) out.push(r.otherId);

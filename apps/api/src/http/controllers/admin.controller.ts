@@ -270,6 +270,18 @@ export class AdminController {
     return this.core.admin.retention(actor, q);
   }
 
+  /** "Quem topa hoje?": horários de pico, se está ligado e quantos ligaram o NOW depois do convite. */
+  @Get('now-nudges')
+  nowNudges(@CurrentActor() actor: Actor) {
+    return this.core.flashNudges.overview(actor);
+  }
+
+  /** `{enabled}`: liga ou desliga o "Quem topa hoje?" para todo mundo. */
+  @Put('now-nudges')
+  setNowNudges(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.core.flashNudges.setEnabled(actor, { enabled: asBody(body).enabled });
+  }
+
   @Get('claims')
   claims(@CurrentActor() actor: Actor, @Query() q: { status?: unknown; limit?: unknown }) {
     return this.core.admin.listClaims(actor, q);

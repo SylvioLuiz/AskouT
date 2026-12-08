@@ -317,6 +317,43 @@ export interface PaymentGateway {
 }
 
 /** Configurações do aplicativo que a gestão liga e desliga pelo painel, sem reiniciar nada. */
+/** Pessoas diferentes que ligaram o NOW num dia da semana (0 = domingo) e hora (0 a 23), no fuso pedido. */
+export interface FlashWeekHourCount {
+  weekday: number;
+  hour: number;
+  users: number;
+}
+
+/** Quem pode receber o "Quem topa hoje?" agora. Tudo é conferido no banco, numa consulta por página. */
+export interface FlashNudgeCandidateQuery {
+  /** Abriu o app desde então. */
+  activeSince: Date;
+  /** Nascida antes disso (ou sem data informada): o NOW é para maiores de 18. */
+  bornBefore: Date;
+  /** Não recebeu o convite desde então (intervalo mínimo entre dois). */
+  nudgedSince: Date;
+  /** Começo da janela do limite por semana e quantos cabem nela. */
+  weekSince: Date;
+  maxPerWeek: number;
+  /** Não ligou o NOW desde então (hoje ela já ligou: não precisa do convite). */
+  onSince: Date;
+}
+
+/** "Quem topa hoje?": horários de pico do NOW e o registro de quem já recebeu o convite (FlashUsage, kind NUDGE). */
+export interface FlashNudgeRepository {
+  /** Pessoas diferentes por dia da semana e hora que ligaram o NOW desde `since`. Só as combinações com alguém. */
+  onsByWeekHour(since: Date, timeZone: string): Promise<FlashWeekHourCount[]>;
+  /**
+   * Ids de quem pode receber, em ordem, depois de `after`: conta ativa, com aparelho para push, sem "silenciar todas" nem
+   * o próprio convite silenciado, e dentro dos limites da consulta.
+   */
+  listCandidates(query: FlashNudgeCandidateQuery, after: string | null, limit: number): Promise<string[]>;
+  /** Grava que a pessoa recebeu o convite. */
+  record(userId: string, at: Date): Promise<void>;
+  /** Convites mandados desde `since` e, deles, quantos foram seguidos de a pessoa ligar o NOW em até `withinMs`. */
+  stats(since: Date, withinMs: number): Promise<{ sent: number; turnedOn: number }>;
+}
+
 export interface AppSettingRecord {
   key: string;
   value: string;
@@ -1709,6 +1746,8 @@ export interface CoreDeps {
   adminPushes?: AdminPushRepository;
   /** Registro das notificações automáticas (as que o sistema manda sozinho). Sem isto, nada é registrado. */
   autoPushes?: AutoPushRepository;
+  /** "Quem topa hoje?" (convite para ligar o NOW nos horários de pico). Sem isto, o convite não sai. */
+  flashNudges?: FlashNudgeRepository;
   /** Registro de logins (último login, quantos e o aparelho, em Pessoas na gestão). Sem isto, nada é registrado. */
   logins?: LoginEventRepository;
   /** Municípios e estados (IBGE) para a notificação por localização. Sem isto, só dá para usar raio. */

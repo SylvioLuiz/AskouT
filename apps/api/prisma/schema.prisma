@@ -668,13 +668,14 @@ model FlashSession {
 model FlashUsage {
   id     String   @id @default(uuid()) @db.Uuid
   userId String   @db.Uuid
-  /// ON (ligou), INVITE_SENT, INVITE_RECEIVED ou MEETUP (convite aceito).
+  /// ON (ligou), INVITE_SENT, INVITE_RECEIVED, MEETUP (convite aceito) ou NUDGE (recebeu o "Quem topa hoje?").
   kind   String
   at     DateTime
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, kind, at])
+  @@index([kind, at])
 }
 
 // Convite entre dois amigos com Flash ligado. ACCEPTED é o encontro: só nele a posição é compartilhada.
@@ -793,6 +794,8 @@ model NotificationSetting {
   muteAll    Boolean  @default(false)
   muteChats  Boolean  @default(false)
   muteEvents Boolean  @default(false)
+  /// Não recebe o "Quem topa hoje?" (convite para ligar o NOW nos dias e horários de mais movimento).
+  muteNudges Boolean  @default(false)
   /// Som do push por grupo (ver apps/api/src/core/notification-sounds.ts): `padrao`, `silencioso` ou um som do app.
   soundChats   String @default("padrao")
   soundInvites String @default("padrao")

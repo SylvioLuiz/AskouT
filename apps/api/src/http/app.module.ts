@@ -46,6 +46,7 @@ import { AccessLogPurge } from './access-log-purge.ts';
 import { AutoPushPurge } from './auto-push-purge.ts';
 import { EventReminders } from './event-reminders.ts';
 import { AdminPushJob } from './admin-push-job.ts';
+import { FlashNudgeJob } from './flash-nudge-job.ts';
 import { AlbumJobs } from './album-jobs.ts';
 import { AlbumsController } from './controllers/albums.controller.ts';
 import { VenueStoriesController } from './controllers/venue-stories.controller.ts';
@@ -76,6 +77,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
     PollDeadlines,
     EventReminders,
     AdminPushJob,
+    FlashNudgeJob,
     AlbumJobs,
     CalendarImportJob,
     CalendarSyncJob,
