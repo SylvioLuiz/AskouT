@@ -40,7 +40,7 @@ import { MatchService } from './match-service.ts';
 import { OfferService } from './offer-service.ts';
 import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
-import { loadAppVersion } from './app-version.ts';
+import { AppReleaseService, loadAppVersion } from './app-version.ts';
 import { TastesCatalog } from './tastes.ts';
 import { EventTypesCatalog } from './event-types.ts';
 import { ConsentService } from './consent-service.ts';
@@ -149,6 +149,8 @@ export function createCore(input: CoreInput) {
     eventExtras: new EventExtrasCatalog(deps),
     /** Versões das lojas para o aviso de atualização ao abrir o app (a gestão edita em AdminService). */
     appVersion: { get: () => loadAppVersion(deps) },
+    /** Automações das lojas (GitHub Actions e aviso da Apple) que atualizam a versão mais recente. */
+    appReleases: new AppReleaseService(deps),
     tastes: new TastesCatalog(deps),
     eventTypes: new EventTypesCatalog(deps),
     albums: new AlbumService(deps, posts, eventPages),
