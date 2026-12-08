@@ -468,6 +468,11 @@ export class PrismaConversationRepository implements ConversationRepository {
     return this.prisma.conversationParticipant.count({ where: { userId, pinnedAt: { not: null } } });
   }
 
+  async listCommunityIds(): Promise<string[]> {
+    const rows = await this.prisma.conversation.findMany({ where: { type: 'GROUP', group: { community: true } }, select: { id: true } });
+    return rows.map((r) => r.id);
+  }
+
   async mutedUserIds(conversationId: string): Promise<string[]> {
     if (!isUuid(conversationId)) return [];
     const rows = await this.prisma.conversationParticipant.findMany({ where: { conversationId, muted: true }, select: { userId: true } });

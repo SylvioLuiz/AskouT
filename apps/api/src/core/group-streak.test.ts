@@ -54,3 +54,57 @@ test('grupo de amigos mostra a sequência na página e na lista', async () => {
   w.clock.tick(7 * DAY);
   assert.deepEqual((await w.core.communities.get(bia, id)).streak, { weeks: 3, thisWeek: false, atRisk: true });
 });
+
+const HOUR = 3_600_000;
+
+/** ana cria o grupo com bia e caio. O relógio começa numa terça, 9 h em Brasília. */
+async function nudgeSetup() {
+  const w = makeWorld();
+  const u = await w.signUpMany('ana', 'bia', 'caio');
+  const [ana, bia, caio] = [u.ana!, u.bia!, u.caio!];
+  for (const id of [bia, caio]) {
+    await w.core.follows.follow(ana, id);
+    await w.core.follows.follow(id, ana);
+  }
+  const { id } = await w.core.communities.create(ana, { name: 'Turma', memberIds: [bia, caio] });
+  await w.core.communities.accept(bia, id);
+  await w.core.communities.accept(caio, id);
+  const start = w.clock.now().getTime();
+  const at = (ms: number) => w.clock.tick(start + ms - w.clock.now().getTime());
+  const event = async (days: number) => {
+    const s = new Date(start + days * DAY);
+    await w.core.posts.create(ana, { groupId: id, event: { title: `Rolê ${days}`, startsAt: s.toISOString(), endsAt: new Date(s.getTime() + 3 * HOUR).toISOString() } });
+  };
+  const nudges = async (userId: string) => (await w.core.notifications.list(userId)).items.filter((n) => n.url === `/conversas/${id}/grupo` && /semanas seguidas/.test(n.title));
+  return { w, id, ana, bia, caio, at, event, nudges };
+}
+
+test('aviso de sequência em risco: quinta a partir das 18 h, uma vez por semana, sem quem silenciou o grupo', async () => {
+  const { w, id, ana, bia, caio, at, event, nudges } = await nudgeSetup();
+  await event(1);
+  await event(8);
+  await w.conversations.setPrefs(id, caio, { muted: true });
+  at(16 * DAY + 8 * HOUR); // quinta 17 h
+  assert.equal(await w.core.communities.sendStreakNudges(), 0, 'antes das 18 h não avisa');
+  at(16 * DAY + 9 * HOUR + 30 * 60_000); // quinta 18h30
+  assert.equal(await w.core.communities.sendStreakNudges(), 2);
+  assert.match((await nudges(bia))[0]!.title, /2 semanas seguidas no Turma/);
+  assert.equal((await nudges(ana)).length, 1);
+  assert.equal((await nudges(caio)).length, 0, 'silenciou o grupo');
+  at(16 * DAY + 11 * HOUR);
+  assert.equal(await w.core.communities.sendStreakNudges(), 0, 'uma vez por semana');
+});
+
+test('aviso de sequência: não avisa com rolê marcado até domingo nem com sequência de 1 semana', async () => {
+  const planned = await nudgeSetup();
+  await planned.event(1);
+  await planned.event(8);
+  await planned.event(18); // sábado da semana do aviso
+  planned.at(16 * DAY + 10 * HOUR);
+  assert.equal(await planned.w.core.communities.sendStreakNudges(), 0);
+
+  const single = await nudgeSetup();
+  await single.event(8);
+  single.at(16 * DAY + 10 * HOUR);
+  assert.equal(await single.w.core.communities.sendStreakNudges(), 0);
+});
