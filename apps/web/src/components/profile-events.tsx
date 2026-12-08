@@ -10,6 +10,7 @@ import { GoingTile, OriginTag } from './profile-attended.tsx';
 import { TileMenu, useTileMenu } from './tile-press.tsx';
 import { Link } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { splitColumns, useProfileColumns } from '../lib/use-desktop.ts';
 
 const PAGE = 12;
 /** Presenças mostradas no perfil que a grade traz de uma vez. */
@@ -94,6 +95,7 @@ function PostTile({ post, username, mine, onRemove, onHide, busy }: { post: Post
 /** Grade de duas colunas com os eventos que a pessoa postou. */
 export function PostedEvents({ username, mine, onCount, quietEmpty }: { username: string; mine: boolean; onCount?: (total: number) => void; quietEmpty?: boolean }) {
   const [page, setPage] = useState<PostedEventsPage | undefined>();
+  const columns = useProfileColumns();
   const [error, setError] = useState<ApiError | undefined>();
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | undefined>();
@@ -229,13 +231,11 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
         />
       )),
   ];
-  const left = tiles.filter((_, i) => i % 2 === 0);
-  const right = tiles.filter((_, i) => i % 2 === 1);
   return (
     <>
       {error ? <ErrorState message={error.message} onRetry={() => void load(page.items.length)} /> : null}
-      <div className="pgrid" aria-label={t('Eventos')}>
-        {[left, right].map((column, index) => (
+      <div className="pgrid" style={columns === 2 ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }} aria-label={t('Eventos')}>
+        {splitColumns(tiles, columns).map((column, index) => (
           <ul className="pgrid__col" key={index}>
             {column}
           </ul>

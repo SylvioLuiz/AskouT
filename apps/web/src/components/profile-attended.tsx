@@ -11,6 +11,7 @@ import { Link } from '../router.tsx';
 import { InfoIcon } from './icons.tsx';
 import { TileMenu, useTileMenu } from './tile-press.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { splitColumns, useProfileColumns } from '../lib/use-desktop.ts';
 
 const PAGE = 12;
 
@@ -65,6 +66,7 @@ export function GoingTile({ event, action, note, badge, past = false }: { event:
 /** Aba "Participou" (só a dona do perfil vê): eventos em que ela disse "Eu vou" e escolheu não mostrar na aba Eventos. */
 export function AttendedEvents({ username }: { username: string }) {
   const [page, setPage] = useState<AttendedEventsPage | undefined>();
+  const columns = useProfileColumns();
   const [error, setError] = useState<ApiError | undefined>();
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | undefined>();
@@ -130,14 +132,12 @@ export function AttendedEvents({ username }: { username: string }) {
   const tiles = page.items.map((event) => (
     <GoingTile key={event.id} event={event} action={{ label: t('Mostrar no perfil'), aria: t('Mostrar {title} no perfil', { title: event.title }), busy: busyId === event.id, run: () => void show(event) }} />
   ));
-  const left = tiles.filter((_, i) => i % 2 === 0);
-  const right = tiles.filter((_, i) => i % 2 === 1);
   return (
     <>
       {intro}
       {error ? <ErrorState message={error.message} onRetry={() => void load(page.items.length)} /> : null}
-      <div className="pgrid" aria-label={t('Eventos que participou')}>
-        {[left, right].map((column, index) => (
+      <div className="pgrid" style={columns === 2 ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }} aria-label={t('Eventos que participou')}>
+        {splitColumns(tiles, columns).map((column, index) => (
           <ul className="pgrid__col" key={index}>
             {column}
           </ul>
@@ -158,6 +158,7 @@ export function AttendedEvents({ username }: { username: string }) {
 /** Eventos em que você disse "Não fui" (só você vê): segure para voltar para "Eu fui". */
 function MissedEvents() {
   const missed = useAsync(() => api.myMissedEvents(), []);
+  const columns = useProfileColumns();
   const [busyId, setBusyId] = useState<string | undefined>();
   const [error, setError] = useState<ApiError | undefined>();
   const items = missed.data?.items ?? [];
@@ -184,8 +185,8 @@ function MissedEvents() {
       <h2 className="vpast__title">{t('Não fui')}</h2>
       <p className="muted">{t('Só você vê. Segure um evento para mudar para Eu fui.')}</p>
       {error ? <Notice tone="error">{error.message}</Notice> : null}
-      <div className="pgrid">
-        {[tiles.filter((_, i) => i % 2 === 0), tiles.filter((_, i) => i % 2 === 1)].map((column, index) => (
+      <div className="pgrid" style={columns === 2 ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+        {splitColumns(tiles, columns).map((column, index) => (
           <ul className="pgrid__col" key={index}>
             {column}
           </ul>
