@@ -144,13 +144,45 @@ export interface TopView {
 }
 
 /** Respostas do questionário "Descobrir". */
-export const DISCOVER_ANSWERS = ['TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM'] as const;
+export const DISCOVER_ANSWERS = ['NOW', 'TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM', 'MUSIC', 'FOOD', 'CULTURE', 'OUTDOOR', 'FREE', 'RATED'] as const;
 export type DiscoverAnswer = (typeof DISCOVER_ANSWERS)[number];
 /** Quantas sugestões o "Descobrir" devolve. */
-export const DISCOVER_RESULTS = 3;
+export const DISCOVER_RESULTS = 5;
+/** Raio que a pessoa pode escolher no "Perto de mim" (km). */
+export const DISCOVER_RADIUS_MIN_KM = 1;
+export const DISCOVER_RADIUS_MAX_KM = 30;
 const DISCOVER_NEAR_KM = 3;
 const DISCOVER_CITY_KM = 15;
 const DISCOVER_SCAN = 80;
+
+/** Cidade com locais no AskouT, para sugerir enquanto a pessoa digita no Descobrir. */
+export interface DiscoverCity {
+  name: string;
+  /** Sigla do estado ("SP"), quando o endereço traz. */
+  uf: string | null;
+  venues: number;
+}
+
+const CITY_SCAN = 20_000;
+const CITY_LIST_MAX = 400;
+const CITY_CACHE_MS = 10 * 60_000;
+
+/**
+ * Cidade de um endereço no formato do Google/OSM no Brasil: "Rua X, 10 - Bairro, Santos - SP, 11060-000, Brasil".
+ * Pega o último trecho "Cidade - UF" entre vírgulas. Sem esse trecho, não arrisca.
+ */
+export function cityOfAddress(address: string | null | undefined): { name: string; uf: string } | undefined {
+  if (!address) return undefined;
+  const parts = address.split(',').map((p) => p.trim());
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const m = /^(.*\S)\s+[-–]\s+([A-Z]{2})$/.exec(parts[i] ?? '');
+    if (!m) continue;
+    const name = (m[1] ?? '').split(/\s+[-–]\s+/).pop()?.trim() ?? '';
+    if (name.length < 2 || /\d/.test(name)) return undefined;
+    return { name, uf: m[2] ?? '' };
+  }
+  return undefined;
+}
 
 export interface DiscoverSuggestion {
   venue: DiscoveryVenueView;
@@ -538,8 +570,8 @@ export class DiscoveryService {
   // ---------- "Descobrir" (questionário) ----------
 
   /**
-   * Questionário: `{answers: DiscoverAnswer[], lat?, lng?, city?, exclude?}`. Com `city`, procura a cidade pelo nome
-   * (fonte gratuita); sem ela, usa a posição. Devolve até 3 lugares, com o motivo de cada um.
+   * Questionário: `{answers: DiscoverAnswer[], lat?, lng?, radiusKm?, city?, exclude?}`. Com `city`, procura a cidade pelo nome
+   * (fonte gratuita); sem ela, usa a posição. Devolve até 5 lugares, com o motivo de cada um.
    */
   async discover(actorId: string, input: Record<string, unknown>): Promise<DiscoverView> {
     const answers = new Set<DiscoverAnswer>((Array.isArray(input.answers) ? input.answers : []).filter((a): a is DiscoverAnswer => typeof a === 'string' && (DISCOVER_ANSWERS as readonly string[]).includes(a)));
@@ -557,8 +589,14 @@ export class DiscoveryService {
     } else {
       if (input.lat === undefined || input.lng === undefined) throw validationError('Diga a cidade ou use sua localização', { city: 'Diga a cidade ou use sua localização' });
       center = parseCenter(input.lat, input.lng);
-      radiusM = (answers.has('NEAR') ? DISCOVER_NEAR_KM : OPEN_NOW_DEFAULT_RADIUS_KM) * 1000;
+      const asked = Number(input.radiusKm);
+      const km = Number.isFinite(asked) && asked > 0 ? Math.min(DISCOVER_RADIUS_MAX_KM, Math.max(DISCOVER_RADIUS_MIN_KM, asked)) : answers.has('NEAR') ? DISCOVER_NEAR_KM : OPEN_NOW_DEFAULT_RADIUS_KM;
+      radiusM = km * 1000;
+      // Raio curto vale como "quero algo perto": a distância pesa mais na ordem.
+      if (km <= DISCOVER_NEAR_KM) answers.add('NEAR');
     }
+    // "Agora" é um "hoje" mais apertado: só o que está aberto ou começa logo.
+    if (answers.has('NOW')) answers.add('TODAY');
 
     const { discovery, places, clock } = this.deps;
     const now = clock.now();
@@ -598,7 +636,12 @@ export class DiscoveryService {
     }
     for (const venue of withHours) take(venue);
     // Fora de "hoje", só entra local aberto agora ou com evento quando a pessoa pede para sair hoje.
-    const list = [...pool.values()].filter((c) => !answers.has('TODAY') || c.event || c.openUntil).slice(0, DISCOVER_SCAN);
+    const soon = new Date(now.getTime() + 90 * 60_000);
+    const list = [...pool.values()]
+      .filter((c) => !answers.has('TODAY') || c.event || c.openUntil)
+      .filter((c) => !answers.has('NOW') || c.openUntil || (c.event && c.event.startsAt <= soon))
+      .filter((c) => !answers.has('FREE') || c.event?.free)
+      .slice(0, DISCOVER_SCAN);
 
     const scored: { c: Cand; score: number; reasons: string[]; rating: number | null; distanceM: number }[] = [];
     for (const c of list) {
@@ -658,6 +701,38 @@ export class DiscoveryService {
         }
         if (loud) score -= 2;
       }
+      if (answers.has('MUSIC')) {
+        if (loud) {
+          score += 1.5;
+          reasons.push('Tem música e agito');
+        } else score -= 1;
+      }
+      if (answers.has('FOOD')) {
+        if (tastes.has('FOOD')) {
+          score += 1.5;
+          reasons.push('Bom para comer');
+        } else score -= 0.5;
+      }
+      if (answers.has('CULTURE')) {
+        if (tastes.has('CULTURE')) {
+          score += 1.5;
+          reasons.push('Programa cultural');
+        } else score -= 0.5;
+      }
+      if (answers.has('OUTDOOR')) {
+        if (tastes.has('OUTDOOR')) {
+          score += 1.5;
+          reasons.push('Ao ar livre');
+        } else score -= 0.5;
+      }
+      if (answers.has('FREE') && c.event?.free && !answers.has('BUDGET')) reasons.push('Entrada gratuita');
+      if (answers.has('RATED')) {
+        if (rating === null) score -= 1;
+        else if (rating >= 4) {
+          score += 1.5;
+          reasons.push(`Bem avaliado no AskouT (${rating.toFixed(1).replace('.', ',')})`);
+        } else score -= 1.5;
+      }
       score -= (distanceM / 1000) * (answers.has('NEAR') ? 0.3 : 0.05);
       if (answers.has('NEAR') && distanceM <= 1500) reasons.push('Bem pertinho');
       score += this.random() * 0.3;
@@ -666,7 +741,8 @@ export class DiscoveryService {
     scored.sort((a, b) => b.score - a.score);
     const notes: string[] = [];
     if (answers.has('BUDGET')) notes.push('O AskouT ainda não tem o preço dos locais. Usei entrada gratuita e ofertas como pista, então vale conferir antes.');
-    if (scored.length === 0) notes.push(answers.has('TODAY') ? 'Não achei nada aberto ou com evento hoje por aqui.' : 'Não achei lugares por aqui ainda.');
+    if (scored.length === 0 && answers.has('FREE')) notes.push('Não achei evento de entrada gratuita com essas escolhas.');
+    else if (scored.length === 0) notes.push(answers.has('TODAY') ? 'Não achei nada aberto ou com evento hoje por aqui.' : 'Não achei lugares por aqui ainda.');
     return {
       where,
       notes,
@@ -683,6 +759,26 @@ export class DiscoveryService {
   }
 
   /** Cidade pelo nome, só na fonte gratuita (OpenStreetMap). */
+  private cityCache: { at: number; items: DiscoverCity[] } | undefined;
+
+  /** Cidades onde o AskouT tem locais, as com mais locais primeiro. Guardada por 10 minutos. */
+  async cities(): Promise<{ items: DiscoverCity[] }> {
+    const now = this.deps.clock.now().getTime();
+    if (this.cityCache && now - this.cityCache.at < CITY_CACHE_MS) return { items: this.cityCache.items };
+    const counts = new Map<string, DiscoverCity>();
+    for (const address of await this.deps.discovery.listVenueAddresses(CITY_SCAN)) {
+      const city = cityOfAddress(address);
+      if (!city) continue;
+      const key = `${city.name.toLocaleLowerCase('pt-BR')}|${city.uf}`;
+      const row = counts.get(key);
+      if (row) row.venues += 1;
+      else counts.set(key, { name: city.name, uf: city.uf, venues: 1 });
+    }
+    const items = [...counts.values()].sort((a, b) => b.venues - a.venues || a.name.localeCompare(b.name, 'pt-BR')).slice(0, CITY_LIST_MAX);
+    this.cityCache = { at: now, items };
+    return { items };
+  }
+
   private async findCity(text: string): Promise<{ name: string; lat: number; lng: number } | undefined> {
     const source = this.deps.placeSource;
     if (!source.search || text.length < 2) return undefined;

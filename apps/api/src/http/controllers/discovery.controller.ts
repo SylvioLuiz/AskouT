@@ -76,7 +76,13 @@ export class DiscoveryController {
     return this.core.discovery.roulette(actor.userId, query.lat, query.lng, query.exclude);
   }
 
-  /** Questionário: `{answers, lat?, lng?, city?, exclude?}`. */
+  /** Cidades com locais no AskouT, para sugerir enquanto a pessoa digita. */
+  @Get('discovery/cities')
+  cities() {
+    return this.core.discovery.cities();
+  }
+
+  /** Questionário: `{answers, lat?, lng?, radiusKm?, city?, exclude?}`. */
   @Post('discovery/discover')
   @HttpCode(200)
   discover(@CurrentActor() actor: Actor, @Body() body: unknown) {

@@ -53,7 +53,17 @@ export interface RoulettePick {
   friends: { now: PublicProfile[]; following: PublicProfile[]; wanting: PublicProfile[] };
 }
 
-export const DISCOVER_ANSWERS = ['TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM'] as const;
+export const DISCOVER_ANSWERS = ['NOW', 'TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM', 'MUSIC', 'FOOD', 'CULTURE', 'OUTDOOR', 'FREE', 'RATED'] as const;
+
+/** Passo "Quando?" do Descobrir: escolha única. "Nos próximos dias" não manda resposta. */
+export const DISCOVER_WHEN = ['NOW', 'TODAY', 'SOON'] as const;
+export type DiscoverWhen = (typeof DISCOVER_WHEN)[number];
+/** Passo "Que clima?": pode marcar vários. */
+export const DISCOVER_MOODS = ['MEET', 'CALM', 'MUSIC', 'FOOD', 'CULTURE', 'OUTDOOR'] as const;
+/** Passo "Algo mais?": filtros extras. */
+export const DISCOVER_EXTRAS = ['DIFFERENT', 'BUDGET', 'FREE', 'RATED'] as const;
+/** Raios do "Perto de mim", em km. */
+export const DISCOVER_RADII = [1, 3, 5, 10, 20] as const;
 export type DiscoverAnswer = (typeof DISCOVER_ANSWERS)[number];
 
 export interface DiscoverSuggestion {
@@ -64,6 +74,35 @@ export interface DiscoverSuggestion {
   offer: { id: string; text: string } | null;
   distanceM: number;
   rating: number | null;
+}
+
+export interface DiscoverCity {
+  name: string;
+  uf: string | null;
+  venues: number;
+}
+
+/** "Santos - SP". */
+export function cityLabel(c: Pick<DiscoverCity, 'name' | 'uf'>): string {
+  return c.uf ? `${c.name} - ${c.uf}` : c.name;
+}
+
+function plain(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+/** Sugestões enquanto a pessoa digita: primeiro as que começam com o texto, depois as que contêm; as com mais locais antes. */
+export function matchCities(cities: readonly DiscoverCity[], text: string, limit = 8): DiscoverCity[] {
+  const q = plain(text.replace(/\s+-\s+[A-Za-z]{0,2}$/, ''));
+  if (q === '') return cities.slice(0, limit);
+  const starts: DiscoverCity[] = [];
+  const contains: DiscoverCity[] = [];
+  for (const c of cities) {
+    const name = plain(c.name);
+    if (name.startsWith(q) || plain(cityLabel(c)).startsWith(plain(text))) starts.push(c);
+    else if (name.includes(q)) contains.push(c);
+  }
+  return [...starts, ...contains].slice(0, limit);
 }
 
 export interface DiscoverResult {
@@ -215,13 +254,68 @@ export function minAgeLabel(age: number): string {
 
 export function discoverLabel(a: DiscoverAnswer): string {
   switch (a) {
-    case 'TODAY': return t('Quero sair hoje');
-    case 'MEET': return t('Quero conhecer gente');
-    case 'DIFFERENT': return t('Quero algo diferente');
-    case 'BUDGET': return t('Quero gastar até R$ 100');
-    case 'NEAR': return t('Quero algo perto de mim');
-    case 'CALM': return t('Quero um lugar mais tranquilo');
+    case 'TODAY': return t('Hoje');
+    case 'MEET': return t('Conhecer gente');
+    case 'DIFFERENT': return t('Lugar novo pra mim');
+    case 'BUDGET': return t('Gastar pouco');
+    case 'NEAR': return t('Bem perto');
+    case 'CALM': return t('Lugar tranquilo');
+    case 'NOW': return t('Agora');
+    case 'MUSIC': return t('Música e agito');
+    case 'FOOD': return t('Comer bem');
+    case 'CULTURE': return t('Cultura');
+    case 'OUTDOOR': return t('Ao ar livre');
+    case 'FREE': return t('Só entrada grátis');
+    case 'RATED': return t('Bem avaliados');
   }
+}
+
+/** Emoji de cada resposta, para os botões do Descobrir. */
+export function discoverIcon(a: DiscoverAnswer | DiscoverWhen): string {
+  switch (a) {
+    case 'NOW': return '⚡';
+    case 'TODAY': return '🌙';
+    case 'SOON': return '📅';
+    case 'MEET': return '🙌';
+    case 'CALM': return '🍃';
+    case 'MUSIC': return '🎶';
+    case 'FOOD': return '🍽️';
+    case 'CULTURE': return '🎭';
+    case 'OUTDOOR': return '🌳';
+    case 'DIFFERENT': return '✨';
+    case 'BUDGET': return '💸';
+    case 'FREE': return '🎟️';
+    case 'RATED': return '⭐';
+    case 'NEAR': return '📍';
+  }
+}
+
+export function discoverWhenLabel(w: DiscoverWhen): string {
+  switch (w) {
+    case 'NOW': return t('Agora');
+    case 'TODAY': return t('Hoje');
+    case 'SOON': return t('Nos próximos dias');
+  }
+}
+
+/** Tipos que vêm crus das fontes de lugares (Google, OSM) e o nome em português. */
+const CATEGORY_NAMES: Record<string, string> = {
+  bar: 'Bar', pub: 'Pub', night_club: 'Balada', nightclub: 'Balada', restaurant: 'Restaurante', cafe: 'Café', coffee_shop: 'Café',
+  bakery: 'Padaria', museum: 'Museu', art_gallery: 'Galeria de arte', movie_theater: 'Cinema', cinema: 'Cinema', theatre: 'Teatro',
+  theater: 'Teatro', performing_arts_theater: 'Teatro', park: 'Parque', tourist_attraction: 'Ponto turístico', bowling_alley: 'Boliche',
+  stadium: 'Estádio', casino: 'Cassino', amusement_park: 'Parque de diversões', aquarium: 'Aquário', zoo: 'Zoológico', library: 'Biblioteca',
+  shopping_mall: 'Shopping', food: 'Comida', meal_takeaway: 'Para levar', brewery: 'Cervejaria', wine_bar: 'Bar de vinhos', karaoke: 'Karaokê',
+  arts_centre: 'Centro cultural', community_centre: 'Centro comunitário', beach: 'Praia', event_venue: 'Casa de eventos', concert_hall: 'Casa de shows',
+};
+
+/** Tipo do local para mostrar: traduz o tipo cru ("night_club" vira "Balada") e põe a primeira letra maiúscula. */
+export function categoryLabel(category: string | null | undefined): string | null {
+  const raw = category?.trim();
+  if (!raw) return null;
+  const known = CATEGORY_NAMES[raw.toLowerCase()];
+  if (known) return t(known);
+  const text = raw.replace(/_/g, ' ');
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 const WEEKDAY_NAMES = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];

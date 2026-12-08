@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DiscoveryService, TIPS_PER_DAY, TIP_TEXT_MAX, VENUE_TOP_SETTING_KEY, WISH_MAX, localWeekMinute, openUntil, topScore } from './discovery-service.ts';
+import { DiscoveryService, cityOfAddress, TIPS_PER_DAY, TIP_TEXT_MAX, VENUE_TOP_SETTING_KEY, WISH_MAX, localWeekMinute, openUntil, topScore } from './discovery-service.ts';
 import { rejectsWith } from './testing/helpers.ts';
 import { makeWorld } from './testing/world.ts';
 import type { CoreDeps } from './ports.ts';
@@ -190,6 +190,42 @@ test('Descobrir: questionário sugere o lugar que combina, perto ou na cidade qu
   await rejectsWith(service.discover(ana, { answers: [], city: 'Cidade que não existe' }), 'VALIDATION');
   await rejectsWith(service.discover(ana, { answers: ['TODAY'] }), 'VALIDATION');
   void dono;
+});
+
+test('Descobrir: entrada grátis, agora e raio escolhido', async () => {
+  const { w, ana } = await setup();
+  const service = new DiscoveryService(depsOf(w), () => 0);
+  const now = w.clock.now().getTime();
+  await w.places.createEvent({ id: 'e1', venueId: 'bar', title: 'Roda de samba', description: null, kind: 'SHOW', isFree: true, imageUrl: null, tags: [], startsAt: new Date(now + 9 * H), endsAt: new Date(now + 13 * H), isSample: false });
+
+  const free = await service.discover(ana, { answers: ['FREE'], lat: here.lat, lng: here.lng });
+  assert.deepEqual(free.items.map((i) => i.venue.id), ['bar'], 'só o bar tem evento de graça');
+  assert.ok(free.items[0]?.reasons.includes('Entrada gratuita'));
+
+  const music = await service.discover(ana, { answers: ['MUSIC'], lat: here.lat, lng: here.lng });
+  assert.ok(music.items[0]?.reasons.includes('Tem música e agito'));
+
+  const now0 = await service.discover(ana, { answers: ['NOW'], lat: here.lat, lng: here.lng });
+  assert.ok(!now0.items.some((i) => i.venue.id === 'bar'), 'o samba só começa daqui a 9 horas');
+
+  const tiny = await service.discover(ana, { answers: [], lat: -10, lng: -50, radiusKm: 1 });
+  assert.equal(tiny.items.length, 0);
+});
+
+test('Descobrir: cidades com locais, tiradas do endereço', async () => {
+  assert.deepEqual(cityOfAddress('Av. Ana Costa, 120 - Gonzaga, Santos - SP, 11060-000, Brasil'), { name: 'Santos', uf: 'SP' });
+  assert.deepEqual(cityOfAddress('R. Júlio Conceição, 40 - Vila Mathias, Santos - SP'), { name: 'Santos', uf: 'SP' });
+  assert.deepEqual(cityOfAddress('Rua A, 1 - Centro, Rio de Janeiro - RJ, Brasil'), { name: 'Rio de Janeiro', uf: 'RJ' });
+  assert.equal(cityOfAddress('Rua A, 1'), undefined);
+  assert.equal(cityOfAddress(null), undefined);
+
+  const { w } = await setup();
+  await w.places.createVenue({ id: 's1', name: 'Museu', address: 'Praça X, 1 - Centro, Santos - SP, Brasil', category: 'museum', lat: -23.9, lng: -46.3, isSample: false });
+  await w.places.createVenue({ id: 's2', name: 'Bar', address: 'Rua Y, 2 - Gonzaga, Santos - SP', category: 'bar', lat: -23.9, lng: -46.3, isSample: false });
+  await w.places.createVenue({ id: 'r1', name: 'Bar', address: 'Rua Z, 3 - Lapa, Rio de Janeiro - RJ', category: 'bar', lat: -22.9, lng: -43.1, isSample: false });
+  await w.places.createVenue({ id: 'x1', name: 'Exemplo', address: 'Rua W, 4 - Centro, Exemplópolis - SP', category: 'bar', lat: -22.9, lng: -43.1, isSample: true });
+  const { items } = await w.core.discovery.cities();
+  assert.deepEqual(items, [{ name: 'Santos', uf: 'SP', venues: 2 }, { name: 'Rio de Janeiro', uf: 'RJ', venues: 1 }]);
 });
 
 test('Top 10 por nicho: nota com peso, só na gestão até ligar a chave', async () => {
