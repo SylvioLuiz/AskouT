@@ -994,3 +994,10 @@ export interface NowNudgeState {
   peaks: { weeks: number; activity: number[][]; nowOn: number[][]; suggested: NowNudgeSlot[]; fromData: boolean; truncated: boolean };
   runs: NowNudgeRun[];
 }
+
+/** Aviso de atualização ao abrir o app: por loja, a versão mais recente e a mínima (vazio = sem aviso). */
+export interface PlatformVersion {
+  latest: string | null;
+  minimum: string | null;
+}
+export type AppVersionConfig = { ios: PlatformVersion; android: PlatformVersion };

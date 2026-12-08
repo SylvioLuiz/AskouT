@@ -4394,4 +4394,12 @@ export const EN: Readonly<Record<string, string>> = {
   "Sequência do grupo": "Group streak",
   "Marcar rolê": "Plan a hangout",
   "{n} semanas seguidas": "{n} weeks in a row",
+  "Atualize o AskouT": "Update AskouT",
+  "Esta versão do app não é mais aceita. Baixe a versão mais recente na loja para continuar.": "This version of the app is no longer supported. Get the latest version from the store to continue.",
+  "Atualizar na App Store": "Update on the App Store",
+  "Atualizar no Google Play": "Update on Google Play",
+  "Versão instalada: {v}": "Installed version: {v}",
+  "Nova versão do AskouT": "New version of AskouT",
+  "A versão {latest} já está na loja (a sua é a {installed}). Atualize para ter as novidades e correções.": "Version {latest} is now in the store (you have {installed}). Update to get the latest features and fixes.",
+  "Há uma versão nova na loja. Atualize para ter as novidades e correções.": "A new version is in the store. Update to get the latest features and fixes.",
 };

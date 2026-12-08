@@ -18,6 +18,7 @@ export const ROUTES = [
   { path: '/quem-topa-hoje', label: 'Quem topa hoje?' },
   { path: '/pagamentos', label: 'Pagamentos' },
   { path: '/hunter', label: 'Hunter' },
+  { path: '/versao-app', label: 'Versão do app' },
   { path: '/auditoria', label: 'Auditoria' },
 ] as const;
 
@@ -41,7 +42,7 @@ export const MENU_GROUPS: readonly { id: string; label: string; items: readonly 
   { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/pedidos', '/eventos', '/tipos-evento', '/config-eventos', '/hunter'] },
   { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes', '/notificacoes-automaticas', '/quem-topa-hoje'] },
   { id: 'relatorios', label: 'Relatórios', items: ['/retencao', '/pagamentos'] },
-  { id: 'sistema', label: 'Sistema', items: ['/auditoria'] },
+  { id: 'sistema', label: 'Sistema', items: ['/versao-app', '/auditoria'] },
 ];
 
 export function routeLabel(path: RoutePath): string {

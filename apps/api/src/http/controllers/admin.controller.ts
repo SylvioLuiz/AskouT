@@ -71,6 +71,19 @@ export class AdminController {
     return this.core.admin.setBoostDays(actor, b.days, b.note);
   }
 
+  /** Versão mais recente e mínima do app, por loja (aviso de atualização ao abrir). */
+  @Get('app-version')
+  appVersion(@CurrentActor() actor: Actor) {
+    return this.core.admin.appVersion(actor);
+  }
+
+  /** `{ios: {latest, minimum}, android: {latest, minimum}}`; vazio ou null desliga. */
+  @Put('app-version')
+  setAppVersion(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.admin.setAppVersion(actor, { ios: b.ios, android: b.android });
+  }
+
   /** Configurações de evento cadastradas e os ícones disponíveis. */
   @Get('event-extras')
   eventExtras(@CurrentActor() actor: Actor) {

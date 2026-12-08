@@ -1,3 +1,4 @@
+import type { AppVersionConfig } from './app-update.ts';
 import type { EventTypeDefinition } from './event-types.ts';
 import { errorFromResponse, networkError } from './errors.ts';
 import type { ConfirmationAnswer, PollInput, PollSummary, PollView, VoteStatus } from './date-poll.ts';
@@ -256,6 +257,8 @@ export function createApi(deps: ApiDeps) {
 
   return {
     // Cadastro e sessão
+    /** Versões das lojas informadas pela gestão (aviso de atualização ao abrir o app). Sem login. */
+    appVersion: () => request<AppVersionConfig>('GET', '/public/app-version', { auth: false }),
     startSignup: (input: SignupInput) => request<SignupStarted>('POST', '/auth/signup', { body: input, auth: false }),
     resendSignupCode: (email: string) =>
       request<SignupStarted>('POST', '/auth/signup/resend', { body: { email }, auth: false }),

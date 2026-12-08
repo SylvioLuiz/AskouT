@@ -62,6 +62,14 @@ if (Capacitor.isNativePlatform()) {
       if (path) openInApp(path, window);
     })
     .catch(() => undefined);
+  // Versão instalada (a da loja: CFBundleShortVersionString no iPhone, versionName no Android). O app web compara com a
+  // que a gestão informou e pede para atualizar ao abrir (apps/web/src/lib/app-update.ts).
+  w['AskouTAppInfo'] = {
+    get: async () => {
+      const info = await App.getInfo();
+      return { version: info.version, build: info.build, platform: Capacitor.getPlatform() };
+    },
+  };
   const location = createLocationBridge({
     checkPermissions: () => Geolocation.checkPermissions(),
     requestPermissions: (options) => Geolocation.requestPermissions(options),
