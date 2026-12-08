@@ -202,6 +202,7 @@ function UserRecord({ u, onClose, reload }: { u: UserDetailData; onClose: () => 
         { label: 'Termos aceitos', value: x?.termsAcceptedAt ? `${formatDateTime(x.termsAcceptedAt)}${x.termsVersion ? ` · versão ${x.termsVersion}` : ''}` : null },
         { label: 'Tutorial', value: x?.onboardedAt ? `Visto em ${formatDateTime(x.onboardedAt)}` : x ? 'Ainda não viu' : null },
         { label: 'Convidada por', value: x?.invitedBy ? <PersonLink id={x.invitedBy.id} username={x.invitedBy.username} /> : null },
+        { label: 'Abriu o app por último', value: u.lastAppOpenAt ? `${formatDateTime(u.lastAppOpenAt)} · ${sinceText(u.lastAppOpenAt)}` : u.lastAppOpenAt === null ? 'Ainda não registrado' : null, hint: 'Começo da última vez que abriu o app (web ou celular). Registrado a partir desta versão.' },
         { label: 'Criada em', value: formatDateTime(u.createdAt) },
         { label: 'Atualizada em', value: x ? formatDateTime(x.updatedAt) : null },
         { label: 'ID', value: <Mono>{u.id}</Mono> },

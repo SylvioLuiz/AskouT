@@ -50,6 +50,45 @@ export interface RetentionReport {
   d1: ReturnGroup;
   d7: ReturnGroup;
   minSample: number;
+  /** Pessoas diferentes com atividade no período. */
+  uniqueUsers: number;
+  /** Média de pessoas ativas por dia. */
+  avgDailyActive: number;
+  /** Média de dias com atividade por pessoa ativa, ou null sem ninguém. */
+  activeDaysPerUser: number | null;
+  /** Quantas pessoas usaram o app em 1 dia, 2 a 3 dias e 4 ou mais dias do período. */
+  frequency: { once: number; few: number; often: number };
+  /** Pessoas ativas em cada hora do dia (0 a 23, Brasília), contando pessoa, dia e hora uma vez. */
+  byHour: number[];
+}
+
+/** Números do período anterior, do mesmo tamanho, para comparar. */
+export interface PeriodSummary {
+  from: string;
+  to: string;
+  d1: ReturnRate;
+  d7: ReturnRate;
+  uniqueUsers: number;
+  avgDailyActive: number;
+  activeDaysPerUser: number | null;
+  recoCtr: number | null;
+  feedCtr: number | null;
+}
+
+/** Quem continuou, quem sumiu e quem chegou (ou voltou) de um período para o outro. */
+export interface PeopleFlow {
+  /** Ativas nos dois períodos. */
+  stayed: number;
+  /** Ativas no anterior e não neste. */
+  lost: number;
+  /** Ativas neste e não no anterior (novas ou que voltaram depois de sumir). */
+  arrived: number;
+}
+
+export interface RetentionComparison extends RetentionReport {
+  /** null quando o limite de linhas cortou dados do período anterior. */
+  previous: PeriodSummary | null;
+  flow: PeopleFlow | null;
 }
 
 /** Dia (AAAA-MM-DD) no fuso do Brasil. */
@@ -141,5 +180,72 @@ export function buildRetentionReport(rows: readonly DwellRecord[], now: Date, da
     return { all: rate(t.all[1], t.all[0]), withReco: rate(t.withReco[1], t.withReco[0]), withoutReco: rate(t.withoutReco[1], t.withoutReco[0]) };
   };
 
-  return { days, from, to: today, truncated, sources: { FEED: sourceStats('FEED'), RECO: sourceStats('RECO') }, daily, d1: returnGroup(1), d7: returnGroup(7), minSample: RETENTION_MIN_SAMPLE };
+  const frequency = { once: 0, few: 0, often: 0 };
+  let activeDays = 0;
+  for (const set of activity.values()) {
+    activeDays += set.size;
+    if (set.size >= 4) frequency.often += 1;
+    else if (set.size >= 2) frequency.few += 1;
+    else frequency.once += 1;
+  }
+  const hourKeys = new Set<string>();
+  const byHour = Array.from({ length: 24 }, () => 0);
+  for (const r of rows) {
+    const day = dayOf(r.createdAt);
+    if (day < from || day > today) continue;
+    const hour = hourOf(r.createdAt);
+    const key = `${r.userId}|${day}|${hour}`;
+    if (hourKeys.has(key)) continue;
+    hourKeys.add(key);
+    byHour[hour]! += 1;
+  }
+  const uniqueUsers = activity.size;
+
+  return {
+    days, from, to: today, truncated, sources: { FEED: sourceStats('FEED'), RECO: sourceStats('RECO') }, daily, d1: returnGroup(1), d7: returnGroup(7), minSample: RETENTION_MIN_SAMPLE,
+    uniqueUsers,
+    avgDailyActive: daily.length === 0 ? 0 : daily.reduce((a, d) => a + d.activeUsers, 0) / daily.length,
+    activeDaysPerUser: uniqueUsers === 0 ? null : activeDays / uniqueUsers,
+    frequency,
+    byHour,
+  };
+}
+
+/** Hora (0 a 23) no fuso do Brasil. */
+export function hourOf(date: Date, timeZone = RETENTION_TIME_ZONE): number {
+  return Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(date));
+}
+
+const activeUsersIn = (rows: readonly DwellRecord[], from: string, to: string): Set<string> => {
+  const out = new Set<string>();
+  for (const r of rows) {
+    const day = dayOf(r.createdAt);
+    if (day >= from && day <= to) out.add(r.userId);
+  }
+  return out;
+};
+
+/**
+ * Painel do período mais a comparação com o período anterior do mesmo tamanho.
+ * `rows` deve cobrir os dois períodos (2 × days dias). As linhas vêm das mais novas para as mais antigas,
+ * então um corte por limite só tira dados do começo: o período atual continua inteiro se o dado mais antigo
+ * que sobrou é anterior a ele, e o anterior só vale sem corte nenhum.
+ */
+export function buildRetentionComparison(rows: readonly DwellRecord[], now: Date, days: number, truncated = false): RetentionComparison {
+  const oldest = rows.reduce<Date | undefined>((min, r) => (!min || r.createdAt < min ? r.createdAt : min), undefined);
+  const current = buildRetentionReport(rows, now, days, false);
+  const currentCut = truncated && (!oldest || dayOf(oldest) >= current.from);
+  const report = { ...current, truncated: currentCut };
+  if (truncated) return { ...report, previous: null, flow: null };
+
+  const prev = buildRetentionReport(rows, new Date(now.getTime() - days * 86_400_000), days, false);
+  const before = activeUsersIn(rows, prev.from, prev.to);
+  const after = activeUsersIn(rows, current.from, current.to);
+  let stayed = 0;
+  for (const u of after) if (before.has(u)) stayed += 1;
+  return {
+    ...report,
+    previous: { from: prev.from, to: prev.to, d1: prev.d1.all, d7: prev.d7.all, uniqueUsers: prev.uniqueUsers, avgDailyActive: prev.avgDailyActive, activeDaysPerUser: prev.activeDaysPerUser, recoCtr: prev.sources.RECO.ctr, feedCtr: prev.sources.FEED.ctr },
+    flow: { stayed, lost: before.size - stayed, arrived: after.size - stayed },
+  };
 }

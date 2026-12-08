@@ -75,7 +75,7 @@ export class PrismaAdminRepository implements AdminRepository {
     const where = userWhere(q, status);
     const users = await this.prisma.user.findMany({
       where, orderBy: [...userOrder(page.sort), { id: 'asc' }], skip: page.offset, take: page.limit,
-      select: { id: true, email: true, status: true, role: true, createdAt: true, birthDate: true, profile: { select: { username: true, displayName: true } } },
+      select: { id: true, email: true, status: true, role: true, createdAt: true, birthDate: true, lastAppOpenAt: true, profile: { select: { username: true, displayName: true } } },
     });
     const ids = users.map((u) => u.id);
     const [posts, postReports, convReports, identities] = await Promise.all([
@@ -100,6 +100,7 @@ export class PrismaAdminRepository implements AdminRepository {
       createdAt: u.createdAt, postsCount: postsBy.get(u.id) ?? 0, reportsCount: reports.get(u.id) ?? 0,
       birthDate: u.birthDate ? u.birthDate.toISOString().slice(0, 10) : null,
       loginProviders: [...(providersBy.get(u.id) ?? [])].sort(),
+      lastAppOpenAt: u.lastAppOpenAt,
     }));
   }
 
@@ -708,6 +709,7 @@ function userOrder(sort: PageSort | undefined): Prisma.UserOrderByWithRelationIn
     case 'posts': return [{ posts: { _count: d } }, { createdAt: 'desc' }];
     case 'birthDate': return [{ birthDate: { sort: d, nulls: 'last' } }];
     case 'createdAt': return [{ createdAt: d }];
+    case 'lastAppOpen': return [{ lastAppOpenAt: { sort: d, nulls: 'last' } }, { createdAt: 'desc' }];
     default: return [{ createdAt: 'desc' }];
   }
 }
