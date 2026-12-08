@@ -6322,6 +6322,10 @@ button.reactlist__row { cursor: pointer; }
 .photoview__dot { width: 6px; height: 6px; border-radius: 50%; background: rgb(255 255 255 / 0.4); transition: background-color 160ms ease; }
 .photoview__dot--on { background: #fff; }
 @media (prefers-reduced-motion: reduce) { .photoview { animation: none; } }
+/* Fechando: a foto encolhe (para o X ou na direção do arrasto) e o resto some junto. */
+.photoview--closing, .mediaviewer--closing { pointer-events: none; }
+.photoview--closing .photoview__head, .photoview--closing .photoview__nav, .photoview--closing .photoview__dots, .photoview--closing .photoview__foot, .photoview--closing figcaption, .photoview--closing .photoview__imgbox > :not(img),
+.mediaviewer--closing .mediaviewer__close, .mediaviewer--closing .mediaviewer__count, .mediaviewer--closing .mediaviewer__nav { opacity: 0; transition: opacity 160ms ease; }
 /* Zoom de pinça: a foto fica parada no lugar (sem trocar de foto) e um dedo anda por ela. */
 .photoview--zoomed .photoview__track { overflow-x: hidden; touch-action: none; }
 .photoview__slide img { transform-origin: center; will-change: transform; }
