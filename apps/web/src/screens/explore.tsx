@@ -254,21 +254,25 @@ function PlaceCover({ name, coverUrl, logoUrl }: { name: string; coverUrl: strin
   return <img className="placerow__cover" src={src} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />;
 }
 
+/** Abre a página do local. Do AskouT: a chave é `askout:<id>`. De fora (Google/OSM): o servidor confere na fonte e cria a página na primeira vez. */
+async function openPlacePage(place: ExplorePlace): Promise<void> {
+  if (place.source === 'ASKOUT') {
+    navigate(`/bares/${encodeURIComponent(place.key.replace(/^askout:/, ''))}`);
+    return;
+  }
+  const { venueId } = await api.openExternalVenue({ key: place.key, lat: place.lat, lng: place.lng });
+  navigate(`/bares/${encodeURIComponent(venueId)}`);
+}
+
 function PlaceRow({ place }: { place: ExplorePlace }) {
   const [opening, setOpening] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
 
-  // Local do AskouT: a chave é `askout:<id>`. Lugar de fora (Google/OSM): o servidor confere na fonte e cria a página na primeira vez.
   async function openPage() {
     setProblem(undefined);
-    if (place.source === 'ASKOUT') {
-      navigate(`/bares/${encodeURIComponent(place.key.replace(/^askout:/, ''))}`);
-      return;
-    }
-    setOpening(true);
+    if (place.source !== 'ASKOUT') setOpening(true);
     try {
-      const { venueId } = await api.openExternalVenue({ key: place.key, lat: place.lat, lng: place.lng });
-      navigate(`/bares/${encodeURIComponent(venueId)}`);
+      await openPlacePage(place);
     } catch (failure) {
       setProblem(toApiError(failure).message);
       setOpening(false);
@@ -763,10 +767,21 @@ export function ExploreScreen() {
               <section aria-label={t('Sugestões')}>
                 <h2 className="searchpanel__h">{t('Sugestões')}</h2>
                 <ul className="tagchips">
-                  {suggestions.map((term) => (
-                    <li key={term}>
-                      <button type="button" className="fchip" onClick={() => pick(term)}>
-                        {term}
+                  {suggestions.map((s) => (
+                    <li key={s.term}>
+                      <button
+                        type="button"
+                        className="fchip"
+                        onClick={() => {
+                          const place = s.place;
+                          // Local sugerido: vai direto para a página dele, sem passar pela lista da busca.
+                          if (place) {
+                            inputRef.current?.blur();
+                            void openPlacePage(place).catch(() => pick(s.term));
+                          } else pick(s.term);
+                        }}
+                      >
+                        {s.term}
                       </button>
                     </li>
                   ))}

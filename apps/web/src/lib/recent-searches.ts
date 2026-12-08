@@ -41,18 +41,21 @@ export function saveRecent(storage: Pick<Storage, 'setItem' | 'removeItem'> | un
   }
 }
 
+/** Sugestão do campo vazio: uma # (busca) ou um local (o toque abre a página dele direto). */
+export type Suggestion<P> = { term: string; place?: P };
+
 /** Sugestões para o campo vazio: hashtags em alta e nomes de rolês por perto, sem repetir o que já está nas recentes. */
-export function buildSuggestions(input: { tags: readonly { tag: string }[]; places: readonly { name: string }[]; recent: readonly string[] }, limit = 8): string[] {
+export function buildSuggestions<P extends { name: string }>(input: { tags: readonly { tag: string }[]; places: readonly P[]; recent: readonly string[] }, limit = 8): Suggestion<P>[] {
   const seen = new Set(input.recent.map((t) => t.toLocaleLowerCase('pt-BR')));
-  const out: string[] = [];
-  const add = (term: string) => {
+  const out: Suggestion<P>[] = [];
+  const add = (term: string, place?: P) => {
     const cleaned = cleanTerm(term);
     const k = cleaned.toLocaleLowerCase('pt-BR');
     if (cleaned === '' || seen.has(k)) return;
     seen.add(k);
-    out.push(cleaned);
+    out.push(place ? { term: cleaned, place } : { term: cleaned });
   };
   for (const t of input.tags.slice(0, 4)) add(`#${t.tag}`);
-  for (const p of input.places.slice(0, 6)) add(p.name);
+  for (const p of input.places.slice(0, 6)) add(p.name, p);
   return out.slice(0, limit);
 }

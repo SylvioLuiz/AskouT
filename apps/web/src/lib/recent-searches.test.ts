@@ -41,6 +41,12 @@ describe('buscas recentes', () => {
   });
   it('sugestões: tags e rolês, sem repetir as recentes', () => {
     const out = buildSuggestions({ tags: [{ tag: 'samba' }, { tag: 'rock' }], places: [{ name: 'Bar do Zé' }, { name: 'bar do zé' }, { name: 'Balada Nova' }], recent: ['#rock'] });
-    assert.deepEqual(out, ['#samba', 'Bar do Zé', 'Balada Nova']);
+    assert.deepEqual(
+      out.map((x) => x.term),
+      ['#samba', 'Bar do Zé', 'Balada Nova'],
+    );
+    // # continua sendo busca; local leva junto o lugar, para o toque abrir a página dele.
+    assert.equal(out[0]!.place, undefined);
+    assert.deepEqual(out[1]!.place, { name: 'Bar do Zé' });
   });
 });
