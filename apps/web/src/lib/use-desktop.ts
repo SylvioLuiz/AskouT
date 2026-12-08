@@ -26,3 +26,15 @@ export function useMediaQuery(query: string): boolean {
 export function useWideDesktop(): boolean {
   return useMediaQuery(DESKTOP_WIDE_QUERY);
 }
+
+/** Quantas colunas a grade de cartões do perfil usa: 2 no celular, 3 no computador e 4 no computador largo. */
+export function useProfileColumns(): number {
+  const desktop = useMediaQuery('(min-width: 900px)');
+  const wide = useMediaQuery(DESKTOP_WIDE_QUERY);
+  return wide ? 4 : desktop ? 3 : 2;
+}
+
+/** Reparte os cartões em colunas, um por vez da esquerda para a direita (a ordem de leitura continua a mesma). */
+export function splitColumns<T>(items: readonly T[], count: number): T[][] {
+  return Array.from({ length: count }, (_, column) => items.filter((_, i) => i % count === column));
+}

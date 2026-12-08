@@ -109,14 +109,6 @@
   .vpage__side .vhero { min-height: 420px; }
   .vpage__main { display: block; min-width: 0; }
 
-  /* ---- Perfil: cartão do perfil à esquerda, eventos e posts à direita ---- */
-  .content:has(> .profilepage) { max-width: 1120px; }
-  .profilepage { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 0 40px; align-items: start; }
-  .profilepage__side { display: block; position: sticky; top: 32px; padding: 24px; background: var(--surface); border: 0.5px solid var(--line-strong); border-radius: var(--radius-panel); }
-  .profilepage__side .profile__actions { flex-wrap: wrap; }
-  .profilepage__main { display: block; min-width: 0; }
-  .profilepage__main > .tabs { margin-top: 0; }
-
   /* ---- Conversas: lista e chat lado a lado, na altura da janela ---- */
   .content:has(> .convsplit) { max-width: none; padding: 0; }
   .convsplit { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); min-height: 100dvh; }
@@ -143,10 +135,36 @@
   .convsplit .fab--split { left: 104px; }
 }
 
-/* Computador: o cartão do perfil já fica preso ao lado; no topo só as abas. */
+/* Perfil no computador (a partir de 900 px, com a barra compacta ou a larga). */
 @media (min-width: 900px) {
-  .profile__mini { display: none; }
-  .profile__sticky { margin: 0; padding: 0; }
+  /* ---- Perfil: cartão largo no topo (foto à esquerda, nome, bio, números e botões à direita dela); abas e grade embaixo ---- */
+  .content:has(> .profilepage) { max-width: 1120px; }
+  .profilepage { display: block; }
+  /* A foto sai do fluxo e fica presa no canto; todo o resto do cartão anda numa coluna recuada ao lado dela. */
+  .profilepage__side { --pf-photo: 134px; display: block; position: relative; min-height: calc(var(--pf-photo) + 64px); margin-bottom: 28px; padding: 32px 32px 18px calc(32px + var(--pf-photo) + 36px); background: var(--surface); border: 0.5px solid var(--line-strong); border-radius: var(--radius-panel); }
+  .profilepage__side > .profile { align-items: flex-start; gap: 16px; margin-bottom: 10px; }
+  .profilepage__side > .profile > :first-child { position: absolute; top: 32px; left: 32px; }
+  .profilepage__side .profile__id { flex: 1 1 auto; padding-top: 6px; }
+  .profilepage__side .profile__name { font-size: 1.875rem; }
+  .profilepage__side .profile__handle { font-size: 1rem; }
+  .profilepage__side .profile__bio { max-width: 64ch; margin-bottom: 14px; }
+  /* Números em linha, como texto corrido ("120 seguidores"), em vez das três colunas com bordas do celular. */
+  .profilepage__side .profile__counts { justify-content: flex-start; gap: 28px; margin: 0 0 16px; padding: 0; border: 0; text-align: left; }
+  .profilepage__side .profile__counts > * { flex-direction: row; align-items: baseline; gap: 6px; font-size: 0.9375rem; }
+  .profilepage__side .profile__counts strong { font-size: 1.125rem; }
+  .profilepage__side .profile__counts .skelstat { flex: 0 0 auto; flex-direction: row; gap: 8px; }
+  .profilepage__side .profile__actions { flex-wrap: wrap; max-width: 460px; }
+  .profilepage__side .profile__actions > .btn:not(.profile__square) { flex: 1 1 140px; }
+  .profilepage__side .skeleton__avatar--big { width: 128px; height: 128px; }
+  .profilepage__main { display: block; min-width: 0; }
+  .profilepage__main > .tabs { margin-top: 0; }
+  /* Posts: grade de 4 com respiro e cantos arredondados (a de 3 coladinhas fica enorme na tela larga). */
+  .profilepage__main .postgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .profilepage__main .postgrid__item { border-radius: 12px; }
+
+  /* Ao rolar, o nome compacto e as abas ficam presos no topo, ocupando a largura do conteúdo. */
+  .profile__sticky { margin: 0 -32px; padding: 0 32px; }
+  .profile__mini { padding-top: 12px; }
 }
 
 /* ---- Notificações: no computador, um painel de verdade em vez da lista do celular esticada ---- */
