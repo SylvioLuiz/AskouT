@@ -562,3 +562,17 @@ Sistema à parte que descobre eventos reais e os publica no AskouT. Briefing com
 - Migração `20270124120000_hunter_bridge` nunca rodou no Postgres; vai no próximo deploy da API (Render, manual).
 - Definir `HUNTER_SERVICE_TOKEN` (32+ caracteres) no Render; sem ele o botão Ligar fica desabilitado.
 - Gestão > aba Hunter: liga/desliga e lista/remove o que o Hunter cadastrou.
+
+## Dias sem evento e busca nova (08/12/2026)
+O que entrou para o app ter uso de segunda a quarta, quando quase não tem evento:
+- **Quero ir:** lista de lugares de cada pessoa, com amigos que também querem ir e o botão "Marcar data".
+- **Roleta "Não sei o que fazer hoje"** na Home, **dicas de amigos com foto** na página do local e **"Aberto agora"** no mapa (`/explorar/mapa?aberto=1`), com a oferta do dia.
+- **Descobrir um lugar** (`/descobrir`): poucas perguntas e uma sugestão perto ou na cidade escolhida.
+- **Check-in e selo de explorador:** botão na página do rolê enquanto ele acontece e QR para imprimir em Meus locais.
+- **Quem estava lá:** só aparece para quem liga em Privacidade (desligado por padrão). Ninguém entra na lista sem ter ligado.
+- **Ficha do local** (acessibilidade, público, lotação e estrutura) e **cardápio** em PDF, fotos ou texto.
+- **Números do dono** em Meus locais: quem volta e visitas perdidas com o local fechado. Sem dados de consumo (o app não tem caixa).
+- **Top 10 por nicho:** na gestão em `/top-locais`, escondido no app até alguém ligar a chave lá.
+- **Busca:** palavras soltas (título, local, #, tipo e endereço), ordem por relevância, sugestões enquanto digita, atalhos, "hoje"/"grátis"/"perto" viram filtros removíveis, busca vazia tira os filtros sozinha, cartão "Pra onde hoje?" e, no mapa, os pins mudam enquanto digita (Enter e "Ver na lista" levam para a lista). Tolerância a erro de digitação ficou de fora: precisa de mudança no banco, a decidir com o Sylvio.
+
+Banco: as migrations novas e o SQL `028_venue_discovery_constraints.sql` rodam sozinhos no deploy (`prisma migrate deploy` e `apply-sql.mjs` no Dockerfile).

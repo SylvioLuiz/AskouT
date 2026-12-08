@@ -26,18 +26,84 @@ export function matchEvent(event: PlaceEventRecord, venue: VenueRecord, q: Event
   if (q.freeOnly && !event.isFree) return undefined;
   if (q.venueIds && !q.venueIds.includes(event.venueId)) return undefined;
   if (q.tagPrefix && !event.tags.some((t) => t.startsWith(q.tagPrefix as string))) return undefined;
-  if (q.text) {
-    const needle = fold(q.text);
-    const hay = [event.title, venue.name, ...event.tags].map(fold);
-    const byCategory = venue.category !== null && (q.venueCategories?.includes(venue.category) ?? false);
-    if (!byCategory && !hay.some((h) => h.includes(needle))) return undefined;
-  }
+  if (q.text && !textMatches(event, venue, q.text, q.venueCategories, q.categoriesByWord)) return undefined;
   let distanceM: number | null = null;
   if (q.center) {
     distanceM = distanceMeters(q.center, venue);
     if (q.radiusM !== undefined && distanceM > q.radiusM) return undefined;
   }
   return { event: { ...event, tags: [...event.tags] }, venue: { ...venue }, distanceM };
+}
+
+/** Palavras que não ajudam a achar nada ("samba em pinheiros" busca samba e pinheiros). */
+const STOPWORDS = new Set(['a', 'o', 'as', 'os', 'de', 'do', 'da', 'dos', 'das', 'em', 'no', 'na', 'nos', 'nas', 'e', 'um', 'uma', 'pra', 'para', 'com', 'por', 'ao']);
+
+/** Palavras da busca, sem acento e sem as que não ajudam. Sem repetidas. */
+export function searchWords(text: string): string[] {
+  // Separa por espaço e só limpa pontuação de frase nas pontas: "100%" e "r&b" continuam inteiros.
+  const words = fold(text)
+    .split(/\s+/)
+    .map((w) => w.replace(/^[.,;:!?"'()\[\]#-]+|[.,;:!?"'()\[\]-]+$/g, ''))
+    .filter((w) => w.length >= 2 && !STOPWORDS.has(w));
+  return [...new Set(words)];
+}
+
+/**
+ * O evento combina com o texto: a frase inteira aparece no título, no local ou numa #, o local é de um tipo da frase,
+ * ou cada palavra aparece em algum lugar (título, local, endereço, #, tipo do evento) ou é um tipo do local.
+ */
+export function textMatches(
+  event: PlaceEventRecord,
+  venue: VenueRecord,
+  text: string,
+  venueCategories?: readonly string[],
+  categoriesByWord?: Readonly<Record<string, readonly string[]>>,
+): boolean {
+  const needle = fold(text);
+  const hay = [event.title, venue.name, ...event.tags].map(fold);
+  if (hay.some((h) => h.includes(needle))) return true;
+  if (venue.category !== null && venueCategories?.includes(venue.category)) return true;
+  const words = searchWords(text);
+  if (words.length === 0) return false;
+  const wide = [...hay, fold(venue.address ?? ''), fold(event.kind)];
+  return words.every((w) => wide.some((h) => h.includes(w)) || (venue.category !== null && (categoriesByWord?.[w]?.includes(venue.category) ?? false)));
+}
+
+/** Quanto o evento combina com o texto: 0 a frase no título ou no local, 1 todas as palavras neles, 2 o resto. */
+export function textScore(event: PlaceEventRecord, venue: VenueRecord, text: string): number {
+  const needle = fold(text);
+  const names = [fold(event.title), fold(venue.name)];
+  if (names.some((h) => h.includes(needle))) return 0;
+  const words = searchWords(text);
+  if (words.length > 0 && words.every((w) => names.some((h) => h.includes(w)))) return 1;
+  return 2;
+}
+
+/** Fim do dia (meia-noite em São Paulo, UTC−3 o ano todo) do instante dado. */
+export function endOfLocalDay(at: Date): Date {
+  const offset = 3 * 60 * 60 * 1000;
+  const local = new Date(at.getTime() - offset);
+  return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate() + 1) + offset);
+}
+
+/**
+ * Ordem da busca com texto: o que combina no nome primeiro, depois o que acontece hoje, depois o mais perto (de 3 em 3 km),
+ * depois o horário.
+ */
+export function compareRelevanceAt(at: Date, text: string): (a: EventMatch, b: EventMatch) => number {
+  const dayEnd = endOfLocalDay(at).getTime();
+  const start = (m: EventMatch) => dailySession(m.event.startsAt, m.event.endsAt, at).startsAt.getTime();
+  const key = (m: EventMatch) => ({ score: textScore(m.event, m.venue, text), today: start(m) < dayEnd ? 0 : 1, near: m.distanceM === null ? Number.MAX_SAFE_INTEGER : Math.floor(m.distanceM / 3000) });
+  return (a, b) => {
+    const ka = key(a);
+    const kb = key(b);
+    return ka.score - kb.score || ka.today - kb.today || ka.near - kb.near || start(a) - start(b) || (a.event.id < b.event.id ? -1 : a.event.id > b.event.id ? 1 : 0);
+  };
+}
+
+/** Ordem pedida pela busca: relevância com texto, senão horário. */
+export function compareFor(q: EventSearchQuery): (a: EventMatch, b: EventMatch) => number {
+  return q.relevance && q.text ? compareRelevanceAt(q.from, q.text) : compareMatchesAt(q.from);
 }
 
 /** Mais cedo primeiro, depois mais perto, depois id (estável). */

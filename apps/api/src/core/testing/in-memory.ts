@@ -68,7 +68,7 @@ import type {
   UserRepository,
   EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository, AutoPushFilter, AutoPushRecord, AutoPushRepository } from '../ports.ts';
 import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
-import { compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
+import { compareFor, compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
 import { DEFAULT_SOUNDS, type NotificationSoundSettings } from '../notification-sounds.ts';
@@ -2071,7 +2071,7 @@ export class InMemoryPlaceRepository implements PlaceRepository {
       const m = matchEvent(event, venue, query);
       if (m) out.push(m);
     }
-    return out.sort(compareMatchesAt(query.from)).slice(query.offset ?? 0, (query.offset ?? 0) + query.limit);
+    return out.sort(compareFor(query)).slice(query.offset ?? 0, (query.offset ?? 0) + query.limit);
   }
 
   async findEvent(id: string) {

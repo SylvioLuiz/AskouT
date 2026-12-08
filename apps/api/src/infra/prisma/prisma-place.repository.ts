@@ -3,7 +3,7 @@ import type { PostponedState } from '../../core/event-changes.ts';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { isUuid } from './helpers.ts';
 import { boundingBox, distanceMeters } from '../../core/geo.ts';
-import { compactName, compareMatchesAt, fold, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
+import { compactName, compareFor, searchWords, compareMatchesAt, fold, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
 import type { EventSearchQuery, PlaceRepository } from '../../core/ports.ts';
 import type { PlaceEventRecord, VenueHours, VenueManagerRecord, VenueProfilePatch, VenueRecord } from '../../core/types.ts';
 
@@ -356,7 +356,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
       const m = matchEvent(toEvent(r), toVenue(r.venue), q);
       if (m) out.push(m);
     }
-    return out.sort(compareMatchesAt(q.from)).slice(q.offset ?? 0, (q.offset ?? 0) + q.limit);
+    return out.sort(compareFor(q)).slice(q.offset ?? 0, (q.offset ?? 0) + q.limit);
   }
 
   /**
@@ -371,7 +371,15 @@ export class PrismaPlaceRepository implements PlaceRepository {
     if (q.text) {
       const pattern = `%${like(fold(q.text))}%`;
       const categories = q.venueCategories && q.venueCategories.length > 0 ? Prisma.sql` OR v.category IN (${Prisma.join([...q.venueCategories])})` : Prisma.empty;
-      conditions.push(Prisma.sql`(${folded(Prisma.sql`e.title`)} LIKE ${pattern} OR ${folded(Prisma.sql`v.name`)} LIKE ${pattern} OR array_to_string(e.tags, ' ') LIKE ${pattern}${categories})`);
+      // Palavra a palavra: cada uma no título, no local, no endereço, numa #, no tipo do evento ou num tipo do local dela.
+      const words = searchWords(q.text).map((w) => {
+        const p = `%${like(w)}%`;
+        const cats = q.categoriesByWord?.[w];
+        const byCat = cats && cats.length > 0 ? Prisma.sql` OR v.category IN (${Prisma.join([...cats])})` : Prisma.empty;
+        return Prisma.sql`(${folded(Prisma.sql`e.title`)} LIKE ${p} OR ${folded(Prisma.sql`v.name`)} LIKE ${p} OR ${folded(Prisma.sql`coalesce(v.address, '')`)} LIKE ${p} OR array_to_string(e.tags, ' ') LIKE ${p} OR lower(e.kind::text) LIKE ${p}${byCat})`;
+      });
+      const byWords = words.length > 0 ? Prisma.sql` OR (${Prisma.join(words, ' AND ')})` : Prisma.empty;
+      conditions.push(Prisma.sql`(${folded(Prisma.sql`e.title`)} LIKE ${pattern} OR ${folded(Prisma.sql`v.name`)} LIKE ${pattern} OR array_to_string(e.tags, ' ') LIKE ${pattern}${categories}${byWords})`);
     }
     if (q.tagPrefix) conditions.push(Prisma.sql`EXISTS (SELECT 1 FROM unnest(e.tags) AS t(tag) WHERE t.tag LIKE ${`${like(q.tagPrefix)}%`})`);
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`

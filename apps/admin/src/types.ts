@@ -1008,3 +1008,19 @@ export interface PlatformVersion {
   minimum: string | null;
 }
 export type AppVersionConfig = { ios: PlatformVersion; android: PlatformVersion };
+
+/** Top 10 por nicho (gestão). */
+export interface VenueTopRow {
+  rank: number;
+  venue: { id: string; name: string; address: string | null; category: string | null; lat: number; lng: number; coverUrl: string | null; logoUrl: string | null };
+  rating: number;
+  ratingCount: number;
+  checkins: number;
+  wishes: number;
+  score: number;
+}
+
+export interface VenueTopView {
+  public: boolean;
+  niches: { niche: { id: string; label: string }; venues: VenueTopRow[] }[];
+}

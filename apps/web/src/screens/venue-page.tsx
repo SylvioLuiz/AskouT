@@ -31,8 +31,10 @@ import { Link, navigate, useSearch, goBack as routerGoBack } from '../router.tsx
 import { ClaimSheet, VenueEventRow } from './venues.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { VenueSkeleton } from '../components/skeletons.tsx';
+import { CheckinButton, VenueDetailsEditor, VenueDetailsInfo, VenueMenuInfo, VenueTipsTab, WishButton } from './discovery.tsx';
+import type { VenueDetails } from '../lib/discovery.ts';
 
-type Tab = 'feed' | 'about' | 'events' | 'regulars' | 'posts';
+type Tab = 'feed' | 'about' | 'events' | 'regulars' | 'posts' | 'tips';
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -349,6 +351,7 @@ function HoursEditor({ draft, onChange }: { draft: VenueProfileDraft; onChange: 
 
 export function ProfileEditSheet({ venue, onClose, onSaved }: { venue: VenueProfile; onClose: () => void; onSaved: () => void }) {
   const [draft, setDraft] = useState<VenueProfileDraft>(() => draftFromProfile(venue));
+  const [details, setDetails] = useState<VenueDetails | null>(venue.details ?? null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const set = <K extends keyof VenueProfileDraft>(key: K, value: VenueProfileDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
@@ -362,7 +365,7 @@ export function ProfileEditSheet({ venue, onClose, onSaved }: { venue: VenueProf
     setBusy(true);
     setMessage(undefined);
     try {
-      await api.updateVenueProfile(venue.id, profileBody(draft));
+      await api.updateVenueProfile(venue.id, { ...profileBody(draft), details });
       onSaved();
     } catch (failure) {
       setMessage(toApiError(failure).message);
@@ -380,6 +383,7 @@ export function ProfileEditSheet({ venue, onClose, onSaved }: { venue: VenueProf
         <Field label={t('Endereço (opcional)')} value={draft.address} onChange={(v) => set('address', v)} maxLength={VENUE_ADDRESS_MAX} />
         <Field label={t('Sobre o local (opcional)')} value={draft.description} onChange={(v) => set('description', v)} multiline maxLength={VENUE_DESCRIPTION_MAX} hint={t('O que as pessoas encontram aí: música, comida, ambiente.')} />
         <HoursEditor draft={draft} onChange={(days) => set('days', days)} />
+        <VenueDetailsEditor value={details} onChange={setDetails} />
         {message ? <Notice tone="error">{message}</Notice> : null}
         <Button full loading={busy} onClick={save}>
           {t('Salvar')}
@@ -542,6 +546,11 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   const where = useCurrentPosition();
   const [postsKey] = useState(0);
   const now = new Date();
+  // Conta a visita à página para os números do dono (uma por dia; quem administra não conta).
+  const visitFor = v && !visitor && !v.canManage && !v.sample ? v.id : undefined;
+  useEffect(() => {
+    if (visitFor) void api.recordVenueVisit(visitFor).catch(() => undefined);
+  }, [visitFor]);
 
   /** Sininho: ligar já segue e avisa de cada evento novo; desligar só para os avisos. */
   async function toggleBell() {
@@ -608,6 +617,7 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
     { id: 'feed', label: t('Publicações') },
     { id: 'about', label: t('Sobre') },
     ...(hasEvents ? [] : [eventsEntry]),
+    { id: 'tips', label: t('Dicas') },
     { id: 'regulars', label: t('Ranking') },
     { id: 'posts', label: t('Fotos') },
   ];
@@ -670,6 +680,12 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
             </OpenInMaps>
           </div>
         )}
+        {!visitor && !v.canManage && !v.sample ? (
+          <div className="vhead__actions vhead__actions--more">
+            <WishButton venueId={v.id} />
+            <CheckinButton />
+          </div>
+        ) : null}
         {problem ? <Notice tone="error">{problem}</Notice> : null}
         {bellNote ? <Notice tone="ok">{bellNote}</Notice> : null}
         {claimSent ? <Notice tone="ok">{t('Pedido enviado para {name}. Um administrador vai analisar o documento e você recebe um aviso com a resposta.', { name: v.name })}</Notice> : null}
@@ -753,6 +769,9 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
             ) : null}
             <RatingInfo venue={v} onChanged={page.reload} />
           </div>
+          <VenueDetailsInfo details={v.details} />
+          {v.canManage && !v.details ? <p className="muted">{t('Preencha a ficha do local (acessibilidade, público e estrutura) em Administrar > Editar perfil.')}</p> : null}
+          {!visitor ? <VenueMenuInfo venueId={v.id} canManage={v.canManage} /> : null}
           {feedSettings ? (
             <div className="evinfo__block">
               <h2 className="evinfo__title">{t('Publicações')}</h2>
@@ -784,6 +803,8 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
           )}
         </>
       ) : null}
+
+      {tab === 'tips' && !visitor ? <VenueTipsTab venueId={v.id} /> : null}
 
       {tab === 'regulars' && !visitor ? (
         v.regulars.length === 0 ? (

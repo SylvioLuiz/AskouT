@@ -7,7 +7,7 @@ import { VenueLink } from '../components/venue-link.tsx';
 import { VenueLogo } from '../components/venue-logo.tsx';
 import { Button, EmptyState } from '../components/ui.tsx';
 import { api } from '../client.ts';
-import { useAsync, useTitle } from '../hooks.ts';
+import { useAsync, useDebounced, useTitle } from '../hooks.ts';
 import { kindLabel, safeImage } from '../lib/explore.ts';
 import { distanceMeters, formatDistance } from '../lib/flash.ts';
 import { eventsByPlace } from '../lib/map-pins.ts';
@@ -15,9 +15,11 @@ import { liveEvents, timeRange } from '../lib/live-events.ts';
 import { Rating } from '../components/suggestions.tsx';
 import { toApiError } from '../lib/errors.ts';
 import type { ExploreEvent, ExplorePlace } from '../lib/types.ts';
-import { Link, navigate } from '../router.tsx';
+import type { OpenNowItem } from '../lib/discovery.ts';
+import { Link, navigate, useSearch } from '../router.tsx';
+import { matchesWords } from '../lib/search-words.ts';
 import { useCurrentPosition } from './explore.tsx';
-import { BackIcon, CalendarIcon, LocationIcon, MinusIcon, PlusIcon, RouteIcon, SearchIcon } from '../components/icons.tsx';
+import { BackIcon, BoltIcon, CalendarIcon, LocationIcon, MinusIcon, PlusIcon, RouteIcon, SearchIcon } from '../components/icons.tsx';
 import type { MapView } from '../components/map-engine.ts';
 import { t } from '../lib/i18n/index.ts';
 import { trackSponsoredOpen, useSponsoredView } from '../components/sponsored-view.tsx';
@@ -30,7 +32,7 @@ const PLACES_RADIUS_KM = 10;
 const MIN_AREA_KM = 1;
 const MAX_AREA_KM = 100;
 
-type Mode = 'places' | 'events';
+type Mode = 'places' | 'events' | 'open';
 
 const ONLY_EVENTS_KEY = 'askout.map.onlyEvents';
 function readOnlyWithEvents(): boolean {
@@ -222,19 +224,60 @@ function PlaceCard({ place, selected, index, onSelect }: { place: ExplorePlace; 
   );
 }
 
-/** Busca no topo do mapa, a mesma da lista: ao enviar, abre os resultados na lista do Explorar com a transição suave. */
-function MapSearch() {
-  const [query, setQuery] = useState('');
+/** Local do AskouT aberto agora, com a oferta do momento quando houver. */
+function OpenCard({ item, selected, index, onSelect }: { item: OpenNowItem; selected: boolean; index: number; onSelect: (id: string) => void }) {
+  const [failed, setFailed] = useState(false);
+  const { venue } = item;
+  const id = `o:${venue.id}`;
+  const photo = failed ? null : safeImage(venue.coverUrl);
   return (
-    <ExploreSearch
-      id="busca-mapa"
-      value={query}
-      onChange={setQuery}
-      onSubmit={(value) => {
-        const q = value.trim();
-        if (q) switchView(`/explorar?q=${encodeURIComponent(q)}`);
-      }}
-    />
+    <li className={`evmap__slide${selected ? ' evmap__slide--on' : ''}`} data-id={id} style={enterDelay(index)} onClick={selectOnTap(id, onSelect)}>
+      <article className={`evmapcard evmapcard--place${photo ? ' evmapcard--photo' : ''}`}>
+        {photo ? <img className="evmapplace__bg" src={photo} alt="" loading="lazy" onError={() => setFailed(true)} /> : null}
+        <div className="evmapplace__row">
+          <span className="evmapplace__info">
+            <Link to={`/bares/${encodeURIComponent(venue.id)}`} className="evmapplace__name">
+              {venue.name}
+            </Link>
+            <span className="evmapplace__line">
+              {[item.openUntil ? t('aberto até {time}', { time: item.openUntil }) : t('aberto agora'), `a ${formatDistance(item.distanceM)}`].join(' · ')}
+            </span>
+            {item.offer ? <span className="evmapopen__offer">{item.offer.text}</span> : item.event ? <span className="evmapplace__line">{t('Agora: {title}', { title: item.event.title })}</span> : null}
+          </span>
+          <OpenInMaps className="btn btn--quiet btn--small evmapplace__route" mode="route" lat={venue.lat} lng={venue.lng} label={venue.name}>
+            <RouteIcon />
+            {t('Rota')}
+          </OpenInMaps>
+        </div>
+      </article>
+    </li>
+  );
+}
+
+/**
+ * Busca no topo do mapa: os pins e o carrossel mudam enquanto a pessoa digita (no que já está no mapa e, logo depois, no
+ * que a busca acha nesta área). Enter ou "Ver na lista" leva o mesmo texto para a lista do Explorar.
+ */
+function MapSearch({ value, onChange, busy }: { value: string; onChange: (value: string) => void; busy: boolean }) {
+  return (
+    <div className="evmap__search">
+      <ExploreSearch
+        id="busca-mapa"
+        value={value}
+        onChange={onChange}
+        busy={busy}
+        // Enter continua abrindo a lista do Explorar com o texto, como antes; enquanto digita, só os pins mudam.
+        onSubmit={(typed) => {
+          const q = typed.trim();
+          if (q) switchView(`/explorar?q=${encodeURIComponent(q)}`);
+        }}
+      />
+      {value.trim().length >= 2 ? (
+        <button type="button" className="evmap__tolist" onClick={() => switchView(`/explorar?q=${encodeURIComponent(value.trim())}`)}>
+          {t('Ver na lista')}
+        </button>
+      ) : null}
+    </div>
   );
 }
 
@@ -245,7 +288,13 @@ export function EventsMapScreen() {
   const waiting = where.status === 'asking';
   const position = where.position;
   const [mapFailed, setMapFailed] = useState(false);
-  const [mode, setMode] = useState<Mode>('places');
+  const params = useSearch();
+  const [mode, setMode] = useState<Mode>(() => (params.get('aberto') === '1' ? 'open' : 'places'));
+  // Texto da busca do mapa: filtra os pins na hora; a busca na área (API) vem logo depois.
+  const [mapQuery, setMapQuery] = useState(() => (params.get('q') ?? '').slice(0, 80));
+  const typedText = useDebounced(mapQuery.trim(), 120);
+  const serverText = useDebounced(mapQuery.trim(), 400);
+  const filterText = typedText.length >= 2 ? typedText : '';
   const [selectedId, setSelectedId] = useState<string | undefined>();
   const strip = useRef<HTMLUListElement>(null);
   const scrolling = useRef(false);
@@ -288,13 +337,40 @@ export function EventsMapScreen() {
     return area ? { ...r, places: r.places.map((p) => ({ ...p, distanceM: distanceFromYou(position, p) })) } : r;
   }, [waiting, position?.lat, position?.lng, area]);
 
-  const events = useMemo(() => eventsResult.data?.events ?? [], [eventsResult.data]);
+  // Busca com texto nesta área (ou perto de você): locais do AskouT e eventos dos próximos 30 dias que o mapa ainda não tem.
+  const textResult = useAsync<{ places: ExplorePlace[]; events: ExploreEvent[] } | null>(async () => {
+    const center = area ?? position;
+    if (waiting || !center || serverText.length < 2) return null;
+    const at = new Date();
+    const r = await api.explore({ q: serverText, lat: center.lat, lng: center.lng, radiusKm: Math.max(MIN_AREA_KM, Math.min(MAX_AREA_KM, Math.round(area ? area.radiusKm : PLACES_RADIUS_KM))), area: true, from: at.toISOString(), to: new Date(at.getTime() + 30 * 86_400_000).toISOString() });
+    return { places: r.places.map((p) => ({ ...p, distanceM: distanceFromYou(position, p) })), events: r.events };
+  }, [waiting, position?.lat, position?.lng, area, serverText]);
+  const textEvents = useMemo(() => (filterText && textResult.data ? textResult.data.events : []), [filterText, textResult.data]);
+  const eventMatches = useCallback((e: ExploreEvent) => !filterText || matchesWords(filterText, e.title, e.venue.name, e.venue.address, e.tags.join(' ')), [filterText]);
+  const events = useMemo(() => (eventsResult.data?.events ?? []).filter(eventMatches), [eventsResult.data, eventMatches]);
   // Sem nada acontecendo agora, a aba some; se ela estava aberta, volta para Locais.
   const noLiveEvents = eventsResult.data != null && events.length === 0;
   useEffect(() => {
-    if (noLiveEvents) setMode('places');
+    if (noLiveEvents) setMode((m) => (m === 'events' ? 'places' : m));
   }, [noLiveEvents]);
-  const allPlaces = useMemo(() => placesResult.data?.places ?? [], [placesResult.data]);
+  const allPlaces = useMemo(() => {
+    const loaded = placesResult.data?.places ?? [];
+    if (!filterText) return loaded;
+    // Com texto: o que bate pelo nome, tipo ou endereço, mais os locais que a busca na área achou.
+    const fromText = textResult.data?.places ?? [];
+    const keys = new Set(fromText.map((p) => p.key));
+    return [...fromText, ...loaded.filter((p) => !keys.has(p.key) && matchesWords(filterText, p.name, p.category, p.address))];
+  }, [placesResult.data, filterText, textResult.data]);
+
+  // "Aberto agora": locais do AskouT abertos neste momento, com as ofertas. Só busca com o filtro ligado.
+  const openOn = mode === 'open';
+  const openResult = useAsync<{ items: OpenNowItem[] } | null>(async () => {
+    const center = area ?? position;
+    if (!openOn || waiting || !center) return null;
+    const r = await api.openNow({ lat: center.lat, lng: center.lng }, area ? Math.min(area.radiusKm, 50) : PLACES_RADIUS_KM);
+    return area ? { items: r.items.map((i) => ({ ...i, distanceM: distanceFromYou(position, i.venue) ?? i.distanceM })) } : r;
+  }, [openOn, waiting, position?.lat, position?.lng, area]);
+  const openItems = useMemo(() => openResult.data?.items ?? [], [openResult.data]);
 
   // Próximos eventos da área (30 dias): contam no pin de cada local; os que estão num lugar fora da lista de locais
   // (não está no Google) ganham pin próprio, de outra cor.
@@ -305,7 +381,12 @@ export function EventsMapScreen() {
     const r = await api.explore({ lat: center.lat, lng: center.lng, radiusKm: area ? area.radiusKm : PLACES_RADIUS_KM, from: at.toISOString(), to: new Date(at.getTime() + 30 * 86_400_000).toISOString() });
     return r.events;
   }, [waiting, position?.lat, position?.lng, area]);
-  const upcoming = useMemo(() => upcomingResult.data ?? [], [upcomingResult.data]);
+  const upcoming = useMemo(() => {
+    const loaded = upcomingResult.data ?? [];
+    if (!filterText) return loaded;
+    const ids = new Set(textEvents.map((e) => e.id));
+    return [...textEvents, ...loaded.filter((e) => !ids.has(e.id) && eventMatches(e))];
+  }, [upcomingResult.data, filterText, textEvents, eventMatches]);
   const { countByPlace, loose } = useMemo(() => eventsByPlace(allPlaces, upcoming), [allPlaces, upcoming]);
   // "Só com evento": no mapa e no carrossel ficam os locais com evento agora ou nos próximos 30 dias. A escolha fica salva.
   const [onlyWithEvents, setOnlyWithEvents] = useState(() => readOnlyWithEvents());
@@ -316,10 +397,17 @@ export function EventsMapScreen() {
     });
     setSelectedId(undefined);
   }
-  const places = useMemo(() => (onlyWithEvents ? allPlaces.filter((p) => (countByPlace.get(p.key) ?? 0) > 0) : allPlaces), [onlyWithEvents, allPlaces, countByPlace]);
+  // Com texto, um local também entra se tem evento que bate com a busca (o nome do local não precisa ter a palavra).
+  const places = useMemo(() => {
+    const base = onlyWithEvents ? allPlaces.filter((p) => (countByPlace.get(p.key) ?? 0) > 0) : allPlaces;
+    if (!filterText) return base;
+    const keys = new Set(base.map((p) => p.key));
+    const withEvent = (placesResult.data?.places ?? []).filter((p) => !keys.has(p.key) && (countByPlace.get(p.key) ?? 0) > 0);
+    return [...base, ...withEvent];
+  }, [onlyWithEvents, allPlaces, countByPlace, filterText, placesResult.data]);
 
   const pins = useMemo(
-    () => [
+    () => openOn ? openItems.map((i) => ({ id: `o:${i.venue.id}`, lat: i.venue.lat, lng: i.venue.lng, kind: 'place' as const, count: i.offer ? 1 : 0, label: t('Ver {name}', { name: i.venue.name }) })) : [
       ...places.map((p) => {
         const count = countByPlace.get(p.key) ?? 0;
         return { id: `p:${p.key}`, lat: p.lat, lng: p.lng, kind: 'place' as const, count, label: count > 0 ? t('Ver {name}, {count} eventos', { name: p.name, count }) : t('Ver {name}', { name: p.name }) };
@@ -327,10 +415,10 @@ export function EventsMapScreen() {
       ...events.map((e) => ({ id: `e:${e.id}`, lat: e.venue.lat, lng: e.venue.lng, kind: 'event' as const, label: t('Ver evento {title}', { title: e.title }) })),
       ...loose.map((l) => ({ id: `l:${l.eventId}`, lat: l.lat, lng: l.lng, kind: 'loose' as const, count: l.count, label: t('{count} eventos em {name}', { count: l.count, name: l.name }) })),
     ],
-    [places, events, countByPlace, loose],
+    [openOn, openItems, places, events, countByPlace, loose],
   );
 
-  const ids = useMemo(() => (mode === 'places' ? places.map((p) => `p:${p.key}`) : events.map((e) => `e:${e.id}`)), [mode, places, events]);
+  const ids = useMemo(() => (mode === 'open' ? openItems.map((i) => `o:${i.venue.id}`) : mode === 'places' ? places.map((p) => `p:${p.key}`) : events.map((e) => `e:${e.id}`)), [mode, openItems, places, events]);
   // Centralizado em você: nenhum cartão destacado até a pessoa tocar num cartão ou pin.
   const current = atMe ? undefined : selectedId && ids.includes(selectedId) ? selectedId : ids[0];
 
@@ -343,7 +431,7 @@ export function EventsMapScreen() {
       return;
     }
     setAtMe(false);
-    const nextMode: Mode = id.startsWith('p:') ? 'places' : 'events';
+    const nextMode: Mode = id.startsWith('o:') ? 'open' : id.startsWith('p:') ? 'places' : 'events';
     setMode(nextMode);
     setSelectedId(id);
     const scrollTo = () => {
@@ -388,15 +476,15 @@ export function EventsMapScreen() {
     };
   }, [ids.length, mode]);
 
-  const active = mode === 'places' ? placesResult : eventsResult;
+  const active = mode === 'open' ? openResult : mode === 'places' ? placesResult : eventsResult;
   // Filtrando por evento, os locais só fazem sentido depois que os eventos da área chegaram.
   const loading = waiting || (active.loading && !active.data) || (mode === 'places' && onlyWithEvents && upcomingResult.loading && !upcomingResult.data);
-  const noLocation = mode === 'places' && !position && !area && !waiting;
+  const noLocation = (mode === 'places' || mode === 'open') && !position && !area && !waiting;
   // Nova busca com cartões já na tela: eles ficam (esmaecidos) até os novos chegarem, sem o rodapé sumir e voltar.
   const refreshing = active.loading && !!active.data;
 
   // Área já buscada no modo atual, para saber se o mapa saiu dela.
-  const searched: Area | undefined = area ?? (position ? { ...position, radiusKm: mode === 'places' ? PLACES_RADIUS_KM : RADIUS_KM } : undefined);
+  const searched: Area | undefined = area ?? (position ? { ...position, radiusKm: mode === 'events' ? RADIUS_KM : PLACES_RADIUS_KM } : undefined);
   const searchedRef = useRef(searched);
   searchedRef.current = searched;
   const onUserMove = useCallback((view: MapView) => {
@@ -426,7 +514,15 @@ export function EventsMapScreen() {
   const resultsKey = `${mode}:${area ? `${area.lat},${area.lng},${area.radiusKm}` : 'perto'}`;
   const count = ids.length;
   const resultsLabel =
-    mode === 'places'
+    filterText && mode === 'places'
+      ? count === 1
+        ? t('1 local para “{q}”', { q: filterText })
+        : t('{n} locais para “{q}”', { n: count, q: filterText })
+      : mode === 'open'
+      ? count === 1
+        ? t(area ? '1 local aberto nesta área' : '1 local aberto agora')
+        : t(area ? '{n} locais abertos nesta área' : '{n} locais abertos agora', { n: count })
+      : mode === 'places'
       ? count === 1
         ? onlyWithEvents
           ? t(area ? '1 local com evento nesta área' : '1 local com evento por perto')
@@ -464,7 +560,7 @@ export function EventsMapScreen() {
         <button type="button" className="evmap__back" onClick={() => navigate('/explorar', { replace: true })} aria-label={t('Voltar')} title={t('Voltar')}>
           <BackIcon />
         </button>
-        <MapSearch />
+        <MapSearch value={mapQuery} onChange={setMapQuery} busy={filterText !== '' && textResult.loading} />
         <ExploreViews current="map" floating />
         {/* Só com eventos acontecendo agora há o que escolher; sozinho, "Locais" não fazia nada. */}
         {eventsResult.data && events.length > 0 ? (
@@ -483,6 +579,20 @@ export function EventsMapScreen() {
             {t('Só com evento')}
           </button>
         ) : null}
+        {mode !== 'events' ? (
+          <button
+            type="button"
+            className={`evmap__filter evmap__filter--open${openOn ? ' is-on' : ''}`}
+            aria-pressed={openOn}
+            onClick={() => {
+              setSelectedId(undefined);
+              setMode(openOn ? 'places' : 'open');
+            }}
+          >
+            <BoltIcon />
+            {t('Aberto agora')}
+          </button>
+        ) : null}
         {meHint && !moved && !searching ? (
           <p key={meHint} className="evmap__hint" role="status">
             <LocationIcon />
@@ -496,7 +606,7 @@ export function EventsMapScreen() {
           </button>
         ) : null}
       </header>
-      <section className="evmap__bottom" aria-label={mode === 'places' ? t('Locais mais próximos') : t('Eventos mais próximos')}>
+      <section className="evmap__bottom" aria-label={mode === 'events' ? t('Eventos mais próximos') : t('Locais mais próximos')}>
         {mapFailed ? null : (
           <div className="evmap__tools">
             {/* + e − só no computador (CSS); no celular o zoom é com os dedos. */}
@@ -533,7 +643,11 @@ export function EventsMapScreen() {
           </div>
         ) : ids.length === 0 ? (
           <div className="evmap__status">
-            {mode === 'places' ? (
+            {filterText && mode !== 'open' ? (
+              <p>{textResult.loading ? t('Buscando…') : area ? t('Nada para “{q}” nesta área. Arraste o mapa e toque em Pesquisar nesta área.', { q: filterText }) : t('Nada para “{q}” por perto. Arraste o mapa até outro bairro e pesquise nesta área.', { q: filterText })}</p>
+            ) : mode === 'open' ? (
+              <p>{area ? t('Nenhum local do AskouT aberto agora nesta área.') : t('Nenhum local do AskouT aberto agora por perto.')}</p>
+            ) : mode === 'places' ? (
               <p>
                 {onlyWithEvents && allPlaces.length > 0
                   ? area
@@ -560,7 +674,9 @@ export function EventsMapScreen() {
               {resultsLabel}
             </p>
             <ul ref={strip} key={resultsKey} className={`evmap__strip${refreshing ? ' evmap__strip--stale' : ''}`} aria-busy={refreshing || undefined}>
-              {mode === 'places'
+              {mode === 'open'
+                ? openItems.map((item, i) => <OpenCard key={item.venue.id} item={item} index={i} selected={`o:${item.venue.id}` === current} onSelect={pick} />)
+                : mode === 'places'
                 ? places.map((p, i) => <PlaceCard key={p.key} place={p} index={i} selected={`p:${p.key}` === current} onSelect={pick} />)
                 : events.map((e, i) => <MapCard key={e.id} event={e} index={i} selected={`e:${e.id}` === current} onSelect={pick} />)}
             </ul>

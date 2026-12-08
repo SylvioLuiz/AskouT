@@ -8,6 +8,7 @@ import { ProfileMenu } from '../components/profile-menu.tsx';
 import { PostedEvents } from '../components/profile-events.tsx';
 import { AttendedEvents } from '../components/profile-attended.tsx';
 import { MutualFriends } from '../components/profile-mutual.tsx';
+import { TogetherLine } from './discovery.tsx';
 import { PostGrid } from '../components/post.tsx';
 import { ChatButton } from '../components/chat-button.tsx';
 import { PhotoPickerSheet } from '../components/photo-picker.tsx';
@@ -279,6 +280,7 @@ export function ProfileScreen({ username }: { username: string }) {
       ) : null}
 
       {!relationship.isSelf && !relationship.blockedByViewer ? <MutualFriends userId={profile.userId} /> : null}
+      {!relationship.isSelf && !relationship.blockedByViewer ? <TogetherLine userId={profile.userId} /> : null}
 
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
 

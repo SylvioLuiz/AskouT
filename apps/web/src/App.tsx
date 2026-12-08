@@ -61,6 +61,12 @@ const VenueAdminHomeScreen = lazyWithReload(() => import('./screens/venue-admin.
 const VenueAdminEventsScreen = lazyWithReload(() => import('./screens/venue-admin.tsx').then((m) => ({ default: m.VenueAdminEventsScreen })));
 const VenueTeamScreen = lazyWithReload(() => import('./screens/venue-admin.tsx').then((m) => ({ default: m.VenueTeamScreen })));
 const BoostScreen = lazyWithReload(() => import('./screens/boost.tsx').then((m) => ({ default: m.BoostScreen })));
+const discovery = () => import('./screens/discovery.tsx');
+const DiscoverScreen = lazyWithReload(() => discovery().then((m) => ({ default: m.DiscoverScreen })));
+const TopScreen = lazyWithReload(() => discovery().then((m) => ({ default: m.TopScreen })));
+const VenueInsightsScreen = lazyWithReload(() => discovery().then((m) => ({ default: m.VenueInsightsScreen })));
+const VenueMenuEditorScreen = lazyWithReload(() => discovery().then((m) => ({ default: m.VenueMenuEditorScreen })));
+const WishListScreen = lazyWithReload(() => discovery().then((m) => ({ default: m.WishListScreen })));
 const VenuePageScreen = lazyWithReload(() => import('./screens/venue-page.tsx').then((m) => ({ default: m.VenuePageScreen })));
 const VenuesScreen = lazyWithReload(() => import('./screens/venues.tsx').then((m) => ({ default: m.VenuesScreen })));
 const EventScreen = lazyWithReload(() => import('./screens/event.tsx').then((m) => ({ default: m.EventScreen })));
@@ -222,6 +228,11 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/bares/:id/agenda', render: (p) => <VenueCalendarScreen key={p['id']} venueId={p['id'] ?? ''} /> },
   { path: '/locais/:id/agenda', render: (p) => <Redirect to={`/bares/${encodeURIComponent(p['id'] ?? '')}/agenda`} /> },
   { path: '/bares/:id/oferta', render: (p) => <VenueOffersScreen key={p['id']} venueId={p['id'] ?? ''} /> },
+  { path: '/bares/:id/cardapio', render: (p) => <VenueMenuEditorScreen key={p['id']} venueId={p['id'] ?? ''} /> },
+  { path: '/bares/:id/numeros', render: (p) => <VenueInsightsScreen key={p['id']} venueId={p['id'] ?? ''} /> },
+  { path: '/quero-ir', render: () => <WishListScreen /> },
+  { path: '/descobrir', render: () => <DiscoverScreen /> },
+  { path: '/top', render: () => <TopScreen /> },
   { path: '/bares/:id/impulsionar', render: (p) => <BoostScreen key={p['id']} venueId={p['id'] ?? ''} /> },
   { path: '/bares/:id', render: (p) => <VenuePageScreen key={p['id']} venueId={p['id'] ?? ''} /> },
   { path: '/locais/:id', render: (p) => <Redirect to={`/bares/${encodeURIComponent(p['id'] ?? '')}`} /> },

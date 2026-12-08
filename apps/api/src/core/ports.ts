@@ -1051,6 +1051,13 @@ export interface EventSearchQuery {
   text?: string;
   /** Com `text`: o evento também vale se o local tiver um destes tipos cadastrados ("balada" traz os eventos das baladas). */
   venueCategories?: readonly string[];
+  /**
+   * Com `text`, palavra a palavra: cada palavra digitada vale se aparece no título, no local, no endereço, numa # ou no tipo,
+   * ou se o local tem um dos tipos dela ("balada pinheiros": as baladas com Pinheiros no endereço). Chave: a palavra sem acento.
+   */
+  categoriesByWord?: Readonly<Record<string, readonly string[]>>;
+  /** Com `text`: ordena pelo que mais combina (nome, depois hoje, depois perto) em vez de só pelo horário. */
+  relevance?: boolean;
   /** Só eventos destes locais. */
   venueIds?: string[];
   /** Quantos pular (paginação: "carregar mais"). */

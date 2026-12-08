@@ -1,3 +1,4 @@
+import type { VenueDetails } from './discovery.ts';
 // Formatos que a API devolve (ver apps/api/src/core). Só tipos: nada aqui roda.
 
 export type Role = 'USER' | 'VENUE_OWNER' | 'ADMIN';
@@ -1236,6 +1237,17 @@ export interface ExploreParams {
   offset?: number;
   /** A pessoa pediu para procurar o nome também no Google. */
   google?: boolean;
+  /** Texto só dentro do raio (busca no mapa, "Buscar nesta área"). */
+  area?: boolean;
+}
+
+/** Sugestões enquanto digita na busca do Explorar. */
+export interface ExploreSuggest {
+  q: string;
+  venues: { id: string; name: string; category: string | null; distanceM: number | null }[];
+  events: { id: string; title: string; startsAt: string; endsAt: string; venueName: string }[];
+  tags: { tag: string; count: number }[];
+  people: { userId: string; username: string; displayName: string; avatarUrl: string | null }[];
 }
 
 export interface PostImage {
@@ -1370,6 +1382,8 @@ export interface VenueRequestBody {
   lng: number;
   document: string;
   note?: string;
+  /** Ficha do local (opcional). */
+  details?: VenueDetails | null;
 }
 
 /** Pedido para criar a página de uma organização (da facul ou não). */
@@ -1543,6 +1557,8 @@ export interface VenueProfile {
   regulars: VenueRegular[];
   /** Amigos que já confirmaram presença aqui. */
   friendsWent: { count: number; sample: PublicProfile[] };
+  /** Ficha: acessibilidade, público, lotação e estrutura. Nulo quando o local não preencheu. */
+  details?: VenueDetails | null;
 }
 
 export interface VenueRegular {
@@ -1575,6 +1591,8 @@ export interface VenueProfileBody {
   imageData?: string;
   logoUrl?: string | null;
   logoData?: string;
+  /** Ficha do local; ausente mantém a gravada. */
+  details?: VenueDetails | null;
 }
 
 export interface VenueEventBody {
