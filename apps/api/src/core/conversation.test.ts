@@ -293,6 +293,24 @@ test('distâncias do cartão: só com encontro NOW ativo e os dois compartilhand
 const voice = (head: number[], extra = 40, mime = 'audio/webm;codecs=opus') => `data:${mime};base64,${Buffer.from([...head, ...new Array(extra).fill(7)]).toString('base64')}`;
 const WEBM = [0x1a, 0x45, 0xdf, 0xa3];
 
+test('áudio: guarda a onda sonora da gravação e devolve nos dois lados; onda estranha não impede o envio', async () => {
+  const { w, ana, bia, id } = await friends();
+  const wave = Array.from({ length: 48 }, (_, i) => (i * 37) % 101);
+  const sent = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 3000, audioWave: wave });
+  const back = sent.audio!.waveform!;
+  assert.equal(back.length, 48);
+  // Guardada em 32 níveis: volta perto do valor enviado.
+  back.forEach((v, i) => assert.ok(Math.abs(v - wave[i]!) <= 2, `barra ${i}: ${v} vs ${wave[i]}`));
+  assert.deepEqual((await w.core.conversations.messages(bia, id)).messages.at(-1)!.audio!.waveform, back);
+  for (const bad of [[1, 2, 3], 'abc', new Array(48).fill(0), new Array(48).fill('x'), null]) {
+    const m = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 2000, audioWave: bad });
+    assert.equal(m.kind, 'AUDIO');
+    assert.equal(m.audio!.waveform, undefined);
+  }
+  const clamped = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 2000, audioWave: new Array(48).fill(250) });
+  assert.deepEqual(clamped.audio!.waveform, new Array(48).fill(100));
+});
+
 test('áudio: envia mensagem de voz, só quem está na conversa ouve, e valida o arquivo', async () => {
   const { w, ana, bia, caio, id } = await friends();
   const sent = await w.core.conversations.send(ana, id, { audio: voice(WEBM), audioMs: 4200 });
@@ -408,6 +426,33 @@ test('report: motivo da lista, detalhes limitados, guarda as últimas mensagens 
   assert.equal(stored[0]!.reason, 'SPAM');
   assert.equal(stored[0]!.reportedUserId, bia);
   assert.match(stored[0]!.evidence, /denunciado: ofensa qualquer/);
+});
+
+test('reportMessage: denuncia uma mensagem só, com contexto, separada da denúncia da conversa', async () => {
+  const { w, ana, bia, caio, id } = await friends();
+  await w.core.conversations.send(ana, id, { body: 'oi' });
+  w.clock.tick(1_000);
+  const bad = await w.core.conversations.send(bia, id, { body: 'ofensa   pesada' });
+  w.clock.tick(1_000);
+  await w.core.conversations.send(bia, id, { body: 'depois' });
+  const mine = await w.core.conversations.send(ana, id, { body: 'minha' });
+  await rejectsWith(w.core.conversations.reportMessage(ana, id, bad.id, 'NADA'), 'VALIDATION');
+  await rejectsWith(w.core.conversations.reportMessage(ana, id, mine.id, 'SPAM'), 'VALIDATION');
+  await rejectsWith(w.core.conversations.reportMessage(caio, id, bad.id, 'SPAM'), 'NOT_FOUND');
+  await rejectsWith(w.core.conversations.reportMessage(ana, id, '00000000-0000-4000-8000-000000000000', 'SPAM'), 'NOT_FOUND');
+  assert.deepEqual(await w.core.conversations.reportMessage(ana, id, bad.id, 'OFFENSIVE', 'me xingou'), { reported: true });
+  assert.deepEqual(await w.core.conversations.reportMessage(ana, id, bad.id, 'SPAM'), { reported: true }, 'denunciar de novo atualiza');
+  await w.core.conversations.report(ana, id, 'OTHER');
+  const stored = [...w.conversations.reports.values()];
+  assert.equal(stored.length, 2, 'a da mensagem e a da conversa ficam separadas');
+  const one = stored.find((r) => r.messageId === bad.id)!;
+  assert.equal(one.reason, 'SPAM');
+  assert.equal(one.reportedUserId, bia);
+  assert.match(one.evidence, />>> DENUNCIADA \[[^\]]+\] @bia: ofensa pesada/);
+  assert.match(one.evidence, /quem denunciou: oi/);
+  assert.match(one.evidence, /@bia: depois/);
+  const admin = await w.admin.listConversationReports(true, { offset: 0, limit: 10 });
+  assert.equal(admin.find((r) => r.id === one.id)?.messageId, bad.id);
 });
 
 test('messages: myReadAt diz até onde você tinha lido antes de abrir (para a divisória "Mensagens novas")', async () => {

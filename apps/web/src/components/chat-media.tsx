@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { DOUBLE_TAP_MS, LONG_PRESS_MS } from '../lib/chat.ts';
 import { api } from '../client.ts';
 import { ChevronLeftIcon, ChevronRightIcon, PlayIcon, XIcon } from './icons.tsx';
-import { useCloseOnBack } from './photo-viewer.tsx';
+import { layoutCenter, playDismiss, useCloseOnBack } from './photo-viewer.tsx';
+import { exitAlong, exitInPlace, exitInto, pullScale } from '../lib/photo-dismiss.ts';
 import { edgeResist, stepIndex, swipeAxis, swipeStep } from '../lib/media-gallery.ts';
 import type { ChatMessage } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
@@ -12,16 +13,35 @@ import { t } from '../lib/i18n/index.ts';
 // Cache de fotos/vídeos já baixados (o token vai no cabeçalho, então não dá para usar <img src> direto).
 const cache = new Map<string, string>();
 const CACHE_MAX = 60;
+/** Quantos balões na tela usam cada arquivo: esses nunca saem do cache. */
+const users = new Map<string, number>();
+
+/**
+ * Passou do limite: libera os mais antigos que nenhum balão está mostrando. Antes saía o mais antigo de qualquer jeito, e
+ * numa conversa com mais de 60 fotos a foto que ainda estava na tela perdia o endereço e ficava em branco ou quebrada.
+ */
+function trim() {
+  for (const [key, url] of cache) {
+    if (cache.size <= CACHE_MAX) break;
+    if (users.has(key)) continue;
+    URL.revokeObjectURL(url);
+    cache.delete(key);
+  }
+}
 
 function remember(key: string, url: string) {
   cache.set(key, url);
-  if (cache.size > CACHE_MAX) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) {
-      URL.revokeObjectURL(cache.get(oldest) as string);
-      cache.delete(oldest);
-    }
-  }
+  trim();
+}
+
+function hold(key: string): () => void {
+  users.set(key, (users.get(key) ?? 0) + 1);
+  return () => {
+    const left = (users.get(key) ?? 1) - 1;
+    if (left > 0) users.set(key, left);
+    else users.delete(key);
+    trim();
+  };
 }
 
 /** Baixa o arquivo da mensagem (uma vez) e devolve um endereço local para mostrar. `enabled` adia o download (vídeo só ao tocar). */
@@ -29,6 +49,7 @@ export function useMessageMedia(conversationId: string, messageId: string, enabl
   const key = `${conversationId}/${messageId}`;
   const [url, setUrl] = useState<string | undefined>(() => cache.get(key));
   const [failed, setFailed] = useState(false);
+  useEffect(() => hold(key), [key]);
   useEffect(() => {
     if (!enabled || cache.has(key)) {
       setUrl(cache.get(key));
@@ -50,6 +71,43 @@ export function useMessageMedia(conversationId: string, messageId: string, enabl
     };
   }, [conversationId, messageId, enabled, key]);
   return { url, failed };
+}
+
+/**
+ * Tamanho em que cada foto apareceu no balão, guardado no aparelho. Ao abrir a conversa de novo, o espaço da foto já fica
+ * reservado enquanto ela baixa: sem isso, cada foto que terminava de carregar empurrava a conversa (a tela dava saltos).
+ */
+const BOX_KEY = 'askout:chat-media-box';
+const BOX_MAX = 400;
+let boxes: Record<string, [number, number]> | undefined;
+function readBoxes(): Record<string, [number, number]> {
+  if (boxes) return boxes;
+  try {
+    const parsed = JSON.parse(localStorage.getItem(BOX_KEY) ?? '{}') as unknown;
+    boxes = parsed && typeof parsed === 'object' ? (parsed as Record<string, [number, number]>) : {};
+  } catch {
+    boxes = {};
+  }
+  return boxes;
+}
+function mediaBox(id: string): { width: number; height: number } | undefined {
+  const box = readBoxes()[id];
+  return Array.isArray(box) && box[0] > 0 && box[1] > 0 ? { width: box[0], height: box[1] } : undefined;
+}
+function rememberBox(id: string, width: number, height: number) {
+  if (width <= 0 || height <= 0) return;
+  const all = readBoxes();
+  const old = all[id];
+  if (old && Math.abs(old[0] - width) < 2 && Math.abs(old[1] - height) < 2) return;
+  delete all[id];
+  all[id] = [Math.round(width), Math.round(height)];
+  const keys = Object.keys(all);
+  for (const key of keys.slice(0, Math.max(0, keys.length - BOX_MAX))) delete all[key];
+  try {
+    localStorage.setItem(BOX_KEY, JSON.stringify(all));
+  } catch {
+    // Sem espaço ou sem acesso: só não reserva o espaço da próxima vez.
+  }
 }
 
 /** Zoom máximo da foto em tela cheia e o do toque duplo. */
@@ -102,7 +160,7 @@ export function MediaViewer({
 }) {
   const mediaRef = useRef<HTMLImageElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const view = useRef({ scale: 1, x: 0, y: 0, drop: 0, swipe: 0 });
+  const view = useRef({ scale: 1, x: 0, y: 0, drop: 0, dropX: 0, swipe: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; scale: number } | undefined>(undefined);
   const lastTap = useRef<{ at: number; x: number; y: number } | undefined>(undefined);
@@ -112,12 +170,39 @@ export function MediaViewer({
   /** Lado de onde a próxima foto entra, depois de trocar. */
   const enter = useRef<-1 | 0 | 1>(0);
   const leaving = useRef(false);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+
+  /**
+   * Fecha animando: pelo X a foto encolhe para dentro do botão; arrastada, sai na direção do arrasto;
+   * pelo Esc, "voltar" ou toque fora, diminui no lugar.
+   */
+  function dismiss(how: 'x' | 'drag' | 'still') {
+    if (closing.current) return;
+    closing.current = true;
+    const v = view.current;
+    const el = mediaRef.current ?? (rootRef.current?.querySelector('.mediaviewer__media') as HTMLElement | null);
+    if (!el) return onClose();
+    const shift = { x: v.x + v.swipe + v.dropX, y: v.y + v.drop };
+    const button = closeBtn.current?.getBoundingClientRect();
+    const exit =
+      how === 'drag'
+        ? exitAlong(shift, { x: v.dropX, y: v.drop }, { width: window.innerWidth, height: window.innerHeight })
+        : how === 'x' && button
+          ? exitInto(layoutCenter(el, shift), { width: el.offsetWidth, height: el.offsetHeight }, button)
+          : exitInPlace(shift, v.scale);
+    playDismiss(el, exit, rootRef.current, 'mediaviewer--closing', () => nav.current.onClose());
+  }
+  const close = (how: 'x' | 'drag' | 'still') => dismissRef.current(how);
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
+
   const nav = useRef({ onPrev, onNext, onClose });
   nav.current = { onPrev, onNext, onClose };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') nav.current.onClose();
+      if (e.key === 'Escape') close('still');
       else if (e.key === 'ArrowRight' && nav.current.onNext) {
         e.preventDefault();
         go(1);
@@ -131,7 +216,7 @@ export function MediaViewer({
   }, []);
 
   // O "voltar" do aparelho fecha a foto/vídeo em vez de sair da conversa (também trava a rolagem do fundo).
-  useCloseOnBack(onClose);
+  useCloseOnBack(() => close('still'));
 
   // Foto nova: começa sem zoom e entra deslizando do lado certo.
   useLayoutEffect(() => {
@@ -139,7 +224,7 @@ export function MediaViewer({
     const from = enter.current;
     enter.current = 0;
     leaving.current = false;
-    Object.assign(v, { scale: 1, x: 0, y: 0, drop: 0, swipe: from * (rootRef.current?.clientWidth ?? 0) * 0.35 });
+    Object.assign(v, { scale: 1, x: 0, y: 0, drop: 0, dropX: 0, swipe: from * (rootRef.current?.clientWidth ?? 0) * 0.35 });
     paint(false);
     if (from !== 0) {
       const frame = window.requestAnimationFrame(() => {
@@ -173,9 +258,10 @@ export function MediaViewer({
     const img = mediaRef.current ?? (rootRef.current?.querySelector('.mediaviewer__media') as HTMLElement | null);
     if (img) {
       img.style.transition = animate ? `transform ${ms}ms ease` : 'none';
-      img.style.transform = `translate(${v.x + v.swipe}px, ${v.y + v.drop}px) scale(${v.scale})`;
+      // Arrastando para fechar, a foto acompanha o dedo para qualquer lado e vai diminuindo um pouco.
+      img.style.transform = `translate(${v.x + v.swipe + v.dropX}px, ${v.y + v.drop}px) scale(${v.scale * pullScale(v.dropX, v.drop)})`;
     }
-    if (rootRef.current) rootRef.current.style.setProperty('--fade', String(Math.max(0.3, 1 - Math.abs(v.drop) / 400)));
+    if (rootRef.current) rootRef.current.style.setProperty('--fade', String(Math.max(0.3, 1 - Math.hypot(v.dropX, v.drop) / 400)));
   }
 
   /** Não deixa a foto com zoom sair da tela. */
@@ -196,7 +282,7 @@ export function MediaViewer({
   }
 
   function down(e: ReactPointerEvent<HTMLDivElement>) {
-    if (kind !== 'IMAGE' || leaving.current) return;
+    if (kind !== 'IMAGE' || leaving.current || closing.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved.current = false;
@@ -233,6 +319,7 @@ export function MediaViewer({
           v.swipe = edgeResist(total, total < 0 ? !!nav.current.onNext : !!nav.current.onPrev);
         } else if (d?.axis === 'y') {
           v.drop += dy;
+          v.dropX += dx;
         }
       }
     }
@@ -247,8 +334,9 @@ export function MediaViewer({
     const v = view.current;
     const d = drag.current;
     drag.current = undefined;
-    if (Math.abs(v.drop) > CLOSE_DRAG) return onClose();
+    if (Math.abs(v.drop) > CLOSE_DRAG) return close('drag');
     v.drop = 0;
+    v.dropX = 0;
     if (d?.axis === 'x' && v.scale <= 1) {
       const step = swipeStep(v.swipe, rootRef.current?.clientWidth ?? window.innerWidth);
       if (step !== 0 && (step === 1 ? nav.current.onNext : nav.current.onPrev)) return go(step);
@@ -278,7 +366,7 @@ export function MediaViewer({
         lastTap.current = tap;
         if (e.target === e.currentTarget && v.scale <= 1) {
           window.setTimeout(() => {
-            if (lastTap.current === tap) onClose();
+            if (lastTap.current === tap) close('still');
           }, 300);
         }
       }
@@ -297,11 +385,11 @@ export function MediaViewer({
           {position.index + 1} / {position.total}
         </span>
       ) : null}
-      <button type="button" className="mediaviewer__close iconbtn" aria-label={t('Fechar')} onClick={onClose}>
+      <button ref={closeBtn} type="button" className="mediaviewer__close iconbtn" aria-label={t('Fechar')} onClick={() => close('x')}>
         <XIcon />
       </button>
       {!url ? (
-        <div className="mediaviewer__stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="mediaviewer__stage" onClick={(e) => e.target === e.currentTarget && close('still')}>
           <p className="mediaviewer__wait">{failed ? (kind === 'VIDEO' ? t('Não consegui carregar o vídeo.') : t('Não consegui carregar a foto.')) : t('Carregando…')}</p>
         </div>
       ) : kind === 'IMAGE' ? (
@@ -311,7 +399,7 @@ export function MediaViewer({
       ) : (
         <div
           className="mediaviewer__stage"
-          onClick={(e) => e.target === e.currentTarget && onClose()}
+          onClick={(e) => e.target === e.currentTarget && close('still')}
           onPointerDown={(e) => {
             videoSwipe.current = { x: e.clientX, y: e.clientY };
           }}
@@ -378,7 +466,7 @@ export function MediaGallery({ conversationId, items, startId, onClose }: { conv
 }
 
 /** Foto ou vídeo dentro do balão: a foto aparece sozinha; o vídeo baixa quando a pessoa toca. */
-export function MediaBubble({ message, conversationId, onTap, gallery }: { message: Pick<ChatMessage, 'id' | 'kind' | 'senderName' | 'mine'>; conversationId: string; onTap?: (x: number, y: number) => boolean; /** Fotos e vídeos da conversa: com mais de um, dá para andar entre eles. */ gallery?: GalleryItem[] }) {
+export function MediaBubble({ message, conversationId, onTap, gallery, reserve = false }: { message: Pick<ChatMessage, 'id' | 'kind' | 'senderName' | 'mine'>; conversationId: string; onTap?: (x: number, y: number) => boolean; /** Fotos e vídeos da conversa: com mais de um, dá para andar entre eles. */ gallery?: GalleryItem[]; /** Foto sozinha (fora do álbum): guarda o tamanho e reserva o espaço enquanto baixa. */ reserve?: boolean }) {
   const isVideo = message.kind === 'VIDEO';
   const [wanted, setWanted] = useState(false);
   const [open, setOpen] = useState(false);
@@ -389,6 +477,9 @@ export function MediaBubble({ message, conversationId, onTap, gallery }: { messa
   const media = useMessageMedia(conversationId, message.id, !isVideo || wanted);
   const label = mediaLabel(message);
   const browse = gallery !== undefined && gallery.length > 1 && gallery.some((x) => x.id === message.id);
+  const box = reserve && !isVideo ? mediaBox(message.id) : undefined;
+  const waitBox = box ? { width: box.width, height: box.height, minHeight: 0, maxWidth: '100%' } : undefined;
+  const [shown, setShown] = useState(false);
 
   useEffect(() => {
     if (isVideo && wanted && media.url) setOpen(true);
@@ -434,14 +525,27 @@ export function MediaBubble({ message, conversationId, onTap, gallery }: { messa
           openTimer.current = window.setTimeout(show, DOUBLE_TAP_MS);
         }}
       >
-        {!isVideo && media.url ? <img src={media.url} alt="" className="mediabubble__img" draggable={false} /> : null}
+        {!isVideo && media.url ? (
+          <img
+            src={media.url}
+            alt=""
+            className="mediabubble__img"
+            draggable={false}
+            // Até a foto decodificar, a <img> fica sem altura: mantém o espaço reservado para a conversa não encolher e voltar.
+            style={waitBox && !shown ? waitBox : undefined}
+            onLoad={(e) => {
+              setShown(true);
+              if (reserve) rememberBox(message.id, e.currentTarget.offsetWidth, e.currentTarget.offsetHeight);
+            }}
+          />
+        ) : null}
         {isVideo ? (
           <span className="mediabubble__play">
             <PlayIcon />
             <span>{wanted && !media.url ? 'Carregando…' : t('Vídeo')}</span>
           </span>
         ) : null}
-        {!isVideo && !media.url ? <span className="mediabubble__wait">{t('Carregando…')}</span> : null}
+        {!isVideo && !media.url ? <span className="mediabubble__wait" style={reserve ? waitBox : undefined}>{t('Carregando…')}</span> : null}
       </button>
       {open && browse ? (
         <MediaGallery conversationId={conversationId} items={gallery} startId={message.id} onClose={() => setOpen(false)} />

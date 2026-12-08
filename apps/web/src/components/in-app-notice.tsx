@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../client.ts';
 import { previewOf } from '../lib/chat.ts';
 import { initials } from '../lib/avatar.ts';
+import { lookingAtApp, readChatAlerts, showChatAlert } from '../lib/chat-alerts.ts';
 import { chatBaseline, freshBellNotices, freshChatNotices, type InAppNotice } from '../lib/in-app-notice.ts';
 import type { ConversationItem } from '../lib/types.ts';
 import { navigate } from '../router.tsx';
@@ -34,7 +35,19 @@ export function InAppNotices({ pathname, chats, latestUnreadAt }: { pathname: st
       lastChat.current = chatBaseline(chats);
       return;
     }
-    push(freshChatNotices(lastChat.current, chats, path.current, (c) => previewOf(c.lastMessage)));
+    // Notificações do navegador ligadas e a pessoa fora da aba: o aviso sai pelo sistema (como no WhatsApp Web), não
+    // pelo topo da tela. Com a aba escondida até a conversa aberta avisa, porque ela não está sendo lida.
+    const alerting = !lookingAtApp() && readChatAlerts() === 'on';
+    const openPath = alerting && document.visibilityState === 'hidden' ? '' : path.current;
+    const fresh = freshChatNotices(lastChat.current, chats, openPath, (c) => previewOf(c.lastMessage));
+    if (!alerting) {
+      push(fresh);
+      return;
+    }
+    for (const n of fresh) {
+      const icon = n.avatar?.url ? (n.avatar.url.startsWith('/') ? api.assetUrl(n.avatar.url) : n.avatar.url) : null;
+      void showChatAlert(n, icon, navigate);
+    }
   }, [chats]);
 
   // Sino: quando muda o "último não lido", busca a lista e mostra só o que é novo.

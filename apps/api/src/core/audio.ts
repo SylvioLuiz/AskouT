@@ -58,3 +58,34 @@ export function parseAudioDuration(value: unknown): number {
   }
   return value;
 }
+
+/**
+ * Onda sonora da mensagem de voz (como no Instagram): o app mede o volume ao gravar e manda `AUDIO_WAVE_BARS`
+ * números de 0 a 100. Guardada compacta, um caractere por barra (0 a 31, em base 32): 48 bytes por áudio.
+ * Onda ausente ou estranha não impede o envio: o áudio vai sem ela (o app mostra barras neutras).
+ */
+export const AUDIO_WAVE_BARS = 48;
+const WAVE_DIGITS = '0123456789abcdefghijklmnopqrstuv';
+
+export function parseAudioWave(value: unknown): string | null {
+  if (!Array.isArray(value) || value.length !== AUDIO_WAVE_BARS) return null;
+  let out = '';
+  for (const v of value) {
+    if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+    out += WAVE_DIGITS[Math.round((Math.max(0, Math.min(100, v)) / 100) * 31)];
+  }
+  // Tudo zero é um áudio mudo ou uma medição que falhou: melhor sem onda.
+  return /[^0]/.test(out) ? out : null;
+}
+
+/** A onda guardada de volta em números de 0 a 100 (para o app desenhar). */
+export function audioWaveValues(stored: string | null | undefined): number[] | null {
+  if (!stored || stored.length !== AUDIO_WAVE_BARS) return null;
+  const values: number[] = [];
+  for (const ch of stored) {
+    const i = WAVE_DIGITS.indexOf(ch);
+    if (i < 0) return null;
+    values.push(Math.round((i / 31) * 100));
+  }
+  return values;
+}

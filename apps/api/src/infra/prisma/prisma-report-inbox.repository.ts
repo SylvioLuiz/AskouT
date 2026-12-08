@@ -44,8 +44,8 @@ export class PrismaReportInboxRepository implements ReportInboxRepository {
           snap('VENUE_STORY', r, 'VENUE_STORY', r.story.venue.name),
         ),
       CONVERSATION: async () =>
-        (await p.conversationReport.findMany({ where, take, orderBy: order, select: { ...BASE, reportedUserId: true, reported: WHO, conversation: { select: { group: { select: { name: true } } } } } })).map((r) =>
-          r.reportedUserId ? snap('CONVERSATION', r, 'CONVERSATION', name(r.reported)) : snap('CONVERSATION', r, 'GROUP', r.conversation.group?.name),
+        (await p.conversationReport.findMany({ where, take, orderBy: order, select: { ...BASE, messageId: true, reportedUserId: true, reported: WHO, conversation: { select: { group: { select: { name: true } } } } } })).map((r) =>
+          r.messageId ? snap('CONVERSATION', r, 'MESSAGE', name(r.reported)) : r.reportedUserId ? snap('CONVERSATION', r, 'CONVERSATION', name(r.reported)) : snap('CONVERSATION', r, 'GROUP', r.conversation.group?.name),
         ),
       USER: async () =>
         (await p.userReport.findMany({ where: { ...where, ...NOT_BLOCK }, take, orderBy: order, select: { ...BASE, kind: true, reported: WHO } })).map((r) =>

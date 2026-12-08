@@ -1598,6 +1598,10 @@ export class InMemoryConversationRepository implements ConversationRepository {
     return [...this.prefs.entries()].filter(([key, v]) => key.endsWith(`|${userId}`) && v.pinnedAt !== null && this.participants.get(key.split('|')[0] as string)?.has(userId)).length;
   }
 
+  async listCommunityIds(): Promise<string[]> {
+    return [...this.conversations.values()].filter((c) => c.type === 'GROUP' && c.community === true).map((c) => c.id);
+  }
+
   async mutedUserIds(conversationId: string): Promise<string[]> {
     return [...this.prefs.entries()].filter(([key, v]) => key.startsWith(`${conversationId}|`) && v.muted).map(([key]) => key.split('|')[1] as string);
   }
@@ -1650,7 +1654,9 @@ export class InMemoryConversationRepository implements ConversationRepository {
   }
 
   async addReport(report: ConversationReportRecord): Promise<void> {
-    this.reports.set(`${report.conversationId}|${report.reporterId}`, { ...report });
+    const key = `${report.conversationId}|${report.reporterId}|${report.messageId ?? ''}`;
+    const previous = this.reports.get(key);
+    this.reports.set(key, previous ? { ...report, id: previous.id, createdAt: previous.createdAt, resolvedAt: null, resolvedBy: null, resolution: null, resolutionNote: null } : { ...report });
   }
 
   async listShared(conversationId: string, limit: number, excludeSenderIds: readonly string[] = [], after?: Date): Promise<MessageRecord[]> {
@@ -2661,6 +2667,15 @@ export class InMemoryPostRepository implements PostRepository {
     return { post: { ...post }, images };
   }
 
+  async listUpcomingEventsByAuthors(authorIds: string[], from: Date, to: Date, limit: number): Promise<PostWithImages[]> {
+    const ids = new Set(authorIds);
+    return [...this.posts.values()]
+      .filter((p) => ids.has(p.authorId) && p.archivedAt === null && !p.eventPrivate && p.eventTitle !== null && p.eventStartsAt !== null && p.eventEndsAt !== null && p.eventEndsAt > from && p.eventStartsAt <= to)
+      .sort((a, b) => (a.eventStartsAt as Date).getTime() - (b.eventStartsAt as Date).getTime() || (a.id < b.id ? -1 : 1))
+      .slice(0, limit)
+      .map((p) => this.withImages(p));
+  }
+
   async listEventsStartingBetween(from: Date, to: Date, limit: number): Promise<PostWithImages[]> {
     return [...this.posts.values()]
       .filter((p) => p.archivedAt === null && p.eventStartsAt !== null && p.eventStartsAt > from && p.eventStartsAt <= to)
@@ -3614,10 +3629,27 @@ export class InMemoryAdminRepository implements AdminRepository {
       const v = this.places.venues.get(e.venueId);
       if (!v) continue;
       if (q && !fold(`${e.title} ${v.name}`).includes(q)) continue;
-      rows.push({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: { id: v.id, name: v.name, address: v.address } });
+      rows.push({ id: e.id, source: 'PLACE', title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: { id: v.id, name: v.name, address: v.address }, author: null });
     }
     rows.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || (a.id < b.id ? -1 : 1));
     sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime() });
+    return rows.slice(page.offset, page.offset + page.limit);
+  }
+
+  async searchUserEvents(text: string, page: Page) {
+    const q = fold(text.trim());
+    const rows: AdminPlaceEventRow[] = [];
+    for (const p of this.posts.posts.values()) {
+      if (p.eventTitle === null || p.eventStartsAt === null) continue;
+      const username = this.username(p.authorId);
+      if (q && !fold(`${p.eventTitle} ${p.placeName ?? ''} ${username}`).includes(q)) continue;
+      rows.push({
+        id: p.id, source: 'USER', title: p.eventTitle, startsAt: p.eventStartsAt, endsAt: p.eventEndsAt ?? p.eventStartsAt, kind: p.eventKind, isSample: false, isFree: false,
+        venue: { id: p.placeVenueId ?? null, name: p.placeName ?? '', address: p.placeAddress ?? null }, author: { id: p.authorId, username },
+      });
+    }
+    rows.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || (a.id < b.id ? -1 : 1));
+    sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name || null, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime() });
     return rows.slice(page.offset, page.offset + page.limit);
   }
 
@@ -3676,7 +3708,7 @@ export class InMemoryAdminRepository implements AdminRepository {
       if (open === (r.resolvedAt !== null && r.resolvedAt !== undefined)) continue;
       const reported = r.reportedUserId ? this.users.users.get(r.reportedUserId) : undefined;
       rows.push({
-        id: r.id, conversationId: r.conversationId, reason: r.reason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
+        id: r.id, conversationId: r.conversationId, messageId: r.messageId || null, reason: r.reason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
         reporter: { id: r.reporterId, username: this.username(r.reporterId) },
         reported: r.reportedUserId && reported ? { id: r.reportedUserId, username: this.username(r.reportedUserId), status: reported.status } : null,
         resolvedAt: r.resolvedAt ?? null, resolution: r.resolution ?? null, resolutionNote: r.resolutionNote ?? null,
@@ -3813,6 +3845,7 @@ export class InMemoryAdminRepository implements AdminRepository {
       case 'USERS': return (await this.searchUsers(text, filter.status, all)).length;
       case 'VENUES': return (await this.searchVenues(text, all)).length;
       case 'PLACE_EVENTS': return (await this.searchPlaceEvents(text, all)).length;
+      case 'USER_EVENTS': return (await this.searchUserEvents(text, all)).length;
       case 'POSTS': return (await this.searchPosts(text, filter.onlyEvents === true, all)).length;
       case 'POST_REPORTS': return (await this.listPostReports(open, all)).length;
       case 'CONVERSATION_REPORTS': return (await this.listConversationReports(open, all)).length;

@@ -9,6 +9,7 @@ export function reportKind(method: string, path: string): string | undefined {
   if (/\/venue-stories\/[^/]+\/report$/.test(p)) return 'flash de local';
   if (/\/stories\/[^/]+\/report$/.test(p)) return 'flash de evento';
   if (/\/posts\/[^/]+\/report$/.test(p)) return 'post';
+  if (/\/conversations\/[^/]+\/messages\/[^/]+\/report$/.test(p)) return 'mensagem do chat';
   if (/\/conversations\/[^/]+\/report$/.test(p)) return 'conversa';
   if (/\/profiles\/[^/]+\/report$/.test(p) || /^\/?[^/]+\/report$/.test(p)) return 'perfil';
   return 'conteúdo';

@@ -342,6 +342,8 @@ export interface MessageRecord {
   postEventId?: string | null;
   /** Duração da mensagem de voz em ms (kind AUDIO). O áudio em si fica à parte. */
   audioMs?: number | null;
+  /** Onda sonora da mensagem de voz, compacta (ver `parseAudioWave` em audio.ts). Áudios antigos não têm. */
+  audioWave?: string | null;
   /** GIF (Giphy) anexado: mensagem kind TEXT com `body` "GIF". */
   gifId?: string | null;
   gifUrl?: string | null;
@@ -942,8 +944,10 @@ export interface ConversationReportRecord {
   id: string;
   conversationId: string;
   reporterId: string;
-  /** Na conversa 1 a 1, a pessoa denunciada; no grupo, nulo. */
+  /** Na conversa 1 a 1, a pessoa denunciada; no grupo, nulo. Na denúncia de mensagem, quem enviou. */
   reportedUserId: string | null;
+  /** Mensagem denunciada; vazio/ausente = a conversa toda. */
+  messageId?: string | null;
   reason: PostReportReason;
   details: string | null;
   evidence: string;
@@ -1005,13 +1009,18 @@ export interface AdminVenueRow {
 
 export interface AdminPlaceEventRow {
   id: string;
+  /** PLACE: evento de local (PlaceEvent). USER: evento criado por uma pessoa (um Post com dados de evento). */
+  source: 'PLACE' | 'USER';
   title: string;
   startsAt: Date;
   endsAt: Date;
   kind: EventKind;
   isSample: boolean;
   isFree: boolean;
-  venue: { id: string; name: string; address: string | null };
+  /** Evento de pessoa: o lugar escrito no post (id só quando ligado a um local do AskouT; nome vazio quando não tem lugar). */
+  venue: { id: string | null; name: string; address: string | null };
+  /** Quem criou o evento de pessoa; nulo nos eventos de local. */
+  author: { id: string; username: string } | null;
 }
 
 export interface AdminPostRow {
@@ -1300,6 +1309,8 @@ export interface AdminUserReportRow {
 export interface AdminConversationReportRow {
   id: string;
   conversationId: string;
+  /** Mensagem denunciada; null = a conversa toda. */
+  messageId: string | null;
   reason: PostReportReason;
   details: string | null;
   /** O que a pessoa que denunciou enviou junto (trecho da conversa). */

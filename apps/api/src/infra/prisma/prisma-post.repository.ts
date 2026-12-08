@@ -158,6 +158,19 @@ export class PrismaPostRepository implements PostRepository {
     return rows.map(PrismaPostRepository.toView);
   }
 
+  async listUpcomingEventsByAuthors(authorIds: string[], from: Date, to: Date, limit: number): Promise<PostWithImages[]> {
+    const ids = authorIds.filter(isUuid);
+    if (ids.length === 0 || limit <= 0) return [];
+    // Filtra pelo autor primeiro (índice authorId+createdAt): só os posts dos amigos são lidos, não a tabela toda.
+    const rows = await this.prisma.post.findMany({
+      where: { authorId: { in: ids }, archivedAt: null, eventPrivate: false, eventTitle: { not: null }, eventEndsAt: { gt: from }, eventStartsAt: { lte: to } },
+      orderBy: [{ eventStartsAt: 'asc' }, { id: 'asc' }],
+      take: limit,
+      include: PrismaPostRepository.include,
+    });
+    return rows.map(PrismaPostRepository.toView);
+  }
+
   async countFor(userId: string, only?: PostKindFilter): Promise<number> {
     if (!isUuid(userId)) return 0;
     return this.prisma.post.count({ where: { AND: [{ OR: [{ authorId: userId }, PrismaPostRepository.viaTag([userId])] }, { venueId: null }, PrismaPostRepository.kindWhere(only), { archivedAt: null }] } });

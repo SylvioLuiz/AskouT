@@ -1,7 +1,7 @@
 import { t } from './i18n/index.ts';
 import type { ReportReason } from './types.ts';
 
-export type MyReportSubjectKind = 'POST' | 'EVENT' | 'EVENT_STORY' | 'VENUE_STORY' | 'CONVERSATION' | 'GROUP' | 'PROFILE' | 'COMMENT' | 'FEED_POST' | 'FEED_COMMENT';
+export type MyReportSubjectKind = 'POST' | 'EVENT' | 'EVENT_STORY' | 'VENUE_STORY' | 'CONVERSATION' | 'GROUP' | 'MESSAGE' | 'PROFILE' | 'COMMENT' | 'FEED_POST' | 'FEED_COMMENT';
 export type MyReportStatus = 'OPEN' | 'DISMISSED' | 'ACTIONED';
 
 /** Uma denúncia que a pessoa fez (Configurações > Suas denúncias). */
@@ -33,6 +33,8 @@ export function reportSubjectLabel(subject: MyReport['subject']): string {
       return who ? t('Conversa com {who}', { who }) : t('Conversa');
     case 'GROUP':
       return subject.name ? t('Grupo {name}', { name: subject.name }) : t('Conversa em grupo');
+    case 'MESSAGE':
+      return who ? t('Mensagem de {who}', { who }) : t('Mensagem no chat');
     case 'PROFILE':
       return who ? t('Perfil de {who}', { who }) : t('Perfil');
     case 'COMMENT':

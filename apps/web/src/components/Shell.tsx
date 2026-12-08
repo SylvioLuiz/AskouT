@@ -4,6 +4,7 @@ import { useUser } from '../auth.tsx';
 import { api } from '../client.ts';
 import { PUSH_EVENT, useAsync, useHiddenPolling, useLiveRefresh } from '../hooks.ts';
 import { setTabBadge } from '../lib/tab-badge.ts';
+import { CHAT_ALERTS_EVENT, readChatAlerts, unreadMessages } from '../lib/chat-alerts.ts';
 import { loadIncomingShare, setIncomingShare, shareInBridge } from '../lib/share-in.ts';
 import { CHATS_CHANGED_EVENT } from '../lib/chat.ts';
 import { FLASH_CHANGED_EVENT } from '../lib/flash.ts';
@@ -248,8 +249,16 @@ function MainShell({ children }: { children: ReactNode }) {
   const hasUnread = unreadChats > 0;
   // Aba do navegador, como no WhatsApp Web: "(2) …" no título e bolinha no ícone. Conversas silenciadas não contam.
   // Com a aba escondida a lista continua sendo conferida (a cada 30 s), senão o aviso só chegaria ao voltar.
-  useHiddenPolling(convs.reload, 30_000);
-  const tabCount = (convs.data?.items ?? []).filter((c) => c.unread > 0 && !c.muted).length;
+  // Com as notificações do navegador ligadas, confere mais vezes para o aviso chegar logo.
+  const [alertsOn, setAlertsOn] = useState(() => readChatAlerts() === 'on');
+  useEffect(() => {
+    const sync = () => setAlertsOn(readChatAlerts() === 'on');
+    window.addEventListener(CHAT_ALERTS_EVENT, sync);
+    return () => window.removeEventListener(CHAT_ALERTS_EVENT, sync);
+  }, []);
+  useHiddenPolling(convs.reload, alertsOn ? 15_000 : 30_000);
+  // O número na aba é o total de mensagens não lidas ("(5) Bia · AskouT"), com o nome da conversa aberta.
+  const tabCount = unreadMessages(convs.data?.items ?? []);
   useEffect(() => {
     setTabBadge(tabCount);
   }, [tabCount]);

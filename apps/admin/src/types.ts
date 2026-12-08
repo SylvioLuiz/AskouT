@@ -419,6 +419,8 @@ export interface EventDetail {
 
 export interface PlaceEventRow {
   id: string;
+  /** PLACE: evento de local. USER: evento criado por uma pessoa (o id é o do post). */
+  source: 'PLACE' | 'USER';
   title: string;
   startsAt: string;
   endsAt: string;
@@ -426,7 +428,10 @@ export interface PlaceEventRow {
   isSample: boolean;
   isFree: boolean;
   goingCount: number;
-  venue: { id: string; name: string; address: string | null };
+  /** Evento de pessoa: o lugar escrito no post (id só quando ligado a um local; nome vazio quando não tem lugar). */
+  venue: { id: string | null; name: string; address: string | null };
+  /** Quem criou (só nos eventos de pessoa). */
+  author: { id: string; username: string } | null;
 }
 
 export interface PostRow {
@@ -524,6 +529,8 @@ export interface StoryReportRow {
 export interface ConversationReportRow {
   id: string;
   conversationId: string;
+  /** Mensagem denunciada; null = a conversa toda. */
+  messageId: string | null;
   reason: ReportReason;
   details: string | null;
   evidence: string;

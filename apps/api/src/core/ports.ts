@@ -499,6 +499,8 @@ export interface ConversationRepository {
   countPinned(userId: string): Promise<number>;
   /** Quem silenciou a conversa (não recebe aviso das mensagens dela). */
   mutedUserIds(conversationId: string): Promise<string[]>;
+  /** Ids das conversas de todos os grupos de amigos (para o aviso semanal da sequência). */
+  listCommunityIds(): Promise<string[]>;
   /** Bytes da mensagem de voz (só de mensagens kind AUDIO). */
   findAudio(messageId: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
   /** Marca que `userId` ouviu a mensagem de voz (só a primeira vez conta). */
@@ -520,7 +522,7 @@ export interface ConversationRepository {
   setCleared(conversationId: string, userId: string, at: Date): Promise<void>;
   /** Quando a pessoa limpou a conversa pela última vez, ou null. */
   getCleared(conversationId: string, userId: string): Promise<Date | null>;
-  /** Uma denúncia por pessoa e conversa: denunciar de novo atualiza motivo e detalhes. */
+  /** Uma denúncia por pessoa e conversa (ou por mensagem): denunciar de novo atualiza motivo e detalhes. */
   addReport(report: ConversationReportRecord): Promise<void>;
   /** Até quando cada participante leu a conversa (null = nunca abriu). */
   listReads(conversationId: string): Promise<{ userId: string; lastReadAt: Date | null }[]>;
@@ -624,6 +626,11 @@ export interface PostRepository {
   oldestFor(authorIds: string[], taggedIds: string[], scope?: PostScope): Promise<Date | undefined>;
   /** Eventos de pessoa (não arquivados) que começam depois de `from` e até `to`. Mais cedo primeiro. */
   listEventsStartingBetween(from: Date, to: Date, limit: number): Promise<PostWithImages[]>;
+  /**
+   * Eventos públicos (não privados, não arquivados) criados por algum de `authorIds` que ainda não acabaram em `from`
+   * e começam até `to`. Mais cedo primeiro. Alimenta "Eventos dos seus amigos" no Início.
+   */
+  listUpcomingEventsByAuthors(authorIds: string[], from: Date, to: Date, limit: number): Promise<PostWithImages[]>;
   /** Mesma regra de `listFor`, para uma pessoa só (escritos por ela ou em que ela aceitou a marcação). */
   countFor(userId: string, only?: PostKindFilter): Promise<number>;
   createTags(postId: string, userIds: string[], at: Date): Promise<void>;
@@ -955,6 +962,8 @@ export interface AdminRepository {
   setUserStatus(userId: string, status: UserStatus): Promise<boolean>;
   searchVenues(text: string, page: Page): Promise<AdminVenueRow[]>;
   searchPlaceEvents(text: string, page: Page): Promise<AdminPlaceEventRow[]>;
+  /** Eventos criados por pessoas (posts com dados de evento), no mesmo formato e com as mesmas ordens dos eventos de local. Busca no nome, no lugar e no @ de quem criou. */
+  searchUserEvents(text: string, page: Page): Promise<AdminPlaceEventRow[]>;
   deletePlaceEvent(id: string): Promise<boolean>;
   /** Posts (inclusive os que são eventos de pessoas). `onlyEvents`: só os com dados de evento. */
   searchPosts(text: string, onlyEvents: boolean, page: Page): Promise<AdminPostRow[]>;
@@ -998,7 +1007,7 @@ export interface AdminRepository {
   updatePlaceEventAdminFields(eventId: string, fields: { isSample: boolean; feedPolicy: FeedPolicy }): Promise<boolean>;
 }
 
-export type AdminCountKind = 'USERS' | 'VENUES' | 'PLACE_EVENTS' | 'POSTS' | 'POST_REPORTS' | 'CONVERSATION_REPORTS' | 'STORY_REPORTS' | 'USER_REPORTS' | 'AUDIT';
+export type AdminCountKind = 'USERS' | 'VENUES' | 'PLACE_EVENTS' | 'USER_EVENTS' | 'POSTS' | 'POST_REPORTS' | 'CONVERSATION_REPORTS' | 'STORY_REPORTS' | 'USER_REPORTS' | 'AUDIT';
 
 export interface EventSearchQuery {
   center?: { lat: number; lng: number };

@@ -23,6 +23,8 @@ import { CHAT_FILE_ACCEPT, documentType, fileProblem } from '../lib/chat-file.ts
 import { MessagePopup, ReactionSummary, ReactionsSheet, hasActions } from '../components/message-actions.tsx';
 import { Sheet } from '../components/agenda.tsx';
 import { ChatPeek } from '../components/chat-peek.tsx';
+import { ChatAlertsBanner, ChatAlertsButton } from '../components/chat-alerts.tsx';
+import { pastedImages } from '../lib/chat-paste.ts';
 import { useLongPress } from '../components/tile-press.tsx';
 import { SwipeRow, useTimeReveal } from '../components/swipe-reply.tsx';
 import { useChatBackground } from '../lib/chat-bg.ts';
@@ -37,7 +39,8 @@ import { VenueBubble } from '../components/venue-bubble.tsx';
 import { peopleLabel } from '../lib/meetup.ts';
 import { PlaceMapSheet, SuggestionBubble, SuggestionsSheet } from '../components/suggestions.tsx';
 import { api } from '../client.ts';
-import { useAsync, useLiveRefresh, usePolling, useTitle } from '../hooks.ts';
+import { useAsync, useLiveRefresh, usePolling, useShared, useTitle } from '../hooks.ts';
+import { minuteOf } from '../lib/stable.ts';
 import { PullRefresh } from '../components/pull-refresh.tsx';
 import { useWideDesktop } from '../lib/use-desktop.ts';
 import type { ConversationTab } from '../lib/chat.ts';
@@ -142,7 +145,8 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
       }}
     >
     <div className={`convscreen${cameBack ? ' convscreen--back' : ''}`}>
-      <PageHead title={t('Conversas')} />
+      <PageHead title={t('Conversas')} action={<ChatAlertsButton />} />
+      <ChatAlertsBanner />
       <Link to="/grupos" className={`convrequests groupslink${groupInvites > 0 ? ' convrequests--unread' : ''}`}>
         <span className="convrequests__icon" aria-hidden="true">
           <UsersIcon />
@@ -608,10 +612,13 @@ function StoryAttachment({ story, mine }: { story: MessageStory; mine: boolean }
 
 export function ChatScreen({ conversationId }: { conversationId: string }) {
   useEffect(() => () => void (chatLeftAt = Date.now()), []);
-  const view = useAsync(() => api.messages(conversationId), [conversationId]);
-  useLiveRefresh(view.reload, POLL_MS);
+  const loaded = useAsync(() => api.messages(conversationId), [conversationId]);
+  useLiveRefresh(loaded.reload, POLL_MS);
+  // Cada recarga (a cada 5 s) traz objetos novos: reaproveita os que vieram iguais, para a conversa não redesenhar inteira.
+  const view = { ...loaded, data: useShared(loaded.data) };
   const flash = useAsync(() => api.flashInvites(), [conversationId]);
   usePolling(flash.reload, 10_000);
+  const flashData = useShared(flash.data);
 
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const messagesRef = useRef(messages);
@@ -758,6 +765,16 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   /** Dia das mensagens no topo da tela, flutuando enquanto rola. */
   const [dayPill, setDayPill] = useState<string | undefined>();
 
+  // A entrada desliza o topo, a conversa e a caixa só ao abrir. Sem tirar a classe depois, o topo e a caixa deslizavam de
+  // novo a cada vez que voltavam à tela (sair da seleção de mensagens, por exemplo), e parecia um tranco.
+  const [entering, setEntering] = useState(true);
+  const hasData = view.data !== undefined;
+  useEffect(() => {
+    if (!hasData) return undefined;
+    const timer = window.setTimeout(() => setEntering(false), 600);
+    return () => window.clearTimeout(timer);
+  }, [hasData]);
+
   const chatName = view.data ? (view.data.other ? view.data.other.displayName : (view.data.name ?? t('Grupo'))) : 'Conversa';
   useTitle(chatName);
 
@@ -890,8 +907,13 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     const onScroll = () => {
       const gap = gapToEnd();
       setFar(gap > 700);
-      if (performance.now() - userAt < 1200) showPill();
-      stickToEnd.current = gap < 120;
+      const byUser = performance.now() - userAt < 1200;
+      if (byUser) showPill();
+      // Só a pessoa rolando solta o fim. Uma foto que termina de carregar logo depois da rolagem automática aumentava a
+      // conversa antes do aviso de rolagem chegar: a distância até o fim parecia grande, o chat parava de acompanhar e as
+      // últimas mensagens ficavam escondidas embaixo.
+      if (gap < 120) stickToEnd.current = true;
+      else if (byUser) stickToEnd.current = false;
       if (stickToEnd.current) setUnseen(0);
       const nowAtEnd = gap < 2;
       // Só quando foi a pessoa que rolou (não a rolagem automática de mensagem nova ou ao abrir a conversa).
@@ -915,11 +937,21 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
       userAt = performance.now();
       if (e.deltaY > 0 && gapToEnd() < 2) light();
     };
+    // Teclado (setas, Page Up) e a barra de rolagem com o mouse também são a pessoa rolando.
+    const onOtherInput = (e: Event) => {
+      // Digitar no campo não é rolar a conversa.
+      if (e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable="true"]')) return;
+      userAt = performance.now();
+    };
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('touchstart', onTouchStart, { passive: true });
     window.addEventListener('touchmove', onTouchMove, { passive: true });
     window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('keydown', onOtherInput, { passive: true });
+    window.addEventListener('mousedown', onOtherInput, { passive: true });
     return () => {
+      window.removeEventListener('keydown', onOtherInput);
+      window.removeEventListener('mousedown', onOtherInput);
       window.clearTimeout(pillTimer);
       cancelAnimationFrame(pillFrame);
       window.removeEventListener('scroll', onScroll);
@@ -932,6 +964,18 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   useLayoutEffect(() => {
     if (stickToEnd.current) scrollToEnd();
   }, [messages.length, view.data?.typing.length, staged.length, replyTo]);
+
+  // Mensagens anteriores entram em cima: a tela continua na mesma mensagem. O Chrome já faz isso sozinho; o Safari (iPhone)
+  // não, e a conversa saltava para as mensagens antigas.
+  const keepPlace = useRef<{ height: number; y: number } | undefined>(undefined);
+  useLayoutEffect(() => {
+    const place = keepPlace.current;
+    if (!place) return;
+    keepPlace.current = undefined;
+    if (typeof CSS !== 'undefined' && CSS.supports?.('overflow-anchor', 'auto')) return;
+    const grew = document.documentElement.scrollHeight - place.height;
+    if (grew > 0) window.scrollTo({ top: place.y + grew });
+  }, [messages]);
 
   // Chegou mensagem de outra pessoa enquanto você lia lá em cima: conta para o botão "Novas mensagens".
   useEffect(() => {
@@ -969,6 +1013,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
       const bottom = root.querySelector<HTMLElement>(':scope > .chat__dock, :scope > .selectactions');
       root.style.setProperty('--chat-top', `${top?.offsetHeight ?? 0}px`);
       root.style.setProperty('--chat-bottom', `${bottom?.offsetHeight ?? 0}px`);
+      // A caixa cresceu (resposta, fotos na fila, texto de várias linhas): continua mostrando a última mensagem.
+      if (stickToEnd.current) scrollToEnd();
     };
     const sizes = new ResizeObserver(measure);
     const watch = () => {
@@ -1077,8 +1123,10 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   const isGroup = data.type === 'GROUP';
   const color = pickedColor !== undefined ? pickedColor : (data.color ?? null);
   const colorStyle = chatColorStyle(color);
-  const match = data.other ? flash.data?.matches.find((m) => m.other.userId === data.other?.userId) : undefined;
-  const serverNow = Date.parse(data.now);
+  const match = data.other ? flashData?.matches.find((m) => m.other.userId === data.other?.userId) : undefined;
+  // A hora do servidor muda a cada recarga; nas bolhas ("Hoje", "Até 21:30") basta o minuto, que não redesenha a lista à toa.
+  const bubbleNow = minuteOf(data.now);
+  const serverNow = Date.parse(bubbleNow);
   // @menções (só em grupo): quem está na conversa vira destaque no balão; digitando @ aparece a lista para escolher.
   const mentionNames = isGroup ? [...data.members.map((member) => member.profile.username), ...(me ? [me.profile.username] : [])] : undefined;
   const mentionQuery = isGroup && caret !== null && mentionDismissed !== draft ? mentionQueryBefore(draft, caret) : undefined;
@@ -1161,6 +1209,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     stickToEnd.current = false;
     try {
       const page = await api.messages(conversationId, { before: first.createdAt });
+      keepPlace.current = { height: document.documentElement.scrollHeight, y: window.scrollY };
       setMessages((current) => mergeMessages(page.messages, current));
       setOlder({ hasMore: page.hasMore, loading: false });
     } catch (failure) {
@@ -1173,8 +1222,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     setMessages((current) => current.map((x) => (x.id === messageId ? { ...x, ...patch } : x)));
   }
 
-  async function sendVoice(audio: string, durationMs: number) {
-    const message = await api.sendAudio(conversationId, audio, durationMs, replyTo?.id);
+  async function sendVoice(audio: string, durationMs: number, wave?: number[]) {
+    const message = await api.sendAudio(conversationId, audio, durationMs, replyTo?.id, wave);
     stickToEnd.current = true;
     setReplyTo(undefined);
     setMessages((current) => mergeMessages(current, [message]));
@@ -1185,6 +1234,19 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     // Tipo corrigido pela extensão: alguns aparelhos entregam o vídeo sem tipo e o servidor recusava.
     const files = Array.from(event.target.files ?? []).map(withMediaType);
     event.target.value = '';
+    await stageMedia(files);
+  }
+
+  /** Colar (Ctrl+V no computador, "Colar" no celular) uma imagem copiada: entra na mesma prévia das fotos escolhidas. */
+  function pasteMedia(event: ReactClipboardEvent<HTMLTextAreaElement>) {
+    const files = pastedImages(event.clipboardData);
+    if (files.length === 0) return;
+    // Só a imagem: sem isso alguns navegadores colam também o nome do arquivo ou um texto no campo.
+    event.preventDefault();
+    void stageMedia(files);
+  }
+
+  async function stageMedia(files: File[]) {
     if (files.length === 0) return;
     setProblem(undefined);
     const room = STAGED_MAX - staged.length;
@@ -1478,18 +1540,18 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
         {m.deleted ? (
           <p className="bubble__text bubble__text--deleted">{m.mine ? t('Você apagou esta mensagem') : t('Mensagem apagada')}</p>
         ) : m.kind === 'SUGGESTION' && m.suggestion && data.other ? (
-          <SuggestionBubble message={m} otherName={data.other.displayName} nowIso={data.now} conversationId={conversationId} onUpdated={(updated) =>
+          <SuggestionBubble message={m} otherName={data.other.displayName} nowIso={bubbleNow} conversationId={conversationId} onUpdated={(updated) =>
               setMessages((current) =>
                 // Aceitar um local cancela o aceite do anterior (o servidor já fez; aqui aparece na hora).
                 mergeMessages(updated.response === 'ACCEPTED' ? current.map((x) => (x.id !== updated.id && x.kind === 'SUGGESTION' && x.response === 'ACCEPTED' ? { ...x, response: null, respondedAt: null } : x)) : current, [updated]),
               )
             } onOpenMap={(place) => setMapFor({ place })} agreed={agreed} onSuggestOther={match ? () => setSuggesting('suggest') : undefined} />
         ) : m.kind === 'MEETUP' && m.meetup ? (
-          <MeetupBubble meetup={m.meetup} nowIso={data.now} onUpdated={(updated) => setMessages((current) => current.map((x) => (x.id === m.id || x.meetup?.id === updated.id ? { ...x, meetup: updated } : x)))} />
+          <MeetupBubble meetup={m.meetup} nowIso={bubbleNow} onUpdated={(updated) => setMessages((current) => current.map((x) => (x.id === m.id || x.meetup?.id === updated.id ? { ...x, meetup: updated } : x)))} />
         ) : m.kind === 'AUDIO' && m.audio ? (
           <VoiceBubble message={m} conversationId={conversationId} />
         ) : m.kind === 'IMAGE' || m.kind === 'VIDEO' ? (
-          <MediaBubble message={m} conversationId={conversationId} onTap={(x, y) => registerTap(m, x, y)} gallery={gallery} />
+          <MediaBubble message={m} conversationId={conversationId} onTap={(x, y) => registerTap(m, x, y)} gallery={gallery} reserve={!cell} />
         ) : m.kind === 'FILE' ? (
           <FileBubble message={m} conversationId={conversationId} />
         ) : m.kind === 'EVENT' && m.event ? (
@@ -1526,7 +1588,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   );
 
   return (
-    <div ref={chatRef} className={`chat chat--enter chat--pinned${background ? ' chat--bg' : ''}${colorStyle ? ' chat--colored' : ''}`} style={background || colorStyle ? ({ ...colorStyle, ...(background ? { '--chat-bg': `url(${background})` } : {}) } as CSSProperties) : undefined}>
+    <div ref={chatRef} className={`chat${entering ? ' chat--enter' : ''} chat--pinned${background ? ' chat--bg' : ''}${colorStyle ? ' chat--colored' : ''}`} style={background || colorStyle ? ({ ...colorStyle, ...(background ? { '--chat-bg': `url(${background})` } : {}) } as CSSProperties) : undefined}>
       {selected ? (
         <header className="selectbar">
           <p className="selectbar__count" role="status">
@@ -1574,7 +1636,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
         {messages.length === 0 ? <p className="muted chat__empty">{data.other ? t('Nenhuma mensagem ainda. Diga oi para {name}.', { name: data.other.displayName }) : t('Nenhuma mensagem ainda. Diga oi para o grupo.')}</p> : null}
         <Frozen
           // Tudo o que as bolhas usam. O texto do campo, o GIF/fotos na fila e o envio ficam de fora de propósito.
-          deps={[messages, pendingDelete, selected, flashId, burst, unreadFrom, data, match, me, older, conversationId]}
+          deps={[messages, pendingDelete, selected, flashId, burst, unreadFrom, data.other, data.members, data.canSend, data.type, bubbleNow, match, me, older, conversationId]}
           render={() => {
           let prev: ChatMessage | undefined;
           const unreadLine = (group: readonly ChatMessage[]) =>
@@ -1819,6 +1881,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                     onSelect={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
                     onFocus={isGroup ? (e) => setCaret(e.currentTarget.selectionStart) : undefined}
                     onBlur={() => setCaret(null)}
+                    onPaste={pasteMedia}
                     onKeyDown={(e) => {
                       // Lista de @menção aberta: setas escolhem, Enter/Tab marca a pessoa, Esc fecha.
                       if (mentionPeople.length > 0) {
