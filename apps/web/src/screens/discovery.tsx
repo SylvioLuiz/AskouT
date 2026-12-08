@@ -42,7 +42,7 @@ import {
 } from '../lib/discovery.ts';
 import type { DiscoverAnswer, DiscoverResult, DiscoverSuggestion, DiscoverWhen, DiscoveryVenue, RoulettePick, VenueDetails, VenueMenu, VenueTip, WhoWasThere, WishStatus } from '../lib/discovery.ts';
 import type { PublicProfile } from '../lib/types.ts';
-import { Link, navigate, useSearch } from '../router.tsx';
+import { Link, navigate, onRouteChange, useSearch } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
 
 // ---------- Ficha do local ----------
@@ -747,7 +747,31 @@ function DiscoverTile({ icon, label, pressed, onClick, role }: { icon: string; l
   );
 }
 
-function DiscoverCard({ s, showDistance }: { s: DiscoverSuggestion; showDistance: boolean }) {
+function FollowVenueButton({ venueId, venueName, following, onChange }: { venueId: string; venueName: string; following: boolean; onChange: (following: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | undefined>();
+  async function flip() {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      onChange((following ? await api.unfollowVenue(venueId) : await api.followVenue(venueId)).following);
+    } catch (failure) {
+      setProblem(toApiError(failure).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <>
+      <Button small variant={following ? 'quiet' : 'primary'} loading={busy} aria-pressed={following} onClick={flip} aria-label={following ? t('Deixar de seguir {label}', { label: venueName }) : t('Seguir {label}', { label: venueName })}>
+        {following ? t('✓ Seguindo') : t('Seguir')}
+      </Button>
+      {problem ? <span className="dcard__err" role="alert">{problem}</span> : null}
+    </>
+  );
+}
+
+function DiscoverCard({ s, showDistance, onFollow }: { s: DiscoverSuggestion; showDistance: boolean; onFollow: (following: boolean) => void }) {
   const image = safeImage(s.venue.coverUrl) ?? safeImage(s.venue.logoUrl);
   const category = categoryLabel(s.venue.category);
   const where = showDistance ? t('a {distance}', { distance: formatDistance(s.distanceM) }) : s.venue.address;
@@ -776,6 +800,7 @@ function DiscoverCard({ s, showDistance }: { s: DiscoverSuggestion; showDistance
       ) : null}
       {s.offer ? <p className="roulette__offer">{s.offer.text}</p> : null}
       <div className="dcard__actions">
+        <FollowVenueButton venueId={s.venue.id} venueName={s.venue.name} following={s.following === true} onChange={onFollow} />
         <Link to={href} className="btn btn--secondary btn--small">
           {t('Ver o local')}
         </Link>
@@ -829,17 +854,46 @@ function CityPicker({ value, onChange }: { value: string; onChange: (text: strin
   );
 }
 
+interface DiscoverSaved {
+  when: DiscoverWhen;
+  moods: DiscoverAnswer[];
+  extras: DiscoverAnswer[];
+  mode: 'here' | 'city';
+  radiusKm: number;
+  city: string;
+  result: DiscoverResult | undefined;
+  seen: string[];
+}
+
+/**
+ * Busca do Descobrir guardada enquanto a pessoa abre um resultado (local ou evento) e volta.
+ * Indo para qualquer outra parte do app, zera.
+ */
+let savedDiscover: DiscoverSaved | undefined;
+if (typeof window !== 'undefined') {
+  onRouteChange(() => {
+    const path = window.location.pathname;
+    if (path !== '/descobrir' && !path.startsWith('/bares/') && !path.startsWith('/eventos/')) savedDiscover = undefined;
+  });
+}
+
 export function DiscoverScreen() {
   useTitle(t('Descobrir'));
   const where = useCurrentPosition();
-  const [when, setWhen] = useState<DiscoverWhen>('TODAY');
-  const [moods, setMoods] = useState<DiscoverAnswer[]>([]);
-  const [extras, setExtras] = useState<DiscoverAnswer[]>([]);
-  const [mode, setMode] = useState<'here' | 'city'>('here');
-  const [radiusKm, setRadiusKm] = useState<number>(5);
-  const [city, setCity] = useState('');
-  const [result, setResult] = useState<DiscoverResult | undefined>();
-  const [seen, setSeen] = useState<string[]>([]);
+  const initial = savedDiscover;
+  const [when, setWhen] = useState<DiscoverWhen>(initial?.when ?? 'TODAY');
+  const [moods, setMoods] = useState<DiscoverAnswer[]>(initial?.moods ?? []);
+  const [extras, setExtras] = useState<DiscoverAnswer[]>(initial?.extras ?? []);
+  const [mode, setMode] = useState<'here' | 'city'>(initial?.mode ?? 'here');
+  const [radiusKm, setRadiusKm] = useState<number>(initial?.radiusKm ?? 5);
+  const [city, setCity] = useState(initial?.city ?? '');
+  const [result, setResult] = useState<DiscoverResult | undefined>(initial?.result);
+  const [seen, setSeen] = useState<string[]>(initial?.seen ?? []);
+  useEffect(() => {
+    savedDiscover = { when, moods, extras, mode, radiusKm, city, result, seen };
+  }, [when, moods, extras, mode, radiusKm, city, result, seen]);
+  const setFollowing = (venueId: string, following: boolean) =>
+    setResult((r) => (r ? { ...r, items: r.items.map((i) => (i.venue.id === venueId ? { ...i, following } : i)) } : r));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const resultsRef = useRef<HTMLElement>(null);
@@ -949,7 +1003,7 @@ export function DiscoverScreen() {
           {result.items.length === 0 ? <p className="muted">{t('Não achei nada com essas escolhas. Tire uma opção, aumente a distância ou tente outra cidade.')}</p> : null}
           <ul className="discover__list">
             {result.items.map((s) => (
-              <DiscoverCard key={s.venue.id} s={s} showDistance={mode === 'here'} />
+              <DiscoverCard key={s.venue.id} s={s} showDistance={mode === 'here'} onFollow={(f) => setFollowing(s.venue.id, f)} />
             ))}
           </ul>
           {result.notes.map((n) => (

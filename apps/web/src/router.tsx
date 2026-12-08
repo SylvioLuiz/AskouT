@@ -16,6 +16,11 @@ function subscribe(listener: () => void): () => void {
   };
 }
 
+/** Avisa a cada troca de tela (link, navigate, voltar e avançar). */
+export function onRouteChange(listener: () => void): () => void {
+  return subscribe(listener);
+}
+
 const scrolls = new Map<string, number>();
 const here = () => window.location.pathname + window.location.search;
 

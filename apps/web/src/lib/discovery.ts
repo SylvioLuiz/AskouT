@@ -78,6 +78,8 @@ export interface DiscoverSuggestion {
   offer: { id: string; text: string } | null;
   distanceM: number;
   rating: number | null;
+  /** A pessoa já segue o local (ausente em versões antigas da API). */
+  following?: boolean;
 }
 
 export interface DiscoverCity {
