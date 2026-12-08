@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { api } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { formatDate, formatDateTime } from '../labels.ts';
@@ -6,6 +7,7 @@ import { experimentVerdict, pct, RETENTION_BANDS, retentionTone, returnVerdict, 
 import type { RetentionKind } from '../retention.ts';
 import type { ExperimentReport, GroupReturn, RecoExperimentState, RetentionReport, ReturnGroup, ReturnRate } from '../types.ts';
 import { ActionDialog, Badge, Loadable, PageHead } from '../ui.tsx';
+import { RetentionSummary } from './retention-summary.tsx';
 import type { ActionSpec } from '../ui.tsx';
 
 const PERIODS = [7, 14, 30, 60] as const;
@@ -147,7 +149,7 @@ const thin = (a: ReturnRate, b: ReturnRate, min: number) => a.sample < min || b.
 function ExperimentSection({ e }: { e: ExperimentReport }) {
   return (
     <>
-      <h2 className="section">Teste A/B: com e sem o bloco</h2>
+      <h3 className="section">Resultado: com e sem o bloco</h3>
       <p className="muted small">
         {e.enabled ? 'Em andamento' : 'Encerrado'}, de {formatDate(`${e.from}T12:00:00-03:00`)} a {formatDate(`${e.to}T12:00:00-03:00`)}, com {e.controlPercent}% das pessoas no controle (sem o bloco). Cada pessoa conta uma vez, a partir do primeiro dia ativo dela no período.
       </p>
@@ -173,12 +175,18 @@ function ExperimentSection({ e }: { e: ExperimentReport }) {
   );
 }
 
-function Report({ r }: { r: RetentionReport }) {
+function Report({ r, experimentSwitch }: { r: RetentionReport; experimentSwitch: ReactNode }) {
   const { FEED: feed, RECO: reco } = r.sources;
   return (
     <>
       {r.truncated ? <p className="notice notice--bad" role="alert">Havia dados demais: os mais antigos do período ficaram de fora.</p> : null}
-      <p className="muted small">De {formatDate(`${r.from}T12:00:00-03:00`)} a {formatDate(`${r.to}T12:00:00-03:00`)} (horário de Brasília). Só entram pessoas que mantêm as recomendações personalizadas ligadas.</p>
+      <p className="muted small">
+        De {formatDate(`${r.from}T12:00:00-03:00`)} a {formatDate(`${r.to}T12:00:00-03:00`)} (horário de Brasília)
+        {r.previous ? <>, comparado com {formatDate(`${r.previous.from}T12:00:00-03:00`)} a {formatDate(`${r.previous.to}T12:00:00-03:00`)}</> : null}.
+        Só entram pessoas que mantêm as recomendações personalizadas ligadas.
+      </p>
+
+      <RetentionSummary r={r} />
 
       <h2 className="section">Bloco “Para você” contra o feed</h2>
       <table className="table">
@@ -205,9 +213,11 @@ function Report({ r }: { r: RetentionReport }) {
       <ReturnTable title="Voltou no dia seguinte" g={r.d1} min={r.minSample} kind="d1" />
       <ReturnTable title="Voltou 7 dias depois" g={r.d7} min={r.minSample} kind="d7" />
 
+      <h2 className="section">Teste A/B</h2>
+      {experimentSwitch}
       {r.experiment ? <ExperimentSection e={r.experiment} /> : null}
 
-      <h2 className="section">Dia a dia</h2>
+      <h2 className="section">Dia a dia (tabela)</h2>
       <table className="table">
         <thead>
           <tr>
@@ -236,7 +246,7 @@ function Report({ r }: { r: RetentionReport }) {
       <h2 className="section">Como ler</h2>
       <ul className="muted small">
         <li>“Atividade” é ter tempo medido na tela naquele dia. Quem desligou as recomendações personalizadas não aparece (as medições dessa pessoa são apagadas), então os números subestimam o uso total.</li>
-        <li>Quem viu o bloco e voltou mais não prova que o bloco causou isso. Para provar, esconda o bloco de um grupo sorteado e compare: é o teste A/B (ligue no cartão no topo da página).</li>
+        <li>Quem viu o bloco e voltou mais não prova que o bloco causou isso. Para provar, esconda o bloco de um grupo sorteado e compare: é o teste A/B (ligue no cartão da seção Teste A/B).</li>
         <li>As cores seguem referências comuns de apps sociais: voltar no dia seguinte (D1) é bom a partir de 40% e preocupante abaixo de 25%; voltar 7 dias depois (D7) é bom a partir de 20% e preocupante abaixo de 10%. Como aqui contam todos os dias de uso (não só os de quem acabou de entrar), os números tendem a ficar acima das médias de mercado, que medem só gente nova.</li>
         <li>Com poucas pessoas, as taxas oscilam muito. Abaixo de {r.minSample} dias-pessoa em algum grupo, trate como palpite.</li>
       </ul>
@@ -250,7 +260,7 @@ export function RetentionPage() {
   const state = useAsync(() => api.retention(days), [days, version]);
   return (
     <>
-      <PageHead title="Retenção" hint="O bloco “Para você” está funcionando? Compara o bloco com o feed e mostra quem volta.">
+      <PageHead title="Retenção" hint="As pessoas estão voltando? Veja de cara se está bom ou ruim, o que mudou desde o período anterior e quando o app é mais usado.">
         <div className="seg" role="group" aria-label="Período">
           {PERIODS.map((p) => (
             <button key={p} type="button" className={p === days ? 'btn btn--primary' : 'btn'} aria-pressed={p === days} onClick={() => setDays(p)}>
@@ -259,8 +269,9 @@ export function RetentionPage() {
           ))}
         </div>
       </PageHead>
-      <ExperimentSwitch onChanged={() => setVersion((v) => v + 1)} />
-      <Loadable state={state} empty="Sem dados." isEmpty={() => false}>{(r) => <Report r={r} />}</Loadable>
+      <Loadable state={state} empty="Sem dados." isEmpty={() => false}>
+        {(r) => <Report r={r} experimentSwitch={<ExperimentSwitch onChanged={() => setVersion((v) => v + 1)} />} />}
+      </Loadable>
     </>
   );
 }

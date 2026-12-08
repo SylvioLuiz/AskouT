@@ -3,8 +3,8 @@ import { MIN_ACCOUNT_AGE, parseBirthDate } from './age-service.ts';
 import { ActivityService } from './activity-service.ts';
 import type { ActivityPage } from './activity-service.ts';
 import { bioProblem, displayNameProblem, normalizeBio, normalizeDisplayName, normalizeUsername, usernameProblem } from './validation.ts';
-import { buildRetentionReport } from './retention.ts';
-import type { RetentionReport } from './retention.ts';
+import { buildRetentionComparison } from './retention.ts';
+import type { RetentionComparison } from './retention.ts';
 import { DomainError, conflict, forbidden, notFound, unauthorized, validationError } from './errors.ts';
 import type { AuthResult, AuthService, LoginInput, MfaChallenge, SocialLoginInput } from './auth-service.ts';
 import type { CoreDeps } from './ports.ts';
@@ -104,6 +104,8 @@ export interface AdminUserDetail {
   createdAt: Date;
   birthDate: string | null;
   extra: AdminUserExtras | null;
+  /** Começo da última vez que abriu o app; null se ainda não abriu desde que o registro começou. */
+  lastAppOpenAt: Date | null;
   /** Logins registrados (desde que o registro começou) e os últimos, com o aparelho. */
   logins: AdminUserLogins & { recent: { at: string; method: LoginMethod; surface: LoginSurface; device: string; ip: string | null; userAgent: string | null }[] };
 }
@@ -444,17 +446,17 @@ export class AdminService {
   }
 
   /** Painel de retenção: bloco "Para você" contra o feed, e quem volta depois de um dia com atividade. */
-  async retention(actor: Actor, query: { days?: unknown }): Promise<RetentionReport & { experiment: ExperimentReport | null }> {
+  async retention(actor: Actor, query: { days?: unknown }): Promise<RetentionComparison & { experiment: ExperimentReport | null }> {
     this.assertAdmin(actor);
     const days = query.days === undefined ? 14 : Number(query.days);
     if (!Number.isInteger(days) || days < 1 || days > 60) throw validationError('Período inválido', { days: 'Entre 1 e 60 dias' });
     const now = this.deps.clock.now();
-    // Margem de um dia por causa do fuso; o corte exato é feito na montagem.
-    const rows = await this.deps.dwell.listAllSince(new Date(now.getTime() - (days + 1) * 86_400_000), RETENTION_MAX_ROWS + 1);
+    // Período atual + o anterior do mesmo tamanho, para comparar. Margem de um dia por causa do fuso; o corte exato é feito na montagem.
+    const rows = await this.deps.dwell.listAllSince(new Date(now.getTime() - (2 * days + 1) * 86_400_000), RETENTION_MAX_ROWS + 1);
     const truncated = rows.length > RETENTION_MAX_ROWS;
     const used = truncated ? rows.slice(0, RETENTION_MAX_ROWS) : rows;
     const config = await this.recoExperiment.config();
-    return { ...buildRetentionReport(used, now, days, truncated), experiment: config ? buildExperimentReport(used, now, config) : null };
+    return { ...buildRetentionComparison(used, now, days, truncated), experiment: config ? buildExperimentReport(used, now, config) : null };
   }
 
   // ---------- Pedidos de donos ----------
@@ -624,7 +626,7 @@ export class AdminService {
     ]);
     return {
       id: target.id, email: target.email, username: profile.username, displayName: profile.displayName, bio: profile.bio, status: target.status, role: target.role,
-      createdAt: target.createdAt, birthDate: target.birthDate ?? null, extra,
+      createdAt: target.createdAt, birthDate: target.birthDate ?? null, extra, lastAppOpenAt: target.lastAppOpenAt ?? null,
       logins: { ...loginsOf(summaries.get(target.id)), recent: recent.map((r) => ({ at: r.at.toISOString(), method: r.method, surface: r.surface, device: r.device, ip: r.ip, userAgent: r.userAgent })) },
     };
   }

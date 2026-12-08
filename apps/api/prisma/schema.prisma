@@ -173,6 +173,8 @@ model User {
   phoneHash       String?   @unique
   /// Quando o celular atual foi confirmado por SMS. Só celular confirmado entra sem senha (código por SMS). Trocar o número apaga.
   phoneVerifiedAt DateTime?
+  /// Começo da última vez que a pessoa abriu o app (web ou celular), pelo sinal de presença. Mostrado em Pessoas na gestão.
+  lastAppOpenAt   DateTime?
 
   profile  Profile?
   settings UserSettings?

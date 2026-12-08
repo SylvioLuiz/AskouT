@@ -6,7 +6,7 @@ import type { UserRow, UserStatus } from '../types.ts';
 import { ActionDialog, Badge, Loadable, PageHead, Pager, SearchBox, SortTh } from '../ui.tsx';
 import { useSort } from '../sort.ts';
 import type { ActionSpec } from '../ui.tsx';
-import { UserActivityDialog, reactivateAction, suspendAction } from './user-dialogs.tsx';
+import { UserActivityDialog, reactivateAction, sinceText, suspendAction } from './user-dialogs.tsx';
 import { useOpenRecord, useReloadOnChange } from '../record.tsx';
 import { PreservedAccountsDialog } from './judicial.tsx';
 
@@ -14,7 +14,7 @@ import { PreservedAccountsDialog } from './judicial.tsx';
 const shortDateTime = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }).replace(',', '');
 
-type UserSort = 'username' | 'email' | 'status' | 'posts' | 'birthDate' | 'createdAt';
+type UserSort = 'username' | 'email' | 'status' | 'posts' | 'birthDate' | 'createdAt' | 'lastAppOpen';
 
 export function UsersPage() {
   const [text, setText] = useState('');
@@ -82,6 +82,7 @@ export function UsersPage() {
                   <SortTh label="Situação" column="status" sort={sort} onSort={onSort} />
                   <th>Login</th>
                   <th>Último login</th>
+                  <SortTh label="Abriu o app" column="lastAppOpen" sort={sort} onSort={onSort} first="desc" />
                   <SortTh label="Posts" column="posts" sort={sort} onSort={onSort} first="desc" className="num" />
                   <th className="num">Denúncias</th>
                   <SortTh label="Nascimento" column="birthDate" sort={sort} onSort={onSort} first="desc" />
@@ -122,6 +123,16 @@ export function UsersPage() {
                         </>
                       ) : (
                         <span className="muted">—</span>
+                      )}
+                    </td>
+                    <td>
+                      {u.lastAppOpenAt ? (
+                        <>
+                          <div className="nowrap" title={formatDateTime(u.lastAppOpenAt)}>{shortDateTime(u.lastAppOpenAt)}</div>
+                          <div className="muted small nowrap">{sinceText(u.lastAppOpenAt)}</div>
+                        </>
+                      ) : (
+                        <span className="muted" title="Ainda não abriu o app desde que o registro começou">—</span>
                       )}
                     </td>
                     <td className="num">{u.postsCount}</td>
