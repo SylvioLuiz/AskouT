@@ -12,7 +12,7 @@ import type { ProfileService } from './profile-service.ts';
 import type { EventKind, ExternalPlace, PlaceEventRecord, PostRecord, Profile, VenueHours, VenueRecord } from './types.ts';
 import { isEventKindKey, loadEventTypes } from './event-types.ts';
 
-export const EXPLORE_DEFAULT_RADIUS_KM = 35;
+export const EXPLORE_DEFAULT_RADIUS_KM = 100;
 export const EXPLORE_MAX_RADIUS_KM = 200;
 /** Busca por nome ou #tag não limita por distância: procura em qualquer lugar (o raio vale só para o que aparece ao abrir). */
 export const EXPLORE_SEARCH_RADIUS_M = 1_000_000;
@@ -480,7 +480,7 @@ export class ExploreService {
     const isTag = rawQ.startsWith('#');
     const tag = isTag ? normalizeTag(rawQ) : '';
     const text = isTag ? '' : rawQ;
-    // Sem texto, vale o raio escolhido (padrão 35 km). Busca por nome ou #tag procura em qualquer distância e vai trazendo mais conforme rola.
+    // Sem texto, vale o raio escolhido (padrão 100 km). Busca por nome ou #tag procura em qualquer distância e vai trazendo mais conforme rola.
     const searching = rawQ !== '';
     const searchRadiusM = searching ? EXPLORE_SEARCH_RADIUS_M : radiusM;
     const base = { center, radiusM: center && !searching ? radiusM : undefined, from, to, kind, freeOnly, limit: EVENT_LIMIT + 1, offset };

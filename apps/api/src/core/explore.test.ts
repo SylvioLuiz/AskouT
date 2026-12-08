@@ -195,7 +195,7 @@ test('raio de até 200 km; busca por nome ou #tag ignora o raio e vai achar em q
   await w.places.createEvent({ id: 'e-mogi', venueId: 'v-mogi', title: 'Especial Subverso', description: null, kind: 'NIGHT', isFree: false, imageUrl: null, tags: ['rock'], startsAt: new Date(w.clock.now().getTime() + 5 * H), endsAt: new Date(w.clock.now().getTime() + 9 * H), isSample: false });
   const here = { lat: HERE.lat, lng: HERE.lng };
   const open = await w.core.explore.search(ana!, here);
-  assert.ok(!open.events.some((e) => e.id === 'e-mogi'), 'ao abrir vale o raio padrão de 35 km');
+  assert.ok(!open.events.some((e) => e.id === 'e-mogi'), 'ao abrir vale o raio padrão de 100 km');
   assert.ok(!(await w.core.explore.search(ana!, { ...here, radiusKm: 100 })).events.some((e) => e.id === 'e-mogi'));
   assert.ok((await w.core.explore.search(ana!, { ...here, radiusKm: 200 })).events.some((e) => e.id === 'e-mogi'), '200 km é aceito e alcança');
   const byName = await w.core.explore.search(ana!, { ...here, q: 'kill beer' });
