@@ -8216,6 +8216,14 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .groupscreen__create { margin: 4px 0 20px; }
 .groupscreen__h { margin: 18px 0 10px; }
 .groupevent-create { margin: 4px 0 16px; }
+/* Sequência do grupo de amigos ("vocês saíram 3 semanas seguidas") */
+.streakcard { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 16px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface, var(--bg)); }
+.streakcard--risk { border-color: var(--brand); background: var(--brand-soft); }
+.streakcard__flame { flex: none; font-size: 1.75rem; line-height: 1; }
+.streakcard__body { display: flex; flex: 1; min-width: 0; flex-direction: column; align-items: flex-start; gap: 4px; }
+.streakcard__body .muted { font-size: 0.875rem; }
+.streakcard__body button { margin-top: 6px; }
+.grouprow__streak { font-size: 0.8125rem; font-weight: 600; }
 .leftbar { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px calc(14px + var(--sa-bottom)); border-top: 1px solid var(--line); background: var(--bg); }
 .leftbar p { margin: 0; }
 .originlink { display: inline-flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 0.875rem; }
