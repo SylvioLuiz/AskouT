@@ -444,6 +444,14 @@ export class InMemoryFlashRepository implements FlashRepository {
     for (const [k, a] of this.asks) if (a.targetId === targetId) this.asks.delete(k);
   }
 
+  async listTurnedOn(since: Date, until: Date, limit: number): Promise<{ userId: string; at: Date }[]> {
+    return [...this.sessions.values()]
+      .filter((s) => s.startsAt >= since && s.startsAt < until)
+      .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime())
+      .slice(0, limit)
+      .map((s) => ({ userId: s.userId, at: s.startsAt }));
+  }
+
   private active(s: FlashSessionRecord, now: Date): boolean {
     return s.endedAt === null && s.expiresAt > now;
   }

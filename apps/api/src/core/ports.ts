@@ -372,6 +372,11 @@ export interface AvailabilityRepository {
 }
 
 export interface FlashRepository {
+  /**
+   * Cada vez que alguém ligou o NOW entre `since` (inclusive) e `until` (exclusive), das mais novas para as mais antigas,
+   * até `limit`. Vem do registro de uso, que dura mais que as sessões. Opcional: sem ele a gestão só não vê esses números.
+   */
+  listTurnedOn?(since: Date, until: Date, limit: number): Promise<{ userId: string; at: Date }[]>;
   /** Sessão ligada e ainda não expirada em `now`. */
   findActiveSession(userId: string, now: Date): Promise<FlashSessionRecord | undefined>;
   listActiveSessions(userIds: string[], now: Date): Promise<FlashSessionRecord[]>;

@@ -675,6 +675,7 @@ model FlashUsage {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, kind, at])
+  @@index([kind, at])
 }
 
 // Convite entre dois amigos com Flash ligado. ACCEPTED é o encontro: só nele a posição é compartilhada.

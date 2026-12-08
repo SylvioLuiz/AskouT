@@ -479,3 +479,16 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 .analyze__evidence { max-height: 50vh; }
 .analyze__decisions { flex-wrap: wrap; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+
+/* Quem topa hoje? (mapa de picos por dia e hora) */
+.nudge__legend { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin: 4px 0 8px; }
+.nudge__gridwrap { overflow-x: auto; }
+.nudge__grid { border-collapse: separate; border-spacing: 2px; font-size: 0.75rem; }
+.nudge__grid th { font-weight: 500; color: var(--muted); padding: 0 2px; text-align: center; }
+.nudge__grid th[scope='row'] { text-align: right; padding-right: 6px; }
+.nudge__grid td { padding: 0; }
+.nudge__cell { width: 26px; height: 26px; border: 1px solid var(--line); border-radius: 5px; padding: 0; font: inherit; font-size: 0.75rem; cursor: pointer; display: grid; place-items: center; }
+.nudge__cell:hover { border-color: var(--ink); }
+.nudge__cell--on { outline: 2px solid var(--ok); outline-offset: 1px; font-weight: 700; }
+.nudge__mark { font-weight: 700; }
+.nudge__mark--on { color: var(--ok); }

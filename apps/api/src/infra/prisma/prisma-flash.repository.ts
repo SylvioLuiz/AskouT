@@ -88,6 +88,10 @@ export class PrismaFlashRepository implements FlashRepository {
     this.prisma = prisma;
   }
 
+  async listTurnedOn(since: Date, until: Date, limit: number): Promise<{ userId: string; at: Date }[]> {
+    return this.prisma.flashUsage.findMany({ where: { kind: 'ON', at: { gte: since, lt: until } }, select: { userId: true, at: true }, orderBy: { at: 'desc' }, take: limit });
+  }
+
   async findActiveSession(userId: string, now: Date): Promise<FlashSessionRecord | undefined> {
     if (!isUuid(userId)) return undefined;
     const row = await this.prisma.flashSession.findFirst({ where: { userId, endedAt: null, expiresAt: { gt: now } } });
