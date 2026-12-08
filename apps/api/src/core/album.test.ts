@@ -187,9 +187,8 @@ test('NOW: o encontro só ganha álbum se quem encerra pedir; o álbum é só do
   // O convite do NOW some do banco em 24 h; o álbum continua.
   w.clock.tick(27 * HOUR);
   assert.equal((await w.core.albums.get(ana, album!.id)).photos.length, 1);
-  assert.equal(await w.core.albums.sendSummaries(), 2);
-  const note = (await w.core.notifications.list(ana)).items.find((n) => n.type === 'ALBUM_SUMMARY');
-  assert.equal(note?.title, 'Ontem: um encontro do NOW com 1 amigo');
+  assert.equal(await w.core.albums.sendSummaries(), 0, 'encontro do NOW não ganha o aviso do dia seguinte');
+  assert.equal((await w.core.notifications.list(ana)).items.some((n) => n.title.startsWith('Ontem')), false);
 });
 
 test('NOW: encerrar sem pedir não cria álbum; quem não encerrou ainda pode pedir depois', async () => {
