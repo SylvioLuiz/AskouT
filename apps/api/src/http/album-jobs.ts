@@ -7,7 +7,7 @@ const EVERY_MS = 2 * 60_000;
 
 /**
  * A cada 2 minutos: abre o álbum dos eventos que acabaram de começar (com quem confirmou presença) e manda o aviso
- * "Ontem em Bar X com 4 amigos" no dia seguinte, a partir das 10 h. Cada pessoa recebe o aviso uma vez só.
+ * "Você foi em Bar X ontem?" no dia seguinte, a partir das 10 h (só eventos, não encontros do NOW). Cada pessoa recebe o aviso uma vez só.
  */
 @Injectable()
 export class AlbumJobs implements OnApplicationBootstrap, OnApplicationShutdown {

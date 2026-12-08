@@ -734,6 +734,7 @@ export class AlbumService {
   /**
    * "Ontem em Bar X com 4 amigos": no dia seguinte ao encontro, a partir das 10 h (horário de São Paulo), cada pessoa
    * que foi recebe um aviso, uma vez só. Amigos = os outros que foram, sem quem tem bloqueio com ela.
+   * Só eventos: o encontro do NOW já pergunta do álbum na hora de encerrar, então não ganha o aviso.
    * Devolve quantos avisos mandou.
    */
   async sendSummaries(): Promise<number> {
@@ -741,7 +742,7 @@ export class AlbumService {
     const now = clock.now();
     const local = localParts(now);
     if (local.hour < ALBUM_SUMMARY_HOUR) return 0;
-    const due = (await albums.listStartedBetween(new Date(now.getTime() - RECENT_HOURS * HOUR), now, BATCH)).filter((a) => localParts(a.startedAt).day < local.day);
+    const due = (await albums.listStartedBetween(new Date(now.getTime() - RECENT_HOURS * HOUR), now, BATCH)).filter((a) => a.kind === 'EVENT' && localParts(a.startedAt).day < local.day);
     let sent = 0;
     for (const album of due) {
       // Evento que mudou de data ou foi adiado depois que o álbum abriu: o aviso sai no dia seguinte à nova data, não à antiga.
@@ -754,7 +755,7 @@ export class AlbumService {
         }
       }
       const members = await albums.listMembers(album.id);
-      const where = album.placeName ?? album.title ?? (album.kind === 'FLASH' ? 'um encontro do NOW' : 'um evento');
+      const where = album.placeName ?? album.title ?? 'um evento';
       for (const userId of members) {
         const blocked = new Set(await blocks.listRelatedIds(userId));
         const friends = members.filter((id) => id !== userId && !blocked.has(id)).length;
