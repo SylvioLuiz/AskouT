@@ -624,6 +624,11 @@ export interface PostRepository {
   oldestFor(authorIds: string[], taggedIds: string[], scope?: PostScope): Promise<Date | undefined>;
   /** Eventos de pessoa (não arquivados) que começam depois de `from` e até `to`. Mais cedo primeiro. */
   listEventsStartingBetween(from: Date, to: Date, limit: number): Promise<PostWithImages[]>;
+  /**
+   * Eventos públicos (não privados, não arquivados) criados por algum de `authorIds` que ainda não acabaram em `from`
+   * e começam até `to`. Mais cedo primeiro. Alimenta "Eventos dos seus amigos" no Início.
+   */
+  listUpcomingEventsByAuthors(authorIds: string[], from: Date, to: Date, limit: number): Promise<PostWithImages[]>;
   /** Mesma regra de `listFor`, para uma pessoa só (escritos por ela ou em que ela aceitou a marcação). */
   countFor(userId: string, only?: PostKindFilter): Promise<number>;
   createTags(postId: string, userIds: string[], at: Date): Promise<void>;

@@ -2661,6 +2661,15 @@ export class InMemoryPostRepository implements PostRepository {
     return { post: { ...post }, images };
   }
 
+  async listUpcomingEventsByAuthors(authorIds: string[], from: Date, to: Date, limit: number): Promise<PostWithImages[]> {
+    const ids = new Set(authorIds);
+    return [...this.posts.values()]
+      .filter((p) => ids.has(p.authorId) && p.archivedAt === null && !p.eventPrivate && p.eventTitle !== null && p.eventStartsAt !== null && p.eventEndsAt !== null && p.eventEndsAt > from && p.eventStartsAt <= to)
+      .sort((a, b) => (a.eventStartsAt as Date).getTime() - (b.eventStartsAt as Date).getTime() || (a.id < b.id ? -1 : 1))
+      .slice(0, limit)
+      .map((p) => this.withImages(p));
+  }
+
   async listEventsStartingBetween(from: Date, to: Date, limit: number): Promise<PostWithImages[]> {
     return [...this.posts.values()]
       .filter((p) => p.archivedAt === null && p.eventStartsAt !== null && p.eventStartsAt > from && p.eventStartsAt <= to)

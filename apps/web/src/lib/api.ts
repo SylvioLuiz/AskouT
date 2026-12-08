@@ -629,6 +629,8 @@ export function createApi(deps: ApiDeps) {
     confirmStorePurchase: (boostId: string, receipt: string) => request<BoostView>('POST', `/me/boosts/${id(boostId)}/store-purchase`, { body: { receipt } }),
     sponsoredEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/sponsored'),
     followedEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/followed-events'),
+    /** Topo da Home: eventos criados pelos amigos que ainda não acabaram. */
+    friendsEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/friends-events'),
     /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro. */
     discoverEvents: (params: { lat?: number; lng?: number; offset?: number; others?: 'last' | 'hide' }) => {
       const query = new URLSearchParams();

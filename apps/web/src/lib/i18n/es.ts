@@ -534,6 +534,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Evento privado: só vai para as conversas que você escolher, e ninguém posta no perfil.": "Evento privado: solo va a las conversaciones que elijas, y nadie lo publica en su perfil.",
   "Evento tirado do seu perfil.": "Evento quitado de tu perfil.",
   "Eventos do local": "Eventos del lugar",
+  "Eventos dos seus amigos": "Eventos de tus amigos",
   "Eventos dos locais que você segue": "Eventos de los lugares que sigues",
   "Eventos esperando aprovação": "Eventos esperando aprobación",
   "Eventos mais próximos": "Eventos más cercanos",
