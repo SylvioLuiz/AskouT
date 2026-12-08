@@ -46,6 +46,7 @@ function categoryOf(type: NotificationType): Category {
     case 'VENUE_EVENT':
     case 'EVENT_ADMIN':
     case 'EVENT_UPDATE':
+    case 'WISH_MATCH':
       return 'event';
     case 'FOLLOW_REQUEST':
     case 'FOLLOW_ACCEPTED':
@@ -76,6 +77,7 @@ function CategoryIcon({ type }: { type: NotificationType }) {
     case 'VENUE_CALENDAR':
     case 'VENUE_EVENT':
     case 'EVENT_UPDATE':
+    case 'WISH_MATCH':
       return <CalendarIcon />;
     case 'FOLLOW_REQUEST':
     case 'FOLLOW_ACCEPTED':
