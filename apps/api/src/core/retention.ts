@@ -93,7 +93,20 @@ export interface RetentionComparison extends RetentionReport {
 
 /** Dia (AAAA-MM-DD) no fuso do Brasil. */
 export function dayOf(date: Date, timeZone = RETENTION_TIME_ZONE): string {
-  return new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(date);
+  return formatter(dayFormatters, timeZone, () => new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })).format(date);
+}
+
+// Criar um Intl.DateTimeFormat é caro (milissegundos); o painel chama dayOf/hourOf para cada linha (até centenas de milhares),
+// e criar um por chamada travava a API inteira por minutos. Um por fuso, reaproveitado.
+const dayFormatters = new Map<string, Intl.DateTimeFormat>();
+const hourFormatters = new Map<string, Intl.DateTimeFormat>();
+function formatter(cache: Map<string, Intl.DateTimeFormat>, timeZone: string, make: () => Intl.DateTimeFormat): Intl.DateTimeFormat {
+  let f = cache.get(timeZone);
+  if (!f) {
+    f = make();
+    cache.set(timeZone, f);
+  }
+  return f;
 }
 
 export function addDay(day: string, n: number): string {
@@ -213,7 +226,7 @@ export function buildRetentionReport(rows: readonly DwellRecord[], now: Date, da
 
 /** Hora (0 a 23) no fuso do Brasil. */
 export function hourOf(date: Date, timeZone = RETENTION_TIME_ZONE): number {
-  return Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(date));
+  return Number(formatter(hourFormatters, timeZone, () => new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' })).format(date));
 }
 
 const activeUsersIn = (rows: readonly DwellRecord[], from: string, to: string): Set<string> => {
