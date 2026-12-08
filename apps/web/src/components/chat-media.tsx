@@ -4,7 +4,8 @@ import { createPortal } from 'react-dom';
 import { DOUBLE_TAP_MS, LONG_PRESS_MS } from '../lib/chat.ts';
 import { api } from '../client.ts';
 import { ChevronLeftIcon, ChevronRightIcon, PlayIcon, XIcon } from './icons.tsx';
-import { useCloseOnBack } from './photo-viewer.tsx';
+import { layoutCenter, playDismiss, useCloseOnBack } from './photo-viewer.tsx';
+import { exitAlong, exitInPlace, exitInto, pullScale } from '../lib/photo-dismiss.ts';
 import { edgeResist, stepIndex, swipeAxis, swipeStep } from '../lib/media-gallery.ts';
 import type { ChatMessage } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
@@ -159,7 +160,7 @@ export function MediaViewer({
 }) {
   const mediaRef = useRef<HTMLImageElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const view = useRef({ scale: 1, x: 0, y: 0, drop: 0, swipe: 0 });
+  const view = useRef({ scale: 1, x: 0, y: 0, drop: 0, dropX: 0, swipe: 0 });
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pinch = useRef<{ dist: number; scale: number } | undefined>(undefined);
   const lastTap = useRef<{ at: number; x: number; y: number } | undefined>(undefined);
@@ -169,12 +170,39 @@ export function MediaViewer({
   /** Lado de onde a próxima foto entra, depois de trocar. */
   const enter = useRef<-1 | 0 | 1>(0);
   const leaving = useRef(false);
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+
+  /**
+   * Fecha animando: pelo X a foto encolhe para dentro do botão; arrastada, sai na direção do arrasto;
+   * pelo Esc, "voltar" ou toque fora, diminui no lugar.
+   */
+  function dismiss(how: 'x' | 'drag' | 'still') {
+    if (closing.current) return;
+    closing.current = true;
+    const v = view.current;
+    const el = mediaRef.current ?? (rootRef.current?.querySelector('.mediaviewer__media') as HTMLElement | null);
+    if (!el) return onClose();
+    const shift = { x: v.x + v.swipe + v.dropX, y: v.y + v.drop };
+    const button = closeBtn.current?.getBoundingClientRect();
+    const exit =
+      how === 'drag'
+        ? exitAlong(shift, { x: v.dropX, y: v.drop }, { width: window.innerWidth, height: window.innerHeight })
+        : how === 'x' && button
+          ? exitInto(layoutCenter(el, shift), { width: el.offsetWidth, height: el.offsetHeight }, button)
+          : exitInPlace(shift, v.scale);
+    playDismiss(el, exit, rootRef.current, 'mediaviewer--closing', () => nav.current.onClose());
+  }
+  const close = (how: 'x' | 'drag' | 'still') => dismissRef.current(how);
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
+
   const nav = useRef({ onPrev, onNext, onClose });
   nav.current = { onPrev, onNext, onClose };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') nav.current.onClose();
+      if (e.key === 'Escape') close('still');
       else if (e.key === 'ArrowRight' && nav.current.onNext) {
         e.preventDefault();
         go(1);
@@ -188,7 +216,7 @@ export function MediaViewer({
   }, []);
 
   // O "voltar" do aparelho fecha a foto/vídeo em vez de sair da conversa (também trava a rolagem do fundo).
-  useCloseOnBack(onClose);
+  useCloseOnBack(() => close('still'));
 
   // Foto nova: começa sem zoom e entra deslizando do lado certo.
   useLayoutEffect(() => {
@@ -196,7 +224,7 @@ export function MediaViewer({
     const from = enter.current;
     enter.current = 0;
     leaving.current = false;
-    Object.assign(v, { scale: 1, x: 0, y: 0, drop: 0, swipe: from * (rootRef.current?.clientWidth ?? 0) * 0.35 });
+    Object.assign(v, { scale: 1, x: 0, y: 0, drop: 0, dropX: 0, swipe: from * (rootRef.current?.clientWidth ?? 0) * 0.35 });
     paint(false);
     if (from !== 0) {
       const frame = window.requestAnimationFrame(() => {
@@ -230,9 +258,10 @@ export function MediaViewer({
     const img = mediaRef.current ?? (rootRef.current?.querySelector('.mediaviewer__media') as HTMLElement | null);
     if (img) {
       img.style.transition = animate ? `transform ${ms}ms ease` : 'none';
-      img.style.transform = `translate(${v.x + v.swipe}px, ${v.y + v.drop}px) scale(${v.scale})`;
+      // Arrastando para fechar, a foto acompanha o dedo para qualquer lado e vai diminuindo um pouco.
+      img.style.transform = `translate(${v.x + v.swipe + v.dropX}px, ${v.y + v.drop}px) scale(${v.scale * pullScale(v.dropX, v.drop)})`;
     }
-    if (rootRef.current) rootRef.current.style.setProperty('--fade', String(Math.max(0.3, 1 - Math.abs(v.drop) / 400)));
+    if (rootRef.current) rootRef.current.style.setProperty('--fade', String(Math.max(0.3, 1 - Math.hypot(v.dropX, v.drop) / 400)));
   }
 
   /** Não deixa a foto com zoom sair da tela. */
@@ -253,7 +282,7 @@ export function MediaViewer({
   }
 
   function down(e: ReactPointerEvent<HTMLDivElement>) {
-    if (kind !== 'IMAGE' || leaving.current) return;
+    if (kind !== 'IMAGE' || leaving.current || closing.current) return;
     e.currentTarget.setPointerCapture(e.pointerId);
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     moved.current = false;
@@ -290,6 +319,7 @@ export function MediaViewer({
           v.swipe = edgeResist(total, total < 0 ? !!nav.current.onNext : !!nav.current.onPrev);
         } else if (d?.axis === 'y') {
           v.drop += dy;
+          v.dropX += dx;
         }
       }
     }
@@ -304,8 +334,9 @@ export function MediaViewer({
     const v = view.current;
     const d = drag.current;
     drag.current = undefined;
-    if (Math.abs(v.drop) > CLOSE_DRAG) return onClose();
+    if (Math.abs(v.drop) > CLOSE_DRAG) return close('drag');
     v.drop = 0;
+    v.dropX = 0;
     if (d?.axis === 'x' && v.scale <= 1) {
       const step = swipeStep(v.swipe, rootRef.current?.clientWidth ?? window.innerWidth);
       if (step !== 0 && (step === 1 ? nav.current.onNext : nav.current.onPrev)) return go(step);
@@ -335,7 +366,7 @@ export function MediaViewer({
         lastTap.current = tap;
         if (e.target === e.currentTarget && v.scale <= 1) {
           window.setTimeout(() => {
-            if (lastTap.current === tap) onClose();
+            if (lastTap.current === tap) close('still');
           }, 300);
         }
       }
@@ -354,11 +385,11 @@ export function MediaViewer({
           {position.index + 1} / {position.total}
         </span>
       ) : null}
-      <button type="button" className="mediaviewer__close iconbtn" aria-label={t('Fechar')} onClick={onClose}>
+      <button ref={closeBtn} type="button" className="mediaviewer__close iconbtn" aria-label={t('Fechar')} onClick={() => close('x')}>
         <XIcon />
       </button>
       {!url ? (
-        <div className="mediaviewer__stage" onClick={(e) => e.target === e.currentTarget && onClose()}>
+        <div className="mediaviewer__stage" onClick={(e) => e.target === e.currentTarget && close('still')}>
           <p className="mediaviewer__wait">{failed ? (kind === 'VIDEO' ? t('Não consegui carregar o vídeo.') : t('Não consegui carregar a foto.')) : t('Carregando…')}</p>
         </div>
       ) : kind === 'IMAGE' ? (
@@ -368,7 +399,7 @@ export function MediaViewer({
       ) : (
         <div
           className="mediaviewer__stage"
-          onClick={(e) => e.target === e.currentTarget && onClose()}
+          onClick={(e) => e.target === e.currentTarget && close('still')}
           onPointerDown={(e) => {
             videoSwipe.current = { x: e.clientX, y: e.clientY };
           }}
