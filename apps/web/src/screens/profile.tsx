@@ -29,8 +29,11 @@ import { FOLLOW_HINT, safeStorage, takeFirstFollowHint } from '../lib/hints.ts';
 import { Link, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { ProfileSkeleton } from '../components/skeletons.tsx';
+import { useMediaQuery } from '../lib/use-desktop.ts';
 
 type Pending = 'unfollow' | undefined;
+
+const DESKTOP_QUERY = '(min-width: 900px)';
 
 function NotFoundProfile({ error, onRetry }: { error: ApiError; onRetry: () => void }) {
   if (error.code === 'NOT_FOUND') {
@@ -86,6 +89,8 @@ export function ProfileScreen({ username }: { username: string }) {
   const [shareOpen, setShareOpen] = useState(false);
   // Stories que a pessoa publicou no perfil para os amigos (os mesmos da faixa da página inicial).
   const stories = useAsync(() => api.profileStories(), [username]);
+  // No computador o cartão do perfil vai para o topo, largo: a foto cresce junto (no celular continua 88).
+  const avatarSize = useMediaQuery(DESKTOP_QUERY) ? 128 : 88;
 
   useEffect(() => {
     setMessage(undefined);
@@ -174,7 +179,7 @@ export function ProfileScreen({ username }: { username: string }) {
         />
       ) : null}
       {viewOpen && profile.avatarUrl ? <AvatarViewer url={profile.avatarUrl} onClose={() => setViewOpen(false)} /> : null}
-      {/* No celular os blocos são transparentes (display: contents); no computador, o cartão do perfil fica à esquerda e o conteúdo à direita. */}
+      {/* No celular os blocos são transparentes (display: contents); no computador, o cartão do perfil fica no topo, largo, e o conteúdo embaixo. */}
       <div className="profilepage">
       <div className="profilepage__side">
       <header className="profile" ref={headerRef}>
@@ -183,12 +188,12 @@ export function ProfileScreen({ username }: { username: string }) {
             {hasStory ? (
               <button type="button" className="avatarbtn avatarbtn--story" onClick={() => setStoryOpen(true)} aria-label={storyLabel} aria-haspopup="dialog">
                 <span className="storyring">
-                  <Avatar profile={profile} size={88} />
+                  <Avatar profile={profile} size={avatarSize} />
                 </span>
               </button>
             ) : (
               <button type="button" className="avatarbtn" onClick={() => setPhotoOpen(true)} disabled={photoBusy} aria-label={profile.avatarUrl ? t('Trocar foto') : t('Subir foto')} aria-haspopup="dialog" aria-busy={photoBusy}>
-                <Avatar profile={profile} size={88} />
+                <Avatar profile={profile} size={avatarSize} />
               </button>
             )}
             <button type="button" className="avatarbtn__badge" onClick={() => setPhotoOpen(true)} disabled={photoBusy} aria-label={profile.avatarUrl ? t('Trocar foto') : t('Subir foto')} aria-haspopup="dialog">
@@ -198,15 +203,15 @@ export function ProfileScreen({ username }: { username: string }) {
         ) : hasStory ? (
           <button type="button" className="avatarbtn avatarbtn--story" onClick={() => setStoryOpen(true)} aria-label={storyLabel} aria-haspopup="dialog">
             <span className="storyring">
-              <Avatar profile={profile} size={88} />
+              <Avatar profile={profile} size={avatarSize} />
             </span>
           </button>
         ) : profile.avatarUrl ? (
           <button type="button" className="avatarbtn" onClick={() => setViewOpen(true)} aria-label={t('Ver foto de perfil')} aria-haspopup="dialog">
-            <Avatar profile={profile} size={88} />
+            <Avatar profile={profile} size={avatarSize} />
           </button>
         ) : (
-          <Avatar profile={profile} size={88} />
+          <Avatar profile={profile} size={avatarSize} />
         )}
         <div className="profile__id">
           <h1 className="profile__name">

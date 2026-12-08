@@ -3,7 +3,9 @@
  * os invólucros que existem só para o desktop são transparentes no celular (display: contents),
  * então os filhos continuam no mesmo fluxo de antes, com os mesmos espaçamentos.
  */
-.explore, .homegrid, .homegrid__main, .evpage__main, .vpage, .vpage__side, .vpage__main, .profilepage, .profilepage__side, .profilepage__main { display: contents; }
+.explore, .homegrid, .homegrid__main, .evpage__main, .vpage, .vpage__side, .vpage__main, .profilepage, .profilepage__side, .profilepage__main, .notifpage, .notifpage__side, .notifpage__main { display: contents; }
+/* Títulos que só existem no layout de computador (Notificações). */
+.notifpage__label, .notifpage__title { display: none; }
 
 @media (min-width: 900px) {
   /* Barra lateral: cara de app de computador (fundo próprio, item ativo marcado, Criar em destaque). */
@@ -107,14 +109,6 @@
   .vpage__side .vhero { min-height: 420px; }
   .vpage__main { display: block; min-width: 0; }
 
-  /* ---- Perfil: cartão do perfil à esquerda, eventos e posts à direita ---- */
-  .content:has(> .profilepage) { max-width: 1120px; }
-  .profilepage { display: grid; grid-template-columns: 320px minmax(0, 1fr); gap: 0 40px; align-items: start; }
-  .profilepage__side { display: block; position: sticky; top: 32px; padding: 24px; background: var(--surface); border: 0.5px solid var(--line-strong); border-radius: var(--radius-panel); }
-  .profilepage__side .profile__actions { flex-wrap: wrap; }
-  .profilepage__main { display: block; min-width: 0; }
-  .profilepage__main > .tabs { margin-top: 0; }
-
   /* ---- Conversas: lista e chat lado a lado, na altura da janela ---- */
   .content:has(> .convsplit) { max-width: none; padding: 0; }
   .convsplit { display: grid; grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); min-height: 100dvh; }
@@ -141,8 +135,80 @@
   .convsplit .fab--split { left: 104px; }
 }
 
-/* Computador: o cartão do perfil já fica preso ao lado; no topo só as abas. */
+/* Perfil no computador (a partir de 900 px, com a barra compacta ou a larga). */
 @media (min-width: 900px) {
-  .profile__mini { display: none; }
-  .profile__sticky { margin: 0; padding: 0; }
+  /* ---- Perfil: cartão largo no topo (foto à esquerda, nome, bio, números e botões à direita dela); abas e grade embaixo ---- */
+  .content:has(> .profilepage) { max-width: 1120px; }
+  .profilepage { display: block; }
+  /* A foto sai do fluxo e fica presa no canto; todo o resto do cartão anda numa coluna recuada ao lado dela. */
+  .profilepage__side { --pf-photo: 134px; display: block; position: relative; min-height: calc(var(--pf-photo) + 64px); margin-bottom: 28px; padding: 32px 32px 18px calc(32px + var(--pf-photo) + 36px); background: var(--surface); border: 0.5px solid var(--line-strong); border-radius: var(--radius-panel); }
+  .profilepage__side > .profile { align-items: flex-start; gap: 16px; margin-bottom: 10px; }
+  .profilepage__side > .profile > :first-child { position: absolute; top: 32px; left: 32px; }
+  .profilepage__side .profile__id { flex: 1 1 auto; padding-top: 6px; }
+  .profilepage__side .profile__name { font-size: 1.875rem; }
+  .profilepage__side .profile__handle { font-size: 1rem; }
+  .profilepage__side .profile__bio { max-width: 64ch; margin-bottom: 14px; }
+  /* Números em linha, como texto corrido ("120 seguidores"), em vez das três colunas com bordas do celular. */
+  .profilepage__side .profile__counts { justify-content: flex-start; gap: 28px; margin: 0 0 16px; padding: 0; border: 0; text-align: left; }
+  .profilepage__side .profile__counts > * { flex-direction: row; align-items: baseline; gap: 6px; font-size: 0.9375rem; }
+  .profilepage__side .profile__counts strong { font-size: 1.125rem; }
+  .profilepage__side .profile__counts .skelstat { flex: 0 0 auto; flex-direction: row; gap: 8px; }
+  .profilepage__side .profile__actions { flex-wrap: wrap; max-width: 460px; }
+  .profilepage__side .profile__actions > .btn:not(.profile__square) { flex: 1 1 140px; }
+  .profilepage__side .skeleton__avatar--big { width: 128px; height: 128px; }
+  .profilepage__main { display: block; min-width: 0; }
+  .profilepage__main > .tabs { margin-top: 0; }
+  /* Posts: grade de 4 com respiro e cantos arredondados (a de 3 coladinhas fica enorme na tela larga). */
+  .profilepage__main .postgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .profilepage__main .postgrid__item { border-radius: 12px; }
+
+  /* Ao rolar, o nome compacto e as abas ficam presos no topo, ocupando a largura do conteúdo. */
+  .profile__sticky { margin: 0 -32px; padding: 0 32px; }
+  .profile__mini { padding-top: 12px; }
+}
+
+/* ---- Notificações: no computador, um painel de verdade em vez da lista do celular esticada ---- */
+@media (min-width: 900px) {
+  .content:has(.notifpage) { max-width: 820px; }
+  /* Lista dentro de um painel, com cabeçalho (filtro aberto + ações) e linhas com hover. */
+  .notifpage__main { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; align-content: start; min-width: 0; padding: 8px 8px 12px; background: var(--surface); border: 0.5px solid var(--line-strong); border-radius: var(--radius-panel); }
+  .notifpage__main > * { grid-column: 1 / -1; }
+  .notifpage__main > .notifpage__title { display: block; grid-column: 1; margin: 0; padding: 12px 14px; font-family: var(--font-display); font-size: 1.25rem; font-weight: 700; letter-spacing: -0.015em; }
+  .notifpage__main > .newshead:not(.newshead--select) { grid-column: 2; justify-content: flex-end; padding: 0 6px; }
+  .notifpage__main > .newshead--select { top: 0; margin: 0 -8px 6px; padding: 10px 20px; grid-template-columns: 1fr auto auto auto; column-gap: 8px; border-radius: var(--radius-panel) var(--radius-panel) 0 0; background: var(--surface); }
+  .notifpage__main > .newshead--select > .btn, .notifpage__main > .newshead--select > .btn:nth-of-type(2) { justify-self: end; }
+  .notifpage__main > .newslist { margin: 4px 0 0; gap: 2px; }
+  .notifpage__main .newsrow { gap: 14px; padding: 12px 14px; border-bottom: 0; border-radius: 14px; transition: background-color 0.12s; }
+  .notifpage__main .newsrow:hover { background: color-mix(in srgb, var(--brand-soft) 60%, transparent); }
+  .notifpage__main .newsrow:focus-visible { outline: 2px solid var(--brand-text); outline-offset: -2px; }
+  .notifpage__main .newsrow--unread { background: color-mix(in srgb, var(--brand-soft) 35%, transparent); }
+  .notifpage__main .newsrow--chosen, .notifpage__main .newsrow--chosen:hover { background: var(--brand-soft); }
+  .notifpage__main .newsrow__actions { padding: 0 14px 12px 72px; margin-top: -6px; border-bottom: 0; }
+  .notifpage__main > .muted, .notifpage__main > .results__h, .notifpage__main > .notice, .notifpage__main > .list, .notifpage__main > .empty, .notifpage__main > .errorstate { margin-inline: 14px; }
+  .notifpage__main > .results__h { margin-top: 20px; }
+  .notifpage__main .tagreq:last-child, .notifpage__main > .list > li:last-child { border-bottom: 0; }
+}
+
+@media (min-width: 1100px) {
+  /* Menu à esquerda (abas + filtros, preso ao rolar), painel da lista à direita. */
+  .content:has(.notifpage) { max-width: 1080px; }
+  .notifpage { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 0 32px; align-items: start; }
+  .notifpage__side { display: flex; flex-direction: column; gap: 4px; position: sticky; top: 32px; max-height: calc(100dvh - 64px); overflow-y: auto; scrollbar-width: thin; }
+  /* O convite para ligar os avisos vai para o fim do menu, como um cartão. */
+  .notifpage__side > .pushcard, .notifpage__side > .pushcard__hint { order: 9; margin: 16px 0 0; }
+  .notifpage__side > .pushcard .row-actions .btn { width: 100%; }
+  .notifpage__side > .pushcard__hint { font-size: 0.8125rem; }
+  /* Abas viram itens de menu verticais. */
+  .notifpage__side .segtabs { flex-direction: column; gap: 2px; margin: 0; padding: 0; overflow: visible; border-bottom: 0; }
+  .notifpage__side .segtabs__tab { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; color: var(--ink-2, var(--ink)); text-align: left; font-weight: 600; }
+  .notifpage__side .segtabs__tab:hover { background: color-mix(in srgb, var(--brand-soft) 60%, transparent); }
+  .notifpage__side .segtabs__tab[aria-selected='true'] { background: var(--brand-soft); color: var(--brand-text); }
+  .notifpage__side .segtabs__tab[aria-selected='true'] .segtabs__n { background: var(--brand); color: var(--brand-ink); }
+  /* Filtros: lista vertical, sem os chips de rolar de lado. */
+  .notifpage__label { display: block; margin: 18px 14px 6px; color: var(--muted); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; }
+  .notifpage__side .newsfilters { flex-direction: column; gap: 2px; margin: 0; padding: 0; overflow: visible; }
+  .notifpage__side .newsfilters__chip { display: flex; align-items: center; width: 100%; min-height: 38px; padding: 0 14px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font-size: 0.9375rem; text-align: left; }
+  .notifpage__side .newsfilters__chip:hover { background: color-mix(in srgb, var(--brand-soft) 60%, transparent); color: var(--ink); }
+  .notifpage__side .newsfilters__chip[aria-pressed='true'] { background: transparent; color: var(--ink); font-weight: 700; box-shadow: inset 3px 0 0 var(--brand); border-radius: 0 10px 10px 0; }
+  .notifpage__main { min-height: 420px; }
 }

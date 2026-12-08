@@ -4,7 +4,7 @@ import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
 import { confirmedLabel, dateTile } from '../lib/poster.ts';
 import { Link } from '../router.tsx';
-import { GoingChoiceSheet } from './going-choice.tsx';
+import { GoingChoiceSheet, UngoingFlashSheet, myFlashCount } from './going-choice.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { useIsVisitor } from '../auth.tsx';
 import { askLogin } from './visitor.tsx';
@@ -91,10 +91,12 @@ export function PosterEvent({
   const [problem, setProblem] = useState<string | undefined>();
 
   const [choosing, setChoosing] = useState(false);
+  /** Desmarcando com flash postado: quantos flashes serão apagados se a pessoa confirmar. */
+  const [ungoingFlashes, setUngoingFlashes] = useState<number | undefined>();
 
   const visitor = useIsVisitor();
 
-  async function toggle(onProfile?: boolean) {
+  async function toggle(onProfile?: boolean, deleteStories = false) {
     if (busy) return;
     // Sem conta: o "Eu vou" pede para entrar, como o resto do modo visitante.
     if (visitor) {
@@ -109,7 +111,15 @@ export function PosterEvent({
     setBusy(true);
     setProblem(undefined);
     try {
-      const page = going ? await api.eventCancel(eventId) : await api.eventGo(eventId, onProfile);
+      // Desmarcando com flash postado no evento: pergunta antes, porque os flashes são apagados junto.
+      if (going && !deleteStories) {
+        const flashes = await myFlashCount(eventId);
+        if (flashes > 0) {
+          setUngoingFlashes(flashes);
+          return;
+        }
+      }
+      const page = going ? await api.eventCancel(eventId, deleteStories) : await api.eventGo(eventId, onProfile);
       setGoing(page.going);
       setConfirmed(page.confirmedCount);
     } catch (failure) {
@@ -117,6 +127,7 @@ export function PosterEvent({
     } finally {
       setBusy(false);
       setChoosing(false);
+      if (deleteStories) setUngoingFlashes(undefined);
     }
   }
 
@@ -160,6 +171,7 @@ export function PosterEvent({
         </div>
       </div>
       {choosing ? <GoingChoiceSheet {...(startsAt ? { event: { id: eventId, startsAt, ...(endsAt ? { endsAt } : {}) } } : {})} busy={busy} onChoose={(onProfile) => void toggle(onProfile)} onClose={() => setChoosing(false)} /> : null}
+      {ungoingFlashes !== undefined ? <UngoingFlashSheet count={ungoingFlashes} busy={busy} onConfirm={() => void toggle(undefined, true)} onClose={() => setUngoingFlashes(undefined)} /> : null}
     </article>
   );
 }

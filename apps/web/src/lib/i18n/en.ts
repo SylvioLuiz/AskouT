@@ -4379,4 +4379,10 @@ export const EN: Readonly<Record<string, string>> = {
   "Nenhum flash passado": "No past flashes",
   "Quando um flash seu sair do ar, ele fica guardado aqui com o evento em que você postou.": "When one of your flashes goes offline, it's kept here with the event you posted it at.",
   "Publicado em {date}": "Posted on {date}",
+  "Desmarcar “Eu vou”?": "Undo “I'm going”?",
+  "Você postou um flash neste evento. Se desmarcar, ele será apagado.": "You posted a flash at this event. If you undo it, the flash will be deleted.",
+  "Você postou flashes neste evento. Se desmarcar, eles serão apagados.": "You posted flashes at this event. If you undo it, they will be deleted.",
+  "Desmarcar e apagar flash": "Undo and delete flash",
+  "Desmarcar e apagar flashes": "Undo and delete flashes",
+  "Continuar indo": "Keep going",
 };
