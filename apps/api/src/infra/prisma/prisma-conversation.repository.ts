@@ -522,8 +522,8 @@ export class PrismaConversationRepository implements ConversationRepository {
 
   async addReport(report: ConversationReportRecord): Promise<void> {
     await this.prisma.conversationReport.upsert({
-      where: { conversationId_reporterId: { conversationId: report.conversationId, reporterId: report.reporterId } },
-      create: { id: report.id, conversationId: report.conversationId, reporterId: report.reporterId, reportedUserId: report.reportedUserId, reason: report.reason, details: report.details, evidence: report.evidence, createdAt: report.createdAt },
+      where: { conversationId_reporterId_messageId: { conversationId: report.conversationId, reporterId: report.reporterId, messageId: report.messageId ?? '' } },
+      create: { id: report.id, conversationId: report.conversationId, messageId: report.messageId ?? '', reporterId: report.reporterId, reportedUserId: report.reportedUserId, reason: report.reason, details: report.details, evidence: report.evidence, createdAt: report.createdAt },
       update: { reason: report.reason, details: report.details, evidence: report.evidence, resolvedAt: null, resolvedBy: null, resolution: null, resolutionNote: null },
     });
   }

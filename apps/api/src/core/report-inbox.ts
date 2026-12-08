@@ -7,7 +7,7 @@ export const REPORT_TYPES = ['POST', 'EVENT_STORY', 'VENUE_STORY', 'CONVERSATION
 export type ReportType = (typeof REPORT_TYPES)[number];
 
 /** O que foi denunciado (EVENT: post de evento, com o nome dele), para o app escrever "Post de @ana", "Conversa com @bia", "Flash do Bar X"... */
-export type ReportSubjectKind = 'POST' | 'EVENT' | 'EVENT_STORY' | 'VENUE_STORY' | 'CONVERSATION' | 'GROUP' | 'PROFILE' | 'COMMENT' | 'FEED_POST' | 'FEED_COMMENT';
+export type ReportSubjectKind = 'POST' | 'EVENT' | 'EVENT_STORY' | 'VENUE_STORY' | 'CONVERSATION' | 'GROUP' | 'MESSAGE' | 'PROFILE' | 'COMMENT' | 'FEED_POST' | 'FEED_COMMENT';
 
 /** Uma denúncia feita pela pessoa, do jeito que ela vê (sem as notas internas da gestão). */
 export interface ReportSnapshot {

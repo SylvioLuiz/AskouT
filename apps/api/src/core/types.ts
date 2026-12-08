@@ -942,8 +942,10 @@ export interface ConversationReportRecord {
   id: string;
   conversationId: string;
   reporterId: string;
-  /** Na conversa 1 a 1, a pessoa denunciada; no grupo, nulo. */
+  /** Na conversa 1 a 1, a pessoa denunciada; no grupo, nulo. Na denúncia de mensagem, quem enviou. */
   reportedUserId: string | null;
+  /** Mensagem denunciada; vazio/ausente = a conversa toda. */
+  messageId?: string | null;
   reason: PostReportReason;
   details: string | null;
   evidence: string;
@@ -1300,6 +1302,8 @@ export interface AdminUserReportRow {
 export interface AdminConversationReportRow {
   id: string;
   conversationId: string;
+  /** Mensagem denunciada; null = a conversa toda. */
+  messageId: string | null;
   reason: PostReportReason;
   details: string | null;
   /** O que a pessoa que denunciou enviou junto (trecho da conversa). */

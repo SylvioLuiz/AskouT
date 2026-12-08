@@ -546,9 +546,11 @@ model ConversationParticipant {
 }
 
 /// Denúncia de conversa. `evidence` guarda as últimas mensagens de texto, só para a análise da equipe.
+/// `messageId` vazio = a conversa toda; preenchido = uma mensagem só (com as mensagens ao redor em `evidence`).
 model ConversationReport {
   id             String   @id @default(uuid()) @db.Uuid
   conversationId String   @db.Uuid
+  messageId      String   @default("")
   reporterId     String   @db.Uuid
   reportedUserId String?  @db.Uuid
   reason         String
@@ -564,7 +566,7 @@ model ConversationReport {
   reporter     User         @relation("ConversationReports", fields: [reporterId], references: [id], onDelete: Cascade)
   reported     User?        @relation("ConversationReported", fields: [reportedUserId], references: [id], onDelete: SetNull)
 
-  @@unique([conversationId, reporterId])
+  @@unique([conversationId, reporterId, messageId])
   @@index([createdAt])
   @@index([resolvedAt])
 }

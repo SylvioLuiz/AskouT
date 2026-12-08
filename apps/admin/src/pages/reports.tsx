@@ -363,6 +363,15 @@ function StoryReportCard({ r, onAction }: { r: StoryReportRow; onAction: (a: Act
   );
 }
 
+/** Na denúncia de uma mensagem, a linha dela no trecho vem marcada assim. */
+const FLAGGED = '>>> DENUNCIADA ';
+
+function flaggedLine(r: ConversationReportRow): string | null {
+  if (!r.messageId) return null;
+  const line = r.evidence.split('\n').find((l) => l.startsWith(FLAGGED));
+  return line ? line.slice(FLAGGED.length) : null;
+}
+
 function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onAction: (a: ActionSpec) => void }) {
   const open = r.resolution === null;
   const target = r.reported;
@@ -408,8 +417,9 @@ function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onA
     <article className="report">
       <div className="report__main">
         <div>
-          <Badge tone="warn">{REASON_LABEL[r.reason]}</Badge> <span className="muted small">denunciado por <PersonLink id={r.reporter.id} username={r.reporter.username} /> em {formatDateTime(r.createdAt)}</span>
+          <Badge tone="warn">{REASON_LABEL[r.reason]}</Badge> {r.messageId ? <Badge>Mensagem</Badge> : null} <span className="muted small">denunciado por <PersonLink id={r.reporter.id} username={r.reporter.username} /> em {formatDateTime(r.createdAt)}</span>
         </div>
+        {r.messageId ? <p className="pre"><strong>Mensagem denunciada:</strong> {flaggedLine(r) ?? 'não encontrada no trecho.'}</p> : null}
         <p className="muted small">
           {target ? (
             <>
@@ -688,8 +698,17 @@ function VenueContent({ r }: { r: VenueStoryReportRow }) {
 function ConvContent({ r }: { r: ConversationReportRow }) {
   return (
     <>
-      <h3 className="analyze__title">{r.reported ? <>Conversa com <PersonLink id={r.reported.id} username={r.reported.username} /></> : 'Conversa em grupo'}</h3>
-      <div className="muted small">Trecho que quem denunciou enviou junto (a gestão não lê o resto da conversa):</div>
+      <h3 className="analyze__title">
+        {r.messageId ? (
+          <>Mensagem de {r.reported ? <PersonLink id={r.reported.id} username={r.reported.username} /> : 'alguém'}</>
+        ) : r.reported ? (
+          <>Conversa com <PersonLink id={r.reported.id} username={r.reported.username} /></>
+        ) : (
+          'Conversa em grupo'
+        )}
+      </h3>
+      {r.messageId ? <p className="pre"><strong>Mensagem denunciada:</strong> {flaggedLine(r) ?? 'não encontrada no trecho.'}</p> : null}
+      <div className="muted small">{r.messageId ? 'Mensagens ao redor (a denunciada vem marcada com “>>> DENUNCIADA”; a gestão não lê o resto da conversa):' : 'Trecho que quem denunciou enviou junto (a gestão não lê o resto da conversa):'}</div>
       <pre className="evidence analyze__evidence">{r.evidence || 'Nada anexado.'}</pre>
     </>
   );

@@ -231,6 +231,19 @@ export interface SharedView {
 }
 
 export const CONVERSATION_REPORT_DETAILS_MAX = 300;
+/** Mensagens antes e depois da denunciada que vão junto, para dar contexto à equipe. */
+const REPORT_CONTEXT_BEFORE = 8;
+const REPORT_CONTEXT_AFTER = 4;
+// Foto, vídeo, voz e evento já guardam um texto que diz o que são ("Foto", "Evento: ..."); o arquivo guarda só o nome.
+const MESSAGE_KIND_LABEL: Partial<Record<MessageKind, string>> = { FILE: 'arquivo' };
+
+/** Uma mensagem em texto para a denúncia: o texto (ou o link do GIF) e, se for arquivo, o tipo. */
+export function messageEvidence(m: Pick<MessageRecord, 'kind' | 'body' | 'gifUrl'>): string {
+  const body = commentEvidence(m.body.replace(/\s+/g, ' ').trim(), m.gifUrl, 1000);
+  const label = MESSAGE_KIND_LABEL[m.kind];
+  if (!label) return body;
+  return body ? `[${label}] ${body}` : `[${label}]`;
+}
 const SHARED_SCAN = 300;
 const URL_RE = /https?:\/\/[^\s<>"']+/gi;
 
@@ -1332,6 +1345,37 @@ export class ConversationService {
     const recent = (await conversations.listMessages(conversationId, 20)).filter((m) => m.kind === 'TEXT');
     const evidence = recent.map((m) => `[${m.createdAt.toISOString()}] ${m.senderId === actorId ? 'quem denunciou' : otherId ? 'denunciado' : 'membro'}: ${commentEvidence(m.body.replace(/\s+/g, ' '), m.gifUrl, 2000)}`).join('\n').slice(-4000);
     await conversations.addReport({ id: ids.next(), conversationId, reporterId: actorId, reportedUserId: otherId, reason: reason as PostReportReason, details: text, evidence, createdAt: clock.now() });
+    return { reported: true };
+  }
+
+  /**
+   * Denúncia de uma mensagem só. Vai para a mesma fila das conversas, com a mensagem marcada e algumas ao redor,
+   * para a equipe entender o contexto. Denunciar a mesma mensagem de novo atualiza motivo e detalhes.
+   */
+  async reportMessage(actorId: string, conversationId: string, messageId: string, reason: unknown, details?: unknown): Promise<{ reported: true }> {
+    const { conversations, users, ids, clock } = this.deps;
+    await this.access(actorId, conversationId);
+    if (typeof reason !== 'string' || !(POST_REPORT_REASONS as readonly string[]).includes(reason)) throw validationError('Motivo inválido', { reason: 'Escolha um motivo da lista' });
+    let text: string | null = null;
+    if (details !== undefined && details !== null && details !== '') {
+      if (typeof details !== 'string') throw validationError('Detalhes inválidos', { details: 'Detalhes inválidos' });
+      text = details.trim() === '' ? null : details.trim();
+      if (text !== null && text.length > CONVERSATION_REPORT_DETAILS_MAX) throw validationError('Detalhes longos demais', { details: `Use no máximo ${CONVERSATION_REPORT_DETAILS_MAX} caracteres` });
+    }
+    const message = messageId.length <= 64 ? await conversations.findMessage(messageId) : undefined;
+    if (!message || message.conversationId !== conversationId || message.deletedAt || message.kind === 'SYSTEM') throw notFound('Mensagem não encontrada');
+    if (message.senderId === actorId) throw validationError('Você não pode denunciar a própria mensagem', { messageId: 'Escolha a mensagem de outra pessoa' });
+    const before = await conversations.listMessages(conversationId, REPORT_CONTEXT_BEFORE, message.createdAt);
+    const after = (await conversations.listMessages(conversationId, 50, undefined, [], message.createdAt)).slice(0, REPORT_CONTEXT_AFTER);
+    const around = [...before, message, ...after].filter((m) => m.kind !== 'SYSTEM');
+    const names = new Map((await users.findProfilesByIds([...new Set(around.map((m) => m.senderId))])).map((p) => [p.userId, p.username] as const));
+    const line = (m: MessageRecord) => {
+      const who = m.senderId === actorId ? 'quem denunciou' : `@${names.get(m.senderId) ?? 'alguém'}`;
+      const body = m.deletedAt ? '[mensagem apagada]' : messageEvidence(m);
+      return `${m.id === message.id ? '>>> DENUNCIADA ' : ''}[${m.createdAt.toISOString()}] ${who}: ${body}`;
+    };
+    const evidence = around.map(line).join('\n').slice(0, 4000);
+    await conversations.addReport({ id: ids.next(), conversationId, messageId: message.id, reporterId: actorId, reportedUserId: message.senderId, reason: reason as PostReportReason, details: text, evidence, createdAt: clock.now() });
     return { reported: true };
   }
 
