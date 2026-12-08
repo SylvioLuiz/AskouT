@@ -198,6 +198,8 @@ export interface DiscoverSuggestion {
   distanceM: number;
   /** Média das notas no AskouT, quando há. */
   rating: number | null;
+  /** A pessoa já segue o local. */
+  following: boolean;
 }
 
 export interface DiscoverView {
@@ -614,6 +616,7 @@ export class DiscoveryService {
       places.listCheckinVenueIds(actorId, 500),
       places.listFollowedVenueIds(actorId),
     ]);
+    const followedSet = new Set(followed);
     const familiar = new Set([...visited, ...followed]);
     const wished = new Set(wishes.map((w) => w.venueId));
 
@@ -770,6 +773,7 @@ export class DiscoveryService {
         offer: c.offer,
         distanceM,
         rating,
+        following: followedSet.has(c.venue.id),
       })),
     };
   }

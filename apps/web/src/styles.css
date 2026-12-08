@@ -9021,3 +9021,4 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .dcity__uf { color: var(--muted); font-weight: 500; }
 .dcity__n { flex: none; color: var(--muted); font-size: 13px; }
 .dcity__chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--ink-2); font-size: 14px; }
+.dcard__err { flex-basis: 100%; color: var(--danger); font-size: 13px; }
