@@ -382,6 +382,9 @@ export function ActivityScreen() {
     <>
       <EndGlow />
       <PageHead title={t('Notificações')} />
+      {/* No celular os dois invólucros somem (display: contents) e a tela fica como antes; no computador viram menu lateral + painel. */}
+      <div className="notifpage">
+      <div className="notifpage__side">
       <PushCard hideInstallHint />
       <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Notificações')}>
         <button type="button" role="tab" aria-selected={tab === 'news'} className="segtabs__tab" onClick={() => setTab('news')}>
@@ -395,6 +398,7 @@ export function ActivityScreen() {
       </div>
       {tab === 'news' ? (
         <>
+      <p className="notifpage__label" aria-hidden="true">{t('Filtros')}</p>
       <div className="newsfilters" role="group" aria-label={t('Filtrar notificações')}>
         {NEWS_FILTERS.map((f) => (
           <button key={f.id} type="button" className="chip newsfilters__chip" aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
@@ -402,6 +406,15 @@ export function ActivityScreen() {
           </button>
         ))}
       </div>
+        </>
+      ) : null}
+      </div>
+      <div className="notifpage__main">
+      <h2 className="notifpage__title" aria-hidden="true">
+        {tab === 'news' ? (NEWS_FILTERS.find((f) => f.id === filter)?.label() ?? t('Novidades')) : t('Pedidos para seguir')}
+      </h2>
+      {tab === 'news' ? (
+        <>
       {!news.data && !news.error ? <Loading /> : null}
       {news.data && news.data.items.length > 0 ? (
         <>
@@ -591,6 +604,8 @@ export function ActivityScreen() {
       ) : null}
         </>
       ) : null}
+      </div>
+      </div>
     </>
   );
 }
