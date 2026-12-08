@@ -128,6 +128,8 @@ export class PrismaFlashRepository implements FlashRepository {
               areaLng: session.area?.lng ?? null,
             },
           });
+          // A sessão some um dia depois de terminar; isto fica para a gestão saber quantas vezes a pessoa ligou.
+          await tx.flashUsage.create({ data: { userId: session.userId, kind: 'ON', at: session.startsAt } });
         },
         { isolationLevel: 'Serializable' },
       );
@@ -197,6 +199,12 @@ export class PrismaFlashRepository implements FlashRepository {
               toArrival: invite.toArrival === true,
             },
           });
+          await tx.flashUsage.createMany({
+            data: [
+              { userId: invite.fromUserId, kind: 'INVITE_SENT', at: invite.createdAt },
+              { userId: invite.toUserId, kind: 'INVITE_RECEIVED', at: invite.createdAt },
+            ],
+          });
         },
         { isolationLevel: 'Serializable' },
       );
@@ -214,6 +222,7 @@ export class PrismaFlashRepository implements FlashRepository {
 
   async saveInvite(invite: FlashInviteRecord): Promise<void> {
     await this.prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const before = (await tx.flashInvite.findUnique({ where: { id: invite.id }, select: { status: true } })) as { status: string } | null;
       await tx.flashInvite.update({
         where: { id: invite.id },
         data: {
@@ -235,6 +244,11 @@ export class PrismaFlashRepository implements FlashRepository {
           meetAtConfirmedAt: invite.meetAt?.confirmedAt ?? null,
         },
       });
+      // Convite que acabou de ser aceito vira um encontro no histórico dos dois.
+      if (invite.status === 'ACCEPTED' && before !== null && before.status !== 'ACCEPTED') {
+        const at = invite.respondedAt ?? new Date();
+        await tx.flashUsage.createMany({ data: [invite.fromUserId, invite.toUserId].map((userId) => ({ userId, kind: 'MEETUP', at })) });
+      }
       // Só encontro aceito compartilha posição: em qualquer outro estado ela é apagada.
       if (invite.status !== 'ACCEPTED') await tx.flashPosition.deleteMany({ where: { inviteId: invite.id } });
     });

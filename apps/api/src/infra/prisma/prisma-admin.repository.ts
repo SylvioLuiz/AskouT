@@ -466,7 +466,7 @@ export class PrismaAdminRepository implements AdminRepository {
         p.eventStory.findMany({ where: { userId, createdAt: recent }, select: at, orderBy: desc, take: CAP }).then(dated),
       ]).then((lists) => lists.flat()),
       p.contentDwell.findMany({ where: { userId, createdAt: recent }, select: at, orderBy: desc, take: CAP }).then(dated),
-      p.flashSession.findMany({ where: { userId, startsAt: recent }, select: { startsAt: true }, orderBy: { startsAt: 'desc' }, take: CAP }).then((r) => r.map((x) => x.startsAt)),
+      p.flashUsage.findMany({ where: { userId, kind: 'ON', at: recent }, select: { at: true }, orderBy: { at: 'desc' }, take: CAP }).then((r) => r.map((x) => x.at)),
     ]);
     const allRecent = [...actionDates, ...sessionDates];
     const latest = (dates: Date[]) => dates.reduce<Date | null>((m, d) => (m === null || d > m ? d : m), null);
@@ -487,7 +487,7 @@ export class PrismaAdminRepository implements AdminRepository {
             p.follow.findFirst({ where: { followerId: userId }, select: at, orderBy: desc }),
             p.eventStory.findFirst({ where: { userId }, select: at, orderBy: desc }),
             p.contentDwell.findFirst({ where: { userId }, select: at, orderBy: desc }),
-            p.flashSession.findFirst({ where: { userId }, select: { startsAt: true }, orderBy: { startsAt: 'desc' } }).then((r) => (r ? { createdAt: r.startsAt } : null)),
+            p.flashUsage.findFirst({ where: { userId, kind: 'ON' }, select: { at: true }, orderBy: { at: 'desc' } }).then((r) => (r ? { createdAt: r.at } : null)),
           ])
         )
           .filter((r): r is { createdAt: Date } => r !== null)
@@ -553,10 +553,11 @@ export class PrismaAdminRepository implements AdminRepository {
       p.eventInvite.count({ where: { userId } }),
       p.datePoll.count({ where: { organizerId: userId } }),
       p.cloakroomTicket.count({ where: { userId } }),
-      p.flashSession.count({ where: { userId } }),
-      p.flashInvite.count({ where: { fromUserId: userId } }),
-      p.flashInvite.count({ where: { toUserId: userId } }),
-      p.flashInvite.count({ where: { OR: [{ fromUserId: userId }, { toUserId: userId }], status: { in: ['ACCEPTED', 'ENDED'] } } }),
+      // Sessões e convites do NOW são apagados um dia depois; os números vêm do histórico mínimo que fica.
+      p.flashUsage.count({ where: { userId, kind: 'ON' } }),
+      p.flashUsage.count({ where: { userId, kind: 'INVITE_SENT' } }),
+      p.flashUsage.count({ where: { userId, kind: 'INVITE_RECEIVED' } }),
+      p.flashUsage.count({ where: { userId, kind: 'MEETUP' } }),
       p.flashHidden.count({ where: { otherId: userId, hideTheirs: true } }),
       p.conversationParticipant.count({ where: { userId } }),
       p.message.count({ where: { senderId: userId } }),
@@ -584,7 +585,7 @@ export class PrismaAdminRepository implements AdminRepository {
       social: { friends, followers, following, followersGained30, likesReceived: postLikesReceived + feedReactionsReceived, commentsReceived: postCommentsReceived + feedCommentsReceived },
       content: { posts, stories, feedPosts, comments: postComments + feedComments, likes: postLikes + feedReactions },
       events: { created: eventsCreated, going, checkins, invitesSent, invitesReceived, datePolls, cloakroomTickets },
-      now: { sessions, sessions30: sessionDates.length, lastAt: latest(sessionDates) ?? (await p.flashSession.findFirst({ where: { userId }, select: { startsAt: true }, orderBy: { startsAt: 'desc' } }))?.startsAt ?? null, invitesSent: invitesNowSent, invitesReceived: invitesNowReceived, meetups, hiddenBy },
+      now: { sessions, sessions30: sessionDates.length, lastAt: latest(sessionDates) ?? (await p.flashUsage.findFirst({ where: { userId, kind: 'ON' }, select: { at: true }, orderBy: { at: 'desc' } }))?.at ?? null, invitesSent: invitesNowSent, invitesReceived: invitesNowReceived, meetups, hiddenBy },
       messages: { conversations, sent, sent30 },
       moderation: { reportsReceived, reportsOpen, reportsActioned, reportsMade, reportsMadeActioned, blockedBy, blocksMade, suspensions: suspensions.length, lastSuspendedAt: suspensions[0]?.createdAt ?? null },
       purchases: { boostsPaid: boostsPaid._count._all, spentCents: boostsPaid._sum.amountCents ?? 0, lastPaidAt: boostsPaid._max.paidAt, boostsPending },

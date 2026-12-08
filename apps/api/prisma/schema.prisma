@@ -226,6 +226,7 @@ model User {
   messageAudioPlays          MessageAudioPlay[]
 
   flashSessions       FlashSession[]
+  flashUsage          FlashUsage[]
   flashInvitesSent    FlashInvite[]   @relation("FlashInviteFrom")
   flashInvitesReceived FlashInvite[]  @relation("FlashInviteTo")
   flashPositions      FlashPosition[]
@@ -659,6 +660,21 @@ model FlashSession {
 
   @@index([userId, expiresAt])
   @@index([expiresAt])
+}
+
+/// Histórico mínimo do NOW, só para os números da gestão: "essa pessoa ligou / convidou / foi convidada / teve um
+/// encontro em tal hora". Sem recado, região nem quem era a outra pessoa. As sessões e os convites em si continuam
+/// sendo apagados um dia depois de terminar; isto fica até a conta ser apagada.
+model FlashUsage {
+  id     String   @id @default(uuid()) @db.Uuid
+  userId String   @db.Uuid
+  /// ON (ligou), INVITE_SENT, INVITE_RECEIVED ou MEETUP (convite aceito).
+  kind   String
+  at     DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind, at])
 }
 
 // Convite entre dois amigos com Flash ligado. ACCEPTED é o encontro: só nele a posição é compartilhada.
