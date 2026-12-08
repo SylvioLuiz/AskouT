@@ -61,17 +61,17 @@ export class PrismaNotificationRepository implements NotificationRepository {
   }
 
   async getMuteSettings(userId: string): Promise<NotificationMuteSettings> {
-    if (!isUuid(userId)) return { all: false, chats: false, events: false };
+    if (!isUuid(userId)) return { all: false, chats: false, events: false, nudges: false };
     const row = await this.prisma.notificationSetting.findUnique({ where: { userId } });
-    return { all: row?.muteAll ?? false, chats: row?.muteChats ?? false, events: row?.muteEvents ?? false };
+    return { all: row?.muteAll ?? false, chats: row?.muteChats ?? false, events: row?.muteEvents ?? false, nudges: row?.muteNudges ?? false };
   }
 
   async setMuteSettings(userId: string, settings: NotificationMuteSettings, at: Date): Promise<void> {
     if (!isUuid(userId)) return;
     await this.prisma.notificationSetting.upsert({
       where: { userId },
-      create: { userId, muteAll: settings.all, muteChats: settings.chats, muteEvents: settings.events, updatedAt: at },
-      update: { muteAll: settings.all, muteChats: settings.chats, muteEvents: settings.events, updatedAt: at },
+      create: { userId, muteAll: settings.all, muteChats: settings.chats, muteEvents: settings.events, muteNudges: settings.nudges, updatedAt: at },
+      update: { muteAll: settings.all, muteChats: settings.chats, muteEvents: settings.events, muteNudges: settings.nudges, updatedAt: at },
     });
   }
 

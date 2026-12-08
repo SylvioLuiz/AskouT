@@ -950,6 +950,8 @@ export interface NotificationMute {
   all: boolean;
   chats: boolean;
   events: boolean;
+  /** Sem o "Quem topa hoje?" (convite para ligar o NOW nos dias de mais movimento). */
+  nudges: boolean;
 }
 
 /** Som do push: o do aparelho, nenhum, ou um som do AskouT (arquivos em public/sons e dentro do app). */

@@ -3972,6 +3972,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Você recebe lembretes antes de começar.": "Recibirás recordatorios antes de que empiece.",
   "Mudar lembretes": "Cambiar recordatorios",
   "Sem push de convites, mudanças e dos lembretes antes do evento. Continuam no sino.": "Sin push para invitaciones, cambios y recordatorios antes del evento. Siguen en la campana.",
+  "Quem topa hoje?": "¿Quién se apunta hoy?",
+  "Sem o convite para ligar o NOW nos dias de mais movimento (no máximo 2 por semana).": "Sin la invitación para activar NOW en los días de más movimiento (como máximo 2 por semana).",
   "Este evento é privado: só quem organiza pode enviar": "Este evento es privado: solo quienes lo organizan pueden enviarlo",
   "Você é admin deste evento: pode convidar pessoas e editar o evento.": "Eres admin de este evento: puedes invitar personas y editar el evento.",
   "Deixar de ser admin": "Dejar de ser admin",
