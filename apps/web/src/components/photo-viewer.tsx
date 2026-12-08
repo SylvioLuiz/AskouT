@@ -9,6 +9,37 @@ import { rememberScroll } from '../router.tsx';
 import { fetchImage, saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
 import { t } from '../lib/i18n/index.ts';
+import { DISMISS_MS, exitAlong, exitInPlace, exitInto, exitTransform, pullScale } from '../lib/photo-dismiss.ts';
+import type { Exit } from '../lib/photo-dismiss.ts';
+
+/** Sem animação para quem pediu menos movimento no aparelho. */
+function reducedMotion(): boolean {
+  return typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+}
+
+/**
+ * Anima a saída da foto (`el`) e escurece o fundo (`root`); depois chama `done`.
+ * `root` ganha a classe `closing` para os botões e barras sumirem junto.
+ */
+export function playDismiss(el: HTMLElement | null, exit: Exit, root: HTMLElement | null, closingClass: string, done: () => void) {
+  if (!el || reducedMotion()) return done();
+  const ease = 'cubic-bezier(0.4, 0, 0.2, 1)';
+  el.style.transition = `transform ${DISMISS_MS}ms ${ease}, opacity ${DISMISS_MS}ms ease-in`;
+  el.style.transform = exitTransform(exit);
+  el.style.opacity = '0';
+  if (root) {
+    root.classList.add(closingClass);
+    root.style.transition = `background-color ${DISMISS_MS}ms ease`;
+    root.style.backgroundColor = 'rgb(0 0 0 / 0)';
+  }
+  window.setTimeout(done, DISMISS_MS);
+}
+
+/** Centro da foto sem a transformação que ela tem agora (deslocamento `shift`; a escala é pelo centro e não o move). */
+export function layoutCenter(el: HTMLElement, shift: { x: number; y: number }) {
+  const rect = el.getBoundingClientRect();
+  return { x: rect.left + rect.width / 2 - shift.x, y: rect.top + rect.height / 2 - shift.y };
+}
 
 /** Arrasto vertical a partir do qual a foto fecha. */
 const CLOSE_DRAG = 120;
@@ -102,6 +133,33 @@ export function PhotoViewer({
   const track = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const closeBtn = useRef<HTMLButtonElement>(null);
+  const closing = useRef(false);
+
+  /**
+   * Fecha animando: pelo X a foto encolhe para dentro do botão; arrastada, sai na direção do arrasto;
+   * pelo Esc ou pelo "voltar", diminui no lugar.
+   */
+  function dismiss(how: 'x' | 'drag' | 'still', drag?: { x: number; y: number }) {
+    if (closing.current) return;
+    closing.current = true;
+    const root = rootRef.current;
+    const finish = () => closeRef.current();
+    if (how === 'drag' && track.current && drag) {
+      return playDismiss(track.current, exitAlong(drag, drag, { width: window.innerWidth, height: window.innerHeight }), root, 'photoview--closing', finish);
+    }
+    const img = currentImg();
+    if (!img) return finish();
+    const z = zoom.current;
+    const button = closeBtn.current?.getBoundingClientRect();
+    const exit =
+      how === 'x' && button
+        ? exitInto(layoutCenter(img, z), { width: img.offsetWidth, height: img.offsetHeight }, button)
+        : exitInPlace(z, z.scale);
+    playDismiss(img, exit, root, 'photoview--closing', finish);
+  }
+  const dismissRef = useRef(dismiss);
+  dismissRef.current = dismiss;
 
   // Começa na foto tocada, sem animação.
   useLayoutEffect(() => {
@@ -115,7 +173,7 @@ export function PhotoViewer({
     setZoom(1, 0, 0, true);
     return true;
   };
-  useCloseOnBack(onClose, unzoom);
+  useCloseOnBack(() => dismissRef.current('still'), unzoom);
 
   // Zoom de pinça (dois dedos) e toque duplo, feito aqui: no app a página não tem zoom do navegador.
   // Com zoom, um dedo anda pela foto e a troca de foto e o arrasto para fechar ficam parados.
@@ -243,26 +301,28 @@ export function PhotoViewer({
 
   // Arrastar para baixo (ou para cima) fecha, como nas fotos do chat. Com zoom de pinça, o arrasto é para andar na foto.
   const rootRef = useRef<HTMLDivElement>(null);
-  const pull = useRef<{ id: number; x: number; y: number; axis: 'x' | 'y' | undefined; dy: number } | undefined>(undefined);
-  function paintPull(dy: number, animate: boolean) {
+  const pull = useRef<{ id: number; x: number; y: number; axis: 'x' | 'y' | undefined; dx: number; dy: number } | undefined>(undefined);
+  // A foto acompanha o dedo (para qualquer lado, depois que o arrasto virou vertical) e vai diminuindo um pouco.
+  function paintPull(dx: number, dy: number, animate: boolean) {
     const el = track.current;
     const root = rootRef.current;
     if (el) {
       el.style.transition = animate ? 'transform 200ms ease' : 'none';
-      el.style.transform = dy ? `translateY(${dy}px)` : '';
+      el.style.transform = dx || dy ? `translate(${dx}px, ${dy}px) scale(${pullScale(dx, dy)})` : '';
     }
-    if (root) root.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0.3, 1 - Math.abs(dy) / 400)})`;
+    if (root) root.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0.3, 1 - Math.hypot(dx, dy) / 400)})`;
   }
   function pullDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (pull.current) {
       // Segundo dedo: é pinça, não arrasto.
       pull.current = undefined;
-      paintPull(0, true);
+      paintPull(0, 0, true);
       return;
     }
+    if (closing.current) return;
     if ((window.visualViewport?.scale ?? 1) > 1.01 || zoom.current.scale > 1) return;
     if ((e.target as HTMLElement).closest('button, a, .photoview__foot')) return;
-    pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: undefined, dy: 0 };
+    pull.current = { id: e.pointerId, x: e.clientX, y: e.clientY, axis: undefined, dx: 0, dy: 0 };
   }
   function pullMove(e: ReactPointerEvent<HTMLDivElement>) {
     const p = pull.current;
@@ -273,16 +333,17 @@ export function PhotoViewer({
       if (p.axis !== 'y') return;
       e.currentTarget.setPointerCapture(e.pointerId);
     }
+    p.dx = e.clientX - p.x;
     p.dy = e.clientY - p.y;
-    paintPull(p.dy, false);
+    paintPull(p.dx, p.dy, false);
   }
   function pullUp(e: ReactPointerEvent<HTMLDivElement>) {
     const p = pull.current;
     if (!p || p.id !== e.pointerId) return;
     pull.current = undefined;
     if (p.axis !== 'y') return;
-    if (e.type === 'pointerup' && Math.abs(p.dy) > CLOSE_DRAG) return onClose();
-    paintPull(0, true);
+    if (e.type === 'pointerup' && Math.abs(p.dy) > CLOSE_DRAG) return dismiss('drag', { x: p.dx, y: p.dy });
+    paintPull(0, 0, true);
   }
 
   function go(to: number) {
@@ -294,7 +355,7 @@ export function PhotoViewer({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !unzoom()) closeRef.current();
+      if (event.key === 'Escape' && !unzoom()) dismiss('still');
       if (event.key === 'ArrowRight') go(index + 1);
       if (event.key === 'ArrowLeft') go(index - 1);
     };
@@ -383,7 +444,7 @@ export function PhotoViewer({
               <DownloadIcon />
             </button>
           ) : null}
-          <button type="button" className="photoview__btn" onClick={onClose} aria-label={t('Fechar')}>
+          <button ref={closeBtn} type="button" className="photoview__btn" onClick={() => dismiss('x')} aria-label={t('Fechar')}>
             <XIcon />
           </button>
         </span>
