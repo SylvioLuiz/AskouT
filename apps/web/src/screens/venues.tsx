@@ -17,7 +17,7 @@ import { isoToLocalInput } from '../lib/post-draft.ts';
 import type { ClaimableVenue, ExplorePlace, TeamInvite, VenueClaim, VenueEvent, VenueEventBody, VenueSummary } from '../lib/types.ts';
 import { CLAIM_NOTE_MAX, EMPTY_VENUE_EVENT, VENUE_EVENT_DESCRIPTION_MAX, VENUE_EVENT_TITLE_MAX, claimStateLabel, claimStatusLabel, documentProblem, draftFromEvent, phaseLabel, venueEventBody, venueEventProblem } from '../lib/venue.ts';
 import type { VenueEventDraft } from '../lib/venue.ts';
-import { Link } from '../router.tsx';
+import { Link, useSearch } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 
@@ -526,13 +526,15 @@ function InviteRow({ invite, onChanged }: { invite: TeamInvite; onChanged: () =>
 }
 
 export function VenuesScreen() {
-  useTitle(t('Meus locais'));
+  useTitle(t('Meus locais e organizações'));
   const mine = useAsync(() => api.myVenues().then((m) => ({ ...m, managed: m.managed ?? [], invites: m.invites ?? [] })), []);
   const [claiming, setClaiming] = useState(false);
-  const [creatingOrg, setCreatingOrg] = useState(false);
+  // Vindo do botão + (Criar > Local / Atlética ou organização), a folha certa já abre.
+  const search = useSearch();
+  const [creatingOrg, setCreatingOrg] = useState(search.get('criar') === 'organizacao');
   const [sent, setSent] = useState(false);
   /** Botão flutuante "Criar local": escolher a origem, buscar no Google, criar do zero ou pedir o local do Google. */
-  const [creating, setCreating] = useState<'choose' | 'google' | 'scratch' | undefined>();
+  const [creating, setCreating] = useState<'choose' | 'google' | 'scratch' | undefined>(search.get('criar') === 'local' ? 'choose' : undefined);
   const [fromGoogle, setFromGoogle] = useState<{ id: string; name: string; address: string | null } | undefined>();
   const done = () => {
     setClaiming(false);
@@ -544,7 +546,7 @@ export function VenuesScreen() {
 
   return (
     <>
-      <PageHead title={t('Meus locais')} back="/perfil" subtitle={t('Locais que você administra no AskouT.')} />
+      <PageHead title={t('Meus locais e organizações')} back="/perfil" subtitle={t('Locais e páginas de organização que você administra no AskouT.')} />
       {sent ? <Notice tone="ok">{t('Pedido enviado. Um administrador vai analisar o documento e você recebe um aviso com a resposta.')}</Notice> : null}
       {mine.loading && !mine.data ? <Loading /> : null}
       {mine.error && !mine.data ? <ErrorState message={mine.error.message} onRetry={mine.reload} /> : null}

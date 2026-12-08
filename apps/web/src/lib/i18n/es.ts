@@ -4403,4 +4403,11 @@ export const ES: Readonly<Record<string, string>> = {
   "Nova versão do AskouT": "Nueva versión de AskouT",
   "A versão {latest} já está na loja (a sua é a {installed}). Atualize para ter as novidades e correções.": "La versión {latest} ya está en la tienda (tú tienes la {installed}). Actualiza para tener las novedades y correcciones.",
   "Há uma versão nova na loja. Atualize para ter as novidades e correções.": "Hay una versión nueva en la tienda. Actualiza para tener las novedades y correcciones.",
+  "Meus locais e organizações": "Mis lugares y organizaciones",
+  "Locais e páginas de organização que você administra no AskouT.": "Lugares y páginas de organización que administras en AskouT.",
+  "Seu bar, balada ou casa de shows no AskouT.": "Tu bar, discoteca o sala de shows en AskouT.",
+  "Atlética ou organização": "Club deportivo u organización",
+  "Página de atlética, coletivo ou produtora.": "Página de club deportivo, colectivo o productora.",
+  "Para donos e organizadores": "Para dueños y organizadores",
+  "Um administrador do AskouT analisa cada pedido antes de a página ir ao ar.": "Un administrador de AskouT revisa cada pedido antes de que la página se publique.",
 };
