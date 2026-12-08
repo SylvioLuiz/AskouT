@@ -54,9 +54,9 @@ test('coverShape é estável; safeImage só aceita https; contagem de filtros', 
   assert.equal(safeImage('http://x/y.png'), null);
   assert.equal(safeImage('https://x/y.png'), 'https://x/y.png');
   assert.equal(safeImage(null), null);
-  assert.equal(activeFilterCount({ range: 'week', kind: null, free: false, radiusKm: 35 }), 0);
+  assert.equal(activeFilterCount({ range: 'any', kind: null, free: false, radiusKm: 35 }), 0);
   assert.equal(activeFilterCount({ range: 'today', kind: 'SHOW', free: true, radiusKm: 5 }), 4);
-  assert.equal(activeFilterCount({ range: 'week', kind: null, free: false, radiusKm: 35, hot: true }), 1, 'Bombando conta uma vez e ignora o período');
+  assert.equal(activeFilterCount({ range: 'any', kind: null, free: false, radiusKm: 35, hot: true }), 1, 'Bombando conta uma vez e ignora o período');
 });
 
 test('safeImage aceita capas servidas pela API com o endereço base', async () => {
@@ -71,10 +71,9 @@ test('safeImage aceita capas servidas pela API com o endereço base', async () =
 
 test('widenSteps: do menos para o mais amplo, só com passos que mudam algo', async () => {
   const { widenSteps, RADIUS_DEFAULT_KM, RADIUS_MAX_KM } = await import('./explore.ts');
-  assert.deepEqual(widenSteps({ hasThemes: false, located: false }).map((s) => s.range), ['any']);
+  assert.deepEqual(widenSteps({ hasThemes: false, located: false }), [], 'já abre nos próximos 30 dias: sem tema nem posição, não há o que ampliar');
   const all = widenSteps({ hasThemes: true, located: true });
   assert.deepEqual(all.map((s) => [s.range, s.clearThemes, s.radiusKm]), [
-    ['any', false, RADIUS_DEFAULT_KM],
     ['any', true, RADIUS_DEFAULT_KM],
     ['any', true, RADIUS_MAX_KM],
   ]);

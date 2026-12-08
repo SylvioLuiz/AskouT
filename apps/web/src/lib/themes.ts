@@ -210,6 +210,25 @@ export function filterByThemes<T>(items: readonly T[], themes: ReadonlySet<Theme
   });
 }
 
+/**
+ * Gostos só ordenam: no mesmo dia (no relógio do aparelho), o que é dos gostos vem antes. Nada sai da lista e, fora isso,
+ * a ordem de antes fica. Sem gosto (ou com todos), não muda nada.
+ */
+export function tastesFirst<T extends { startsAt: string }>(items: readonly T[], themes: ReadonlySet<ThemeId>, themeOf: (item: T) => readonly ThemeId[]): T[] {
+  if (themes.size === 0) return [...items];
+  const day = (iso: string) => new Date(iso).toDateString();
+  const firstSeen = new Map<string, number>();
+  items.forEach((item, i) => {
+    const d = day(item.startsAt);
+    if (!firstSeen.has(d)) firstSeen.set(d, i);
+  });
+  const rank = (item: T) => (themeOf(item).some((theme) => themes.has(theme)) ? 0 : 1);
+  return items
+    .map((item, i) => ({ item, i, d: firstSeen.get(day(item.startsAt))! }))
+    .sort((a, b) => a.d - b.d || rank(a.item) - rank(b.item) || a.i - b.i)
+    .map((x) => x.item);
+}
+
 const key = (userId: string) => `askout.themes.${userId}`;
 
 export function readThemes(storage: Pick<Storage, 'getItem'> | undefined, userId: string): ThemeId[] {
