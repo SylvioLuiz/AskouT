@@ -3614,10 +3614,27 @@ export class InMemoryAdminRepository implements AdminRepository {
       const v = this.places.venues.get(e.venueId);
       if (!v) continue;
       if (q && !fold(`${e.title} ${v.name}`).includes(q)) continue;
-      rows.push({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: { id: v.id, name: v.name, address: v.address } });
+      rows.push({ id: e.id, source: 'PLACE', title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: { id: v.id, name: v.name, address: v.address }, author: null });
     }
     rows.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || (a.id < b.id ? -1 : 1));
     sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime() });
+    return rows.slice(page.offset, page.offset + page.limit);
+  }
+
+  async searchUserEvents(text: string, page: Page) {
+    const q = fold(text.trim());
+    const rows: AdminPlaceEventRow[] = [];
+    for (const p of this.posts.posts.values()) {
+      if (p.eventTitle === null || p.eventStartsAt === null) continue;
+      const username = this.username(p.authorId);
+      if (q && !fold(`${p.eventTitle} ${p.placeName ?? ''} ${username}`).includes(q)) continue;
+      rows.push({
+        id: p.id, source: 'USER', title: p.eventTitle, startsAt: p.eventStartsAt, endsAt: p.eventEndsAt ?? p.eventStartsAt, kind: p.eventKind, isSample: false, isFree: false,
+        venue: { id: p.placeVenueId ?? null, name: p.placeName ?? '', address: p.placeAddress ?? null }, author: { id: p.authorId, username },
+      });
+    }
+    rows.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || (a.id < b.id ? -1 : 1));
+    sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name || null, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime() });
     return rows.slice(page.offset, page.offset + page.limit);
   }
 
@@ -3813,6 +3830,7 @@ export class InMemoryAdminRepository implements AdminRepository {
       case 'USERS': return (await this.searchUsers(text, filter.status, all)).length;
       case 'VENUES': return (await this.searchVenues(text, all)).length;
       case 'PLACE_EVENTS': return (await this.searchPlaceEvents(text, all)).length;
+      case 'USER_EVENTS': return (await this.searchUserEvents(text, all)).length;
       case 'POSTS': return (await this.searchPosts(text, filter.onlyEvents === true, all)).length;
       case 'POST_REPORTS': return (await this.listPostReports(open, all)).length;
       case 'CONVERSATION_REPORTS': return (await this.listConversationReports(open, all)).length;

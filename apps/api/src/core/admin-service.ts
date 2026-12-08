@@ -298,6 +298,30 @@ function auditFilterOf(query: AuditQuery): AuditFilter {
 /** Linha da lista de eventos de locais, com quantas pessoas confirmaram presença. */
 export type AdminPlaceEventListRow = AdminPlaceEventRow & { goingCount: number };
 
+/** Junta duas listas já ordenadas pela mesma regra; no empate, a primeira vem antes. */
+function mergeSorted<T>(a: T[], b: T[], cmp: (x: T, y: T) => number): T[] {
+  const out: T[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) out.push(cmp(a[i]!, b[j]!) <= 0 ? a[i++]! : b[j++]!);
+  return out.concat(a.slice(i), b.slice(j));
+}
+
+/** A ordem da lista de eventos da gestão (a mesma que o banco usa em cada fonte): por padrão, os que começam mais tarde primeiro. */
+function eventRowOrder(sort: Page['sort']): (x: AdminPlaceEventRow, y: AdminPlaceEventRow) => number {
+  const sign = sort?.dir === 'desc' ? -1 : 1;
+  const byStart = (x: AdminPlaceEventRow, y: AdminPlaceEventRow) => y.startsAt.getTime() - x.startsAt.getTime();
+  const text = (x: string, y: string) => x.localeCompare(y, 'pt-BR', { sensitivity: 'base' });
+  switch (sort?.key) {
+    case 'title': return (x, y) => sign * text(x.title, y.title);
+    // Evento de pessoa sem lugar vai para o fim, nas duas direções.
+    case 'venue': return (x, y) => (x.venue.name === '' ? 1 : 0) - (y.venue.name === '' ? 1 : 0) || sign * text(x.venue.name, y.venue.name) || byStart(x, y);
+    case 'kind': return (x, y) => sign * text(x.kind, y.kind) || byStart(x, y);
+    case 'startsAt': return (x, y) => sign * (x.startsAt.getTime() - y.startsAt.getTime());
+    default: return byStart;
+  }
+}
+
 export interface AdminPage<T> {
   items: T[];
   limit: number;
@@ -1567,15 +1591,26 @@ export class AdminService {
     return { dryRun, lines, counts };
   }
 
-  async searchPlaceEvents(actor: Actor, query: ListQuery & { q?: unknown }): Promise<AdminPage<AdminPlaceEventListRow>> {
+  /** Eventos da gestão: os de local e os criados por pessoas. `source` PLACE ou USER mostra só uma das fontes (o envio de push escolhe só eventos de local). */
+  async searchPlaceEvents(actor: Actor, query: ListQuery & { q?: unknown; source?: unknown }): Promise<AdminPage<AdminPlaceEventListRow>> {
     this.assertAdmin(actor);
     const text = queryText(query.q);
+    const withPlaces = query.source !== 'USER';
+    const withUsers = query.source !== 'PLACE';
+    // Eventos de local e eventos criados por pessoas na mesma lista: cada fonte já vem ordenada do banco até o fim da página
+    // pedida; a junção intercala as duas na mesma ordem e corta a página (as páginas seguintes continuam de onde esta parou).
     const withGoing = async (page: Page): Promise<AdminPlaceEventListRow[]> => {
-      const rows = await this.deps.admin.searchPlaceEvents(text, page);
-      const going = rows.length > 0 ? await this.deps.eventRoom.countGoing(rows.map((r) => ({ source: 'PLACE' as const, id: r.id }))) : new Map<string, number>();
+      const upTo: Page = { ...page, offset: 0, limit: page.offset + page.limit };
+      const [places, users] = await Promise.all([withPlaces ? this.deps.admin.searchPlaceEvents(text, upTo) : [], withUsers ? this.deps.admin.searchUserEvents(text, upTo) : []]);
+      const rows = mergeSorted(places, users, eventRowOrder(page.sort)).slice(page.offset, page.offset + page.limit);
+      const going = rows.length > 0 ? await this.deps.eventRoom.countGoing(rows.map((r) => ({ source: r.source, id: r.id }))) : new Map<string, number>();
       return rows.map((r) => ({ ...r, goingCount: going.get(r.id) ?? 0 }));
     };
-    return this.paged(query, withGoing, () => this.deps.admin.countList('PLACE_EVENTS', { text }), ADMIN_SORTS.events);
+    const count = async () => {
+      const [places, users] = await Promise.all([withPlaces ? this.deps.admin.countList('PLACE_EVENTS', { text }) : 0, withUsers ? this.deps.admin.countList('USER_EVENTS', { text }) : 0]);
+      return places + users;
+    };
+    return this.paged(query, withGoing, count, ADMIN_SORTS.events);
   }
 
   /** Abre um evento de local: cadastro, local, responsável e quem confirmou presença. */

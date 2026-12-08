@@ -130,7 +130,23 @@ export class PrismaAdminRepository implements AdminRepository {
       orderBy: [...eventOrder(page.sort), { id: 'asc' }], skip: page.offset, take: page.limit,
       select: { id: true, title: true, startsAt: true, endsAt: true, kind: true, isSample: true, isFree: true, venue: { select: { id: true, name: true, address: true } } },
     });
-    return rows.map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: e.venue }));
+    return rows.map((e) => ({ id: e.id, source: 'PLACE' as const, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: e.venue, author: null }));
+  }
+
+  async searchUserEvents(text: string, page: Page): Promise<AdminPlaceEventRow[]> {
+    const q = text.trim();
+    const rows = await this.prisma.post.findMany({
+      where: userEventWhere(q),
+      orderBy: [...userEventOrder(page.sort), { id: 'asc' }], skip: page.offset, take: page.limit,
+      select: { id: true, eventTitle: true, eventStartsAt: true, eventEndsAt: true, eventKind: true, placeName: true, placeAddress: true, placeVenueId: true, author: { select: { id: true, profile: { select: { username: true } } } } },
+    });
+    return rows.map((p) => {
+      const startsAt = p.eventStartsAt ?? new Date(0);
+      return {
+        id: p.id, source: 'USER' as const, title: p.eventTitle ?? '', startsAt, endsAt: p.eventEndsAt ?? startsAt, kind: p.eventKind as EventKind, isSample: false, isFree: false,
+        venue: { id: p.placeVenueId, name: p.placeName ?? '', address: p.placeAddress }, author: { id: p.author.id, username: p.author.profile?.username ?? MISSING },
+      };
+    });
   }
 
   async deletePlaceEvent(id: string): Promise<boolean> {
@@ -319,6 +335,7 @@ export class PrismaAdminRepository implements AdminRepository {
       case 'USERS': return this.prisma.user.count({ where: userWhere(q, filter.status) });
       case 'VENUES': return this.prisma.venue.count({ where: venueWhere(q) });
       case 'PLACE_EVENTS': return this.prisma.placeEvent.count({ where: eventWhere(q) });
+      case 'USER_EVENTS': return this.prisma.post.count({ where: userEventWhere(q) });
       case 'POSTS': return this.prisma.post.count({ where: postWhere(q, filter.onlyEvents === true) });
       case 'POST_REPORTS': return this.prisma.postReport.count({ where: resolved });
       case 'CONVERSATION_REPORTS': return this.prisma.conversationReport.count({ where: resolved });
@@ -736,6 +753,18 @@ function eventOrder(sort: PageSort | undefined): Prisma.PlaceEventOrderByWithRel
   }
 }
 
+/** As mesmas ordens de `eventOrder`, nos campos do post que é evento (o "local" é o lugar escrito no post). */
+function userEventOrder(sort: PageSort | undefined): Prisma.PostOrderByWithRelationInput[] {
+  const d = sort?.dir ?? 'asc';
+  switch (sort?.key) {
+    case 'title': return [{ eventTitle: d }];
+    case 'venue': return [{ placeName: { sort: d, nulls: 'last' } }, { eventStartsAt: 'desc' }];
+    case 'kind': return [{ eventKind: d }, { eventStartsAt: 'desc' }];
+    case 'startsAt': return [{ eventStartsAt: d }];
+    default: return [{ eventStartsAt: 'desc' }];
+  }
+}
+
 function postOrder(sort: PageSort | undefined): Prisma.PostOrderByWithRelationInput[] {
   const d = sort?.dir ?? 'asc';
   switch (sort?.key) {
@@ -770,6 +799,13 @@ function venueWhere(q: string): Prisma.VenueWhereInput {
 }
 function eventWhere(q: string): Prisma.PlaceEventWhereInput {
   return q ? { OR: [{ title: contains(q) }, { venue: { name: contains(q) } }] } : {};
+}
+function userEventWhere(q: string): Prisma.PostWhereInput {
+  return {
+    eventTitle: { not: null },
+    eventStartsAt: { not: null },
+    ...(q ? { OR: [{ eventTitle: contains(q) }, { placeName: contains(q) }, { author: { profile: { username: contains(q) } } }] } : {}),
+  };
 }
 function postWhere(q: string, onlyEvents: boolean): Prisma.PostWhereInput {
   return {

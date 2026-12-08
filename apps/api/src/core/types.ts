@@ -1005,13 +1005,18 @@ export interface AdminVenueRow {
 
 export interface AdminPlaceEventRow {
   id: string;
+  /** PLACE: evento de local (PlaceEvent). USER: evento criado por uma pessoa (um Post com dados de evento). */
+  source: 'PLACE' | 'USER';
   title: string;
   startsAt: Date;
   endsAt: Date;
   kind: EventKind;
   isSample: boolean;
   isFree: boolean;
-  venue: { id: string; name: string; address: string | null };
+  /** Evento de pessoa: o lugar escrito no post (id só quando ligado a um local do AskouT; nome vazio quando não tem lugar). */
+  venue: { id: string | null; name: string; address: string | null };
+  /** Quem criou o evento de pessoa; nulo nos eventos de local. */
+  author: { id: string; username: string } | null;
 }
 
 export interface AdminPostRow {
