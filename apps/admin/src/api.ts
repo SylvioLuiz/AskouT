@@ -146,7 +146,7 @@ export const api = {
   pushDetail: (id: string) => request<AdminPushDetail>('GET', `/admin/pushes/${encodeURIComponent(id)}`),
   schedulePush: (input: AdminPushInput) => request<AdminPushItem>('POST', '/admin/pushes', input),
   pushAreas: (q: string) => request<{ items: Extract<PushArea, { kind: 'CITY' | 'STATE' }>[] }>('GET', `/admin/pushes/areas?q=${encodeURIComponent(q)}`),
-  previewPush: (input: Pick<AdminPushInput, 'audience' | 'userIds' | 'areas' | 'platforms'>) => request<PushPreview>('POST', '/admin/pushes/preview', input),
+  previewPush: (input: Pick<AdminPushInput, 'audience' | 'userIds' | 'areas' | 'platforms' | 'inactive'>) => request<PushPreview>('POST', '/admin/pushes/preview', input),
   cancelPush: (id: string) => request<AdminPushItem>('POST', `/admin/pushes/${encodeURIComponent(id)}/cancel`),
   topInviters: (limit = 20) => request<TopInviter[]>('GET', `/admin/referrals/top${query({ limit })}`),
   recoExperiment: () => request<RecoExperimentState>('GET', '/admin/reco-experiment'),

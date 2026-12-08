@@ -154,9 +154,9 @@ export class PrismaPushSubscriptionRepository implements PushSubscriptionReposit
   }
 }
 
-const toAdminPush = (r: { id: string; title: string; body: string; url: string; audience: string; userIds: string[]; areaLabel: string | null; platforms: string[]; sendAt: Date; status: string; createdById: string | null; createdAt: Date; sentAt: Date | null; total: number; delivered: number; failed: number; opened: number }): AdminPushRecord => ({
+const toAdminPush = (r: { id: string; title: string; body: string; url: string; audience: string; userIds: string[]; areaLabel: string | null; inactiveMinDays: number | null; inactiveMaxDays: number | null; controlIds: string[]; platforms: string[]; sendAt: Date; status: string; createdById: string | null; createdAt: Date; sentAt: Date | null; total: number; delivered: number; failed: number; opened: number }): AdminPushRecord => ({
   ...r,
-  audience: r.audience === 'USERS' ? 'USERS' : r.audience === 'AREA' ? 'AREA' : 'ALL',
+  audience: r.audience === 'USERS' ? 'USERS' : r.audience === 'AREA' ? 'AREA' : r.audience === 'INACTIVE' ? 'INACTIVE' : 'ALL',
   platforms: r.platforms.filter((p): p is AdminPushPlatform => p === 'IOS' || p === 'ANDROID'),
   status: r.status as AdminPushStatus,
 });
@@ -169,7 +169,7 @@ export class PrismaAdminPushRepository implements AdminPushRepository {
   }
 
   async create(record: AdminPushRecord): Promise<void> {
-    await this.prisma.adminPush.create({ data: { ...record } });
+    await this.prisma.adminPush.create({ data: { ...record, controlIds: record.controlIds ?? [] } });
   }
 
   async list(limit: number): Promise<AdminPushRecord[]> {
@@ -224,5 +224,35 @@ export class PrismaAdminPushRepository implements AdminPushRepository {
       await tx.adminPush.update({ where: { id: pushId }, data: { opened: { increment: 1 } } });
       return true;
     });
+  }
+
+  async listInactive(before: Date, after: Date | null, limit: number): Promise<{ userId: string; lastActiveAt: Date }[]> {
+    // Última atividade = a mais recente entre abrir o app, login e conteúdo visto; o cadastro vale como piso
+    // (GREATEST ignora os nulos). Cada max() usa o índice (userId, data) da tabela.
+    const rows = await this.prisma.$queryRaw<{ userId: string; lastActiveAt: Date }[]>`
+      SELECT "userId", "lastActiveAt" FROM (
+        SELECT u."id" AS "userId", GREATEST(
+          u."createdAt",
+          u."lastAppOpenAt",
+          (SELECT max(l."at") FROM "LoginEvent" l WHERE l."userId" = u."id"),
+          (SELECT max(d."createdAt") FROM "ContentDwell" d WHERE d."userId" = u."id")
+        ) AS "lastActiveAt"
+        FROM "User" u
+        WHERE u."status" = 'ACTIVE'
+      ) t
+      WHERE t."lastActiveAt" < ${before} AND (${after}::timestamp IS NULL OR t."lastActiveAt" >= ${after}::timestamp)
+      ORDER BY t."lastActiveAt" DESC
+      LIMIT ${limit}`;
+    return rows.map((r) => ({ userId: r.userId, lastActiveAt: new Date(r.lastActiveAt) }));
+  }
+
+  async lastAppOpens(userIds: string[]): Promise<Map<string, Date>> {
+    const ids = userIds.filter(isUuid);
+    const out = new Map<string, Date>();
+    for (let i = 0; i < ids.length; i += 1000) {
+      const rows = await this.prisma.user.findMany({ where: { id: { in: ids.slice(i, i + 1000) }, lastAppOpenAt: { not: null } }, select: { id: true, lastAppOpenAt: true } });
+      for (const r of rows) if (r.lastAppOpenAt) out.set(r.id, r.lastAppOpenAt);
+    }
+    return out;
   }
 }
