@@ -111,12 +111,14 @@ function EventRecord({ e, onClose, reload, onOpenDate }: { e: EventDetail; onClo
         { label: 'Dado de teste', value: <YesNo value={e.isSample} />, input: <CheckInput editor={editor} k="isSample" label="Marcar como teste (nunca aparece como real)" /> },
         {
           label: 'Origem',
-          value: x ? (
+          value: x?.origin ? (
             <>
               {eventOriginText(x.origin)}
               {x.origin.kind === 'HUNTER' && x.origin.detail ? <> · <Mono>{x.origin.detail}</Mono></> : null}
               <div className="muted small">{EVENT_ORIGIN_HINT[x.origin.kind]}</div>
             </>
+          ) : x?.hunterRef ? (
+            <>Hunter · <Mono>{x.hunterRef}</Mono></>
           ) : null,
         },
         { label: 'Chapelaria', value: x?.cloakroom ? `${x.cloakroom.enabled ? 'Ligada' : 'Desligada'} · ${x.cloakroom.priceCents === null ? 'grátis' : formatCents(x.cloakroom.priceCents)}${x.cloakroom.capacity !== null ? ` · até ${x.cloakroom.capacity} itens` : ''}` : x ? 'Não configurada' : null },
@@ -291,9 +293,12 @@ export function EventsPage() {
                         <td>{EVENT_KIND_LABEL[e.kind] ?? e.kind}</td>
                         <td>
                           <span className="nowrap">{formatDateTime(e.createdAt)}</span>
-                          <div className="muted small" title={EVENT_ORIGIN_HINT[e.origin.kind]}>
-                            {eventOriginText(e.origin)}
-                          </div>
+                          {/* API antiga ainda sem origem: mostra só a data. */}
+                          {e.origin ? (
+                            <div className="muted small" title={EVENT_ORIGIN_HINT[e.origin.kind]}>
+                              {eventOriginText(e.origin)}
+                            </div>
+                          ) : null}
                         </td>
                         <td className="num">{e.goingCount}</td>
                         <td className="right">

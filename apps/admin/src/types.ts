@@ -264,7 +264,7 @@ export interface EventExtras {
   feedPolicy: FeedPolicy;
   counts: { stories: number; feedPosts: number; meetings: number; posts: number; cloakroomTickets: number };
   hunterRef: string | null;
-  origin: EventOrigin;
+  origin?: EventOrigin;
   cloakroom: { enabled: boolean; priceCents: number | null; capacity: number | null } | null;
   guestList: { limit: number | null; closesAt: string | null; maxCompanions: number } | null;
 }
@@ -446,8 +446,9 @@ export interface PlaceEventRow {
   /** Quem criou (só nos eventos de pessoa). */
   author: { id: string; username: string } | null;
   /** Quando o evento foi cadastrado no AskouT. */
-  createdAt: string;
-  origin: EventOrigin;
+  createdAt?: string;
+  /** Ausente enquanto a API publicada for anterior à origem. */
+  origin?: EventOrigin;
 }
 
 export type EventOriginKind = 'VENUE' | 'CALENDAR' | 'HUNTER' | 'IMPORT' | 'SAMPLE' | 'PERSON' | 'GROUP';
