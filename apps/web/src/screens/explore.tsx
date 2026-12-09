@@ -18,6 +18,8 @@ import { PrivateEventHint } from '../components/private-event-hint.tsx';
 import { api } from '../client.ts';
 import { useIsVisitor, useOptionalUser, useUser } from '../auth.tsx';
 import { useVisitorCity } from '../components/visitor.tsx';
+import { CityPicker } from '../components/city-picker.tsx';
+import { cityLabel } from '../lib/discovery.ts';
 import { safeStorage } from '../lib/hints.ts';
 import { addRecent, buildSuggestions, readRecent, removeRecent, saveRecent } from '../lib/recent-searches.ts';
 import { filterByThemes, tastesFirst, themeFilter, themesOfCategory, themesOfEvent, userThemes } from '../lib/themes.ts';
@@ -57,7 +59,7 @@ import { useHoldPreview } from '../components/hold-preview.ts';
 import { createPortal } from 'react-dom';
 import { trackClick, useDwell } from '../components/dwell.tsx';
 import { trackSponsoredOpen, useSponsoredView } from '../components/sponsored-view.tsx';
-import { Link, navigate, useSearch } from '../router.tsx';
+import { Link, navigate, onRouteChange, useSearch } from '../router.tsx';
 import { VenueLink } from '../components/venue-link.tsx';
 import { DateBadge, PosterEvent } from '../components/poster.tsx';
 import { VenueLogo } from '../components/venue-logo.tsx';
@@ -374,6 +376,23 @@ const THEME_FILL_MAX_SCAN = 600;
 /** Sem filtro de gostos (busca por texto). */
 const NO_THEMES: ReadonlySet<ThemeId> = new Set();
 
+// ---------- Buscar em outra cidade ----------
+
+/** Cidade escolhida na busca do Explorar: o centro dela vale no lugar da posição do aparelho. */
+type SearchCity = { label: string; lat: number; lng: number };
+
+/** Raio da busca com texto numa cidade escolhida (sem a cidade, o texto procura em qualquer distância). */
+const CITY_SEARCH_KM = 30;
+
+/** Fica enquanto a pessoa abre um resultado (evento, local, perfil) e volta; indo para outra parte do app, zera. */
+let savedSearchCity: SearchCity | null = null;
+if (typeof window !== 'undefined') {
+  onRouteChange(() => {
+    const path = window.location.pathname;
+    if (path !== '/explorar' && !path.startsWith('/bares/') && !path.startsWith('/eventos/') && !path.startsWith('/u/')) savedSearchCity = null;
+  });
+}
+
 // ---------- Tela ----------
 
 export function ExploreScreen() {
@@ -411,11 +430,18 @@ export function ExploreScreen() {
   const liked = useMemo(() => themeFilter(userThemes(safeStorage(), me)), [me]);
   const [themes, setThemes] = useState<ReadonlySet<ThemeId>>(() => new Set());
   const [radiusKm, setRadiusKm] = useState(RADIUS_DEFAULT_KM);
-  const [sheet, setSheet] = useState<'range' | 'kind' | 'radius' | null>(null);
+  const [sheet, setSheet] = useState<'range' | 'kind' | 'radius' | 'city' | null>(null);
   const [tab, setTab] = useState<Tab>('all');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const where = useCurrentPosition();
+  // "Buscar em outra cidade": troca o centro da busca pelo da cidade escolhida.
+  const [searchCity, setSearchCityState] = useState<SearchCity | null>(savedSearchCity);
+  function setSearchCity(next: SearchCity | null) {
+    savedSearchCity = next;
+    setSearchCityState(next);
+  }
+  const [cityText, setCityText] = useState('');
   // Palavras que viram filtro ("samba hoje" → "samba" + Hoje): saem do campo e viram etiqueta com ×.
   function applyWordFilters(filters: SearchFilters) {
     if (filters.range) {
@@ -445,8 +471,13 @@ export function ExploreScreen() {
   const q = effectiveQuery(debounced);
   // Ainda digitando: a busca de verdade sai quando a pessoa para por um instante.
   const typing = effectiveQuery(query) !== '' && effectiveQuery(query) !== q;
-  const position = where.position;
-  const waiting = where.status === 'asking';
+  const position = searchCity ? { lat: searchCity.lat, lng: searchCity.lng } : where.position;
+  const waiting = !searchCity && where.status === 'asking';
+  // Na cidade escolhida, o texto também fica dentro dela (raio da cidade, ou o "Perto de mim"/raio que a pessoa mexeu).
+  const textRadiusKm = near ? NEAR_KM : radiusKm !== RADIUS_DEFAULT_KM ? radiusKm : CITY_SEARCH_KM;
+  const searchRadius = (text: string): number | undefined =>
+    !position ? undefined : !text ? (near ? NEAR_KM : radiusKm) : searchCity ? textRadiusKm : near ? NEAR_KM : undefined;
+  const searchArea = (text: string): true | undefined => (text && (near || searchCity) ? true : undefined);
 
   // "Procurar no Google": vale só para o texto em que a pessoa pediu; mudou o texto, volta à busca normal.
   const [googleFor, setGoogleFor] = useState<string | null>(null);
@@ -459,16 +490,16 @@ export function ExploreScreen() {
       google: google || undefined,
       lat: position?.lat,
       lng: position?.lng,
-      // Sem texto vale o raio escolhido (padrão 100 km). Busca por nome ou # procura em qualquer distância, a não ser com "Perto de mim".
-      radiusKm: position && (!q || near) ? (near ? NEAR_KM : radiusKm) : undefined,
-      area: near && q ? true : undefined,
+      // Sem texto vale o raio escolhido (padrão 100 km). Busca por nome ou # procura em qualquer distância, a não ser com "Perto de mim" ou outra cidade.
+      radiusKm: searchRadius(q),
+      area: searchArea(q),
       from: from.toISOString(),
       to: to.toISOString(),
       kind: kind ?? undefined,
       free,
       hot,
     });
-  }, [q, google, range, kind, free, hot, near, radiusKm, position?.lat, position?.lng, waiting]);
+  }, [q, google, range, kind, free, hot, near, radiusKm, position?.lat, position?.lng, waiting, searchCity]);
 
   const raw = result.data;
   // "Carregar mais" ao rolar: páginas seguintes dos eventos, somadas à primeira (que vem do useAsync acima).
@@ -488,8 +519,8 @@ export function ExploreScreen() {
         q: q || undefined,
         lat: position?.lat,
         lng: position?.lng,
-        radiusKm: position && (!q || near) ? (near ? NEAR_KM : radiusKm) : undefined,
-        area: near && q ? true : undefined,
+        radiusKm: searchRadius(q),
+        area: searchArea(q),
         from: from.toISOString(),
         to: to.toISOString(),
         kind: kind ?? undefined,
@@ -500,7 +531,7 @@ export function ExploreScreen() {
     } catch {
       setMore((m) => ({ ...m, hasMore: false, loading: false }));
     }
-  }, [raw, more.loading, range, q, position?.lat, position?.lng, radiusKm, near, kind, free, serverCount]);
+  }, [raw, more.loading, range, q, position?.lat, position?.lng, radiusKm, near, kind, free, serverCount, searchCity]);
   // Quando o fim da lista chega perto da tela, busca a próxima página.
   const sentinel = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -798,6 +829,26 @@ export function ExploreScreen() {
       </div>
       <ExploreViews current="list" />
 
+      {/* Onde a busca procura: perto da pessoa ou numa cidade escolhida. Dá para trocar no meio da busca. */}
+      <div className="explore__where">
+        <button
+          type="button"
+          className={`fchip${searchCity ? ' fchip--on' : ''}`}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setCityText('');
+            setSheet('city');
+          }}
+        >
+          <LocationIcon /> {searchCity ? t('Em {city}', { city: searchCity.label }) : position ? t('Perto de você') : t('Escolher cidade')} <span aria-hidden="true">▾</span>
+        </button>
+        {searchCity && where.position ? (
+          <button type="button" className="fchip" onClick={() => setSearchCity(null)} aria-label={t('Voltar a buscar perto de você')}>
+            <span aria-hidden="true">×</span>
+          </button>
+        ) : null}
+      </div>
+
       {!searching && untouched && themes.size === 0 ? <PlanCard located={position !== undefined} onDone={applyPlan} /> : null}
 
       {searching ? (
@@ -848,7 +899,7 @@ export function ExploreScreen() {
       </div>
       )}
 
-      {where.status === 'denied' || where.status === 'unavailable' ? (
+      {!searchCity && (where.status === 'denied' || where.status === 'unavailable') ? (
         <p className="muted explore__note">
           {where.status === 'denied'
             ? t('Sem a sua localização não dá para mostrar o que está perto. Os eventos aparecem sem distância; libere a localização nas configurações do navegador.')
@@ -1051,6 +1102,33 @@ export function ExploreScreen() {
         </Sheet>
       ) : null}
 
+      {sheet === 'city' ? (
+        <Sheet title={t('Buscar em outra cidade')} onClose={() => setSheet(null)}>
+          <CityPicker
+            value={cityText}
+            onChange={setCityText}
+            emptyHint={t('Ainda não temos locais nessa cidade.')}
+            onPick={(c) => {
+              if (c.lat === undefined || c.lng === undefined) return;
+              setSearchCity({ label: cityLabel(c), lat: c.lat, lng: c.lng });
+              setNear(false);
+              setSheet(null);
+            }}
+          />
+          {searchCity && where.position ? (
+            <Button
+              full
+              variant="secondary"
+              onClick={() => {
+                setSearchCity(null);
+                setSheet(null);
+              }}
+            >
+              <LocationIcon /> {t('Buscar perto de você')}
+            </Button>
+          ) : null}
+        </Sheet>
+      ) : null}
       {sheet === 'radius' ? (
         <Sheet title={t('Raio')} onClose={() => setSheet(null)}>
           <label className="radius" htmlFor="raio">

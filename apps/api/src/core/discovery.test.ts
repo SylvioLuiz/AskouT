@@ -260,7 +260,7 @@ test('Descobrir: cidades com locais, tiradas do endereço', async () => {
   await w.places.createVenue({ id: 'r1', name: 'Bar', address: 'Rua Z, 3 - Lapa, Rio de Janeiro - RJ', category: 'bar', lat: -22.9, lng: -43.1, isSample: false });
   await w.places.createVenue({ id: 'x1', name: 'Exemplo', address: 'Rua W, 4 - Centro, Exemplópolis - SP', category: 'bar', lat: -22.9, lng: -43.1, isSample: true });
   const { items } = await w.core.discovery.cities();
-  assert.deepEqual(items, [{ name: 'Santos', uf: 'SP', venues: 2 }, { name: 'Rio de Janeiro', uf: 'RJ', venues: 1 }]);
+  assert.deepEqual(items, [{ name: 'Santos', uf: 'SP', venues: 2, lat: -23.9, lng: -46.3 }, { name: 'Rio de Janeiro', uf: 'RJ', venues: 1, lat: -22.9, lng: -43.1 }]);
 
   // Cidade escolhida na lista acha o lugar pelos locais, sem depender da busca externa.
   for (const text of ['Santos - SP', 'Santos, SP', 'santos']) {

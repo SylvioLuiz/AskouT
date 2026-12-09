@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
+import { CityPicker } from '../components/city-picker.tsx';
 import { CheckIcon } from '../components/icons.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
@@ -28,13 +29,11 @@ import {
   accessibilityLabel,
   audienceLabel,
   categoryLabel,
-  cityLabel,
   discoverIcon,
   discoverLabel,
   discoverWhenLabel,
   fileSize,
   isEmptyDetails,
-  matchCities,
   minAgeLabel,
   parseCheckinQr,
   slotLabel,
@@ -811,46 +810,6 @@ function DiscoverCard({ s, showDistance, onFollow }: { s: DiscoverSuggestion; sh
         ) : null}
       </div>
     </li>
-  );
-}
-
-function CityPicker({ value, onChange }: { value: string; onChange: (text: string) => void }) {
-  const cities = useAsync(() => api.discoverCities(), []);
-  const all = cities.data?.items ?? [];
-  const chosen = all.find((c) => cityLabel(c) === value);
-  const matches = chosen ? [] : matchCities(all, value);
-  const typed = value.trim().length >= 2;
-  return (
-    <div className="dcity">
-      <Field label={t('Cidade')} value={value} onChange={onChange} maxLength={80} autoComplete="off" placeholder={t('Comece a digitar, ex.: Santos')} />
-      {chosen ? (
-        <p className="dcity__chosen">
-          {t('{n} locais no AskouT em {city}', { n: chosen.venues, city: chosen.name })}
-          <button type="button" className="linkbtn" onClick={() => onChange('')}>
-            {t('Trocar')}
-          </button>
-        </p>
-      ) : (
-        <>
-          <p className="dstep__label">{typed ? t('Cidades com locais no AskouT') : t('Cidades com mais locais no AskouT')}</p>
-          {cities.loading && !cities.data ? <Loading shape="lines" rows={2} /> : null}
-          {matches.length > 0 ? (
-            <ul className="dcity__list" role="listbox" aria-label={t('Cidades')}>
-              {matches.map((c) => (
-                <li key={cityLabel(c)}>
-                  <button type="button" role="option" aria-selected={false} className="dcity__opt" onClick={() => onChange(cityLabel(c))}>
-                    <span className="dcity__name">{c.name}{c.uf ? <span className="dcity__uf"> {c.uf}</span> : null}</span>
-                    <span className="dcity__n">{c.venues === 1 ? t('1 local') : t('{n} locais', { n: c.venues })}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : cities.data && typed ? (
-            <p className="muted">{t('Ainda não temos locais nessa cidade. Dá para buscar mesmo assim.')}</p>
-          ) : null}
-        </>
-      )}
-    </div>
   );
 }
 

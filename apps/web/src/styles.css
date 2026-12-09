@@ -3174,6 +3174,12 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
   margin: 0 0 12px;
 }
 
+/* Onde a busca procura (perto de você ou outra cidade). */
+.explore__where { display: flex; gap: 8px; margin: 0 0 10px; overflow-x: auto; scrollbar-width: none; }
+.explore__where::-webkit-scrollbar { display: none; }
+.explore__where .fchip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.explore__where .fchip svg { width: 16px; height: 16px; flex: none; }
+
 .viewtabs {
   display: flex;
   gap: 4px;

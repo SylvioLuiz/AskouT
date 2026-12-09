@@ -86,6 +86,9 @@ export interface DiscoverCity {
   name: string;
   uf: string | null;
   venues: number;
+  /** Centro da cidade (ausente em versões antigas da API). */
+  lat?: number;
+  lng?: number;
 }
 
 /** "Santos - SP". */

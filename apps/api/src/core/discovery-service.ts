@@ -165,6 +165,9 @@ export interface DiscoverCity {
   /** Sigla do estado ("SP"), quando o endereço traz. */
   uf: string | null;
   venues: number;
+  /** Centro da cidade (mediana dos locais): o Explorar usa para buscar "em outra cidade". */
+  lat: number;
+  lng: number;
 }
 
 const CITY_SCAN = 20_000;
@@ -811,20 +814,20 @@ export class DiscoveryService {
   }
 
   /** Cidade pelo nome, só na fonte gratuita (OpenStreetMap). */
-  private cityCache: { at: number; items: (DiscoverCity & { lat: number; lng: number })[] } | undefined;
+  private cityCache: { at: number; items: DiscoverCity[] } | undefined;
 
   /** Cidades onde o AskouT tem locais, as com mais locais primeiro. Guardada por 10 minutos. */
   async cities(): Promise<{ items: DiscoverCity[] }> {
     const now = this.deps.clock.now().getTime();
     if (this.cityCache && now - this.cityCache.at < CITY_CACHE_MS) return { items: this.cityCache.items };
-    return { items: (await this.cityIndex()).map(({ name, uf, venues }) => ({ name, uf, venues })) };
+    return { items: await this.cityIndex() };
   }
 
   /** Cidades com o centro (mediana dos locais), para o Descobrir achar a cidade sem depender da busca externa. */
-  private async cityIndex(): Promise<(DiscoverCity & { lat: number; lng: number })[]> {
+  private async cityIndex(): Promise<DiscoverCity[]> {
     const now = this.deps.clock.now().getTime();
     if (this.cityCache && now - this.cityCache.at < CITY_CACHE_MS) return this.cityCache.items;
-    const counts = new Map<string, DiscoverCity & { lats: number[]; lngs: number[] }>();
+    const counts = new Map<string, Omit<DiscoverCity, 'lat' | 'lng'> & { lats: number[]; lngs: number[] }>();
     for (const v of await this.deps.discovery.listVenueAddresses(CITY_SCAN)) {
       const city = cityOfAddress(v.address);
       if (!city) continue;
