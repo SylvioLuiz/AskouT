@@ -39,6 +39,15 @@ export interface HunterLink {
   ref: string;
   eventId: string;
   venueId: string;
+  /** Motor do Hunter que achou (nome legível), quando o Hunter informa. */
+  source?: string | null;
+}
+
+/** Nome do motor vindo do Hunter: texto curto, sem quebra de linha; o resto vira null (nunca recusa o evento por isso). */
+export function hunterSource(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const t = v.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+  return t || null;
 }
 
 /** Operações dentro de uma transação (o armazenamento garante que o local fica travado enquanto ela dura). */
@@ -236,7 +245,7 @@ export class HunterBridge {
       const sameDay = await tx.eventsStartingBetween(fields.venueId, day.from, day.to);
       if (sameDay.some((e) => normTitle(e.title) === normTitle(fields.title))) return { ok: false as const, refusal: 'DUPLICATE' as const };
       const eventId = this.deps.newEventId(ref);
-      await tx.createEvent(eventId, { ref, eventId, venueId: fields.venueId }, fields);
+      await tx.createEvent(eventId, { ref, eventId, venueId: fields.venueId, source: hunterSource(input.source) }, fields);
       return { ok: true as const, eventId, created: true };
     });
   }

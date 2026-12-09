@@ -22,7 +22,7 @@ function txOf(tx: Prisma.TransactionClient): HunterTx {
       await tx.placeEvent.create({
         data: { id: eventId, venueId: f.venueId, title: f.title, description: f.description, startsAt: f.startsAt, endsAt: f.endsAt, kind: f.kind, isFree: f.isFree, imageUrl: f.imageUrl, tags: f.tags, ticketUrl: f.ticketUrl, isSample: false },
       });
-      await tx.hunterEventLink.create({ data: { ref: link.ref, eventId, venueId: link.venueId } });
+      await tx.hunterEventLink.create({ data: { ref: link.ref, eventId, venueId: link.venueId, source: link.source ?? null } });
     },
     updateEvent: async (eventId, f) => {
       await tx.placeEvent.update({ where: { id: eventId }, data: { title: f.title, description: f.description, startsAt: f.startsAt, endsAt: f.endsAt, kind: f.kind, isFree: f.isFree, imageUrl: f.imageUrl, tags: f.tags, ticketUrl: f.ticketUrl } });

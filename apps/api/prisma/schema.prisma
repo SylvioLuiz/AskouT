@@ -2514,6 +2514,8 @@ model HunterEventLink {
   ref       String     @id
   eventId   String     @unique @db.Uuid
   venueId   String     @db.Uuid
+  /// Motor do Hunter que achou o evento, já com o nome legível ("Instagram dos locais", "Agenda do site: x"). Null nos antigos.
+  source    String?
   createdAt DateTime   @default(now())
 
   event PlaceEvent @relation(fields: [eventId], references: [id], onDelete: Cascade)

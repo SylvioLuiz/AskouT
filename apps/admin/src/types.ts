@@ -456,6 +456,8 @@ export type EventOriginKind = 'VENUE' | 'CALENDAR' | 'HUNTER' | 'IMPORT' | 'SAMP
 export interface EventOrigin {
   kind: EventOriginKind;
   detail: string | null;
+  /** Só no Hunter: o motor que achou o evento ("Instagram dos locais"). */
+  source?: string | null;
 }
 
 export interface PostRow {
