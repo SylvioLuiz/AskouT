@@ -245,7 +245,7 @@ export function GoogleVenueSearch({ onChange }: { onChange: () => void }) {
 }
 
 const KIND_LABEL = { SYNC: 'Busca no Hunter', GOOGLE_SEARCH: 'Busca no Google', GOOGLE_SAVE: 'Gravação do Google' } as const;
-const ENGINE_LABEL: Record<string, string> = { 'gemini-busca': 'Busca com IA (Gemini)', rodada: 'Rodada inteira' };
+const ENGINE_LABEL: Record<string, string> = { 'gemini-busca': 'Busca com IA (Gemini)', instagram: 'Instagram dos locais', rodada: 'Rodada inteira' };
 const DECISION_LABEL: Record<string, string> = { PUBLISH: 'aprovado', REVIEW: 'para revisar', NO_VENUE: 'sem local', REJECTED: 'rejeitado', PUBLISHED: 'publicado' };
 
 interface LogRow { at: string; where: string; how: string; what: string; result: string; tone: 'ok' | 'bad' | 'neutral' }
