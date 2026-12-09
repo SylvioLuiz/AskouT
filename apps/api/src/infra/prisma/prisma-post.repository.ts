@@ -25,6 +25,8 @@ export class PrismaPostRepository implements PostRepository {
         eventEndsAt: post.eventEndsAt,
         eventKind: post.eventKind,
         eventPrivate: post.eventPrivate ?? false,
+        // Evento privado nasce com o feed aberto: só os convidados abrem a página, então todos eles já podem publicar.
+        ...(post.eventPrivate && post.eventTitle ? { feedPolicy: 'OPEN' as const } : {}),
         eventExtras: (post.eventExtras ?? []) as Prisma.InputJsonValue,
         eventPlaylistUrl: post.eventPlaylistUrl ?? null,
         eventEntryUntil: post.eventEntryUntil ?? null,

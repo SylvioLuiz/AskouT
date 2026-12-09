@@ -15,20 +15,21 @@ import { VenueLogo } from './venue-logo.tsx';
 import { Avatar, Button, Confirm, Field, Loading, Notice } from './ui.tsx';
 import { ShareSheet } from './share-sheet.tsx';
 import { api } from '../client.ts';
-import { useAsync, useDebounced } from '../hooks.ts';
+import { useAsync } from '../hooks.ts';
 import { cropPostPhoto } from '../lib/image.ts';
 import type { CropRect } from '../lib/crop.ts';
 import { toApiError } from '../lib/errors.ts';
 import { trackShare } from './dwell.tsx';
 import { timeAgo } from '../lib/format.ts';
 import { applyMention, mentionQueryAt, splitMentions } from '../lib/mentions.ts';
+import { useMentionPeople } from '../lib/use-mention-people.ts';
 import { eventProblem, isoToLocalInput, localToIso, POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import { postLink, postShareText } from '../lib/share.ts';
 import { chatLinkMessage } from '../lib/share-targets.ts';
 import { cardCaption, cardInvite } from '../lib/share-card.ts';
 import type { ShareCard } from '../lib/share-card.ts';
 import { formatWhen } from '../lib/chat.ts';
-import type { CommentGif, EventKind, PostComment, PostView, PublicProfile, ReportReason } from '../lib/types.ts';
+import type { CommentGif, EventKind, PostComment, PostView, ReportReason } from '../lib/types.ts';
 import { Link } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 
@@ -244,19 +245,7 @@ export function CommentsSheet({ postId, onClose, onCountChange }: { postId: stri
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const query = mentionQueryAt(text);
-  const debouncedQuery = useDebounced(query, 250);
-  const [people, setPeople] = useState<PublicProfile[]>([]);
-  useEffect(() => {
-    if (debouncedQuery === undefined || debouncedQuery.length === 0) {
-      setPeople([]);
-      return;
-    }
-    let live = true;
-    api.searchProfiles(debouncedQuery, 5).then((found) => live && setPeople(found)).catch(() => live && setPeople([]));
-    return () => {
-      live = false;
-    };
-  }, [debouncedQuery]);
+  const people = useMentionPeople(query);
 
   async function toggleLike(comment: PostComment) {
     const next = !comment.likedByMe;
@@ -371,7 +360,7 @@ export function CommentsSheet({ postId, onClose, onCountChange }: { postId: stri
         <label className="visually-hidden" htmlFor="comment-input">
           {t('Escreva um comentário')}
         </label>
-        {query !== undefined && query.length > 0 && people.length > 0 ? (
+        {people.length > 0 ? (
           <ul className="mentionlist" aria-label={t('Pessoas para marcar')}>
             {people.map((person) => (
               <li key={person.userId}>
