@@ -6,6 +6,7 @@ const base = { hunterRef: null, fromCalendar: false, isSample: false, descriptio
 
 test('origem do evento de local: Hunter, agenda, importação, teste ou o próprio local', () => {
   assert.deepEqual(placeEventOrigin({ ...base, hunterRef: 'hunter:abc', fromCalendar: true }), { kind: 'HUNTER', detail: 'hunter:abc' });
+  assert.deepEqual(placeEventOrigin({ ...base, hunterRef: 'hunter:abc', hunterSource: 'Instagram dos locais', fromCalendar: false }), { kind: 'HUNTER', detail: 'hunter:abc', source: 'Instagram dos locais' });
   assert.deepEqual(placeEventOrigin({ ...base, fromCalendar: true }), { kind: 'CALENDAR', detail: null });
   assert.deepEqual(placeEventOrigin({ ...base, description: 'Show de jazz.\n\nFonte: Sesc SP — https://www.sescsp.org.br/x' }), { kind: 'IMPORT', detail: 'Sesc SP' });
   assert.deepEqual(placeEventOrigin({ ...base, description: 'Fonte: CCSP — https://centrocultural.sp.gov.br/y' }), { kind: 'IMPORT', detail: 'CCSP' });

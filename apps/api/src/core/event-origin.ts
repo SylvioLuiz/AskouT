@@ -22,13 +22,15 @@ export interface EventOrigin {
   kind: EventOriginKind;
   /** Complemento: a referência do Hunter ou o nome da fonte importada. */
   detail: string | null;
+  /** Só no Hunter: o motor que achou o evento ("Instagram dos locais"). Null nos eventos antigos. */
+  source?: string | null;
 }
 
 /** O crédito que a importação grava no fim da descrição: "Fonte: Sesc SP — https://...". */
 const IMPORT_CREDIT = /(?:^|\n)Fonte: (.+?) — https?:\/\/\S+\s*$/;
 
-export function placeEventOrigin(e: { hunterRef: string | null; fromCalendar: boolean; isSample: boolean; description: string | null }): EventOrigin {
-  if (e.hunterRef) return { kind: 'HUNTER', detail: e.hunterRef };
+export function placeEventOrigin(e: { hunterRef: string | null; hunterSource?: string | null; fromCalendar: boolean; isSample: boolean; description: string | null }): EventOrigin {
+  if (e.hunterRef) return { kind: 'HUNTER', detail: e.hunterRef, ...(e.hunterSource ? { source: e.hunterSource } : {}) };
   if (e.fromCalendar) return { kind: 'CALENDAR', detail: null };
   const credit = e.description ? IMPORT_CREDIT.exec(e.description) : null;
   if (credit) return { kind: 'IMPORT', detail: credit[1]!.trim() };

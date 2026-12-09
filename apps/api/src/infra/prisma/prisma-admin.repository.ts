@@ -140,12 +140,12 @@ export class PrismaAdminRepository implements AdminRepository {
     const rows = await this.prisma.placeEvent.findMany({
       where: eventWhere(q),
       orderBy: [...eventOrder(page.sort), { id: 'asc' }], skip: page.offset, take: page.limit,
-      select: { id: true, title: true, description: true, startsAt: true, endsAt: true, kind: true, isSample: true, isFree: true, createdAt: true, venue: { select: { id: true, name: true, address: true } }, hunterLink: { select: { ref: true } } },
+      select: { id: true, title: true, description: true, startsAt: true, endsAt: true, kind: true, isSample: true, isFree: true, createdAt: true, venue: { select: { id: true, name: true, address: true } }, hunterLink: { select: { ref: true, source: true } } },
     });
     const fromCalendar = await this.calendarEventIds(rows.map((e) => e.id));
     return rows.map((e) => ({
       id: e.id, source: 'PLACE' as const, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: e.venue, author: null, createdAt: e.createdAt,
-      origin: placeEventOrigin({ hunterRef: e.hunterLink?.ref ?? null, fromCalendar: fromCalendar.has(e.id), isSample: e.isSample, description: e.description }),
+      origin: placeEventOrigin({ hunterRef: e.hunterLink?.ref ?? null, hunterSource: e.hunterLink?.source ?? null, fromCalendar: fromCalendar.has(e.id), isSample: e.isSample, description: e.description }),
     }));
   }
 
@@ -666,7 +666,7 @@ export class PrismaAdminRepository implements AdminRepository {
       select: {
         createdAt: true, updatedAt: true, feedPolicy: true, isSample: true, description: true,
         _count: { select: { stories: true, feedPosts: true, meetings: true, posts: true, cloakroomTickets: true } },
-        hunterLink: { select: { ref: true } },
+        hunterLink: { select: { ref: true, source: true } },
         cloakroom: { select: { enabled: true, priceCents: true, capacity: true } },
         guestList: { select: { limit: true, closesAt: true, maxCompanions: true } },
       },
@@ -674,7 +674,7 @@ export class PrismaAdminRepository implements AdminRepository {
     if (!e) return undefined;
     const hunterRef = e.hunterLink?.ref ?? null;
     const fromCalendar = (await this.calendarEventIds([eventId])).has(eventId);
-    const origin = placeEventOrigin({ hunterRef, fromCalendar, isSample: e.isSample, description: e.description });
+    const origin = placeEventOrigin({ hunterRef, hunterSource: e.hunterLink?.source ?? null, fromCalendar, isSample: e.isSample, description: e.description });
     return { createdAt: e.createdAt, updatedAt: e.updatedAt, feedPolicy: e.feedPolicy as FeedPolicy, counts: e._count, hunterRef, origin, cloakroom: e.cloakroom, guestList: e.guestList };
   }
 

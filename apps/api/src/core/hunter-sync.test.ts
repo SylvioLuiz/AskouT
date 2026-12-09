@@ -30,7 +30,7 @@ function setup(enabled = true) {
   const bridge = new HunterBridge({ store, serviceToken: 'a'.repeat(40), clock: { now: () => NOW }, newEventId: (r) => `00000000-0000-4000-8000-${r.length.toString().padStart(12, '0')}` });
   const acks: Record<string, AckResult> = {};
   const feedOf = (items: FeedItem[]) => ({ fetchApproved: async () => items, ack: async (k: string, r: AckResult) => { acks[k] = r; } });
-  return { bridge, events, acks, feedOf };
+  return { bridge, events, links, acks, feedOf };
 }
 const k = (c: string) => c.repeat(32);
 const item = (key: string, extra: Record<string, unknown> = {}): FeedItem => ({ key, candidate: { title: 'Samba', venueName: 'Bar do Juarez', startsAt: '2027-03-20T22:00:00Z', area: { lat: -23.5, lng: -46.6 }, ...extra } });
@@ -76,4 +76,10 @@ test('local já vinculado no Hunter dispensa a busca; local inexistente/com dono
     { ...item(k('c'), { title: 'Terceiro', venueName: 'Y' }), venueId: '99999999-9999-4999-8999-999999999999' }, // não existe
   ]), NOW);
   assert.deepEqual(w.acks, { [k('a')]: 'PUBLISHED', [k('b')]: 'REVIEW', [k('c')]: 'REVIEW' });
+});
+
+test('a origem do Hunter (motor que achou) fica gravada na ligação do evento', async () => {
+  const w = setup();
+  await syncFromHunter(w.bridge, w.feedOf([{ ...item(k('a'), { source: 'instagram' }), sourceName: 'Instagram dos locais' }, item(k('b'), { title: 'Forró', source: 'juicy-santos' })]), NOW);
+  assert.deepEqual([...w.links.values()].map((l) => l.source).sort(), ['Instagram dos locais', 'juicy-santos']);
 });

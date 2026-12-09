@@ -5,7 +5,7 @@ import type { HunterBridge } from './hunter-bridge.ts';
  * A GESTÃO consulta o Hunter e publica. O Hunter só descobre e separa candidatos; aqui se acha o local, aplica a regra de
  * propriedade, barra duplicados e grava (tudo pela ponte). O que não puder publicar volta ao Hunter como "revisar" ou "rejeitado".
  */
-export interface FeedItem { key: string; candidate: Record<string, unknown>; /** Local já vinculado no Hunter (local oficial ou achado na consulta): dispensa a busca por nome. */ venueId?: string }
+export interface FeedItem { key: string; candidate: Record<string, unknown>; /** Nome legível do motor que achou ("Instagram dos locais"). */ sourceName?: string; /** Local já vinculado no Hunter (local oficial ou achado na consulta): dispensa a busca por nome. */ venueId?: string }
 export type AckResult = 'PUBLISHED' | 'REVIEW' | 'REJECTED';
 
 export interface HunterFeed {
@@ -31,7 +31,7 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
   const report: SyncReport = { at: now.toISOString(), seen: 0, published: 0, review: 0, rejected: 0, stoppedDisabled: false };
   if (!(await bridge.isEnabled())) { report.stoppedDisabled = true; return report; }
   const items = await feed.fetchApproved();
-  for (const { key, candidate: c, venueId: linkedVenue } of items) {
+  for (const { key, candidate: c, venueId: linkedVenue, sourceName } of items) {
     if (!/^[a-f0-9]{32}$/.test(key)) continue;
     report.seen += 1;
     const ref = `hunter:${key}`;
@@ -56,6 +56,7 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
       const r = await bridge.create({
         ref, venueId, title: c['title'], description: c['description'], startsAt, endsAt,
         kind: c['kind'], isFree: c['free'] === true, imageUrl: c['imageUrl'], ticketUrl: c['ticketUrl'], tags: c['tags'],
+        source: sourceName ?? c['source'],
       });
       if (r.ok) await done('PUBLISHED', ref);
       else if (r.refusal === 'DISABLED') { report.stoppedDisabled = true; break; }

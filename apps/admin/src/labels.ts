@@ -318,7 +318,9 @@ export const EVENT_ORIGIN_HINT: Record<EventOriginKind, string> = {
   GROUP: 'Criado por uma pessoa dentro de um grupo de amigos.',
 };
 
-/** "Hunter", "Importado · Sesc SP"... */
+/** "Hunter · Instagram dos locais", "Importado · Sesc SP"... */
 export function eventOriginText(o: EventOrigin): string {
-  return o.kind === 'IMPORT' && o.detail ? `${EVENT_ORIGIN_LABEL.IMPORT} · ${o.detail}` : EVENT_ORIGIN_LABEL[o.kind];
+  if (o.kind === 'IMPORT' && o.detail) return `${EVENT_ORIGIN_LABEL.IMPORT} · ${o.detail}`;
+  if (o.kind === 'HUNTER' && o.source) return `${EVENT_ORIGIN_LABEL.HUNTER} · ${o.source}`;
+  return EVENT_ORIGIN_LABEL[o.kind];
 }
