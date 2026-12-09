@@ -23,6 +23,9 @@ import { BackIcon, BoltIcon, CalendarIcon, LocationIcon, MinusIcon, PlusIcon, Ro
 import type { MapView } from '../components/map-engine.ts';
 import { t } from '../lib/i18n/index.ts';
 import { trackSponsoredOpen, useSponsoredView } from '../components/sponsored-view.tsx';
+import { Sheet } from '../components/agenda.tsx';
+import { CityPicker } from '../components/city-picker.tsx';
+import { cityLabel } from '../lib/discovery.ts';
 
 const EventsMap = lazyWithReload(() => import('../components/events-map.tsx'));
 
@@ -31,6 +34,8 @@ const PLACES_RADIUS_KM = 10;
 /** Limites do raio aceito pela API do Explorar. */
 const MIN_AREA_KM = 1;
 const MAX_AREA_KM = 100;
+/** Área buscada ao escolher outra cidade no mapa (o mapa se enquadra nos locais achados). */
+const CITY_AREA_KM = 15;
 
 type Mode = 'places' | 'events' | 'open';
 
@@ -300,6 +305,10 @@ export function EventsMapScreen() {
   const scrolling = useRef(false);
   // Área escolhida com "Pesquisar nesta área" (sem ela, a busca é em volta de você) e a área visível ainda não buscada.
   const [area, setArea] = useState<Area | undefined>();
+  // "Buscar em outra cidade" (o mesmo do Explorar em lista): nome da cidade cuja área está sendo mostrada.
+  const [areaCity, setAreaCity] = useState<string | undefined>();
+  const [cityOpen, setCityOpen] = useState(false);
+  const [cityText, setCityText] = useState('');
   const [moved, setMoved] = useState<MapView | undefined>();
   // O mapa só se enquadra sozinho até a pessoa escolher uma área ou centralizar em si.
   const [manual, setManual] = useState(false);
@@ -494,6 +503,7 @@ export function EventsMapScreen() {
   function searchHere() {
     if (!moved) return;
     setArea(toArea(moved));
+    setAreaCity(undefined);
     setManual(true);
     setMoved(undefined);
     setSelectedId(undefined);
@@ -503,11 +513,23 @@ export function EventsMapScreen() {
   function centerOnMe() {
     setManual(true);
     setArea(undefined);
+    setAreaCity(undefined);
     setMoved(undefined);
     setSelectedId(undefined);
     setRecenter((n) => n + 1);
     setAtMe(true);
     setMeHint((n) => n + 1);
+  }
+
+  // Escolheu uma cidade: busca em volta do centro dela e deixa o mapa se enquadrar nos locais de lá.
+  function goToCity(label: string, lat: number, lng: number) {
+    setArea({ lat, lng, radiusKm: CITY_AREA_KM });
+    setAreaCity(label);
+    setManual(false);
+    setMoved(undefined);
+    setSelectedId(undefined);
+    setAtMe(false);
+    setCityOpen(false);
   }
 
   const searching = !!area && refreshing;
@@ -573,6 +595,20 @@ export function EventsMapScreen() {
             </button>
           </div>
         ) : null}
+        <div className="evmap__chips">
+        <button
+          type="button"
+          className={`evmap__filter evmap__filter--city${areaCity ? ' is-on' : ''}`}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setCityText('');
+            setCityOpen(true);
+          }}
+        >
+          <LocationIcon />
+          <span className="evmap__citylabel">{areaCity ? t('Em {city}', { city: areaCity }) : area ? t('Nesta área') : position ? t('Perto de você') : t('Escolher cidade')}</span>
+          <span aria-hidden="true">▾</span>
+        </button>
         {mode === 'places' ? (
           <button type="button" className={`evmap__filter${onlyWithEvents ? ' is-on' : ''}`} aria-pressed={onlyWithEvents} onClick={toggleOnlyWithEvents}>
             <CalendarIcon />
@@ -593,6 +629,7 @@ export function EventsMapScreen() {
             {t('Aberto agora')}
           </button>
         ) : null}
+        </div>
         {meHint && !moved && !searching ? (
           <p key={meHint} className="evmap__hint" role="status">
             <LocationIcon />
@@ -606,6 +643,31 @@ export function EventsMapScreen() {
           </button>
         ) : null}
       </header>
+      {cityOpen ? (
+        <Sheet title={t('Buscar em outra cidade')} onClose={() => setCityOpen(false)}>
+          <CityPicker
+            value={cityText}
+            onChange={setCityText}
+            emptyHint={t('Ainda não temos locais nessa cidade.')}
+            onPick={(c) => {
+              if (c.lat === undefined || c.lng === undefined) return;
+              goToCity(cityLabel(c), c.lat, c.lng);
+            }}
+          />
+          {area && position ? (
+            <Button
+              full
+              variant="secondary"
+              onClick={() => {
+                setCityOpen(false);
+                centerOnMe();
+              }}
+            >
+              <LocationIcon /> {t('Buscar perto de você')}
+            </Button>
+          ) : null}
+        </Sheet>
+      ) : null}
       <section className="evmap__bottom" aria-label={mode === 'events' ? t('Eventos mais próximos') : t('Locais mais próximos')}>
         {mapFailed ? null : (
           <div className="evmap__tools">

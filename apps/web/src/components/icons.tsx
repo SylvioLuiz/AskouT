@@ -269,6 +269,13 @@ export const LocationIcon = () => (
   </Svg>
 );
 
+/** Pino preenchido: o local do feed foi trocado (cidade ou raio). */
+export const LocationFilledIcon = () => (
+  <svg className="icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <path fillRule="evenodd" d="M12 21s6.5-6.1 6.5-11A6.5 6.5 0 0 0 5.5 10c0 4.9 6.5 11 6.5 11Zm0-8.7a2.3 2.3 0 1 0 0-4.6 2.3 2.3 0 0 0 0 4.6Z" />
+  </svg>
+);
+
 const Line = ({ children }: { children: ReactNode }) => (
   <svg className="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
     {children}

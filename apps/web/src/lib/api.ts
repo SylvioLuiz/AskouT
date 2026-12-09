@@ -644,11 +644,12 @@ export function createApi(deps: ApiDeps) {
     /** Topo da Home: eventos criados pelos amigos que ainda não acabaram. */
     friendsEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/friends-events'),
     /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro. */
-    discoverEvents: (params: { lat?: number; lng?: number; offset?: number; others?: 'last' | 'hide' }) => {
+    discoverEvents: (params: { lat?: number; lng?: number; radiusKm?: number; offset?: number; others?: 'last' | 'hide' }) => {
       const query = new URLSearchParams();
       if (params.lat !== undefined && params.lng !== undefined) {
         query.set('lat', String(params.lat));
         query.set('lng', String(params.lng));
+        if (params.radiusKm !== undefined) query.set('radiusKm', String(params.radiusKm));
       }
       if (params.offset) query.set('offset', String(params.offset));
       if (params.others) query.set('others', params.others);

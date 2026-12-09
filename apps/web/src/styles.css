@@ -9051,3 +9051,23 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .likers__empty { text-align: center; padding: 16px 0; }
 /* Feed do evento: pergunta se a foto vai também para o álbum. */
 .feedsheet__ask { margin: 0 0 6px; font-weight: 600; }
+
+/* ---------- Localização do feed (ícone no "Veja mais" da Home) ---------- */
+.feedplace__btn { color: var(--ink-2); }
+.feedplace__btn .icon { width: 22px; height: 22px; }
+.feedplace__btn--on, .feedplace__btn--on:hover { color: var(--brand-text); }
+.feedplace { display: flex; flex-direction: column; gap: 14px; }
+.feedplace__where { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; }
+.feedplace__where > .icon { flex: none; width: 22px; height: 22px; }
+.feedplace__where--on > .icon { color: var(--brand-text); }
+.feedplace__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.feedplace__text .muted { font-size: 13px; }
+.feedplace__radius { margin-bottom: 0; gap: 6px; }
+.feedplace__radius .radius__value { font-size: 1.4rem; }
+.feedplace__reset { align-self: center; }
+.section__tools { display: flex; align-items: center; gap: 2px; }
+.section__empty { margin: 4px 0 16px; }
+/* Mapa: "Perto de você ▾" (outra cidade) e os filtros numa linha só, quebrando se faltar espaço. */
+.evmap__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
+.evmap__filter--city { max-width: 100%; }
+.evmap__citylabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }

@@ -75,6 +75,8 @@ export const DISCOVER_SPAN_DAYS = 365 * 5;
 /** Teto de segurança (não um corte do conteúdo): o Veja mais olha todos os eventos que ainda não acabaram. */
 const DISCOVER_POOL = 50_000;
 const DISCOVER_MAX_OFFSET = 50_000;
+/** Maior raio do filtro de localização da Home (o mesmo do Explorar). */
+const DISCOVER_MAX_RADIUS_KM = 200;
 /** "Para você" de locais: quantos locais para seguir a Home mostra. */
 export const SUGGESTED_VENUES_LIMIT = 12;
 /** Raios (m) tentados em ordem até achar locais suficientes perto da pessoa; o último é "qualquer distância". */
@@ -340,7 +342,7 @@ export class ExploreService {
    * com perfil público). Com a posição da pessoa, os mais perto vêm primeiro e os mais longe depois; sem ela, os que começam antes.
    * A contagem das datas começa de hoje: não continua de onde a seção dos locais seguidos parou, então os eventos desses locais também entram.
    */
-  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; offset?: unknown; others?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
+  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; radiusKm?: unknown; offset?: unknown; others?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
     const lat = parseNumber(input.lat, 'lat');
     const lng = parseNumber(input.lng, 'lng');
     if ((lat === undefined) !== (lng === undefined)) throw validationError('Posição incompleta', { lat: 'Envie lat e lng juntos' });
@@ -348,14 +350,18 @@ export class ExploreService {
     const center = lat !== undefined && lng !== undefined ? { lat, lng } : undefined;
     const offset = parseNumber(input.offset, 'offset') ?? 0;
     if (!Number.isInteger(offset) || offset < 0 || offset > DISCOVER_MAX_OFFSET) throw validationError('Posição da lista inválida', { offset: `Entre 0 e ${DISCOVER_MAX_OFFSET}` });
+    // Raio escolhido no ícone de localização da Home (com uma cidade ou perto da pessoa). Sem ele, vale qualquer distância.
+    const radiusKm = parseNumber(input.radiusKm, 'radiusKm');
+    if (radiusKm !== undefined && (!center || radiusKm < 1 || radiusKm > DISCOVER_MAX_RADIUS_KM)) throw validationError('Raio inválido', { radiusKm: center ? `Entre 1 e ${DISCOVER_MAX_RADIUS_KM} km` : 'Envie lat e lng com o raio' });
+    const radiusM = radiusKm !== undefined ? radiusKm * 1000 : undefined;
     // `others=hide` esconde os eventos fora dos tipos escolhidos; o padrão é mandá-los para o fim da lista.
     // Pronto para a gestão ligar mais adiante: hoje o app não manda o parâmetro.
     const hideOthers = input.others === 'hide';
     const from = this.deps.clock.now();
     const to = new Date(from.getTime() + DISCOVER_SPAN_DAYS * DAY_MS);
     const [found, people, user, catalog, friendIds] = await Promise.all([
-      this.deps.places.searchEvents({ ...(center ? { center } : {}), from, to, limit: DISCOVER_POOL, prefilterCap: DISCOVER_POOL }),
-      this.peopleEvents(actorId, { center, radiusM: 40_000_000, from, to, kind: undefined, freeOnly: false, limit: 2000, rows: 5000 }),
+      this.deps.places.searchEvents({ ...(center ? { center } : {}), ...(radiusM !== undefined ? { radiusM } : {}), from, to, limit: DISCOVER_POOL, prefilterCap: DISCOVER_POOL }),
+      this.peopleEvents(actorId, { center, radiusM: radiusM ?? 40_000_000, from, to, kind: undefined, freeOnly: false, limit: 2000, rows: 5000 }),
       this.deps.users.findById(actorId),
       loadTastes(this.deps),
       this.deps.follows.listFriendIds(actorId),
@@ -367,7 +373,8 @@ export class ExploreService {
     const chosen = new Set((user?.tastes ?? []).filter((id) => catalog.some((t) => t.id === id)));
     const prioritize = chosen.size > 0 && chosen.size < catalog.length;
     const wanted = (item: ExploreEventItem): boolean => !prioritize || tasteIdsOfEvent(catalog, item, item.venue.category).some((id) => chosen.has(id));
-    const all = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people];
+    const inRadius = (item: ExploreEventItem): boolean => radiusM === undefined || (item.distanceM !== null && item.distanceM <= radiusM);
+    const all = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people].filter(inRadius);
     const items = prioritize && hideOthers ? all.filter(wanted) : all;
     const ordered = items
       .map((item) => ({ item, friend: byFriend(item) ? 0 : 1, rank: wanted(item) ? 0 : 1, band: center ? distanceBand(item.distanceM) : 0 }))

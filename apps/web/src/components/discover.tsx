@@ -15,6 +15,9 @@ import { formatDistance } from '../lib/flash.ts';
 import { toApiError } from '../lib/errors.ts';
 import { positionWithin } from '../lib/position.ts';
 import type { ExploreEvent, SuggestedVenue } from '../lib/types.ts';
+import { FeedPlaceButton } from './feed-place.tsx';
+import { feedQuery, isDefaultFeedPlace, readFeedPlace, saveFeedPlace } from '../lib/feed-place.ts';
+import type { FeedPlace } from '../lib/feed-place.ts';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 
 /** Depois deste tanto de eventos do "Veja mais" entra o "Para você" de locais. */
@@ -178,13 +181,28 @@ export function DiscoverSection({ reloadKey, now }: { reloadKey?: string; now: D
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const where = useRef<{ lat: number; lng: number } | undefined>(undefined);
+  const [located, setLocated] = useState(false);
+  // Ícone de localização: perto de você (padrão) ou outra cidade, com raio. Guardado neste aparelho.
+  const [place, setPlaceState] = useState<FeedPlace>(() => readFeedPlace(storage()));
+  const placeRef = useRef(place);
+  placeRef.current = place;
+  function setPlace(next: FeedPlace) {
+    saveFeedPlace(storage(), next);
+    placeRef.current = next;
+    setPlaceState(next);
+    setEvents([]);
+    void load(0, true);
+  }
 
   const load = useCallback(async (offset: number, replace: boolean) => {
     setLoading(true);
     setFailed(false);
     try {
-      if (replace) where.current = await positionWithin(3000);
-      const r = await api.discoverEvents({ ...(where.current ?? {}), offset });
+      if (replace) {
+        where.current = await positionWithin(3000);
+        setLocated(where.current !== undefined);
+      }
+      const r = await api.discoverEvents({ ...feedQuery(placeRef.current, where.current), offset });
       setEvents((prev) => {
         if (replace) return r.events;
         const seen = new Set(prev.map((e) => e.id));
@@ -223,16 +241,27 @@ export function DiscoverSection({ reloadKey, now }: { reloadKey?: string; now: D
   const venuesInline = events.length >= VENUES_AFTER_EVENTS;
   const venuesAtEnd = !venuesInline && !hasMore && !loading;
 
+  const filtered = !isDefaultFeedPlace(place);
   return (
     <>
-      {events.length > 0 ? (
+      {events.length > 0 || filtered ? (
         <section className="section enter" aria-labelledby="veja-mais-titulo">
           <div className="section__head">
             <h2 id="veja-mais-titulo" className="section__title">
-              {t('Veja mais')}
+              {place.city ? t('Veja mais em {city}', { city: place.city.label }) : t('Veja mais')}
             </h2>
-            <TypesMenu onChanged={() => void load(0, true)} />
+            <div className="section__tools">
+              <FeedPlaceButton place={place} located={located} onChange={setPlace} />
+              <TypesMenu onChanged={() => void load(0, true)} />
+            </div>
           </div>
+          {filtered && events.length === 0 && !loading && !failed ? (
+            <p className="muted section__empty">
+              {place.city
+                ? t('Nenhum evento em {city} neste raio por enquanto. Aumente o raio ou escolha outra cidade.', { city: place.city.label })
+                : t('Nenhum evento neste raio por enquanto. Aumente o raio ou escolha outra cidade.')}
+            </p>
+          ) : null}
           <ul className="evposters">
             {events.map((event, i) => (
               <Fragment key={event.id}>

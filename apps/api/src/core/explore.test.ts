@@ -321,6 +321,19 @@ test('"Veja mais": só eventos que não acabaram, sem limite de data, os mais pe
   assert.deepEqual((await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng })).events.map((e) => e.id), ['e1', 'e2', 'year', 'now', 'e3']);
 });
 
+test('"Veja mais" com raio (ícone de localização da Home): só o que está dentro do raio, em volta do centro escolhido', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  const all = (await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng })).events.map((e) => e.id);
+  const near = (await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, radiusKm: '10' })).events.map((e) => e.id);
+  assert.ok(all.includes('e3'), 'sem raio, o longe (~22 km) aparece');
+  assert.ok(!near.includes('e3'), 'com 10 km, o longe sai');
+  assert.ok(near.includes('e1'));
+  await rejectsWith(w.core.explore.discover(ana!, { radiusKm: '10' }), 'VALIDATION');
+  await rejectsWith(w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, radiusKm: '0' }), 'VALIDATION');
+});
+
 test('"Para você" de locais: perto primeiro, sem os que a pessoa já segue nem os de teste', async () => {
   const w = makeWorld();
   const { ana } = await w.signUpMany('ana');
