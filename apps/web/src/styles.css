@@ -8986,13 +8986,13 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .insights__todo { margin: 0; padding-left: 18px; font-size: 14px; }
 
 /* ---------- Busca do Explorar: atalhos, sugestões enquanto digita, refinar, "Pra onde hoje?" ---------- */
-.suggest { display: flex; flex-direction: column; margin: -6px 0 14px; padding: 6px; list-style: none; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
-.suggest__row { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'kind name' 'kind meta'; column-gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
-.suggest__row:hover, .suggest__row:focus-visible { background: var(--brand-soft); outline: none; }
-.suggest__kind { grid-area: kind; align-self: center; min-width: 52px; font-size: 12px; color: var(--muted); }
-.suggest__name { grid-area: name; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.suggest__name strong { color: var(--brand-text); }
-.suggest__meta { grid-area: meta; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
+.searchsug { display: flex; flex-direction: column; margin: -6px 0 14px; padding: 6px; list-style: none; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); }
+.searchsug__row { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'kind name' 'kind meta'; column-gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.searchsug__row:hover, .searchsug__row:focus-visible { background: var(--brand-soft); outline: none; }
+.searchsug__kind { grid-area: kind; align-self: center; min-width: 52px; font-size: 12px; color: var(--muted); }
+.searchsug__name { grid-area: name; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.searchsug__name strong { color: var(--brand-text); }
+.searchsug__meta { grid-area: meta; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px; color: var(--muted); }
 .refine__on { gap: 6px; }
 .refine__add { color: var(--brand-text); }
 .plancard { display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px; padding: 16px; border-radius: var(--radius-panel); background: var(--surface); border: 1px solid var(--line); }
