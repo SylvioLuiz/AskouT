@@ -318,6 +318,7 @@ function eventRowOrder(sort: Page['sort']): (x: AdminPlaceEventRow, y: AdminPlac
     case 'venue': return (x, y) => (x.venue.name === '' ? 1 : 0) - (y.venue.name === '' ? 1 : 0) || sign * text(x.venue.name, y.venue.name) || byStart(x, y);
     case 'kind': return (x, y) => sign * text(x.kind, y.kind) || byStart(x, y);
     case 'startsAt': return (x, y) => sign * (x.startsAt.getTime() - y.startsAt.getTime());
+    case 'createdAt': return (x, y) => sign * (x.createdAt.getTime() - y.createdAt.getTime());
     default: return byStart;
   }
 }

@@ -1,6 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { isUuid } from './helpers.ts';
 import { dayOf } from '../../core/retention.ts';
+import { placeEventOrigin, userEventOrigin } from '../../core/event-origin.ts';
 import type { AdminCountKind, AdminRepository } from '../../core/ports.ts';
 import type {
   AdminConversationReportRow, AdminUserReportRow, AdminPersonRef, AdminEventPerson, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, ClaimStatus, EventKind, FeedPolicy, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AdminVenueFilter,
@@ -139,9 +140,20 @@ export class PrismaAdminRepository implements AdminRepository {
     const rows = await this.prisma.placeEvent.findMany({
       where: eventWhere(q),
       orderBy: [...eventOrder(page.sort), { id: 'asc' }], skip: page.offset, take: page.limit,
-      select: { id: true, title: true, startsAt: true, endsAt: true, kind: true, isSample: true, isFree: true, venue: { select: { id: true, name: true, address: true } } },
+      select: { id: true, title: true, description: true, startsAt: true, endsAt: true, kind: true, isSample: true, isFree: true, createdAt: true, venue: { select: { id: true, name: true, address: true } }, hunterLink: { select: { ref: true } } },
     });
-    return rows.map((e) => ({ id: e.id, source: 'PLACE' as const, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: e.venue, author: null }));
+    const fromCalendar = await this.calendarEventIds(rows.map((e) => e.id));
+    return rows.map((e) => ({
+      id: e.id, source: 'PLACE' as const, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: e.venue, author: null, createdAt: e.createdAt,
+      origin: placeEventOrigin({ hunterRef: e.hunterLink?.ref ?? null, fromCalendar: fromCalendar.has(e.id), isSample: e.isSample, description: e.description }),
+    }));
+  }
+
+  /** Quais destes eventos subiram da agenda ligada ao local (o rascunho publicado guarda o id do evento). */
+  private async calendarEventIds(ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const drafts = await this.prisma.venueCalendarDraft.findMany({ where: { publishedEventId: { in: ids } }, select: { publishedEventId: true } });
+    return new Set(drafts.flatMap((d) => (d.publishedEventId ? [d.publishedEventId] : [])));
   }
 
   async searchUserEvents(text: string, page: Page): Promise<AdminPlaceEventRow[]> {
@@ -149,13 +161,14 @@ export class PrismaAdminRepository implements AdminRepository {
     const rows = await this.prisma.post.findMany({
       where: userEventWhere(q),
       orderBy: [...userEventOrder(page.sort), { id: 'asc' }], skip: page.offset, take: page.limit,
-      select: { id: true, eventTitle: true, eventStartsAt: true, eventEndsAt: true, eventKind: true, placeName: true, placeAddress: true, placeVenueId: true, author: { select: { id: true, profile: { select: { username: true } } } } },
+      select: { id: true, eventTitle: true, eventStartsAt: true, eventEndsAt: true, eventKind: true, placeName: true, placeAddress: true, placeVenueId: true, createdAt: true, venueId: true, originGroupId: true, author: { select: { id: true, profile: { select: { username: true } } } } },
     });
     return rows.map((p) => {
       const startsAt = p.eventStartsAt ?? new Date(0);
       return {
         id: p.id, source: 'USER' as const, title: p.eventTitle ?? '', startsAt, endsAt: p.eventEndsAt ?? startsAt, kind: p.eventKind as EventKind, isSample: false, isFree: false,
         venue: { id: p.placeVenueId, name: p.placeName ?? '', address: p.placeAddress }, author: { id: p.author.id, username: p.author.profile?.username ?? MISSING },
+        createdAt: p.createdAt, origin: userEventOrigin({ originGroupId: p.originGroupId, venueId: p.venueId }),
       };
     });
   }
@@ -651,7 +664,7 @@ export class PrismaAdminRepository implements AdminRepository {
     const e = await this.prisma.placeEvent.findUnique({
       where: { id: eventId },
       select: {
-        createdAt: true, updatedAt: true, feedPolicy: true,
+        createdAt: true, updatedAt: true, feedPolicy: true, isSample: true, description: true,
         _count: { select: { stories: true, feedPosts: true, meetings: true, posts: true, cloakroomTickets: true } },
         hunterLink: { select: { ref: true } },
         cloakroom: { select: { enabled: true, priceCents: true, capacity: true } },
@@ -659,7 +672,10 @@ export class PrismaAdminRepository implements AdminRepository {
       },
     });
     if (!e) return undefined;
-    return { createdAt: e.createdAt, updatedAt: e.updatedAt, feedPolicy: e.feedPolicy as FeedPolicy, counts: e._count, hunterRef: e.hunterLink?.ref ?? null, cloakroom: e.cloakroom, guestList: e.guestList };
+    const hunterRef = e.hunterLink?.ref ?? null;
+    const fromCalendar = (await this.calendarEventIds([eventId])).has(eventId);
+    const origin = placeEventOrigin({ hunterRef, fromCalendar, isSample: e.isSample, description: e.description });
+    return { createdAt: e.createdAt, updatedAt: e.updatedAt, feedPolicy: e.feedPolicy as FeedPolicy, counts: e._count, hunterRef, origin, cloakroom: e.cloakroom, guestList: e.guestList };
   }
 
   async postDetail(postId: string): Promise<AdminPostDetail | undefined> {
@@ -760,6 +776,7 @@ function eventOrder(sort: PageSort | undefined): Prisma.PlaceEventOrderByWithRel
     case 'venue': return [{ venue: { name: d } }, { startsAt: 'desc' }];
     case 'kind': return [{ kind: d }, { startsAt: 'desc' }];
     case 'startsAt': return [{ startsAt: d }];
+    case 'createdAt': return [{ createdAt: d }];
     default: return [{ startsAt: 'desc' }];
   }
 }
@@ -772,6 +789,7 @@ function userEventOrder(sort: PageSort | undefined): Prisma.PostOrderByWithRelat
     case 'venue': return [{ placeName: { sort: d, nulls: 'last' } }, { eventStartsAt: 'desc' }];
     case 'kind': return [{ eventKind: d }, { eventStartsAt: 'desc' }];
     case 'startsAt': return [{ eventStartsAt: d }];
+    case 'createdAt': return [{ createdAt: d }];
     default: return [{ eventStartsAt: 'desc' }];
   }
 }

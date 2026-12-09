@@ -1,5 +1,5 @@
 import { dailySession, isDailyEvent } from './daily-session.ts';
-import type { ClaimStatus, ReportReason, Resolution, UserStatus } from './types.ts';
+import type { ClaimStatus, EventOrigin, EventOriginKind, ReportReason, Resolution, UserStatus } from './types.ts';
 
 export const REASON_LABEL: Record<ReportReason, string> = {
   SPAM: 'Spam',
@@ -296,3 +296,29 @@ export const LOGIN_METHOD_LABEL: Record<string, string> = {
   SIGNUP: 'Cadastro',
   PASSWORD_RESET: 'Nova senha',
 };
+
+/** De onde veio o evento (lista e detalhe de eventos da gestão). */
+export const EVENT_ORIGIN_LABEL: Record<EventOriginKind, string> = {
+  VENUE: 'Local, pelo app',
+  CALENDAR: 'Agenda do local',
+  HUNTER: 'Hunter',
+  IMPORT: 'Importado',
+  SAMPLE: 'Dado de teste',
+  PERSON: 'Pessoa, pelo app',
+  GROUP: 'Grupo de amigos',
+};
+
+export const EVENT_ORIGIN_HINT: Record<EventOriginKind, string> = {
+  VENUE: 'Criado por quem administra o local, no app.',
+  CALENDAR: 'Subiu da agenda (iCal / Google Agenda) ligada ao local, depois de aprovado.',
+  HUNTER: 'Publicado pelo Hunter.',
+  IMPORT: 'Importado de uma fonte pública pelo script de importação.',
+  SAMPLE: 'Criado como dado de teste.',
+  PERSON: 'Criado por uma pessoa no app.',
+  GROUP: 'Criado por uma pessoa dentro de um grupo de amigos.',
+};
+
+/** "Hunter", "Importado · Sesc SP"... */
+export function eventOriginText(o: EventOrigin): string {
+  return o.kind === 'IMPORT' && o.detail ? `${EVENT_ORIGIN_LABEL.IMPORT} · ${o.detail}` : EVENT_ORIGIN_LABEL[o.kind];
+}

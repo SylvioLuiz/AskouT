@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api, appUrl } from '../api.ts';
 import { useAsync, useDebounced } from '../hooks.ts';
 import { eventKindOptionsFor } from '../event-kinds.ts';
-import { EVENT_KIND_LABEL, FEED_POLICY_LABEL, eventStatus, formatCents, formatDateTime, formatDuration, formatEventWhen } from '../labels.ts';
+import { EVENT_KIND_LABEL, EVENT_ORIGIN_HINT, FEED_POLICY_LABEL, eventOriginText, eventStatus, formatCents, formatDateTime, formatDuration, formatEventWhen } from '../labels.ts';
 import type { EventDetail, FeedPolicy, PlaceEventRow } from '../types.ts';
 import { ActionDialog, Badge, Loadable, PageHead, Pager, SearchBox, SortTh } from '../ui.tsx';
 import { CheckInput, DateTimeInput, LinkedList, Mono, PersonLink, RecordLink, RecordModal, RecordView, SelectInput, TextArea, TextInput, YesNo, fromLocalInput, toLocalInput, useOpenRecord, useRecordEditor, useReloadOnChange } from '../record.tsx';
@@ -109,7 +109,16 @@ function EventRecord({ e, onClose, reload, onOpenDate }: { e: EventDetail; onClo
       fields: [
         { label: 'Quem publica no feed', value: x ? FEED_POLICY_LABEL[x.feedPolicy] : null, input: <SelectInput editor={editor} k="feedPolicy" options={FEED_OPTIONS} />, problem: p.feedPolicy },
         { label: 'Dado de teste', value: <YesNo value={e.isSample} />, input: <CheckInput editor={editor} k="isSample" label="Marcar como teste (nunca aparece como real)" /> },
-        { label: 'Veio do Hunter', value: x?.hunterRef ? <Mono>{x.hunterRef}</Mono> : x ? 'Não' : null },
+        {
+          label: 'Origem',
+          value: x ? (
+            <>
+              {eventOriginText(x.origin)}
+              {x.origin.kind === 'HUNTER' && x.origin.detail ? <> · <Mono>{x.origin.detail}</Mono></> : null}
+              <div className="muted small">{EVENT_ORIGIN_HINT[x.origin.kind]}</div>
+            </>
+          ) : null,
+        },
         { label: 'Chapelaria', value: x?.cloakroom ? `${x.cloakroom.enabled ? 'Ligada' : 'Desligada'} · ${x.cloakroom.priceCents === null ? 'grátis' : formatCents(x.cloakroom.priceCents)}${x.cloakroom.capacity !== null ? ` · até ${x.cloakroom.capacity} itens` : ''}` : x ? 'Não configurada' : null },
         { label: 'Lista de nomes', value: x?.guestList ? `${x.guestList.limit === null ? 'sem limite' : `até ${x.guestList.limit} nomes`} · ${x.guestList.maxCompanions} acompanhante(s)${x.guestList.closesAt ? ` · fecha ${formatDateTime(x.guestList.closesAt)}` : ''}` : x ? 'Não tem' : null },
         { label: 'Criado em', value: x ? formatDateTime(x.createdAt) : null },
@@ -213,7 +222,7 @@ export function deleteEventAction(id: string, title: string, when: string): Acti
 /** Mesmo local + mesmo nome (sem diferenciar maiúsculas): o mesmo evento em outra data. */
 const titleKey = (e: PlaceEventRow) => `${e.source}|${e.venue.id ?? e.author?.id ?? ''}|${e.title.trim().toLocaleLowerCase('pt-BR')}`;
 
-type EventSort = 'title' | 'venue' | 'startsAt' | 'kind';
+type EventSort = 'title' | 'venue' | 'startsAt' | 'kind' | 'createdAt';
 
 export function EventsPage() {
   const [text, setText] = useState('');
@@ -249,6 +258,7 @@ export function EventsPage() {
                     <SortTh label="Local" column="venue" sort={sort} onSort={onSort} />
                     <SortTh label="Quando" column="startsAt" sort={sort} onSort={onSort} first="desc" />
                     <SortTh label="Tipo" column="kind" sort={sort} onSort={onSort} />
+                    <SortTh label="Criado" column="createdAt" sort={sort} onSort={onSort} first="desc" />
                     <th className="num">Confirmados</th>
                     <th aria-label="Ações" />
                   </tr>
@@ -279,6 +289,12 @@ export function EventsPage() {
                           </div>
                         </td>
                         <td>{EVENT_KIND_LABEL[e.kind] ?? e.kind}</td>
+                        <td>
+                          <span className="nowrap">{formatDateTime(e.createdAt)}</span>
+                          <div className="muted small" title={EVENT_ORIGIN_HINT[e.origin.kind]}>
+                            {eventOriginText(e.origin)}
+                          </div>
+                        </td>
                         <td className="num">{e.goingCount}</td>
                         <td className="right">
                           <button type="button" className="btn btn--small" onClick={() => openEvent(e)}>

@@ -90,6 +90,7 @@ import { DELETED_BODY } from '../types.ts';
 import type { ActivityRepository, AdminCountKind, MfaRepository } from '../ports.ts';
 import type { GroupInviteRecord, UserMfa } from '../types.ts';
 import type { ActivityAction, ActivityRecord, ActivityTarget } from '../types.ts';
+import { placeEventOrigin, userEventOrigin } from '../event-origin.ts';
 
 /**
  * Repositórios em memória. Servem para testar as regras sem banco e como
@@ -3663,10 +3664,10 @@ export class InMemoryAdminRepository implements AdminRepository {
       const v = this.places.venues.get(e.venueId);
       if (!v) continue;
       if (q && !fold(`${e.title} ${v.name}`).includes(q)) continue;
-      rows.push({ id: e.id, source: 'PLACE', title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: { id: v.id, name: v.name, address: v.address }, author: null });
+      rows.push({ id: e.id, source: 'PLACE', title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, kind: e.kind, isSample: e.isSample, isFree: e.isFree, venue: { id: v.id, name: v.name, address: v.address }, author: null, createdAt: new Date(0), origin: placeEventOrigin({ hunterRef: null, fromCalendar: false, isSample: e.isSample, description: e.description }) });
     }
     rows.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || (a.id < b.id ? -1 : 1));
-    sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime() });
+    sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime(), createdAt: (r) => r.createdAt.getTime() });
     return rows.slice(page.offset, page.offset + page.limit);
   }
 
@@ -3680,10 +3681,11 @@ export class InMemoryAdminRepository implements AdminRepository {
       rows.push({
         id: p.id, source: 'USER', title: p.eventTitle, startsAt: p.eventStartsAt, endsAt: p.eventEndsAt ?? p.eventStartsAt, kind: p.eventKind, isSample: false, isFree: false,
         venue: { id: p.placeVenueId ?? null, name: p.placeName ?? '', address: p.placeAddress ?? null }, author: { id: p.authorId, username },
+        createdAt: p.createdAt, origin: userEventOrigin({ originGroupId: p.originGroupId ?? null, venueId: p.venueId ?? null }),
       });
     }
     rows.sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || (a.id < b.id ? -1 : 1));
-    sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name || null, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime() });
+    sortRows(rows, page, { title: (r) => r.title, venue: (r) => r.venue.name || null, kind: (r) => r.kind, startsAt: (r) => r.startsAt.getTime(), createdAt: (r) => r.createdAt.getTime() });
     return rows.slice(page.offset, page.offset + page.limit);
   }
 
@@ -4029,7 +4031,7 @@ export class InMemoryAdminRepository implements AdminRepository {
     return {
       createdAt: new Date(0), updatedAt: new Date(0), feedPolicy: this.feedPolicies.get(eventId) ?? 'OWNER_ONLY',
       counts: { stories: 0, feedPosts: 0, meetings: 0, posts: [...this.posts.posts.values()].filter((p) => p.linkedEventId === eventId).length, cloakroomTickets: 0 },
-      hunterRef: null, cloakroom: null, guestList: null,
+      hunterRef: null, origin: placeEventOrigin({ hunterRef: null, fromCalendar: false, isSample: this.places.events.get(eventId)!.isSample, description: this.places.events.get(eventId)!.description }), cloakroom: null, guestList: null,
     };
   }
 

@@ -1,5 +1,6 @@
 import type { StoryOverlay } from './story-overlays.ts';
 import type { EventExtraAnswer } from './event-extras.ts';
+import type { EventOrigin } from './event-origin.ts';
 export type UserStatus = 'ACTIVE' | 'SUSPENDED' | 'DELETION_REQUESTED';
 export type UserRole = 'USER' | 'VENUE_OWNER' | 'ADMIN';
 export type FollowStatus = 'PENDING' | 'ACCEPTED';
@@ -171,7 +172,7 @@ export interface PageSort {
 export const ADMIN_SORTS = {
   users: ['username', 'email', 'status', 'posts', 'birthDate', 'createdAt', 'lastAppOpen'],
   venues: ['name', 'category', 'owner', 'events'],
-  events: ['title', 'venue', 'startsAt', 'kind'],
+  events: ['title', 'venue', 'startsAt', 'kind', 'createdAt'],
   posts: ['caption', 'author', 'createdAt', 'reports'],
   audit: ['createdAt', 'action', 'targetType'],
 } as const;
@@ -1045,6 +1046,10 @@ export interface AdminPlaceEventRow {
   venue: { id: string | null; name: string; address: string | null };
   /** Quem criou o evento de pessoa; nulo nos eventos de local. */
   author: { id: string; username: string } | null;
+  /** Quando o evento foi cadastrado no AskouT. */
+  createdAt: Date;
+  /** De onde o evento veio (app, agenda do local, Hunter, importação...). */
+  origin: EventOrigin;
 }
 
 export interface AdminPostRow {
@@ -1184,6 +1189,7 @@ export interface AdminPlaceEventExtras {
   feedPolicy: FeedPolicy;
   counts: { stories: number; feedPosts: number; meetings: number; posts: number; cloakroomTickets: number };
   hunterRef: string | null;
+  origin: EventOrigin;
   cloakroom: { enabled: boolean; priceCents: number | null; capacity: number | null } | null;
   guestList: { limit: number | null; closesAt: Date | null; maxCompanions: number } | null;
 }
