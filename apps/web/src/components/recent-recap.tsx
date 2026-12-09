@@ -7,7 +7,7 @@ import { resizeAlbumPhoto } from '../lib/image.ts';
 import { showSuccessToast, showToast } from '../lib/toast.ts';
 import type { AlbumDetail, AlbumRecap } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
-import { Link } from '../router.tsx';
+import { Link, navigate } from '../router.tsx';
 import { useAlbumPhoto } from './album-photo.tsx';
 import { AlbumVisibilitySheet } from './album-visibility.tsx';
 import type { AlbumVisibilityChoice } from './album-visibility.tsx';
@@ -155,9 +155,19 @@ function RecapCard({ recap: r, now, onOpen, onDone, onHide }: { recap: AlbumReca
     onDone();
   }
 
+  // Tocar no cartão (fora dos botões) abre o evento; só o "Ver fotos" leva às fotos. Rolê sem evento: abre o álbum.
+  const openHref = r.eventId ? `/eventos/${encodeURIComponent(r.eventId)}` : albumHref(r);
   return (
-    <li className="recap__card">
-      <Link to={albumHref(r, r.toLikePhotoId)} onClick={onOpen} className="recap__top" aria-label={t('Abrir o álbum de {name}', { name })}>
+    <li
+      className="recap__card recap__card--tap"
+      onClick={(ev) => {
+        // Só o que está no próprio cartão: a aba de enviar fotos (aberta por cima) também repassa o clique para cá.
+        if (!(ev.target instanceof Element) || !ev.currentTarget.contains(ev.target) || ev.target.closest('a, button, input, label')) return;
+        onOpen();
+        navigate(openHref);
+      }}
+    >
+      <Link to={openHref} onClick={onOpen} className="recap__top" aria-label={r.eventId ? t('Abrir o evento {title}', { title: name }) : t('Abrir o álbum de {name}', { name })}>
         <span className="recap__cover" aria-hidden="true">
           {r.previewPhotoIds[0] ? <Preview albumId={r.id} photoId={r.previewPhotoIds[0]} /> : <PhotoIcon />}
           {r.othersPhotoCount > 1 ? <span className="recap__more">+{r.othersPhotoCount - 1}</span> : null}

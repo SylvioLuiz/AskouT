@@ -8813,6 +8813,7 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .recap__list--many { flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
 .recap__list--many::-webkit-scrollbar { display: none; }
 .recap__list--many .recap__card { flex: 0 0 86%; min-width: 0; max-width: 420px; scroll-snap-align: start; }
+.recap__card--tap { cursor: pointer; }
 .recap__card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: var(--radius-panel); background: var(--brand-soft); }
 .recap__top { display: flex; min-width: 0; align-items: center; gap: 12px; padding-right: 32px; color: var(--ink); text-decoration: none; }
 .recap__cover { position: relative; flex: none; display: grid; place-items: center; width: 72px; height: 72px; overflow: hidden; border-radius: 14px; background: var(--line); color: var(--muted); }
