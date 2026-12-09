@@ -14,13 +14,13 @@ import { Avatar, Button, Confirm, ErrorState, Field, Loading, Notice } from './u
 import { api } from '../client.ts';
 import type { FeedWhere } from '../lib/api.ts';
 import { useAuthContext } from '../auth.tsx';
-import { useDebounced } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
 import type { ApiError } from '../lib/errors.ts';
 import { FEED_BODY_MAX, FEED_COMMENT_MAX, FEED_IMAGES_MAX, FEED_POLICIES, FEED_REACTIONS, appendPage, applyReaction, commentCountLabel, policyLabel, reactionSummary } from '../lib/feed.ts';
 import { timeAgo } from '../lib/format.ts';
 import { resizePostPhoto } from '../lib/image.ts';
 import { applyMention, mentionQueryAt, splitMentions } from '../lib/mentions.ts';
+import { useMentionPeople } from '../lib/use-mention-people.ts';
 import type { CommentGif, FeedComment, FeedPolicy, FeedPost, FeedReactions, FeedSettings, PostImage, PublicProfile } from '../lib/types.ts';
 import { Link } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
@@ -43,25 +43,6 @@ function RichText({ body, mentions, className }: { body: string; mentions: strin
       )}
     </p>
   );
-}
-
-/** Pessoas para completar a @menção que está sendo digitada. */
-function useMentionPeople(text: string): { query: string | undefined; people: PublicProfile[] } {
-  const query = mentionQueryAt(text);
-  const debounced = useDebounced(query, 250);
-  const [people, setPeople] = useState<PublicProfile[]>([]);
-  useEffect(() => {
-    if (debounced === undefined || debounced.length === 0) {
-      setPeople([]);
-      return;
-    }
-    let live = true;
-    api.searchProfiles(debounced, 5).then((found) => live && setPeople(found)).catch(() => live && setPeople([]));
-    return () => {
-      live = false;
-    };
-  }, [debounced]);
-  return { query, people: query !== undefined && query.length > 0 ? people : [] };
 }
 
 function MentionList({ people, onPick }: { people: PublicProfile[]; onPick: (username: string) => void }) {
@@ -385,7 +366,7 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const fileRef = useRef<HTMLInputElement>(null);
-  const { people } = useMentionPeople(body);
+  const people = useMentionPeople(mentionQueryAt(body));
   const askPrivacy = settings.photosCanBePublic === true && kind === 'POST' && photos.length > 0;
   // Foto num evento: pergunta se vai também para o álbum do evento (sim por padrão).
   const [toAlbum, setToAlbum] = useState(true);
@@ -708,7 +689,7 @@ function CommentsSheet({ post, onClose, onCountChange }: { post: FeedPost; onClo
   const [replyTo, setReplyTo] = useState<FeedComment | undefined>();
   const endRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
-  const { people } = useMentionPeople(text);
+  const people = useMentionPeople(mentionQueryAt(text));
 
   async function load(after: string | null) {
     setError(undefined);
