@@ -29,10 +29,20 @@ export function playDismiss(el: HTMLElement | null, exit: Exit, root: HTMLElemen
   el.style.opacity = '0';
   if (root) {
     root.classList.add(closingClass);
-    root.style.transition = `background-color ${DISMISS_MS}ms ease`;
-    root.style.backgroundColor = 'rgb(0 0 0 / 0)';
+    // O fundo preto é uma camada à parte e só a opacidade dela muda (fica na GPU); animar o background-color da tela
+    // inteira repintava tudo a cada quadro e a animação travava no celular.
+    const bg = viewerBackdrop(root);
+    if (bg) {
+      bg.style.transition = `opacity ${DISMISS_MS}ms ease`;
+      bg.style.opacity = '0';
+    }
   }
   window.setTimeout(done, DISMISS_MS);
+}
+
+/** Camada do fundo preto do visualizador (o escurecido muda só a opacidade dela). */
+export function viewerBackdrop(root: HTMLElement | null): HTMLElement | null {
+  return root?.querySelector<HTMLElement>(':scope > .viewerbg') ?? null;
 }
 
 /** Centro da foto sem a transformação que ela tem agora (deslocamento `shift`; a escala é pelo centro e não o move). */
@@ -310,7 +320,11 @@ export function PhotoViewer({
       el.style.transition = animate ? 'transform 200ms ease' : 'none';
       el.style.transform = dx || dy ? `translate(${dx}px, ${dy}px) scale(${pullScale(dx, dy)})` : '';
     }
-    if (root) root.style.backgroundColor = `rgb(0 0 0 / ${Math.max(0.3, 1 - Math.hypot(dx, dy) / 400)})`;
+    const bg = viewerBackdrop(root);
+    if (bg) {
+      bg.style.transition = animate ? 'opacity 200ms ease' : 'none';
+      bg.style.opacity = String(Math.max(0.3, 1 - Math.hypot(dx, dy) / 400));
+    }
   }
   function pullDown(e: ReactPointerEvent<HTMLDivElement>) {
     if (pull.current) {
@@ -393,6 +407,7 @@ export function PhotoViewer({
       onPointerUp={pullUp}
       onPointerCancel={pullUp}
     >
+      <div className="viewerbg" aria-hidden="true" />
       <div
         className="photoview__track"
         ref={track}
@@ -407,6 +422,7 @@ export function PhotoViewer({
               <img
                 src={/^(https?:|blob:|data:)/.test(photo.path!) ? photo.path! : api.assetUrl(photo.path!)}
                 alt=""
+                decoding="async"
                 referrerPolicy="no-referrer"
                 draggable={false}
                 onClick={(e) => {
