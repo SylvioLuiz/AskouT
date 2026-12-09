@@ -78,48 +78,48 @@ export function SearchSuggestions({ query, position, onTag }: { query: string; p
   if (rows === 0) return null;
   const now = new Date();
   return (
-    <ul className="suggest" aria-label={t('Sugestões')}>
+    <ul className="searchsug" aria-label={t('Sugestões')}>
       {s.venues.slice(0, 3).map((v) => (
         <li key={`v${v.id}`}>
-          <Link to={`/bares/${encodeURIComponent(v.id)}`} className="suggest__row">
-            <span className="suggest__kind">{t('Local')}</span>
-            <span className="suggest__name">
+          <Link to={`/bares/${encodeURIComponent(v.id)}`} className="searchsug__row">
+            <span className="searchsug__kind">{t('Local')}</span>
+            <span className="searchsug__name">
               <Marked text={v.name} typed={text} />
             </span>
-            <span className="suggest__meta">{[v.category, v.distanceM !== null ? formatDistance(v.distanceM) : null].filter(Boolean).join(' · ')}</span>
+            <span className="searchsug__meta">{[v.category, v.distanceM !== null ? formatDistance(v.distanceM) : null].filter(Boolean).join(' · ')}</span>
           </Link>
         </li>
       ))}
       {s.events.slice(0, 2).map((e) => (
         <li key={`e${e.id}`}>
-          <Link to={`/eventos/${encodeURIComponent(e.id)}`} className="suggest__row">
-            <span className="suggest__kind">{t('Evento')}</span>
-            <span className="suggest__name">
+          <Link to={`/eventos/${encodeURIComponent(e.id)}`} className="searchsug__row">
+            <span className="searchsug__kind">{t('Evento')}</span>
+            <span className="searchsug__name">
               <Marked text={e.title} typed={text} />
             </span>
-            <span className="suggest__meta">{[formatWhen(e.startsAt, e.endsAt, now), e.venueName].join(' · ')}</span>
+            <span className="searchsug__meta">{[formatWhen(e.startsAt, e.endsAt, now), e.venueName].join(' · ')}</span>
           </Link>
         </li>
       ))}
       {s.tags.slice(0, 2).map((tg) => (
         <li key={`t${tg.tag}`}>
-          <button type="button" className="suggest__row" onClick={() => onTag(tg.tag)}>
-            <span className="suggest__kind">#</span>
-            <span className="suggest__name">
+          <button type="button" className="searchsug__row" onClick={() => onTag(tg.tag)}>
+            <span className="searchsug__kind">#</span>
+            <span className="searchsug__name">
               #<Marked text={tg.tag} typed={text} />
             </span>
-            <span className="suggest__meta">{tg.count === 1 ? t('1 evento') : t('{n} eventos', { n: tg.count })}</span>
+            <span className="searchsug__meta">{tg.count === 1 ? t('1 evento') : t('{n} eventos', { n: tg.count })}</span>
           </button>
         </li>
       ))}
       {s.people.slice(0, 2).map((p) => (
         <li key={`p${p.userId}`}>
-          <Link to={`/u/${encodeURIComponent(p.username)}`} className="suggest__row">
-            <span className="suggest__kind">{t('Pessoa')}</span>
-            <span className="suggest__name">
+          <Link to={`/u/${encodeURIComponent(p.username)}`} className="searchsug__row">
+            <span className="searchsug__kind">{t('Pessoa')}</span>
+            <span className="searchsug__name">
               <Marked text={p.displayName} typed={text} />
             </span>
-            <span className="suggest__meta">@{p.username}</span>
+            <span className="searchsug__meta">@{p.username}</span>
           </Link>
         </li>
       ))}
