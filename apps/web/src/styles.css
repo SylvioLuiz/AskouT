@@ -9028,3 +9028,20 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .dcity__n { flex: none; color: var(--muted); font-size: 13px; }
 .dcity__chosen { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0; color: var(--ink-2); font-size: 14px; }
 .dcard__err { flex-basis: 100%; color: var(--danger); font-size: 13px; }
+
+/* Curtir + contagem: o coração curte; o número abre quem curtiu (como no Instagram). */
+.likepair { display: inline-flex; align-items: center; }
+.likepair__heart.post__action, .likepair__heart.poster__act { min-width: 34px; padding-right: 2px; }
+.likepair__count.post__action, .likepair__count.poster__act { min-width: 28px; padding-left: 2px; justify-content: flex-start; }
+.likepair__count:hover { text-decoration: underline; }
+
+/* Lista de quem curtiu. */
+.likers { list-style: none; margin: 4px 0 12px; padding: 0; display: flex; flex-direction: column; }
+.likers__row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 6px 0; }
+.likers__who { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; }
+.likers__names { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.likers__user, .likers__name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.likers__user { font-weight: 700; font-size: 0.9375rem; }
+.likers__name { color: var(--muted); font-size: 0.875rem; }
+.likers__row .btn { flex-shrink: 0; min-width: 104px; }
+.likers__empty { text-align: center; padding: 16px 0; }

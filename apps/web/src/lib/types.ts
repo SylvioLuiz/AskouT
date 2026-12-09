@@ -1311,6 +1311,19 @@ export interface PostComment {
   parentId?: string | null;
 }
 
+/** Quem curtiu um post, com o estado de seguir (lista no formato do Instagram). */
+export interface PostLiker extends PublicProfile {
+  following: RelationState;
+  isSelf: boolean;
+}
+
+export interface PostLikersPage {
+  items: PostLiker[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
 export interface PostCommentsPage {
   items: PostComment[];
   limit: number;

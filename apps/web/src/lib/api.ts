@@ -115,6 +115,7 @@ import type {
   AttendedEventsPage,
   PostComment,
   PostCommentsPage,
+  PostLikersPage,
   PostEdit,
   PostImageInput,
   ReportReason,
@@ -404,6 +405,8 @@ export function createApi(deps: ApiDeps) {
     respondTag: (postId: string, action: 'accept' | 'decline') => request<{ status: 'ACCEPTED' | 'DECLINED' }>('POST', `/posts/${id(postId)}/tag`, { body: { action } }),
     likePost: (postId: string) => request<{ liked: true; likeCount: number }>('POST', `/posts/${id(postId)}/like`),
     unlikePost: (postId: string) => request<{ liked: false; likeCount: number }>('DELETE', `/posts/${id(postId)}/like`),
+    /** Quem curtiu, mais recente primeiro. */
+    postLikes: (postId: string, page?: PageRequest) => request<PostLikersPage>('GET', `/posts/${id(postId)}/likes${pageQuery(page)}`),
     postComments: (postId: string, page?: PageRequest) => request<PostCommentsPage>('GET', `/posts/${id(postId)}/comments${pageQuery(page)}`),
     addComment: (postId: string, body: string, gif?: CommentGif, replyTo?: string) => request<PostComment>('POST', `/posts/${id(postId)}/comments`, { body: { body, ...(gif ? { gif } : {}), ...(replyTo ? { replyTo } : {}) } }),
     gifStatus: () => request<{ enabled: boolean }>('GET', '/gifs/status'),

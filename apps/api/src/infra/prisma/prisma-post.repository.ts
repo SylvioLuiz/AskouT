@@ -374,6 +374,12 @@ export class PrismaPostRepository implements PostRepository {
     return ids.map((postId) => ({ postId, count: counts.get(postId) ?? 0, liked: liked.has(postId) }));
   }
 
+  async listLikers(postId: string, page: Page): Promise<string[]> {
+    if (!isUuid(postId)) return [];
+    const rows = await this.prisma.postLike.findMany({ where: { postId }, orderBy: [{ createdAt: 'desc' }, { userId: 'asc' }], skip: page.offset, take: page.limit, select: { userId: true } });
+    return rows.map((r) => r.userId);
+  }
+
   async listEngagement(userId: string, since: Date, limit: number): Promise<EngagementRow[]> {
     if (!isUuid(userId)) return [];
     const [likes, comments] = await Promise.all([

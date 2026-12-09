@@ -261,6 +261,12 @@ export class PostsController {
     return this.core.posts.unlike(actor.userId, id);
   }
 
+  /** Quem curtiu (mais recente primeiro), com o estado de seguir de cada pessoa. */
+  @Get('posts/:id/likes')
+  likers(@CurrentActor() actor: Actor, @Param('id') id: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
+    return this.core.posts.likers(actor.userId, id, { limit, offset });
+  }
+
   @Get('posts/:id/comments')
   comments(@CurrentActor() actor: Actor, @Param('id') id: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
     return this.core.posts.comments(actor.userId, id, { limit, offset });

@@ -185,6 +185,20 @@ export interface PostCommentView {
   parentId: string | null;
 }
 
+/** Quem curtiu, com a sua relação com cada pessoa (para o botão Seguir da lista). */
+export interface PostLiker extends PublicProfile {
+  /** Você segue a pessoa? PENDING = pedido esperando aprovação. */
+  following: 'NONE' | 'PENDING' | 'ACCEPTED';
+  isSelf: boolean;
+}
+
+export interface PostLikersPage {
+  items: PostLiker[];
+  limit: number;
+  offset: number;
+  hasMore: boolean;
+}
+
 export interface PostCommentsPage {
   items: PostCommentView[];
   limit: number;
@@ -394,6 +408,25 @@ export class PostService {
     await this.deps.posts.unlike(post.id, viewerId);
     const stats = (await this.deps.posts.likeStats([post.id], viewerId))[0];
     return { liked: false, likeCount: stats?.count ?? 0 };
+  }
+
+  /** Quem curtiu o post (mais recente primeiro), como no Instagram. Some quem tem bloqueio com você. */
+  async likers(viewerId: string, postId: unknown, query: { limit?: unknown; offset?: unknown } = {}): Promise<PostLikersPage> {
+    const { post } = await this.seeable(viewerId, postId);
+    const page = parsePage({ limit: query.limit ?? 30, offset: query.offset });
+    const ids = await this.deps.posts.listLikers(post.id, { limit: page.limit + 1, offset: page.offset });
+    const hasMore = ids.length > page.limit;
+    const blocked = new Set(await this.deps.blocks.listRelatedIds(viewerId));
+    const shown = ids.slice(0, page.limit).filter((id) => !blocked.has(id));
+    const byId = new Map((await this.deps.users.findProfilesByIds(shown)).map((p) => [p.userId, toPublicProfile(p)]));
+    const items: PostLiker[] = [];
+    for (const id of shown) {
+      const profile = byId.get(id);
+      if (!profile) continue;
+      const follow = id === viewerId ? undefined : await this.deps.follows.get(viewerId, id);
+      items.push({ ...profile, following: follow?.status ?? 'NONE', isSelf: id === viewerId });
+    }
+    return { items, ...page, hasMore };
   }
 
   async comments(viewerId: string, postId: unknown, query: { limit?: unknown; offset?: unknown } = {}): Promise<PostCommentsPage> {

@@ -1,3 +1,4 @@
+import { LikersSheet } from './post-likers.tsx';
 import { dateByPollLabel } from '../lib/event-page.ts';
 import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
@@ -164,7 +165,7 @@ function EventPostCard({ post, event, onShare }: { post: PostView; event: NonNul
 export function PostCard({ post: initial, onGone, asEvent, poster, track, openComments, eventInTitle }: { post: PostView; onGone?: (id: string, why: PostGone) => void; asEvent?: boolean; poster?: boolean; track?: DwellSource; /** Abre já com os comentários à vista (veio de um aviso de comentário). */ openComments?: boolean; /** O nome do evento já está no título da página: não repete a linha "Evento". */ eventInTitle?: boolean }) {
   const dwellRef = useDwell<HTMLElement>('POST', initial.id, track ?? false);
   const [post, setPost] = useState(initial);
-  const [sheet, setSheet] = useState<'menu' | 'edit' | 'adjust' | 'report' | 'comments' | 'share' | undefined>(openComments ? 'comments' : undefined);
+  const [sheet, setSheet] = useState<'menu' | 'edit' | 'adjust' | 'report' | 'comments' | 'share' | 'likes' | undefined>(openComments ? 'comments' : undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const [myTag, setMyTag] = useState(initial.myTag);
@@ -375,10 +376,16 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
           <div className="poster__foot">
             <div className="poster__row" role="group" aria-label={t('Ações do post')}>
       <div className="poster__glass poster__glass--actions">
-          <button type="button" className={`poster__act${post.likedByMe ? ' poster__act--on' : ''}`} onClick={() => void toggleLike()} aria-pressed={post.likedByMe} aria-label={post.likedByMe ? t('Descurtir') : t('Curtir')}>
-            <HeartIcon filled={post.likedByMe} />
-            <span>{post.likeCount > 0 ? post.likeCount : ''}</span>
-          </button>
+          <span className="likepair">
+            <button type="button" className={`poster__act likepair__heart${post.likedByMe ? ' poster__act--on' : ''}`} onClick={() => void toggleLike()} aria-pressed={post.likedByMe} aria-label={post.likedByMe ? t('Descurtir') : t('Curtir')}>
+              <HeartIcon filled={post.likedByMe} />
+            </button>
+            {post.likeCount > 0 ? (
+              <button type="button" className="poster__act likepair__count" onClick={() => setSheet('likes')} aria-label={t('Ver quem curtiu ({count})', { count: post.likeCount })} aria-haspopup="dialog">
+                {post.likeCount}
+              </button>
+            ) : null}
+          </span>
           <button type="button" className="poster__act" onClick={() => setSheet('comments')} aria-label={post.commentCount > 0 ? t('Comentários ({count})', { count: post.commentCount }) : t('Comentar')}>
             <CommentIcon />
             <span>{post.commentCount > 0 ? post.commentCount : ''}</span>
@@ -402,10 +409,16 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
       {viewing !== undefined ? <PhotoViewer images={post.images} start={viewing} onClose={() => setViewing(undefined)} downloadName={`askout-${post.author.username}`} /> : null}
       {cartaz ? null : (
       <div className="post__actions" role="group" aria-label={t('Ações do post')}>
-        <button type="button" className={`post__action${post.likedByMe ? ' post__action--on' : ''}`} onClick={() => void toggleLike()} aria-pressed={post.likedByMe} aria-label={post.likedByMe ? t('Descurtir') : t('Curtir')}>
-          <HeartIcon filled={post.likedByMe} />
-          <span>{post.likeCount > 0 ? post.likeCount : ''}</span>
-        </button>
+        <span className="likepair">
+          <button type="button" className={`post__action likepair__heart${post.likedByMe ? ' post__action--on' : ''}`} onClick={() => void toggleLike()} aria-pressed={post.likedByMe} aria-label={post.likedByMe ? t('Descurtir') : t('Curtir')}>
+            <HeartIcon filled={post.likedByMe} />
+          </button>
+          {post.likeCount > 0 ? (
+            <button type="button" className="post__action likepair__count" onClick={() => setSheet('likes')} aria-label={t('Ver quem curtiu ({count})', { count: post.likeCount })} aria-haspopup="dialog">
+              {post.likeCount}
+            </button>
+          ) : null}
+        </span>
         <button type="button" className="post__action" onClick={() => setSheet('comments')} aria-label={post.commentCount > 0 ? t('Comentários ({count})', { count: post.commentCount }) : t('Comentar')}>
           <CommentIcon />
           <span>{post.commentCount > 0 ? post.commentCount : ''}</span>
@@ -442,6 +455,7 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
       ) : null}
       {post.caption && !cartaz && !textOnly ? <p className="post__caption">{post.caption}</p> : null}
 
+      {sheet === 'likes' ? <LikersSheet postId={post.id} onClose={() => setSheet(undefined)} /> : null}
       {sheet === 'menu' ? (
         <PostMenuSheet
           post={post}

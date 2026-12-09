@@ -533,3 +533,29 @@ test('post vinculado a um evento: de local ou de pessoa; privado de outra pessoa
   assert.equal(moved.placeName, 'Bar do Zé');
   await rejectsWith(w.core.posts.update(ana, onPlace.id, { caption: null }), 'VALIDATION'); // sem foto, precisa de texto
 });
+
+test('quem curtiu: mais recente primeiro, com o estado de seguir e sem quem tem bloqueio', async () => {
+  const { w, ana, bia, caio } = await setup();
+  const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()] });
+  await w.core.posts.like(bia, post.id);
+  w.clock.tick(1000);
+  await w.core.posts.like(caio, post.id);
+  w.clock.tick(1000);
+  await w.core.posts.like(ana, post.id);
+
+  const page = await w.core.posts.likers(ana, post.id);
+  assert.deepEqual(page.items.map((p) => [p.username, p.following, p.isSelf]), [
+    ['ana', 'NONE', true],
+    ['caio', 'NONE', false],
+    ['bia', 'ACCEPTED', false],
+  ]);
+  assert.equal(page.hasMore, false);
+
+  const first = await w.core.posts.likers(ana, post.id, { limit: 1 });
+  assert.equal(first.items.length, 1);
+  assert.equal(first.hasMore, true);
+
+  await w.core.blocks.block(ana, caio);
+  assert.deepEqual((await w.core.posts.likers(ana, post.id)).items.map((p) => p.username), ['ana', 'bia']);
+  await rejectsWith(w.core.posts.likers(caio, post.id), 'NOT_FOUND');
+});

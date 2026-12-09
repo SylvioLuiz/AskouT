@@ -2921,6 +2921,15 @@ export class InMemoryPostRepository implements PostRepository {
     }));
   }
 
+  async listLikers(postId: string, page: Page): Promise<string[]> {
+    return [...this.likes.entries()]
+      .filter(([k]) => k.startsWith(`${postId}|`))
+      .map(([k, at]) => ({ userId: k.slice(postId.length + 1), at }))
+      .sort((a, b) => b.at.getTime() - a.at.getTime() || a.userId.localeCompare(b.userId))
+      .slice(page.offset, page.offset + page.limit)
+      .map((r) => r.userId);
+  }
+
   async listEngagement(userId: string, since: Date, limit: number): Promise<EngagementRow[]> {
     const rows: EngagementRow[] = [];
     for (const [key, at] of this.likes) {

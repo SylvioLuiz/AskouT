@@ -711,6 +711,8 @@ export interface PostRepository {
   unlike(postId: string, userId: string): Promise<void>;
   /** Curtidas de cada post e se `viewerId` curtiu. */
   likeStats(postIds: string[], viewerId: string): Promise<{ postId: string; count: number; liked: boolean }[]>;
+  /** Quem curtiu o post, mais recente primeiro. */
+  listLikers(postId: string, page: Page): Promise<string[]>;
   /** Curtidas e comentários da pessoa desde `since`, mais recentes primeiro. Alimenta as recomendações. */
   listEngagement(userId: string, since: Date, limit: number): Promise<EngagementRow[]>;
   addComment(comment: PostCommentRecord): Promise<void>;

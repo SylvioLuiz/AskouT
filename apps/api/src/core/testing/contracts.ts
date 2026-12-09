@@ -2453,6 +2453,8 @@ export function defineRepositoryContract(
         await h.posts.like(postId, bia, at(3));
         await h.posts.like(postId, ana, at(4));
         assert.deepEqual(await h.posts.likeStats([postId], bia), [{ postId, count: 2, liked: true }]);
+        assert.deepEqual(await h.posts.listLikers(postId, page), [ana, bia]);
+        assert.deepEqual(await h.posts.listLikers(postId, { limit: 1, offset: 1 }), [bia]);
         await h.posts.unlike(postId, bia);
         assert.deepEqual(await h.posts.likeStats([postId], bia), [{ postId, count: 1, liked: false }]);
         // comentários

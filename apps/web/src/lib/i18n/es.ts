@@ -4427,4 +4427,12 @@ export const ES: Readonly<Record<string, string>> = {
   "A equipe recebe esta mensagem e algumas ao redor dela, para entender o contexto. Quem enviou não fica sabendo.": "El equipo recibe este mensaje y algunos alrededor para entender el contexto. Quien lo envió no se entera.",
   "Mensagem de {who}": "Mensaje de {who}",
   "Mensagem no chat": "Mensaje en el chat",
+  "Pesquisar": "Buscar",
+  "Cancelar o pedido para seguir @{username}?": "¿Cancelar la solicitud para seguir a @{username}?",
+  "Ninguém com esse nome.": "Nadie con ese nombre.",
+  "Quem curtiu": "Quién dio me gusta",
+  "Seguir @{username}": "Seguir a @{username}",
+  "Pedido enviado para @{username}": "Solicitud enviada a @{username}",
+  "Seguindo @{username}": "Siguiendo a @{username}",
+  "Ver quem curtiu ({count})": "Ver quién dio me gusta ({count})",
 };
