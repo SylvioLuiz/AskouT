@@ -2090,6 +2090,8 @@ model FeedPost {
   asVenue      Boolean        @default(false)
   /// Foto num evento de local: pública aparece também nas fotos do local. Privada (padrão) fica só no evento.
   isPublic     Boolean        @default(false)
+  /// Quem publicou pediu para as fotos irem também para o álbum do evento (na moderada, vão quando aprovar).
+  toAlbum      Boolean        @default(false)
   createdAt    DateTime       @default(now())
   reviewedAt   DateTime?
 
@@ -2330,6 +2332,8 @@ model Album {
   visibilityLimit String @default("ANY")
   /// Apagado por quem pode (no NOW, um dos dois; no evento, quem organiza): fotos apagadas e o álbum não volta.
   deletedAt DateTime?
+  /// Foto escolhida por quem organiza como capa do álbum. Sem chave estrangeira: se a foto sumir (ou a pessoa não puder vê-la), vale a primeira.
+  coverPhotoId String? @db.Uuid
 
   members AlbumMember[]
   photos  AlbumPhoto[]
@@ -2379,6 +2383,10 @@ model AlbumPhoto {
   /// Versão em HD (maior lado até 2048 px), quando o app mandou. `mime`/`data` ficam com a versão leve do mosaico.
   hdMime    String?
   hdData    Bytes?
+  /// Legenda que quem postou escreve (ou o texto da publicação do evento que trouxe a foto).
+  caption   String?
+  /// Veio de uma publicação no feed do evento: id do FeedPost. Apagar a publicação tira a foto do álbum.
+  sourceFeedPostId String? @db.Uuid
   createdAt DateTime @default(now())
 
   album  Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
@@ -2390,6 +2398,7 @@ model AlbumPhoto {
   @@index([albumId, isPublic])
   @@index([albumId, contentHash])
   @@index([authorId])
+  @@index([sourceFeedPostId])
 }
 
 /// Marcação numa foto do álbum (só dentro do álbum, nunca no perfil). `TAGGED`: marcada; `REQUESTED`: a pessoa pediu e quem postou ainda não aprovou.

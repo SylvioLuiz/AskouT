@@ -3,9 +3,9 @@ import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoLike, AlbumPhotoMeta, Album
 import type { AlbumRepository } from '../../core/ports.ts';
 import { isUuid } from './helpers.ts';
 
-type AlbumRow = { id: string; kind: string; refId: string; title: string | null; placeName: string | null; startedAt: Date; createdAt: Date; visibilityLimit: string; deletedAt?: Date | null };
+type AlbumRow = { id: string; kind: string; refId: string; title: string | null; placeName: string | null; startedAt: Date; createdAt: Date; visibilityLimit: string; deletedAt?: Date | null; coverPhotoId?: string | null };
 
-const toRecord = (r: AlbumRow): AlbumRecord => ({ id: r.id, kind: r.kind as AlbumRecord['kind'], refId: r.refId, title: r.title, placeName: r.placeName, startedAt: r.startedAt, createdAt: r.createdAt, limit: r.visibilityLimit as AlbumLimit, ...(r.deletedAt ? { deletedAt: r.deletedAt } : {}) });
+const toRecord = (r: AlbumRow): AlbumRecord => ({ id: r.id, kind: r.kind as AlbumRecord['kind'], refId: r.refId, title: r.title, placeName: r.placeName, startedAt: r.startedAt, createdAt: r.createdAt, limit: r.visibilityLimit as AlbumLimit, ...(r.deletedAt ? { deletedAt: r.deletedAt } : {}), coverPhotoId: r.coverPhotoId ?? null });
 
 export class PrismaAlbumRepository implements AlbumRepository {
   private readonly prisma: PrismaClient;
@@ -76,12 +76,12 @@ export class PrismaAlbumRepository implements AlbumRepository {
   }
 
   async addPhoto(photo: AlbumPhotoRecord): Promise<void> {
-    await this.prisma.albumPhoto.create({ data: { id: photo.id, albumId: photo.albumId, authorId: photo.authorId, mime: photo.mime, data: Buffer.from(photo.data), contentHash: photo.contentHash ?? null, perceptualHash: photo.perceptualHash ?? null, width: photo.width ?? null, height: photo.height ?? null, hdMime: photo.hdData ? (photo.hdMime ?? null) : null, hdData: photo.hdData ? Buffer.from(photo.hdData) : null, isPublic: photo.isPublic === true, visibility: photo.visibility ?? 'FRIENDS', visibleGroupId: photo.visibleGroupId ?? null, createdAt: photo.createdAt } });
+    await this.prisma.albumPhoto.create({ data: { id: photo.id, albumId: photo.albumId, authorId: photo.authorId, mime: photo.mime, data: Buffer.from(photo.data), contentHash: photo.contentHash ?? null, perceptualHash: photo.perceptualHash ?? null, width: photo.width ?? null, height: photo.height ?? null, hdMime: photo.hdData ? (photo.hdMime ?? null) : null, hdData: photo.hdData ? Buffer.from(photo.hdData) : null, isPublic: photo.isPublic === true, visibility: photo.visibility ?? 'FRIENDS', visibleGroupId: photo.visibleGroupId ?? null, caption: photo.caption ?? null, sourceFeedPostId: photo.sourceFeedPostId ?? null, createdAt: photo.createdAt } });
   }
 
   async listPhotos(albumId: string): Promise<AlbumPhotoMeta[]> {
     if (!isUuid(albumId)) return [];
-    const rows = await this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, isPublic: true, videoMime: true, contentHash: true, perceptualHash: true, width: true, height: true, hdMime: true, visibility: true, visibleGroupId: true, createdAt: true } });
+    const rows = await this.prisma.albumPhoto.findMany({ where: { albumId }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, albumId: true, authorId: true, isPublic: true, videoMime: true, contentHash: true, perceptualHash: true, width: true, height: true, hdMime: true, visibility: true, visibleGroupId: true, caption: true, sourceFeedPostId: true, createdAt: true } });
     return rows.map(({ videoMime, hdMime, visibility, ...r }) => ({ ...r, visibility: visibility as AlbumPhotoVisibility, reel: videoMime !== null, hd: hdMime !== null }));
   }
 
@@ -146,6 +146,21 @@ export class PrismaAlbumRepository implements AlbumRepository {
   async deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean> {
     if (!isUuid(albumId) || !isUuid(photoId) || !isUuid(authorId)) return false;
     return (await this.prisma.albumPhoto.deleteMany({ where: { id: photoId, albumId, authorId } })).count > 0;
+  }
+
+  async deletePhotosFromFeedPost(feedPostId: string): Promise<number> {
+    if (!isUuid(feedPostId)) return 0;
+    return (await this.prisma.albumPhoto.deleteMany({ where: { sourceFeedPostId: feedPostId } })).count;
+  }
+
+  async setPhotoCaption(albumId: string, photoId: string, authorId: string, caption: string | null): Promise<boolean> {
+    if (!isUuid(albumId) || !isUuid(photoId) || !isUuid(authorId)) return false;
+    return (await this.prisma.albumPhoto.updateMany({ where: { id: photoId, albumId, authorId }, data: { caption } })).count > 0;
+  }
+
+  async setCover(albumId: string, photoId: string | null): Promise<void> {
+    if (!isUuid(albumId) || (photoId !== null && !isUuid(photoId))) return;
+    await this.prisma.album.updateMany({ where: { id: albumId }, data: { coverPhotoId: photoId } });
   }
 
   async markSummarized(albumId: string, userId: string, at: Date): Promise<boolean> {

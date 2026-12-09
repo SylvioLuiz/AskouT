@@ -41,7 +41,19 @@ export class AlbumsController {
   @Post(':id/photos')
   add(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.hd, b.visibility, b.groupId, b.look);
+    return this.core.albums.addPhoto(actor.userId, id, b.image, b.public, b.hd, b.visibility, b.groupId, b.look, b.caption);
+  }
+
+  /** `{photoId: string | null}`: quem organiza escolhe a foto da capa (null volta para a primeira). */
+  @Put(':id/cover')
+  setCover(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
+    return this.core.albums.setCover(actor.userId, id, asBody(body).photoId);
+  }
+
+  /** `{caption: string | null}`: quem postou escreve, troca ou tira a legenda da foto. */
+  @Put(':id/photos/:photoId/caption')
+  setCaption(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Param('photoId', new ParseUUIDPipe()) photoId: string, @Body() body: unknown) {
+    return this.core.albums.setPhotoCaption(actor.userId, id, photoId, asBody(body).caption);
   }
 
   /** `{visibility, groupId?}`: quem postou troca quem vê a foto. */

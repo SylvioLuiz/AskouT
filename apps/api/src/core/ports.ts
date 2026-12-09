@@ -1643,6 +1643,12 @@ export interface AlbumRepository {
   findPhotoHd(albumId: string, photoId: string): Promise<{ authorId: string; mime: string; data: Uint8Array } | undefined>;
   /** Só apaga se `authorId` é o autor. */
   deletePhoto(albumId: string, photoId: string, authorId: string): Promise<boolean>;
+  /** Apaga as fotos que vieram dessa publicação do feed do evento. Devolve quantas. */
+  deletePhotosFromFeedPost(feedPostId: string): Promise<number>;
+  /** Quem postou troca a legenda (null tira). Falso: não achou a foto dessa pessoa. */
+  setPhotoCaption(albumId: string, photoId: string, authorId: string, caption: string | null): Promise<boolean>;
+  /** Escolhe a capa do álbum (null volta para a primeira foto). */
+  setCover(albumId: string, photoId: string | null): Promise<void>;
   /** Quem postou troca quem vê a foto (e se ela aparece nas fotos do local). Falso: não achou a foto dessa pessoa. */
   /** Muda o limite do álbum e liga/desliga as fotos públicas nas fotos do local (`showPublic`). */
   setLimit(albumId: string, limit: AlbumLimit, showPublic: boolean): Promise<void>;

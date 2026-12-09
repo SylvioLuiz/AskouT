@@ -758,6 +758,8 @@ export interface FeedPostRecord {
   asVenue: boolean;
   /** Foto num evento de local que aparece também nas fotos do local. Sem o campo: privada. */
   isPublic?: boolean;
+  /** As fotos vão também para o álbum do evento (quem publicou escolheu). Sem o campo: não. */
+  toAlbum?: boolean;
   createdAt: Date;
   reviewedAt: Date | null;
 }
