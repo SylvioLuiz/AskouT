@@ -1280,7 +1280,8 @@ export interface PostView {
   /** Pode vir vazio: post só de texto. */
   images: PostImage[];
   mine: boolean;
-  tags: { user: PublicProfile; status: 'PENDING' | 'ACCEPTED' }[];
+  /** `spot`: onde a pessoa está numa das fotos (0 a 1), como no álbum. Servidor antigo: sem o campo. */
+  tags: { user: PublicProfile; status: 'PENDING' | 'ACCEPTED'; spot?: { imageId: string; x: number; y: number } | null }[];
   /** Sua marcação neste post, se houver. */
   myTag: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null;
   likeCount: number;

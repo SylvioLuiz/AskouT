@@ -2,7 +2,7 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { PostponedState } from '../../core/event-changes.ts';
 import { storedEventExtraAnswers } from '../../core/event-extras.ts';
 import type { PostRepository } from '../../core/ports.ts';
-import type { EngagementRow, Page, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, PostWithImages, EventInviteRecord, EventAdminRecord } from '../../core/types.ts';
+import type { EngagementRow, Page, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, PostTagStatus, PostWithImages, EventInviteRecord, EventAdminRecord } from '../../core/types.ts';
 import { isUuid } from './helpers.ts';
 
 export class PrismaPostRepository implements PostRepository {
@@ -186,7 +186,19 @@ export class PrismaPostRepository implements PostRepository {
     const ids = postIds.filter(isUuid);
     if (ids.length === 0) return [];
     const rows = await this.prisma.postTag.findMany({ where: { postId: { in: ids } } });
-    return rows.map((r) => ({ postId: r.postId, userId: r.userId, status: r.status as PostTagStatus, createdAt: r.createdAt }));
+    return rows.map((r) => ({ postId: r.postId, userId: r.userId, status: r.status as PostTagStatus, createdAt: r.createdAt, spot: r.imageId !== null && r.spotX !== null && r.spotY !== null ? { imageId: r.imageId, x: r.spotX, y: r.spotY } : null }));
+  }
+
+  async setTagSpot(postId: string, userId: string, spot: PostTagSpot | null): Promise<boolean> {
+    if (!isUuid(postId) || !isUuid(userId) || (spot !== null && !isUuid(spot.imageId))) return false;
+    const result = await this.prisma.postTag.updateMany({ where: { postId, userId }, data: spot ? { imageId: spot.imageId, spotX: spot.x, spotY: spot.y } : { imageId: null, spotX: null, spotY: null } });
+    return result.count > 0;
+  }
+
+  async removeTag(postId: string, userId: string): Promise<boolean> {
+    if (!isUuid(postId) || !isUuid(userId)) return false;
+    const result = await this.prisma.postTag.deleteMany({ where: { postId, userId } });
+    return result.count > 0;
   }
 
   async respondTag(postId: string, userId: string, status: PostTagStatus): Promise<boolean> {

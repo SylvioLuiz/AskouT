@@ -1383,6 +1383,10 @@ model PostTag {
   userId    String   @db.Uuid
   status    String   @default("PENDING")
   createdAt DateTime @default(now())
+  /// Onde a pessoa está numa das fotos do post (como no álbum): a foto e o ponto (0 a 1). Sem foto: marcação só no post.
+  imageId   String?  @db.Uuid
+  spotX     Float?
+  spotY     Float?
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)

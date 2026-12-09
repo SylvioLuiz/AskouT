@@ -11,7 +11,7 @@ import type { CommentGif } from './gif.ts';
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
 import type { CoreDeps } from './ports.ts';
 import type { ProfileService } from './profile-service.ts';
-import type { PollRecord, PostCommentRecord, PostPatch, PostReportReason, PostKindFilter, PostImageRecord, PostRecord, PostTagStatus, PostWithImages, PublicProfile } from './types.ts';
+import type { PollRecord, PostCommentRecord, PostPatch, PostReportReason, PostKindFilter, PostImageRecord, PostRecord, PostTagSpot, PostTagStatus, PostWithImages, PublicProfile } from './types.ts';
 import type { EventKind } from './types.ts';
 import { parseReportInput } from './report-input.ts';
 import { contentWatchFor } from './content-watch.ts';
@@ -104,6 +104,8 @@ export interface PostEventView {
 export interface PostTagView {
   user: PublicProfile;
   status: 'PENDING' | 'ACCEPTED';
+  /** Onde a pessoa está numa das fotos (0 a 1), como no álbum. Null: marcada só no post. */
+  spot: PostTagSpot | null;
 }
 
 /** Estabelecimento em nome de quem o post foi publicado. */
@@ -974,6 +976,48 @@ export class PostService {
   }
 
   /**
+   * Quem postou marca alguém tocando num ponto de uma das fotos (como no álbum): `{userId, imageId, x, y}` (0 a 1).
+   * Pessoa nova: entra como as marcações da criação (pede aprovação, salvo marcação automática, e avisa). Já marcada: só muda o lugar.
+   * Evento fica de fora: lá, marcar é convidar, e isso é feito pelos convites.
+   */
+  async tagInPhoto(actorId: string, postId: unknown, input: { userId?: unknown; imageId?: unknown; x?: unknown; y?: unknown }): Promise<PostView> {
+    const { post, images } = await this.seeable(actorId, postId);
+    if (post.authorId !== actorId) throw forbidden('Só quem publicou marca pessoas nas fotos');
+    if (post.eventTitle !== null) throw validationError('No evento, marque pelos convites', { userId: 'Use Convidar na página do evento' });
+    const image = typeof input.imageId === 'string' ? images.find((i) => i.id === input.imageId) : undefined;
+    if (!image) throw notFound('Foto não encontrada');
+    const coord = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1 ? v : undefined);
+    const x = coord(input.x);
+    const y = coord(input.y);
+    if (x === undefined || y === undefined) throw validationError('Ponto inválido', { spot: 'Toque num ponto da foto' });
+    if (typeof input.userId !== 'string' || input.userId === '' || input.userId.length > 64) throw validationError('Escolha quem marcar', { userId: 'Escolha uma pessoa' });
+    if (input.userId === actorId) throw validationError('Na sua foto você não se marca', { userId: 'Escolha outra pessoa' });
+    const tags = await this.deps.posts.tagsFor([post.id]);
+    const spot = { imageId: image.id, x, y };
+    if (!tags.some((t) => t.userId === input.userId)) {
+      if (tags.length >= POST_TAGS_MAX) throw validationError('Marcações inválidas', { userId: `Marque até ${POST_TAGS_MAX} pessoas` });
+      const [userId] = await this.validTags(actorId, [input.userId]);
+      if (!userId) throw validationError('Escolha quem marcar', { userId: 'Escolha uma pessoa' });
+      await this.deps.posts.createTags(post.id, [userId], this.deps.clock.now());
+      const auto = await this.deps.posts.autoTagUsers([userId]);
+      if (auto.has(userId)) await this.acceptTag(post.id, userId, false);
+      await this.notifyTagged(actorId, post.id, null, [userId], auto);
+    }
+    await this.deps.posts.setTagSpot(post.id, input.userId, spot);
+    return this.get(actorId, post.id);
+  }
+
+  /** Quem publicou desfaz uma marcação (o aviso para a pessoa some junto). Quem foi marcado sai pelo "Remover minha marcação". */
+  async untag(actorId: string, postId: unknown, userId: unknown): Promise<PostView> {
+    const { post } = await this.seeable(actorId, postId);
+    if (post.authorId !== actorId) throw forbidden('Só quem publicou tira as marcações');
+    if (post.eventTitle !== null) throw validationError('No evento, cancele pelos convites', { userId: 'Use os convites na página do evento' });
+    if (typeof userId !== 'string' || userId === '' || userId.length > 64 || !(await this.deps.posts.removeTag(post.id, userId))) throw notFound('Marcação não encontrada');
+    await this.deps.notifier.withdraw?.(userId, `post-tag:${post.id}`);
+    return this.get(actorId, post.id);
+  }
+
+  /**
    * Vídeo do post (até 60 MB; a duração, até 3 minutos, o app confere antes de enviar). Entra num item de foto enviada, que serve de capa.
    * Só o autor, e no máximo um vídeo por post.
    */
@@ -1222,7 +1266,9 @@ export class PostService {
             if (t.postId !== post.id || t.status === 'DECLINED') return [];
             if (t.status === 'PENDING' && post.authorId !== viewerId && t.userId !== viewerId) return [];
             const user = taggedById.get(t.userId);
-            return user ? [{ user, status: t.status }] : [];
+            // Ponto numa foto que saiu (ou foi trocada no ajuste) não aparece: a marcação fica só no post.
+            const spot = t.spot && images.some((i) => i.id === t.spot!.imageId) ? t.spot : null;
+            return user ? [{ user, status: t.status, spot }] : [];
           }),
           images: [...images]
             .sort((a, b) => a.position - b.position)

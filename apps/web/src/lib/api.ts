@@ -401,6 +401,10 @@ export function createApi(deps: ApiDeps) {
     pendingTags: (page?: PageRequest) => request<PostsPage>('GET', `/posts/pending-tags${pageQuery(page)}`),
     /** Publicações marcadas (Configurações): marcações já aceitas, no perfil (`myTag` ACCEPTED) ou ocultas (DECLINED). */
     taggedPosts: (page?: PageRequest) => request<PostsPage>('GET', `/posts/tagged${pageQuery(page)}`),
+    /** Quem publicou marca alguém num ponto de uma foto (como no álbum); já marcado, muda o lugar. */
+    tagPostPhoto: (postId: string, userId: string, imageId: string, spot: { x: number; y: number }) => request<PostView>('POST', `/posts/${id(postId)}/tags`, { body: { userId, imageId, x: spot.x, y: spot.y } }),
+    /** Quem publicou tira uma marcação. */
+    untagPost: (postId: string, userId: string) => request<PostView>('DELETE', `/posts/${id(postId)}/tags/${id(userId)}`),
     respondTag: (postId: string, action: 'accept' | 'decline') => request<{ status: 'ACCEPTED' | 'DECLINED' }>('POST', `/posts/${id(postId)}/tag`, { body: { action } }),
     likePost: (postId: string) => request<{ liked: true; likeCount: number }>('POST', `/posts/${id(postId)}/like`),
     unlikePost: (postId: string) => request<{ liked: false; likeCount: number }>('DELETE', `/posts/${id(postId)}/like`),

@@ -4427,4 +4427,9 @@ export const ES: Readonly<Record<string, string>> = {
   "A equipe recebe esta mensagem e algumas ao redor dela, para entender o contexto. Quem enviou não fica sabendo.": "El equipo recibe este mensaje y algunos alrededor para entender el contexto. Quien lo envió no se entera.",
   "Mensagem de {who}": "Mensaje de {who}",
   "Mensagem no chat": "Mensaje en el chat",
+  "A pessoa precisa aceitar a marcação para o post aparecer no perfil dela.": "La persona tiene que aceptar la etiqueta para que la publicación aparezca en su perfil.",
+  "Buscar amigos": "Buscar amigos",
+  "Marcação removida": "Etiqueta eliminada",
+  "Ninguém com esse nome entre os seus amigos.": "Nadie con ese nombre entre tus amigos.",
+  "aguardando": "pendiente",
 };

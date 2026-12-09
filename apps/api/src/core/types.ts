@@ -924,6 +924,15 @@ export interface PostTagRecord {
   userId: string;
   status: PostTagStatus;
   createdAt: Date;
+  /** Onde a pessoa está numa das fotos (0 a 1), como no álbum. Sem: marcada só no post. */
+  spot?: PostTagSpot | null;
+}
+
+/** Ponto de uma marcação numa foto do post. */
+export interface PostTagSpot {
+  imageId: string;
+  x: number;
+  y: number;
 }
 
 /** Ocultação do Flash entre duas pessoas, do ponto de vista de `ownerId`. Cada pessoa tem a sua linha. */

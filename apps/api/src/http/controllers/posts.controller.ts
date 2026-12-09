@@ -200,6 +200,20 @@ export class PostsController {
     return this.core.posts.cancelInvite(actor.userId, id, userId);
   }
 
+  /** Quem publicou marca alguém num ponto de uma foto: `{userId, imageId, x, y}` (0 a 1). Já marcado: muda o lugar. Devolve o post. */
+  @Post('posts/:id/tags')
+  @HttpCode(200)
+  async tagInPhoto(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.present(await this.core.posts.tagInPhoto(actor.userId, id, { userId: b.userId, imageId: b.imageId, x: b.x, y: b.y }));
+  }
+
+  /** Quem publicou tira uma marcação. Devolve o post. */
+  @Delete('posts/:id/tags/:userId')
+  async untag(@CurrentActor() actor: Actor, @Param('id') id: string, @Param('userId') userId: string) {
+    return this.present(await this.core.posts.untag(actor.userId, id, userId));
+  }
+
   /** Admins do evento (sem o dono). */
   @Get('posts/:id/admins')
   eventAdmins(@CurrentActor() actor: Actor, @Param('id') id: string) {
