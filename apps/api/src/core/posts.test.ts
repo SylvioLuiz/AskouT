@@ -558,6 +558,8 @@ test('quem curtiu: mais recente primeiro, com o estado de seguir e sem quem tem 
   await w.core.blocks.block(ana, caio);
   assert.deepEqual((await w.core.posts.likers(ana, post.id)).items.map((p) => p.username), ['ana', 'bia']);
   await rejectsWith(w.core.posts.likers(caio, post.id), 'NOT_FOUND');
+});
+
 test('marcar num ponto da foto (como no álbum): quem publicou marca, muda o lugar e desfaz', async () => {
   const { w, ana, bia, caio } = await setup();
   const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG(1), JPEG(2)] });
