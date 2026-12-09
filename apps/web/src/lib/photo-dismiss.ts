@@ -34,11 +34,12 @@ export function exitAlong(from: Point, drag: Point, viewport: Size): Exit {
  * `center` e `size` são da foto sem transformação; `target` é o retângulo do botão.
  */
 export function exitInto(center: Point, size: Size, target: { left: number; top: number; width: number; height: number }): Exit {
+  // Foto que ainda não carregou (tamanho 0): sem o limite de 1, a "escala até o tamanho do botão" virava 40x e ela explodia na tela.
   const big = Math.max(size.width, size.height, 1);
   return {
     x: target.left + target.width / 2 - center.x,
     y: target.top + target.height / 2 - center.y,
-    scale: Math.max(0.04, Math.min(target.width, target.height) / big),
+    scale: Math.min(1, Math.max(0.04, Math.min(target.width, target.height) / big)),
   };
 }
 

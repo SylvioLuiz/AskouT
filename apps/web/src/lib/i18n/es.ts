@@ -4323,6 +4323,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Apagar as suas fotos escolhidas": "Borrar tus fotos elegidas",
   "Só as suas fotos são apagadas; as dos outros ficam.": "Solo se borran tus fotos; las de los demás se quedan.",
   "{n} fotos apagadas": "{n} fotos borradas",
+  "1 rolê já visto": "1 salida ya vista",
+  "{n} rolês já vistos": "{n} salidas ya vistas",
   "Seus últimos rolês": "Tus últimas salidas",
   "Subir mais": "Subir más",
   "Ver e curtir": "Ver y dar me gusta",

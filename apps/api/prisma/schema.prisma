@@ -2350,6 +2350,8 @@ model AlbumMember {
   summarizedAt DateTime?
   /// A pessoa tirou o álbum da lista dela (continua no álbum; só some da lista e da Home).
   hiddenAt     DateTime?
+  /// Quando a pessoa abriu o rolê pelo cartão "Seus últimos rolês" da Home. Com todos abertos, a seção aparece recolhida.
+  recapOpenedAt DateTime?
 
   album Album @relation(fields: [albumId], references: [id], onDelete: Cascade)
   user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)

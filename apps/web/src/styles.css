@@ -4962,7 +4962,7 @@ select option:checked { color: var(--brand-ink); background-color: var(--brand);
 .mediabubble__wait { display: grid; place-items: center; min-height: 160px; color: var(--muted); font-size: 0.875rem; }
 .mediabubble--video { min-height: 160px; }
 .mediabubble__play { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: rgba(0, 0, 0, 0.45); color: #fff; font-size: 0.8125rem; }
-.mediaviewer { position: fixed; inset: 0; z-index: 1000; display: flex; padding: calc(56px + var(--sa-top)) 0 calc(16px + var(--sa-bottom)); background: rgb(0 0 0 / var(--fade, 1)); overscroll-behavior: contain; animation: msgpop-fade 160ms ease-out; }
+.mediaviewer { position: fixed; inset: 0; z-index: 1000; display: flex; padding: calc(56px + var(--sa-top)) 0 calc(16px + var(--sa-bottom)); overscroll-behavior: contain; }
 /* Linha e coluna com tamanho fixo: sem isso o max-height da foto não vale e a foto alta passa da tela (cortada). */
 .mediaviewer__stage { flex: 1; min-width: 0; min-height: 0; display: grid; grid-template: 100% / 100%; place-items: center; overflow: hidden; touch-action: none; }
 .mediaviewer__media { display: block; min-width: 0; min-height: 0; max-width: 100%; max-height: 100%; object-fit: contain; transform-origin: center; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-user-drag: none; will-change: transform; }
@@ -6311,8 +6311,16 @@ button.reactlist__row { cursor: pointer; }
 .poster__hit { position: absolute; inset: 0; z-index: 1; -webkit-tap-highlight-color: transparent; }
 .poster--event .poster__info { z-index: 2; pointer-events: none; }
 .poster--event .poster__info a, .poster--event .poster__info button { pointer-events: auto; }
-.photoview { position: fixed; inset: 0; z-index: 1000; background: #000; color: #fff; animation: photoview-in 180ms ease-out; }
+.photoview { position: fixed; inset: 0; z-index: 1000; color: #fff; }
 @keyframes photoview-in { from { opacity: 0; } to { opacity: 1; } }
+/* Abrir e fechar só com transform e opacity (ficam na GPU, fluidos no celular): o fundo preto é uma camada à parte que
+   aparece/some pela opacidade, a foto cresce um pouco enquanto aparece e as barras entram com fade. Nada de animar
+   background-color nem a opacidade da tela inteira (que repinta tudo, inclusive os botões com desfoque). */
+.viewerbg { position: absolute; inset: 0; z-index: -1; background: #000; pointer-events: none; will-change: opacity; animation: msgpop-fade 200ms ease-out; }
+@keyframes photoview-pop { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.photoview__track { animation: photoview-pop 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.mediaviewer__stage { animation: photoview-pop 240ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.photoview__head, .photoview__foot, .photoview__dots, .photoview__nav, .mediaviewer__close, .mediaviewer__count, .mediaviewer__nav { animation: msgpop-fade 200ms ease-out; }
 .photoview__track { display: flex; width: 100%; height: 100%; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior: contain; touch-action: pan-x; }
 .photoview__track::-webkit-scrollbar { display: none; }
 .photoview__slide { position: relative; flex: 0 0 100%; height: 100%; margin: 0; display: grid; place-items: center; scroll-snap-align: center; scroll-snap-stop: always; }
@@ -6334,7 +6342,7 @@ button.reactlist__row { cursor: pointer; }
 .photoview__dots { position: absolute; left: 0; right: 0; bottom: max(16px, var(--sa-bottom)); z-index: 2; display: flex; justify-content: center; gap: 6px; pointer-events: none; }
 .photoview__dot { width: 6px; height: 6px; border-radius: 50%; background: rgb(255 255 255 / 0.4); transition: background-color 160ms ease; }
 .photoview__dot--on { background: #fff; }
-@media (prefers-reduced-motion: reduce) { .photoview { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .viewerbg, .photoview__track, .mediaviewer__stage, .photoview__head, .photoview__foot, .photoview__dots, .photoview__nav, .mediaviewer__close, .mediaviewer__count, .mediaviewer__nav { animation: none; } }
 /* Fechando: a foto encolhe (para o X ou na direção do arrasto) e o resto some junto. */
 .photoview--closing, .mediaviewer--closing { pointer-events: none; }
 .photoview--closing .photoview__head, .photoview--closing .photoview__nav, .photoview--closing .photoview__dots, .photoview--closing .photoview__foot, .photoview--closing figcaption, .photoview--closing .photoview__imgbox > :not(img),
@@ -8801,6 +8809,14 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .albumdelete .btn svg { width: 18px; height: 18px; }
 
 /* Home: rolês recentes em que você foi (fotos para pôr e curtir). Com mais de um, rolam para o lado. */
+.recap__head { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 8px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.recap--collapsed .recap__head { margin-bottom: 0; padding: 12px 14px; border-radius: var(--radius-panel); background: var(--brand-soft); }
+.recap__head-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.recap__head .section__title { margin-bottom: 0; }
+.recap__head-sub { color: var(--muted); font-size: 0.8125rem; }
+.recap__chev { display: flex; color: var(--muted); transition: transform 0.2s ease; }
+.recap__head[aria-expanded='true'] .recap__chev { transform: rotate(180deg); }
+.recap__list[hidden] { display: none; }
 .recap__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .recap__list--many { flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
 .recap__list--many::-webkit-scrollbar { display: none; }

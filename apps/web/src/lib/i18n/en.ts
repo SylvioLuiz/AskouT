@@ -4322,6 +4322,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Apagar as suas fotos escolhidas": "Delete your selected photos",
   "Só as suas fotos são apagadas; as dos outros ficam.": "Only your photos are deleted; other people's stay.",
   "{n} fotos apagadas": "{n} photos deleted",
+  "1 rolê já visto": "1 outing already seen",
+  "{n} rolês já vistos": "{n} outings already seen",
   "Seus últimos rolês": "Your recent outings",
   "Subir mais": "Upload more",
   "Ver e curtir": "See and like",

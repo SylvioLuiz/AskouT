@@ -1629,6 +1629,10 @@ export interface AlbumRepository {
   listForUser(userId: string, since: Date, limit: number): Promise<AlbumRecord[]>;
   /** Tira o álbum da lista da pessoa (e da Home); ela continua no álbum. Falso: ela não está no álbum. */
   hideForUser(albumId: string, userId: string, at: Date): Promise<boolean>;
+  /** Guarda que a pessoa abriu o rolê pelo cartão "Seus últimos rolês" (a primeira vez fica). Falso: ela não está no álbum. */
+  markRecapOpened(albumId: string, userId: string, at: Date): Promise<boolean>;
+  /** Desses álbuns, os que a pessoa já abriu pelo cartão "Seus últimos rolês". */
+  listRecapOpened(userId: string, albumIds: string[]): Promise<string[]>;
   /** Apaga o álbum para todos: as fotos somem e o álbum não volta (`ensure` devolve com `deletedAt`; `find`, `findByRef` e as listas deixam de achar). */
   deleteAlbum(albumId: string, at: Date): Promise<void>;
   /** Álbuns começados entre `from` (exclusive) e `to` (inclusive), do mais antigo ao mais novo. */

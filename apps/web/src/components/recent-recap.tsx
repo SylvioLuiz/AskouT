@@ -11,7 +11,7 @@ import { Link, navigate } from '../router.tsx';
 import { useAlbumPhoto } from './album-photo.tsx';
 import { AlbumVisibilitySheet } from './album-visibility.tsx';
 import type { AlbumVisibilityChoice } from './album-visibility.tsx';
-import { CalendarIcon, PhotoIcon, PlusIcon, XIcon } from './icons.tsx';
+import { CalendarIcon, ChevronDownIcon, PhotoIcon, PlusIcon, XIcon } from './icons.tsx';
 
 const HIDDEN_KEY = 'askout:recap-hidden';
 /** Quem fechou o cartão não vê de novo; depois de uma semana o rolê já saiu da Home de qualquer jeito. */
@@ -71,22 +71,49 @@ function Preview({ albumId, photoId }: { albumId: string; photoId: string }) {
 export function RecentRecap({ reloadKey }: { reloadKey: string }) {
   const list = useAsync(() => api.recentAlbums(), [reloadKey]);
   const [hidden, setHidden] = useState<Record<string, number>>(readHidden);
+  /** Abertos agora, antes de a lista recarregar. */
+  const [openedNow, setOpenedNow] = useState<ReadonlySet<string>>(() => new Set());
+  /** Com tudo já visto, a seção fica recolhida até a pessoa tocar no título. */
+  const [expanded, setExpanded] = useState(false);
   const items = (list.data?.items ?? []).filter((r) => !hidden[r.id]);
   if (items.length === 0) return null;
   const now = new Date();
+  const seen = items.every((r) => r.opened === true || openedNow.has(r.id));
+  const collapsed = seen && !expanded;
+  const markOpened = (albumId: string) => {
+    if (openedNow.has(albumId)) return;
+    setOpenedNow((s) => new Set(s).add(albumId));
+    // Só para recolher a seção depois: se falhar, o cartão aparece aberto de novo e nada se perde.
+    api.markRecapOpened(albumId).catch(() => undefined);
+  };
   return (
-    <section className="section enter recap" aria-labelledby="recap-titulo">
-      <div className="section__head">
-        <h2 id="recap-titulo" className="section__title">
-          {t('Seus últimos rolês')}
-        </h2>
-      </div>
-      <ul className={`recap__list${items.length > 1 ? ' recap__list--many' : ''}`}>
+    <section className={`section enter recap${seen ? ' recap--seen' : ''}${collapsed ? ' recap--collapsed' : ''}`} aria-labelledby="recap-titulo">
+      {seen ? (
+        <button type="button" className="recap__head" aria-expanded={!collapsed} aria-controls="recap-lista" onClick={() => setExpanded((v) => !v)}>
+          <span className="recap__head-text">
+            <span id="recap-titulo" className="section__title">
+              {t('Seus últimos rolês')}
+            </span>
+            {collapsed ? <span className="recap__head-sub">{items.length === 1 ? t('1 rolê já visto') : t('{n} rolês já vistos', { n: items.length })}</span> : null}
+          </span>
+          <span className="recap__chev" aria-hidden="true">
+            <ChevronDownIcon />
+          </span>
+        </button>
+      ) : (
+        <div className="section__head">
+          <h2 id="recap-titulo" className="section__title">
+            {t('Seus últimos rolês')}
+          </h2>
+        </div>
+      )}
+      <ul id="recap-lista" hidden={collapsed} className={`recap__list${items.length > 1 ? ' recap__list--many' : ''}`}>
         {items.map((r) => (
           <RecapCard
             key={r.id}
             recap={r}
             now={now}
+            onOpen={() => markOpened(r.id)}
             onDone={list.reload}
             onHide={() => {
               hide(r.id);
@@ -99,7 +126,7 @@ export function RecentRecap({ reloadKey }: { reloadKey: string }) {
   );
 }
 
-function RecapCard({ recap: r, now, onDone, onHide }: { recap: AlbumRecap; now: Date; onDone: () => void; onHide: () => void }) {
+function RecapCard({ recap: r, now, onOpen, onDone, onHide }: { recap: AlbumRecap; now: Date; onOpen: () => void; onDone: () => void; onHide: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [upload, setUpload] = useState<{ files: File[]; album: AlbumDetail } | undefined>();
   const name = albumName(r);
@@ -136,10 +163,11 @@ function RecapCard({ recap: r, now, onDone, onHide }: { recap: AlbumRecap; now: 
       onClick={(ev) => {
         // Só o que está no próprio cartão: a aba de enviar fotos (aberta por cima) também repassa o clique para cá.
         if (!(ev.target instanceof Element) || !ev.currentTarget.contains(ev.target) || ev.target.closest('a, button, input, label')) return;
+        onOpen();
         navigate(openHref);
       }}
     >
-      <Link to={openHref} className="recap__top" aria-label={r.eventId ? t('Abrir o evento {title}', { title: name }) : t('Abrir o álbum de {name}', { name })}>
+      <Link to={openHref} onClick={onOpen} className="recap__top" aria-label={r.eventId ? t('Abrir o evento {title}', { title: name }) : t('Abrir o álbum de {name}', { name })}>
         <span className="recap__cover" aria-hidden="true">
           {r.previewPhotoIds[0] ? <Preview albumId={r.id} photoId={r.previewPhotoIds[0]} /> : <PhotoIcon />}
           {r.othersPhotoCount > 1 ? <span className="recap__more">+{r.othersPhotoCount - 1}</span> : null}
@@ -155,12 +183,12 @@ function RecapCard({ recap: r, now, onDone, onHide }: { recap: AlbumRecap; now: 
       </button>
       <div className="recap__actions">
         {r.eventId ? (
-          <Link to={`/eventos/${encodeURIComponent(r.eventId)}`} className="btn btn--small btn--secondary">
+          <Link to={`/eventos/${encodeURIComponent(r.eventId)}`} onClick={onOpen} className="btn btn--small btn--secondary">
             <CalendarIcon /> {t('Ver evento')}
           </Link>
         ) : null}
         {r.myPhotoCount + r.othersPhotoCount > 0 ? (
-          <Link to={albumHref(r, r.toLikePhotoId)} className="btn btn--small btn--primary">
+          <Link to={albumHref(r, r.toLikePhotoId)} onClick={onOpen} className="btn btn--small btn--primary">
             <PhotoIcon /> {t('Ver fotos')}
           </Link>
         ) : r.canAdd ? (

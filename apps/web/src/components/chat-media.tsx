@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { DOUBLE_TAP_MS, LONG_PRESS_MS } from '../lib/chat.ts';
 import { api } from '../client.ts';
 import { ChevronLeftIcon, ChevronRightIcon, PlayIcon, XIcon } from './icons.tsx';
-import { layoutCenter, playDismiss, useCloseOnBack } from './photo-viewer.tsx';
+import { layoutCenter, playDismiss, useCloseOnBack, viewerBackdrop } from './photo-viewer.tsx';
 import { exitAlong, exitInPlace, exitInto, pullScale } from '../lib/photo-dismiss.ts';
 import { edgeResist, stepIndex, swipeAxis, swipeStep } from '../lib/media-gallery.ts';
 import type { ChatMessage } from '../lib/types.ts';
@@ -261,7 +261,11 @@ export function MediaViewer({
       // Arrastando para fechar, a foto acompanha o dedo para qualquer lado e vai diminuindo um pouco.
       img.style.transform = `translate(${v.x + v.swipe + v.dropX}px, ${v.y + v.drop}px) scale(${v.scale * pullScale(v.dropX, v.drop)})`;
     }
-    if (rootRef.current) rootRef.current.style.setProperty('--fade', String(Math.max(0.3, 1 - Math.hypot(v.dropX, v.drop) / 400)));
+    const bg = viewerBackdrop(rootRef.current);
+    if (bg) {
+      bg.style.transition = animate ? `opacity ${ms}ms ease` : 'none';
+      bg.style.opacity = String(Math.max(0.3, 1 - Math.hypot(v.dropX, v.drop) / 400));
+    }
   }
 
   /** Não deixa a foto com zoom sair da tela. */
@@ -380,6 +384,7 @@ export function MediaViewer({
 
   return createPortal(
     <div ref={rootRef} className="mediaviewer" role="dialog" aria-modal="true" aria-label={label}>
+      <div className="viewerbg" aria-hidden="true" />
       {position && position.total > 1 ? (
         <span className="mediaviewer__count" aria-live="polite">
           {position.index + 1} / {position.total}

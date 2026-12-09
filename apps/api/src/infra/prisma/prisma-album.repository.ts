@@ -65,6 +65,19 @@ export class PrismaAlbumRepository implements AlbumRepository {
     return count > 0;
   }
 
+  async markRecapOpened(albumId: string, userId: string, at: Date): Promise<boolean> {
+    if (!isUuid(albumId) || !isUuid(userId)) return false;
+    if ((await this.prisma.albumMember.updateMany({ where: { albumId, userId, recapOpenedAt: null }, data: { recapOpenedAt: at } })).count > 0) return true;
+    return (await this.prisma.albumMember.count({ where: { albumId, userId } })) > 0;
+  }
+
+  async listRecapOpened(userId: string, albumIds: string[]): Promise<string[]> {
+    const ids = [...new Set(albumIds)].filter(isUuid);
+    if (!isUuid(userId) || ids.length === 0) return [];
+    const rows = await this.prisma.albumMember.findMany({ where: { userId, albumId: { in: ids }, recapOpenedAt: { not: null } }, select: { albumId: true } });
+    return rows.map((r) => r.albumId);
+  }
+
   async deleteAlbum(albumId: string, at: Date): Promise<void> {
     if (!isUuid(albumId)) return;
     await this.prisma.$transaction([this.prisma.albumPhoto.deleteMany({ where: { albumId } }), this.prisma.album.update({ where: { id: albumId }, data: { deletedAt: at } })]);

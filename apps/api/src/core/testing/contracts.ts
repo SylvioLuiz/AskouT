@@ -2937,6 +2937,13 @@ export function defineRepositoryContract(
         assert.deepEqual((await h.albums.listForUser(bia, at(0), 10)).map((a) => a.id), [album.id]);
         assert.equal(await h.albums.isMember(album.id, ana), true, 'continua no álbum');
 
+        assert.equal(await h.albums.markRecapOpened(album.id, randomUUID(), at(101)), false, 'só quem está no álbum abre pelo cartão');
+        assert.deepEqual(await h.albums.listRecapOpened(bia, [album.id]), []);
+        assert.equal(await h.albums.markRecapOpened(album.id, bia, at(101)), true);
+        assert.equal(await h.albums.markRecapOpened(album.id, bia, at(102)), true, 'abrir de novo não falha');
+        assert.deepEqual(await h.albums.listRecapOpened(bia, [album.id]), [album.id]);
+        assert.deepEqual(await h.albums.listRecapOpened(ana, [album.id]), [], 'é por pessoa');
+
         await h.albums.addPhoto({ id: randomUUID(), albumId: album.id, authorId: bia, mime: 'image/jpeg', data: new Uint8Array([0xff, 0xd8, 0xff, 1]), createdAt: at(102) });
         await h.albums.deleteAlbum(album.id, at(103));
         assert.equal(await h.albums.find(album.id), undefined);
