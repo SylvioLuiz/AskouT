@@ -1139,6 +1139,8 @@ export function createApi(deps: ApiDeps) {
     deleteAlbum: (albumId: string) => request<{ removed: 'ALL' | 'MINE' }>('DELETE', `/albums/${id(albumId)}`),
     /** Home: rolês dos últimos dias em que você foi, com fotos para pôr ou curtir. */
     recentAlbums: () => request<{ items: AlbumRecap[] }>('GET', '/albums/recent'),
+    /** Abriu o rolê pelo cartão "Seus últimos rolês" (com todos abertos, a seção aparece recolhida). */
+    markRecapOpened: (albumId: string) => request<{ ok: true }>('POST', `/albums/${id(albumId)}/recap-opened`),
     album: (albumId: string) => request<AlbumDetail>('GET', `/albums/${id(albumId)}`),
     /** Foto nova no álbum com quem vê (com GROUP, o grupo do evento). */
     addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }, hd?: string, look?: { phash: string; width: number; height: number }) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}), ...(hd ? { hd } : {}), ...(look ? { look } : {}) } }),

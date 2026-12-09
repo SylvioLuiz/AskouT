@@ -8801,6 +8801,14 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .albumdelete .btn svg { width: 18px; height: 18px; }
 
 /* Home: rolês recentes em que você foi (fotos para pôr e curtir). Com mais de um, rolam para o lado. */
+.recap__head { display: flex; align-items: center; gap: 10px; width: 100%; margin: 0 0 8px; padding: 0; border: 0; background: none; color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.recap--collapsed .recap__head { margin-bottom: 0; padding: 12px 14px; border-radius: var(--radius-panel); background: var(--brand-soft); }
+.recap__head-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.recap__head .section__title { margin-bottom: 0; }
+.recap__head-sub { color: var(--muted); font-size: 0.8125rem; }
+.recap__chev { display: flex; color: var(--muted); transition: transform 0.2s ease; }
+.recap__head[aria-expanded='true'] .recap__chev { transform: rotate(180deg); }
+.recap__list[hidden] { display: none; }
 .recap__list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .recap__list--many { flex-direction: row; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; scrollbar-width: none; }
 .recap__list--many::-webkit-scrollbar { display: none; }

@@ -26,6 +26,13 @@ export class AlbumsController {
     return this.core.albums.recap(actor.userId).then((items) => ({ items }));
   }
 
+  /** Abriu o rolê pelo cartão "Seus últimos rolês": com todos abertos, a seção aparece recolhida na Home. */
+  @Post(':id/recap-opened')
+  @HttpCode(200)
+  recapOpened(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.core.albums.markRecapOpened(actor.userId, id);
+  }
+
   /** Arrastar para a esquerda e "Excluir": apaga para todos (quem pode) ou tira da sua lista. */
   @Delete(':id')
   remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {

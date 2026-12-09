@@ -535,6 +535,15 @@ test('Home: o rolê recente fica enquanto há fotos para pôr ou curtir, respeit
   assert.deepEqual(await w.core.albums.recap(bia), []);
 });
 
+test('Home: o rolê aberto pelo cartão fica marcado como visto, por pessoa', async () => {
+  const { w, bia, caio, dani, albumId } = await openedAlbum();
+  assert.equal((await w.core.albums.recap(bia))[0]?.opened, false);
+  await w.core.albums.markRecapOpened(bia, albumId);
+  assert.equal((await w.core.albums.recap(bia))[0]?.opened, true, 'abriu: a Home pode recolher a seção');
+  assert.equal((await w.core.albums.recap(caio))[0]?.opened, false, 'é por pessoa');
+  await assert.rejects(() => w.core.albums.markRecapOpened(dani, albumId), /não encontrado/, 'quem não foi não marca');
+});
+
 test('Home: quem disse "Não fui" não vê o rolê', async () => {
   const { w, bia, albumId } = await openedAlbum();
   assert.equal((await w.core.albums.recap(bia))[0]?.id, albumId);

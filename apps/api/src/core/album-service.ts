@@ -106,6 +106,8 @@ export interface AlbumRecapView extends AlbumSummaryView {
   previewPhotoIds: string[];
   /** Ainda cabe foto sua no álbum. */
   canAdd: boolean;
+  /** Você já abriu este rolê pelo cartão da Home. Com todos abertos, a seção aparece recolhida. */
+  opened: boolean;
 }
 
 /** O álbum visto de dentro da página do evento. */
@@ -305,9 +307,20 @@ export class AlbumService {
         toLikePhotoId: toLike[0]?.id ?? null,
         previewPhotoIds: [...toLike, ...rest].slice(0, 3).map((p) => p.id),
         canAdd,
+        opened: false,
       });
     }
-    return out;
+    if (out.length === 0) return out;
+    const opened = new Set(await albums.listRecapOpened(viewerId, out.map((r) => r.id)));
+    return out.map((r) => ({ ...r, opened: opened.has(r.id) }));
+  }
+
+  /** A pessoa abriu o rolê pelo cartão "Seus últimos rolês" da Home (evento, fotos ou o próprio cartão). */
+  async markRecapOpened(viewerId: string, albumId: string): Promise<{ ok: true }> {
+    const { albums, clock } = this.deps;
+    const album = typeof albumId === 'string' && albumId !== '' && albumId.length <= 64 ? await albums.find(albumId) : undefined;
+    if (!album || !(await albums.markRecapOpened(album.id, viewerId, clock.now()))) throw notFound('Álbum não encontrado');
+    return { ok: true };
   }
 
   async get(viewerId: string, albumId: string): Promise<AlbumView> {

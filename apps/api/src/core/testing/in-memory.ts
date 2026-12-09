@@ -4367,6 +4367,8 @@ export class InMemoryAlbumRepository implements AlbumRepository {
   readonly likes = new Map<string, AlbumPhotoLike>();
   /** `albumId|userId` de quem tirou o álbum da lista. */
   readonly hidden = new Set<string>();
+  /** `albumId|userId` de quem abriu o rolê pelo cartão "Seus últimos rolês". */
+  readonly recapOpened = new Set<string>();
 
   async ensure(album: AlbumRecord): Promise<AlbumRecord> {
     const existing = [...this.albums.values()].find((a) => a.kind === album.kind && a.refId === album.refId);
@@ -4412,6 +4414,16 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     if (!this.members.get(albumId)?.has(userId)) return false;
     this.hidden.add(`${albumId}|${userId}`);
     return true;
+  }
+
+  async markRecapOpened(albumId: string, userId: string, _at: Date): Promise<boolean> {
+    if (!this.members.get(albumId)?.has(userId)) return false;
+    this.recapOpened.add(`${albumId}|${userId}`);
+    return true;
+  }
+
+  async listRecapOpened(userId: string, albumIds: string[]): Promise<string[]> {
+    return [...new Set(albumIds)].filter((id) => this.recapOpened.has(`${id}|${userId}`));
   }
 
   async deleteAlbum(albumId: string, at: Date): Promise<void> {

@@ -1847,6 +1847,8 @@ export interface AlbumRecap extends AlbumSummary {
   toLikePhotoId: string | null;
   previewPhotoIds: string[];
   canAdd: boolean;
+  /** Você já abriu este rolê pelo cartão da Home. Com todos abertos, a seção aparece recolhida. Servidor antigo: sem o campo. */
+  opened?: boolean;
 }
 
 /** Quem vê a foto do álbum: público, só marcados, só amigos que foram ou só um grupo do evento. */
