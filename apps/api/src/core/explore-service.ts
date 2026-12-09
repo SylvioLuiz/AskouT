@@ -28,6 +28,8 @@ export const EXPLORE_QUERY_MAX = 80;
 const GOOGLE_SEARCH_MIN_CHARS = 3;
 /** Resultado gratuito a mais que isto da pessoa não conta como "achou": um homônimo em outra cidade não esconde o lugar daqui. */
 const NEAR_ENOUGH_M = 30_000;
+/** Dois resultados com o mesmo nome a até 1 km um do outro são o mesmo lugar (na busca para vincular um rolê). */
+const SAME_PLACE_M = 1000;
 /** "Bombando": mínimo de pessoas com presença confirmada num evento que está acontecendo agora. */
 export const EXPLORE_HOT_MIN_GOING = 5;
 /** Raio máximo para a busca de lugares em fontes externas (OpenStreetMap/Google). */
@@ -866,16 +868,22 @@ export class ExploreService {
         autoGoogle = paid.places.length > 0;
       }
     }
-    const seen = new Set(placeItems.map((p) => fold(p.name)));
+    // Um local do AskouT esconde o de fora com o mesmo nome (é ele, já cadastrado). Entre os de fora, o mesmo nome só
+    // é repetido quando está perto (duas entradas do mesmo prédio): campi e filiais com o mesmo nome em bairros ou
+    // cidades diferentes ("UNIFESP" da Vila Clementino, de Guarulhos, de São José dos Campos) aparecem todos, cada um
+    // com o seu endereço.
+    const askoutNames = new Set(placeItems.map((p) => fold(p.name)));
+    const seen = new Map<string, { lat: number; lng: number }[]>();
+    const remember = (name: string, at: { lat: number; lng: number }) => seen.set(name, [...(seen.get(name) ?? []), at]);
+    const repeated = (name: string, at: { lat: number; lng: number }) => askoutNames.has(name) || (seen.get(name) ?? []).some((other) => distanceMeters(other, at) <= SAME_PLACE_M);
     const known = new Set(venues.flatMap(({ venue }) => (venue.externalKey ? [venue.externalKey] : [])));
-    // Com a posição, o mais perto vem primeiro (e é ele que fica quando dois lugares têm o mesmo nome): o "Bico Doce"
-    // de Santos antes do homônimo do interior.
+    // Com a posição, o mais perto vem primeiro: o "Bico Doce" de Santos antes do homônimo do interior.
     const ordered = center ? [...ext.places].sort((a, b) => distanceMeters(center, a) - distanceMeters(center, b)) : ext.places;
     for (const p of ordered) {
       const key = `${p.source.toLowerCase()}:${p.externalId}`;
       const name = fold(p.name);
-      if (known.has(key) || seen.has(name)) continue;
-      seen.add(name);
+      if (known.has(key) || repeated(name, p)) continue;
+      remember(name, p);
       placeItems.push({
         key,
         source: p.source,

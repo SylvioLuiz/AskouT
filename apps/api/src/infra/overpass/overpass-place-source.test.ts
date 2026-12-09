@@ -124,3 +124,61 @@ test('lookup: confere um lugar do OSM pelo id; id fora do padrão nem sai do ser
   assert.deepEqual([place?.name, place?.category, place?.address], ['Arena', 'stadium', 'Rua A, 1']);
   assert.match(new URLSearchParams(String(f.calls[0]!.init.body)).get('data')!, /way\(77\)/);
 });
+
+const nominatimUnifesp = [
+  { osm_type: 'way', osm_id: 203986836, lat: '-23.5914743', lon: '-46.6491720', category: 'amenity', type: 'university', name: 'UNIFESP', address: { road: 'Rua Sargento José Spessoto', suburb: 'Vila Clementino', city: 'São Paulo', state: 'São Paulo', country_code: 'br' } },
+  { osm_type: 'way', osm_id: 558122127, lat: '-23.1646863', lon: '-45.7933409', category: 'amenity', type: 'university', name: 'UNIFESP', address: { house_number: '1201', road: 'Avenida Cesare Monsueto Giulio Lattes', village: 'Eugênio de Melo', municipality: 'São José dos Campos', state: 'São Paulo', country_code: 'br' } },
+  { osm_type: 'relation', osm_id: 1, lat: '-23.5', lon: '-46.6', category: 'boundary', type: 'administrative', name: 'Bairro', address: { country_code: 'br' } },
+];
+
+test('Photon fora do ar: a busca cai no Nominatim (grátis), avisa no log e fica 1 minuto sem esperar o Photon', async () => {
+  let t = 0;
+  const lines: string[] = [];
+  const f = fake((url) => (url.includes('photon') ? new Response('bloqueado', { status: 403 }) : Response.json(nominatimUnifesp)));
+  const src = new OverpassPlaceSource({ fetchImpl: f.fetchImpl, contact: 'a@b.com', now: () => t, log: (l) => lines.push(l) });
+  const res = await src.search('unifesp', C, 10);
+  assert.equal(res.available, true);
+  assert.deepEqual(res.places.map((p) => [p.externalId, p.name, p.address]), [
+    ['way/203986836', 'UNIFESP', 'Rua Sargento José Spessoto - Vila Clementino - São Paulo - São Paulo'],
+    ['way/558122127', 'UNIFESP', 'Avenida Cesare Monsueto Giulio Lattes, 1201 - São José dos Campos - São Paulo'],
+  ]);
+  const nominatim = new URL(f.calls[1]!.url);
+  assert.equal(nominatim.pathname, '/search');
+  assert.equal(nominatim.searchParams.get('countrycodes'), 'br');
+  assert.ok(nominatim.searchParams.get('viewbox'), 'com posição, dá preferência ao que está perto');
+  assert.match(String((f.calls[1]!.init.headers as Record<string, string>)['user-agent']), /AskouT.*a@b\.com/);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0]!, /Photon.*HTTP 403/);
+  // Outra busca dentro de 1 minuto: direto no Nominatim, desde que já tenha passado 1 segundo do último pedido.
+  t += 500;
+  assert.deepEqual(await src.search('outra coisa', C, 10), { available: false, places: [] }, 'menos de 1 s: não pede ao Nominatim');
+  assert.equal(f.calls.length, 2);
+  t += 1200;
+  assert.equal((await src.search('outra coisa', C, 10)).available, true);
+  assert.equal(f.calls.length, 3);
+  assert.ok(!f.calls[2]!.url.includes('photon'));
+  // Passado 1 minuto, volta a tentar o Photon.
+  t += 61_000;
+  await src.search('mais uma', C, 10);
+  assert.ok(f.calls[3]!.url.includes('photon'));
+});
+
+test('Photon e Nominatim fora do ar: indisponível, sem lançar e sem guardar no cache', async () => {
+  let t = 0;
+  const f = fake(() => {
+    throw new Error('rede');
+  });
+  const src = new OverpassPlaceSource({ fetchImpl: f.fetchImpl, now: () => t, log: () => {} });
+  assert.deepEqual(await src.search('unifesp', undefined, 5), { available: false, places: [] });
+  t += 2000;
+  await src.search('unifesp', undefined, 5);
+  assert.equal(f.calls.length, 3, 'Photon + Nominatim, depois só o Nominatim');
+});
+
+test('lookup: Overpass fora do ar confere o lugar no Nominatim', async () => {
+  const f = fake((url) => (url.includes('/lookup') ? Response.json([nominatimUnifesp[0]]) : new Response('x', { status: 504 })));
+  const src = new OverpassPlaceSource({ fetchImpl: f.fetchImpl, log: () => {} });
+  const place = await src.lookup('way/203986836');
+  assert.deepEqual([place?.name, place?.category, place?.lat], ['UNIFESP', 'university', -23.5914743]);
+  assert.equal(new URL(f.calls[1]!.url).searchParams.get('osm_ids'), 'W203986836');
+});

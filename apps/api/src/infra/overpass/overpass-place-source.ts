@@ -6,6 +6,21 @@ const DEFAULT_ENDPOINT = 'https://overpass-api.de/api/interpreter';
 const DEFAULT_SEARCH_ENDPOINT = 'https://photon.komoot.io/api/';
 /** Sem posição, a busca fica no Brasil (oeste, sul, leste, norte). */
 const BRAZIL_BBOX = '-74,-34,-34,6';
+/**
+ * Nominatim: a busca oficial do OpenStreetMap, também gratuita. Só entra quando o Photon falha (fora do ar, lento ou
+ * recusando o servidor), porque a política de uso pede no máximo 1 pedido por segundo e não quer busca a cada letra.
+ */
+const DEFAULT_NOMINATIM_ENDPOINT = 'https://nominatim.openstreetmap.org';
+/** Intervalo mínimo entre pedidos ao Nominatim (política: 1 por segundo, para todo o servidor). */
+const NOMINATIM_MIN_INTERVAL_MS = 1100;
+/** Depois de uma falha do Photon, a busca vai direto ao Nominatim por 1 minuto, sem esperar o Photon de novo. */
+const PHOTON_BACKOFF_MS = 60_000;
+/** A busca por texto tem pressa (a pessoa está digitando): cada serviço tem até 2 s para responder. */
+const SEARCH_TIMEOUT_MS = 2000;
+/** Um aviso no log por tipo de falha a cada 5 minutos, para saber que a busca gratuita caiu sem encher o log. */
+const WARN_EVERY_MS = 5 * 60_000;
+const NOMINATIM_TYPES: Record<string, string> = { node: 'node', way: 'way', relation: 'relation' };
+const OSM_LETTER: Record<string, string> = { node: 'N', way: 'W', relation: 'R' };
 const OSM_ID_RE = /^(node|way|relation)\/(\d{1,15})$/;
 const PHOTON_TYPES: Record<string, string> = { N: 'node', W: 'way', R: 'relation' };
 const CACHE_TTL_MS = 10 * 60_000;
@@ -15,6 +30,12 @@ export interface OverpassOptions {
   endpoint?: string;
   /** Endereço da busca por texto (Photon). */
   searchEndpoint?: string;
+  /** Endereço do Nominatim, reserva da busca por texto e do lookup. */
+  nominatimEndpoint?: string;
+  /** Prazo de cada serviço na busca por texto (padrão 2 s). */
+  searchTimeoutMs?: number;
+  /** Onde avisar que a busca gratuita falhou (padrão: console.warn, que vai para o log do servidor). */
+  log?: (line: string) => void;
   /** Identifica o app para os operadores do serviço (política de uso do Overpass). */
   contact?: string;
   timeoutMs?: number;
@@ -25,6 +46,17 @@ export interface OverpassOptions {
 interface PhotonFeature {
   geometry?: { coordinates?: [number, number] };
   properties?: { osm_type?: string; osm_id?: number; osm_key?: string; countrycode?: string; osm_value?: string; type?: string; name?: string; street?: string; housenumber?: string; district?: string; city?: string; state?: string };
+}
+
+interface NominatimItem {
+  osm_type?: string;
+  osm_id?: number;
+  lat?: string;
+  lon?: string;
+  category?: string;
+  type?: string;
+  name?: string;
+  address?: Record<string, string>;
 }
 
 interface OverpassElement {
@@ -44,8 +76,14 @@ interface OverpassElement {
 export class OverpassPlaceSource implements PlaceSource {
   private readonly endpoint: string;
   private readonly searchEndpoint: string;
+  private readonly nominatimEndpoint: string;
   private readonly contact: string;
   private readonly timeoutMs: number;
+  private readonly searchTimeoutMs: number;
+  private readonly log: (line: string) => void;
+  private photonDownUntil = 0;
+  private nominatimLastAt = Number.NEGATIVE_INFINITY;
+  private readonly warnedAt = new Map<string, number>();
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly cache = new Map<string, { at: number; places: ExternalPlace[] }>();
@@ -53,6 +91,9 @@ export class OverpassPlaceSource implements PlaceSource {
   constructor(options: OverpassOptions = {}) {
     this.endpoint = options.endpoint ?? DEFAULT_ENDPOINT;
     this.searchEndpoint = options.searchEndpoint ?? DEFAULT_SEARCH_ENDPOINT;
+    this.nominatimEndpoint = (options.nominatimEndpoint ?? DEFAULT_NOMINATIM_ENDPOINT).replace(/\/+$/, '');
+    this.searchTimeoutMs = options.searchTimeoutMs ?? SEARCH_TIMEOUT_MS;
+    this.log = options.log ?? ((line) => console.warn(line));
     this.contact = options.contact ?? 'sem-contato-configurado';
     this.timeoutMs = options.timeoutMs ?? 6000;
     this.fetchImpl = options.fetchImpl ?? fetch;
@@ -90,7 +131,17 @@ export class OverpassPlaceSource implements PlaceSource {
     return `AskouT/0.1 (${this.contact})`;
   }
 
-  /** Qualquer lugar pelo nome ou endereço (Photon, dados do OpenStreetMap). Gratuito; resultados guardados 10 minutos. */
+  private warn(kind: string, message: string): void {
+    const last = this.warnedAt.get(kind);
+    if (last !== undefined && this.now() - last < WARN_EVERY_MS) return;
+    this.warnedAt.set(kind, this.now());
+    this.log(`[osm] ${message}`);
+  }
+
+  /**
+   * Qualquer lugar pelo nome ou endereço, com dados do OpenStreetMap. Gratuito; resultados guardados 10 minutos.
+   * Primeiro o Photon (feito para buscar enquanto se digita); se ele falhar, o Nominatim, com no máximo 1 pedido por segundo.
+   */
   async search(text: string, center: { lat: number; lng: number } | undefined, limit: number): Promise<{ available: boolean; places: ExternalPlace[] }> {
     const q = text.trim().replace(/\s+/g, ' ');
     const size = Math.max(1, Math.min(limit, 20));
@@ -104,19 +155,57 @@ export class OverpassPlaceSource implements PlaceSource {
     const key = `search|${params.toString().toLowerCase()}`;
     const hit = this.cache.get(key);
     if (hit && this.now() - hit.at < CACHE_TTL_MS) return { available: true, places: hit.places.map((p) => ({ ...p })) };
+    const places = (this.now() >= this.photonDownUntil ? await this.searchPhoton(params, size) : undefined) ?? (await this.searchNominatim(q, center, size));
+    if (!places) return { available: false, places: [] };
+    if (this.cache.size >= CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
+    this.cache.set(key, { at: this.now(), places });
+    return { available: true, places: places.map((p) => ({ ...p })) };
+  }
+
+  /** Photon; `undefined` quando falha (e aí fica 1 minuto sem tentar). */
+  private async searchPhoton(params: URLSearchParams, size: number): Promise<ExternalPlace[] | undefined> {
     try {
       const response = await this.fetchImpl(`${this.searchEndpoint}?${params.toString()}`, {
         headers: { 'user-agent': this.userAgent },
-        signal: AbortSignal.timeout(this.timeoutMs),
+        signal: AbortSignal.timeout(this.searchTimeoutMs),
       });
-      if (!response.ok) return { available: false, places: [] };
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const json = (await response.json()) as { features?: PhotonFeature[] };
-      const places = parsePhoton(json.features).slice(0, size);
-      if (this.cache.size >= CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
-      this.cache.set(key, { at: this.now(), places });
-      return { available: true, places: places.map((p) => ({ ...p })) };
-    } catch {
-      return { available: false, places: [] };
+      return parsePhoton(json.features).slice(0, size);
+    } catch (error) {
+      this.photonDownUntil = this.now() + PHOTON_BACKOFF_MS;
+      this.warn('photon', `busca no Photon falhou (${describe(error)}); usando o Nominatim por 1 minuto`);
+      return undefined;
+    }
+  }
+
+  /** Respeita o limite de 1 pedido por segundo do Nominatim: se o último foi agora há pouco, não pede. */
+  private takeNominatimSlot(): boolean {
+    if (this.now() - this.nominatimLastAt < NOMINATIM_MIN_INTERVAL_MS) return false;
+    this.nominatimLastAt = this.now();
+    return true;
+  }
+
+  /** Nominatim (reserva do Photon); `undefined` quando falha ou quando ainda não deu 1 segundo do último pedido. */
+  private async searchNominatim(q: string, center: { lat: number; lng: number } | undefined, size: number): Promise<ExternalPlace[] | undefined> {
+    if (!this.takeNominatimSlot()) return undefined;
+    const params = new URLSearchParams({ q, format: 'jsonv2', addressdetails: '1', countrycodes: 'br', 'accept-language': 'pt-BR', limit: String(size) });
+    // Com posição, os resultados perto vêm primeiro (a caixa só dá preferência, não corta os de longe).
+    if (center) {
+      const lat = Math.round(center.lat * 100) / 100;
+      const lng = Math.round(center.lng * 100) / 100;
+      params.set('viewbox', `${lng - 0.5},${lat + 0.5},${lng + 0.5},${lat - 0.5}`);
+    }
+    try {
+      const response = await this.fetchImpl(`${this.nominatimEndpoint}/search?${params.toString()}`, {
+        headers: { 'user-agent': this.userAgent, 'accept-language': 'pt-BR' },
+        signal: AbortSignal.timeout(this.searchTimeoutMs),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return parseNominatim((await response.json()) as NominatimItem[]).slice(0, size);
+    } catch (error) {
+      this.warn('nominatim', `busca no Nominatim falhou (${describe(error)})`);
+      return undefined;
     }
   }
 
@@ -132,13 +221,64 @@ export class OverpassPlaceSource implements PlaceSource {
         body: new URLSearchParams({ data: query }).toString(),
         signal: AbortSignal.timeout(this.timeoutMs),
       });
-      if (!response.ok) return undefined;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const json = (await response.json()) as { elements?: OverpassElement[] };
       return parse(json.elements).find((p) => p.externalId === externalId);
-    } catch {
+    } catch (error) {
+      // Overpass fora do ar: confere no Nominatim, para o lugar achado na busca poder virar local do AskouT.
+      this.warn('overpass-lookup', `lookup no Overpass falhou (${describe(error)}); tentando o Nominatim`);
+      return this.lookupNominatim(match[1]!, match[2]!, externalId);
+    }
+  }
+
+  private async lookupNominatim(type: string, id: string, externalId: string): Promise<ExternalPlace | undefined> {
+    if (!this.takeNominatimSlot()) return undefined;
+    const params = new URLSearchParams({ osm_ids: `${OSM_LETTER[type]}${id}`, format: 'jsonv2', addressdetails: '1', 'accept-language': 'pt-BR' });
+    try {
+      const response = await this.fetchImpl(`${this.nominatimEndpoint}/lookup?${params.toString()}`, {
+        headers: { 'user-agent': this.userAgent, 'accept-language': 'pt-BR' },
+        signal: AbortSignal.timeout(this.timeoutMs),
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      return parseNominatim((await response.json()) as NominatimItem[], { keepAreas: true }).find((p) => p.externalId === externalId);
+    } catch (error) {
+      this.warn('nominatim-lookup', `lookup no Nominatim falhou (${describe(error)})`);
       return undefined;
     }
   }
+}
+
+function describe(error: unknown): string {
+  if (error instanceof Error) return error.name === 'TimeoutError' ? 'demorou demais' : error.message.slice(0, 80);
+  return 'erro';
+}
+
+/** Resultados do Nominatim no mesmo formato dos do Photon: só do Brasil, sem bairro, cidade ou área. */
+function parseNominatim(items: NominatimItem[] | undefined, opts: { keepAreas?: boolean } = {}): ExternalPlace[] {
+  if (!Array.isArray(items)) return [];
+  const out: ExternalPlace[] = [];
+  const seen = new Set<string>();
+  for (const item of items) {
+    const a = item.address ?? {};
+    const type = item.osm_type ? NOMINATIM_TYPES[item.osm_type] : undefined;
+    const lat = Number(item.lat);
+    const lng = Number(item.lon);
+    const name = item.name?.trim() || (a.road?.trim() && a.house_number?.trim() ? `${a.road.trim()}, ${a.house_number.trim()}` : undefined);
+    if (!name || name.length > 120 || !type || typeof item.osm_id !== 'number' || !Number.isInteger(item.osm_id) || item.osm_id <= 0) continue;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) continue;
+    if (a.country_code && a.country_code.toLowerCase() !== 'br') continue;
+    if (!opts.keepAreas && (item.category === 'boundary' || (item.category === 'place' && item.type !== 'house'))) continue;
+    const externalId = `${type}/${item.osm_id}`;
+    if (seen.has(externalId)) continue;
+    seen.add(externalId);
+    const street = [a.road, a.house_number].filter(Boolean).join(', ');
+    const district = a.suburb ?? a.neighbourhood ?? a.city_district;
+    const city = a.city ?? a.town ?? a.municipality ?? a.village;
+    const address = [street, district, city, a.state].filter(Boolean).join(' - ').slice(0, 200);
+    const isStreet = item.category === 'highway';
+    out.push({ externalId, source: 'OSM', name, category: item.type ?? null, lat, lng, address: address || null, ...(isStreet ? { street: true } : {}) });
+  }
+  return out;
 }
 
 function parse(elements: OverpassElement[] | undefined): ExternalPlace[] {
