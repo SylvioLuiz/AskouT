@@ -106,6 +106,7 @@ export function createCore(input: CoreInput) {
   );
   const explore = new ExploreService(deps, profiles, boosts);
   const meetups = new MeetupService(deps);
+  const albums = new AlbumService(deps, posts, eventPages);
   return {
     boosts,
     boostStats: new BoostStatsService(deps),
@@ -133,7 +134,7 @@ export function createCore(input: CoreInput) {
     explore,
     publicReads: new PublicService(explore, eventPages, venues),
     eventPages,
-    feed: new FeedService(deps, eventPages),
+    feed: new FeedService(deps, eventPages, albums),
     guestList: new GuestListService(deps, eventPages),
     /** Lista de compras e divisão de gastos dos eventos criados por pessoas. */
     eventShopping: new EventShoppingService(deps, eventPages),
@@ -163,7 +164,7 @@ export function createCore(input: CoreInput) {
     appReleases: new AppReleaseService(deps),
     tastes: new TastesCatalog(deps),
     eventTypes: new EventTypesCatalog(deps),
-    albums: new AlbumService(deps, posts, eventPages),
+    albums,
     venueEventPhotos: new VenueEventPhotosService(deps),
     venueStories,
     dwell: new DwellService(deps),

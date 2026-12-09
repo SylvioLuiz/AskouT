@@ -542,3 +542,89 @@ test('Home: quem disse "Não fui" não vê o rolê', async () => {
   await w.core.eventPages.setAttended(bia, 'e1', false);
   assert.deepEqual(await w.core.albums.recap(bia), []);
 });
+
+/** Evento de pessoa (Ana) que já começou, com o feed aberto para todos; Bia vai. */
+async function startedUserEvent() {
+  const w = makeWorld();
+  const u = await w.signUpMany('ana', 'bia', 'caio');
+  const ana = u['ana']!, bia = u['bia']!, caio = u['caio']!;
+  const start = new Date(w.clock.now().getTime() + 60 * MIN).toISOString();
+  const ev = await w.core.posts.create(ana, { images: [JPEG], placeName: 'Praça', event: { title: 'Piquenique', startsAt: start, kind: 'OTHER' } });
+  await w.core.eventPages.go(bia, ev.id);
+  await w.core.feed.setPolicy(ana, 'event', ev.id, 'OPEN');
+  w.clock.tick(2 * HOUR);
+  return { w, ana, bia, caio, eventId: ev.id };
+}
+
+async function eventAlbum(w: ReturnType<typeof makeWorld>, viewer: string, eventId: string) {
+  const tab = await w.core.albums.forEvent(viewer, eventId);
+  assert.equal(tab.state, 'OPEN');
+  return (tab as { album: Awaited<ReturnType<typeof w.core.albums.get>> }).album;
+}
+
+test('publicação com foto no feed do evento vai para o álbum quando a pessoa pede, com o texto como legenda; apagar a publicação tira a foto', async () => {
+  const { w, ana, bia, eventId } = await startedUserEvent();
+  const img = newJpeg();
+  const post = await w.core.feed.create(bia, 'event', eventId, { body: 'Que dia!', images: [img, newJpeg()], album: true });
+  await w.core.feed.create(bia, 'event', eventId, { body: 'Só texto não vai' });
+  await w.core.feed.create(bia, 'event', eventId, { body: 'Sem pedir não vai', images: [newJpeg()] });
+  const album = await eventAlbum(w, ana, eventId);
+  assert.equal(album.photos.length, 2);
+  assert.deepEqual(album.photos.map((p) => [p.caption, p.fromFeed, p.visibility]), [['Que dia!', true, 'PUBLIC'], ['Que dia!', true, 'PUBLIC']]);
+  // A mesma foto enviada de novo ao álbum não duplica.
+  await w.core.albums.addPhoto(bia, album.id, img);
+  assert.equal((await w.core.albums.get(ana, album.id)).photos.length, 2);
+  await w.core.feed.remove(bia, post.id);
+  assert.equal((await w.core.albums.get(ana, album.id)).photos.length, 0);
+});
+
+test('publicação com foto antes do evento começar aparece no álbum quando ele abre', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  const start = new Date(w.clock.now().getTime() + 60 * MIN).toISOString();
+  const ev = await w.core.posts.create(ana!, { images: [JPEG], placeName: 'Praça', event: { title: 'Festa', startsAt: start, kind: 'OTHER' } });
+  await w.core.feed.create(ana!, 'event', ev.id, { body: 'Flyer', images: [newJpeg()], album: true });
+  assert.equal((await w.core.albums.forEvent(ana!, ev.id)).state, 'SOON');
+  w.clock.tick(2 * HOUR);
+  assert.equal((await eventAlbum(w, ana!, ev.id)).photos.length, 1);
+});
+
+test('publicação moderada só vai para o álbum quando quem organiza aprova', async () => {
+  const { w, ana, bia, eventId } = await startedUserEvent();
+  await w.core.feed.setPolicy(ana, 'event', eventId, 'MODERATED');
+  const post = await w.core.feed.create(bia, 'event', eventId, { images: [newJpeg()], album: true });
+  assert.equal((await eventAlbum(w, ana, eventId)).photos.length, 0);
+  await w.core.feed.approve(ana, post.id);
+  const album = await eventAlbum(w, ana, eventId);
+  assert.equal(album.photos.length, 1);
+  assert.equal(album.photos[0]?.caption, null);
+});
+
+test('legenda: quem postou escreve, troca e tira; os outros não mexem', async () => {
+  const { w, bia, caio, albumId } = await openedAlbum();
+  const photo = await w.core.albums.addPhoto(bia, albumId, newJpeg(), false, undefined, 'PUBLIC', undefined, undefined, '  No palco  ');
+  assert.equal(photo.caption, 'No palco');
+  assert.equal((await w.core.albums.setPhotoCaption(bia, albumId, photo.id, 'Com a galera')).caption, 'Com a galera');
+  assert.equal((await w.core.albums.get(caio, albumId)).photos[0]?.caption, 'Com a galera');
+  await rejectsWith(w.core.albums.setPhotoCaption(caio, albumId, photo.id, 'minha'), 'NOT_FOUND');
+  await rejectsWith(w.core.albums.setPhotoCaption(bia, albumId, photo.id, 'x'.repeat(501)), 'VALIDATION');
+  assert.equal((await w.core.albums.setPhotoCaption(bia, albumId, photo.id, '')).caption, null);
+});
+
+test('capa: quem organiza escolhe qualquer foto do álbum; quem foi não escolhe; sem escolha, vale a primeira', async () => {
+  const { w, ana, bia, eventId } = await startedUserEvent();
+  const album = await eventAlbum(w, bia, eventId);
+  assert.deepEqual([album.canSetCover, (await eventAlbum(w, ana, eventId)).canSetCover], [false, true]);
+  const first = await w.core.albums.addPhoto(bia, album.id, newJpeg(), false, undefined, 'PUBLIC');
+  const second = await w.core.albums.addPhoto(bia, album.id, newJpeg(), false, undefined, 'PUBLIC');
+  assert.deepEqual([(await w.core.albums.get(bia, album.id)).coverPhotoId, (await w.core.albums.get(bia, album.id)).coverChosen], [first.id, false]);
+  await rejectsWith(w.core.albums.setCover(bia, album.id, second.id), 'FORBIDDEN');
+  const set = await w.core.albums.setCover(ana, album.id, second.id);
+  assert.deepEqual([set.coverPhotoId, set.coverChosen], [second.id, true]);
+  assert.equal((await w.core.albums.list(bia))[0]?.coverPhotoId, second.id, 'a lista de álbuns usa a capa escolhida');
+  // Foto só para marcados: quem não vê continua com a primeira que vê.
+  const hidden = await w.core.albums.addPhoto(ana, album.id, newJpeg(), false, undefined, 'TAGGED');
+  await w.core.albums.setCover(ana, album.id, hidden.id);
+  assert.equal((await w.core.albums.get(bia, album.id)).coverPhotoId, first.id);
+  assert.equal((await w.core.albums.setCover(ana, album.id, null)).coverChosen, false);
+});
