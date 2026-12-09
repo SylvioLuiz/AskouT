@@ -17,6 +17,9 @@ import { toApiError } from '../lib/errors.ts';
 import { resizeAlbumPhoto } from '../lib/image.ts';
 import type { AlbumDetail, AlbumPhoto, AlbumSummary, PublicProfile } from '../lib/types.ts';
 import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
+
+/** Legenda da foto do álbum: até tantos caracteres (igual à API). */
+const ALBUM_CAPTION_MAX = 500;
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { AlbumLimitControl, AlbumVisibilityIcon, AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
@@ -27,7 +30,7 @@ const albumHref = (album: Pick<AlbumSummary, 'id' | 'eventId'>) => (album.eventI
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
-function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withMe = false, picked }: { albumId: string; photoId: string; onOpen?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean; /** Escolhendo fotos para baixar: marcada ou não. */ picked?: boolean }) {
+function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withMe = false, cover = false, picked }: { albumId: string; photoId: string; onOpen?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean; /** A capa escolhida por quem organiza. */ cover?: boolean; /** Escolhendo fotos para baixar: marcada ou não. */ picked?: boolean }) {
   const { url, failed } = useAlbumPhoto(albumId, photoId);
   const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} loading="lazy" /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
   return onOpen ? (
@@ -41,6 +44,7 @@ function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withM
       {face}
       {picked === undefined ? null : <span className={`albumgrid__check${picked ? ' is-on' : ''}`} aria-hidden="true" />}
       {mine ? <span className="albumgrid__mine">{t('Sua')}</span> : withMe ? <span className="albumgrid__mine">{t('Você')}</span> : null}
+      {cover ? <span className="albumgrid__cover">{t('Capa')}</span> : null}
     </button>
   ) : (
     <span className="albumgrid__item">{face}</span>
@@ -209,6 +213,34 @@ function PostSheet({ albumId, photo, onClose }: { albumId: string; photo: AlbumP
   );
 }
 
+/** Legenda da foto (só quem postou): escreve, troca ou apaga deixando vazio. */
+function CaptionSheet({ albumId, photo, onClose, onChanged }: { albumId: string; photo: AlbumPhoto; onClose: () => void; onChanged: (p: AlbumPhoto) => void }) {
+  const [caption, setCaption] = useState(photo.caption ?? '');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+  async function submit() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      onChanged(await api.setAlbumPhotoCaption(albumId, photo.id, caption));
+      showToast(caption.trim() === '' ? t('Legenda removida') : t('Legenda salva'), 1600);
+      onClose();
+    } catch (failure) {
+      setError(toApiError(failure).message);
+      setBusy(false);
+    }
+  }
+  return (
+    <Sheet title={photo.caption ? t('Editar legenda') : t('Adicionar legenda')} onClose={onClose}>
+      <Field label={t('Legenda')} value={caption} onChange={setCaption} multiline maxLength={ALBUM_CAPTION_MAX} placeholder={t('Conte algo sobre a foto')} />
+      {error ? <Notice tone="error">{error}</Notice> : null}
+      <Button full loading={busy} onClick={() => void submit()}>
+        {t('Salvar')}
+      </Button>
+    </Sheet>
+  );
+}
+
 /** Quem curtiu a foto. */
 function LikersSheet({ albumId, photoId, onClose }: { albumId: string; photoId: string; onClose: () => void }) {
   const likers = useAsync(() => api.albumPhotoLikes(albumId, photoId), [albumId, photoId]);
@@ -270,11 +302,12 @@ function PeoplePicker({ album, photo, meId, onPick, onClose }: { album: AlbumDet
  * Menu ⋯ da foto: nas suas, marcar pessoas, postar no perfil, pública/privada e apagar, mais os pedidos de marcação
  * para aprovar; nas dos outros, marcar você (vira pedido para quem postou) e denunciar.
  */
-function PhotoMenu({ album, photo, meId, onClose, onChanged, onTagMode, onLikes }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onTagMode: () => void; onLikes: () => void }) {
-  const [sub, setSub] = useState<'post' | 'report' | 'visibility' | undefined>();
+function PhotoMenu({ album, photo, meId, onClose, onChanged, onTagMode, onLikes, onCover }: { album: AlbumDetail; photo: AlbumPhoto; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onTagMode: () => void; onLikes: () => void; onCover: (cover: { coverPhotoId: string | null; coverChosen: boolean }) => void }) {
+  const [sub, setSub] = useState<'post' | 'report' | 'visibility' | 'caption' | undefined>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   if (sub === 'post') return <PostSheet albumId={album.id} photo={photo} onClose={onClose} />;
+  if (sub === 'caption') return <CaptionSheet albumId={album.id} photo={photo} onClose={onClose} onChanged={onChanged} />;
   if (sub === 'visibility') {
     return (
       <AlbumVisibilitySheet
@@ -302,6 +335,20 @@ function PhotoMenu({ album, photo, meId, onClose, onChanged, onTagMode, onLikes 
       setError(toApiError(failure).message);
     }
     setBusy(false);
+  }
+  const isCover = album.coverChosen === true && album.coverPhotoId === photo.id;
+  async function setCover() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const next = await api.setAlbumCover(album.id, isCover ? null : photo.id);
+      onCover({ coverPhotoId: next.coverPhotoId, coverChosen: next.coverChosen === true });
+      showToast(isCover ? t('Capa removida') : t('Pronto, é a capa do álbum'), 1600);
+      onClose();
+    } catch (failure) {
+      setError(toApiError(failure).message);
+      setBusy(false);
+    }
   }
   const tags = photo.tags ?? [];
   const requests = photo.tagRequests ?? [];
@@ -355,6 +402,11 @@ function PhotoMenu({ album, photo, meId, onClose, onChanged, onTagMode, onLikes 
               </button>
             </li>
             <li>
+              <button type="button" className="menulist__item" onClick={() => setSub('caption')}>
+                <span>{photo.caption ? t('Editar legenda') : t('Adicionar legenda')}</span>
+              </button>
+            </li>
+            <li>
               <button type="button" className="menulist__item" onClick={() => setSub('post')}>
                 <span>{t('Postar no meu perfil')}</span>
               </button>
@@ -379,6 +431,13 @@ function PhotoMenu({ album, photo, meId, onClose, onChanged, onTagMode, onLikes 
             )}
           </li>
         )}
+        {album.canSetCover ? (
+          <li>
+            <button type="button" className="menulist__item" disabled={busy} onClick={() => void setCover()}>
+              <span>{isCover ? t('Tirar da capa do álbum') : t('Usar como capa do álbum')}</span>
+            </button>
+          </li>
+        ) : null}
         {likes > 0 ? (
           <li>
             <button type="button" className="menulist__item" onClick={onLikes}>
@@ -406,13 +465,13 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAA
  * Toque rápido mostra (ou esconde) quem está marcado, como no Instagram. No topo, o menu ⋯; embaixo, quem postou e curtir.
  * Marcar: toca no ponto da foto e escolhe a pessoa (nas fotos dos outros, você se marca e quem postou aprova).
  */
-function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { album: AlbumDetail; startId: string; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onDeleted: () => void }) {
+function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted, onCover }: { album: AlbumDetail; startId: string; meId: string | undefined; onClose: () => void; onChanged: (p: AlbumPhoto) => void; onDeleted: () => void; onCover: (cover: { coverPhotoId: string | null; coverChosen: boolean }) => void }) {
   const [urls, setUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = cachedAlbumPhoto(album.id, p.id); return u ? [[p.id, u]] : []; })));
   /** Versão em HD já baixada (a aberta e as vizinhas). Enquanto não chega, fica a leve. */
   const [hdUrls, setHdUrls] = useState<Record<string, string>>(() => Object.fromEntries(album.photos.flatMap((p) => { const u = p.hd ? cachedAlbumPhoto(album.id, p.id, true) : undefined; return u ? [[p.id, u]] : []; })));
   const [startIndex] = useState(() => Math.max(0, album.photos.findIndex((p) => p.id === startId)));
   const [index, setIndex] = useState(startIndex);
-  const [sheet, setSheet] = useState<'menu' | 'likes' | 'visibility' | 'delete' | undefined>();
+  const [sheet, setSheet] = useState<'menu' | 'likes' | 'visibility' | 'delete' | 'caption' | undefined>();
   const [showTags, setShowTags] = useState(false);
   /** Marcando: esperando o toque no ponto; depois, o ponto escolhido (abre a lista de pessoas). */
   const [tagging, setTagging] = useState(false);
@@ -545,6 +604,13 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
           {likes}
         </button>
       </div>
+      {photo.caption ? (
+        <p className="albumfoot__caption">{photo.caption}</p>
+      ) : photo.mine ? (
+        <button type="button" className="albumfoot__addcap" onClick={() => setSheet('caption')}>
+          {t('Adicionar legenda')}
+        </button>
+      ) : null}
       {photo.mine ? (
         // Só quem postou vê o nível da foto aberta; tocar troca.
         <button type="button" className="albumfoot__vis" aria-label={t('Quem vê: {who}. Toque para mudar', { who: albumVisibilityLabel(photo.visibility, photo.group?.name) + (photo.limitedByEvent ? ` (${t('limite do evento')})` : '') })} disabled={busy} onClick={() => setSheet('visibility')}>
@@ -623,6 +689,7 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
           }}
         />
       ) : null}
+      {sheet === 'caption' ? <CaptionSheet albumId={album.id} photo={photo} onClose={() => setSheet(undefined)} onChanged={onChanged} /> : null}
       {sheet === 'likes' ? <LikersSheet albumId={album.id} photoId={photo.id} onClose={() => setSheet(undefined)} /> : null}
       {sheet === 'menu' ? (
         <PhotoMenu
@@ -633,6 +700,7 @@ function AlbumViewer({ album, startId, meId, onClose, onChanged, onDeleted }: { 
           onClose={() => setSheet(undefined)}
           onChanged={onChanged}
           onLikes={() => setSheet('likes')}
+          onCover={onCover}
           onTagMode={() => {
             setSheet(undefined);
             setTagging(true);
@@ -772,6 +840,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   const [openId, setOpenId] = useState<string | undefined>();
   /** Fotos que mudaram (curtida, marcação) desde a última leitura do álbum. */
   const [patched, setPatched] = useState<Record<string, AlbumPhoto>>({});
+  /** Capa trocada agora há pouco (sem recarregar o álbum). */
+  const [cover, setCover] = useState<{ coverPhotoId: string | null; coverChosen: boolean } | undefined>();
   const search = useSearch();
   const fotoParam = search.get('foto');
   const opened = useRef(false);
@@ -808,7 +878,10 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   }
   const loaded = album.data;
   if (!loaded) return null;
-  const data: AlbumDetail = { ...loaded, photos: loaded.photos.map((p) => patched[p.id] ?? p) };
+  const data: AlbumDetail = { ...loaded, ...(cover ?? {}), photos: loaded.photos.map((p) => patched[p.id] ?? p) };
+  /** No mosaico, a capa escolhida vem primeiro (em destaque). */
+  const coverId = data.coverChosen ? data.coverPhotoId : null;
+  const gridPhotos = coverId ? [...data.photos.filter((p) => p.id === coverId), ...data.photos.filter((p) => p.id !== coverId)] : data.photos;
   const openPhoto = openId ? data.photos.find((p) => p.id === openId) : undefined;
   /** Das escolhidas, as suas (só essas dá para apagar). */
   const pickedMine = picking ? data.photos.filter((p) => p.mine && picking.has(p.id)) : [];
@@ -918,8 +991,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         <EmptyState title={t('Nenhuma foto ainda')}>{data.canAdd === false ? t('Quando quem foi postar fotos que você pode ver, elas aparecem aqui.') : t('Seja o primeiro a adicionar uma foto do encontro.')}</EmptyState>
       ) : (
         <div className={`albumgrid${data.photos.length >= 3 ? ' albumgrid--mosaic' : ''}`}>
-          {data.photos.map((photo, i) => (
-            <Thumb key={photo.id} albumId={data.id} photoId={photo.id} mine={photo.mine} featured={i === 0 && data.photos.length >= 3} withMe={photo.myTag === 'TAGGED'}
+          {gridPhotos.map((photo, i) => (
+            <Thumb key={photo.id} albumId={data.id} photoId={photo.id} mine={photo.mine} featured={i === 0 && data.photos.length >= 3} withMe={photo.myTag === 'TAGGED'} cover={photo.id === coverId}
               picked={picking ? picking.has(photo.id) : undefined}
               onOpen={() => {
                 if (!picking) return setOpenId(photo.id);
@@ -944,6 +1017,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
             album.reload();
           }}
           onChanged={(p) => setPatched((all) => ({ ...all, [p.id]: p }))}
+          onCover={setCover}
         />
       ) : null}
     </>

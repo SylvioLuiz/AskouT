@@ -14,6 +14,7 @@ const postSelect = {
   status: true,
   asVenue: true,
   isPublic: true,
+  toAlbum: true,
   createdAt: true,
   reviewedAt: true,
   images: { select: { id: true }, orderBy: { position: 'asc' } },
@@ -38,7 +39,7 @@ export class PrismaFeedRepository implements FeedRepository {
   private static toRecord(r: PostRow): FeedPostWithImages {
     const target: FeedTarget = r.placeEventId ? { type: 'PLACE_EVENT', id: r.placeEventId } : r.userEventId ? { type: 'USER_EVENT', id: r.userEventId } : { type: 'VENUE', id: r.venueId ?? '' };
     return {
-      post: { id: r.id, target, authorId: r.authorId, kind: r.kind, body: r.body, status: r.status, asVenue: r.asVenue, isPublic: r.isPublic, createdAt: r.createdAt, reviewedAt: r.reviewedAt },
+      post: { id: r.id, target, authorId: r.authorId, kind: r.kind, body: r.body, status: r.status, asVenue: r.asVenue, isPublic: r.isPublic, toAlbum: r.toAlbum, createdAt: r.createdAt, reviewedAt: r.reviewedAt },
       imageIds: r.images.map((i) => i.id),
     };
   }
@@ -80,6 +81,7 @@ export class PrismaFeedRepository implements FeedRepository {
         status: post.status,
         asVenue: post.asVenue,
         isPublic: post.isPublic === true,
+        toAlbum: post.toAlbum === true,
         createdAt: post.createdAt,
         reviewedAt: post.reviewedAt,
         images: { create: images.map((img, position) => ({ id: img.id, position, mime: img.mime, data: Buffer.from(img.data) })) },

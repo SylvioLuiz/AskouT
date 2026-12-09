@@ -28,6 +28,8 @@ export interface AlbumRecord {
   limit?: AlbumLimit;
   /** Apagado (para todos). Sem o campo: não. */
   deletedAt?: Date | null;
+  /** Foto que quem organiza escolheu como capa. Sem o campo: a primeira que a pessoa vê. */
+  coverPhotoId?: string | null;
 }
 
 /**
@@ -64,8 +66,15 @@ export interface AlbumPhotoRecord {
   height?: number | null;
   hdMime?: string | null;
   hdData?: Uint8Array | null;
+  /** Legenda de quem postou. */
+  caption?: string | null;
+  /** Veio de uma publicação no feed do evento (id do FeedPost): apagar a publicação tira a foto. */
+  sourceFeedPostId?: string | null;
   createdAt: Date;
 }
+
+/** Legenda da foto do álbum: até tantos caracteres. */
+export const ALBUM_CAPTION_MAX = 500;
 
 /** Quem vê de verdade: a escolha de quem postou, apertada pelo limite do evento. */
 export function effectiveVisibility(visibility: AlbumPhotoVisibility | undefined, limit: AlbumLimit | undefined): AlbumPhotoVisibility {

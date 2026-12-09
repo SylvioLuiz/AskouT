@@ -402,6 +402,10 @@ export function createApi(deps: ApiDeps) {
     pendingTags: (page?: PageRequest) => request<PostsPage>('GET', `/posts/pending-tags${pageQuery(page)}`),
     /** Publicações marcadas (Configurações): marcações já aceitas, no perfil (`myTag` ACCEPTED) ou ocultas (DECLINED). */
     taggedPosts: (page?: PageRequest) => request<PostsPage>('GET', `/posts/tagged${pageQuery(page)}`),
+    /** Quem publicou marca alguém num ponto de uma foto (como no álbum); já marcado, muda o lugar. */
+    tagPostPhoto: (postId: string, userId: string, imageId: string, spot: { x: number; y: number }) => request<PostView>('POST', `/posts/${id(postId)}/tags`, { body: { userId, imageId, x: spot.x, y: spot.y } }),
+    /** Quem publicou tira uma marcação. */
+    untagPost: (postId: string, userId: string) => request<PostView>('DELETE', `/posts/${id(postId)}/tags/${id(userId)}`),
     respondTag: (postId: string, action: 'accept' | 'decline') => request<{ status: 'ACCEPTED' | 'DECLINED' }>('POST', `/posts/${id(postId)}/tag`, { body: { action } }),
     likePost: (postId: string) => request<{ liked: true; likeCount: number }>('POST', `/posts/${id(postId)}/like`),
     unlikePost: (postId: string) => request<{ liked: false; likeCount: number }>('DELETE', `/posts/${id(postId)}/like`),
@@ -769,7 +773,7 @@ export function createApi(deps: ApiDeps) {
     // Feed das páginas de evento (`events`) e de rolê (`venues`)
     feed: (where: FeedWhere, targetId: string, query: { cursor?: string | null; limit?: number } = {}) =>
       request<FeedPage>('GET', `/${where}/${id(targetId)}/feed${toQuery({ cursor: query.cursor ?? undefined, limit: query.limit })}`),
-    createFeedPost: (where: FeedWhere, targetId: string, input: { kind: 'POST' | 'NOTICE'; body?: string; images?: string[]; public?: boolean }) => request<FeedPost>('POST', `/${where}/${id(targetId)}/feed`, { body: input }),
+    createFeedPost: (where: FeedWhere, targetId: string, input: { kind: 'POST' | 'NOTICE'; body?: string; images?: string[]; public?: boolean; album?: boolean }) => request<FeedPost>('POST', `/${where}/${id(targetId)}/feed`, { body: input }),
     setFeedPolicy: (where: FeedWhere, targetId: string, policy: FeedPolicy) => request<FeedSettings>('PUT', `/${where}/${id(targetId)}/feed/policy`, { body: { policy } }),
     setFeedBell: (eventId: string, on: boolean) => request<FeedSettings>('PUT', `/events/${id(eventId)}/feed/bell`, { body: { on } }),
     feedPending: (where: FeedWhere, targetId: string) => request<{ items: FeedPost[] }>('GET', `/${where}/${id(targetId)}/feed/pending`),
@@ -1140,6 +1144,8 @@ export function createApi(deps: ApiDeps) {
     addAlbumPhoto: (albumId: string, image: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }, hd?: string, look?: { phash: string; width: number; height: number }) => request<AlbumPhoto>('POST', `/albums/${id(albumId)}/photos`, { body: { image, visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}), ...(hd ? { hd } : {}), ...(look ? { look } : {}) } }),
     setAlbumPhotoVisibility: (albumId: string, photoId: string, choice: { visibility: AlbumPhotoVisibility; groupId?: string }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/visibility`, { body: { visibility: choice.visibility, ...(choice.groupId ? { groupId: choice.groupId } : {}) } }),
     setAlbumPhotoPublic: (albumId: string, photoId: string, value: boolean) => request<{ isPublic: boolean }>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/public`, { body: { public: value } }),
+    setAlbumPhotoCaption: (albumId: string, photoId: string, caption: string) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/caption`, { body: { caption: caption.trim() === '' ? null : caption } }),
+    setAlbumCover: (albumId: string, photoId: string | null) => request<AlbumDetail>('PUT', `/albums/${id(albumId)}/cover`, { body: { photoId } }),
     deleteAlbumPhoto: (albumId: string, photoId: string) => request<{ ok: true }>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}`),
     tagAlbumPhoto: (albumId: string, photoId: string, userId: string, spot?: { x: number; y: number }) => request<AlbumPhoto>('PUT', `/albums/${id(albumId)}/photos/${id(photoId)}/tags/${id(userId)}`, { body: spot ?? {} }),
     untagAlbumPhoto: (albumId: string, photoId: string, userId: string) => request<AlbumPhoto>('DELETE', `/albums/${id(albumId)}/photos/${id(photoId)}/tags/${id(userId)}`),

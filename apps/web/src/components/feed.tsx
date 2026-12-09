@@ -368,6 +368,9 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
   const fileRef = useRef<HTMLInputElement>(null);
   const people = useMentionPeople(mentionQueryAt(body));
   const askPrivacy = settings.photosCanBePublic === true && kind === 'POST' && photos.length > 0;
+  // Foto num evento: pergunta se vai também para o álbum do evento (sim por padrão).
+  const [toAlbum, setToAlbum] = useState(true);
+  const askAlbum = where === 'events' && photos.length > 0;
 
   async function pick(event: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.target.files ?? []).slice(0, FEED_IMAGES_MAX - photos.length);
@@ -390,7 +393,7 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
     setBusy(true);
     setMessage(undefined);
     try {
-      onCreated(await api.createFeedPost(where, targetId, { kind, ...(body.trim() ? { body: body.trim() } : {}), ...(photos.length > 0 ? { images: photos } : {}), ...(askPrivacy && isPublic ? { public: true } : {}) }));
+      onCreated(await api.createFeedPost(where, targetId, { kind, ...(body.trim() ? { body: body.trim() } : {}), ...(photos.length > 0 ? { images: photos } : {}), ...(askPrivacy && isPublic ? { public: true } : {}), ...(askAlbum && toAlbum ? { album: true } : {}) }));
     } catch (failure) {
       setMessage(toApiError(failure).message);
       setBusy(false);
@@ -441,6 +444,20 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
         ) : null}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => void pick(e)} aria-label={t('Escolher fotos do aparelho')} />
         {askPrivacy ? <PhotoPrivacy isPublic={isPublic} onChange={setIsPublic} /> : null}
+        {askAlbum ? (
+          <div className="photoprivacy">
+            <p className="feedsheet__ask">{photos.length === 1 ? t('Colocar a foto também no álbum do evento?') : t('Colocar as fotos também no álbum do evento?')}</p>
+            <div className="segmented" role="radiogroup" aria-label={t('Álbum do evento')}>
+              <button type="button" role="radio" className={`segmented__tab${toAlbum ? ' segmented__tab--on' : ''}`} aria-checked={toAlbum} onClick={() => setToAlbum(true)}>
+                {t('Sim, no álbum')}
+              </button>
+              <button type="button" role="radio" className={`segmented__tab${!toAlbum ? ' segmented__tab--on' : ''}`} aria-checked={!toAlbum} onClick={() => setToAlbum(false)}>
+                {t('Só no feed')}
+              </button>
+            </div>
+            <p className="muted photoprivacy__hint">{toAlbum ? t('Quando o evento começar, aparece no álbum com o texto como legenda. Apagar a publicação tira do álbum.') : t('Fica só aqui no feed.')}</p>
+          </div>
+        ) : null}
         {message ? <Notice tone="error">{message}</Notice> : null}
         <div className="feedsheet__submit">
           <Button full loading={busy} disabled={empty || length > FEED_BODY_MAX} onClick={() => publish()}>

@@ -121,6 +121,8 @@ export interface FeedPostInput {
   images?: unknown;
   /** `true`: as fotos aparecem também nas fotos do local (só em evento de local). Sem isso, ficam só no evento. */
   public?: unknown;
+  /** `true`: as fotos vão também para o álbum do evento (o app pergunta ao publicar). Sem isso, ficam só no feed. */
+  album?: unknown;
 }
 
 /** O alvo resolvido para quem vê: quem modera, o local (para publicar como o rolê) e o caminho da página. */
@@ -167,6 +169,12 @@ function snippet(value: string | null, fallback: string): string {
   return value ? Array.from(value).slice(0, 80).join('') : fallback;
 }
 
+/** Para onde vão as fotos publicadas no feed de um evento: o álbum do evento (AlbumService). */
+export interface FeedAlbumSink {
+  addFromEventPost(input: { authorId: string; ref: { source: 'PLACE' | 'USER'; id: string }; feedPostId: string; body: string | null; isPublic: boolean; images: { mime: string; data: Uint8Array }[] }): Promise<number>;
+  removeFromEventPost(feedPostId: string): Promise<number>;
+}
+
 /**
  * Feed das páginas de evento e de rolê: publicações com fotos ou avisos, regra de quem publica escolhida pelo dono
  * (todos, todos com aprovação, ou só o dono), comentários com @menções e reações com emoji.
@@ -174,10 +182,25 @@ function snippet(value: string | null, fallback: string): string {
 export class FeedService {
   private readonly deps: CoreDeps;
   private readonly events: EventPageService;
+  private readonly album: FeedAlbumSink | undefined;
 
-  constructor(deps: CoreDeps, events: EventPageService) {
+  constructor(deps: CoreDeps, events: EventPageService, album?: FeedAlbumSink) {
     this.deps = deps;
     this.events = events;
+    this.album = album;
+  }
+
+  /**
+   * Publicação com fotos num evento (já publicada), se quem publicou pediu: as fotos vão também para o álbum do evento. Falha aqui nunca
+   * derruba a publicação.
+   */
+  private async toAlbum(post: FeedPostRecord, images: { mime: string; data: Uint8Array }[]): Promise<void> {
+    if (!this.album || post.toAlbum !== true || post.status !== 'PUBLISHED' || images.length === 0 || post.target.type === 'VENUE') return;
+    try {
+      await this.album.addFromEventPost({ authorId: post.authorId, ref: { source: post.target.type === 'PLACE_EVENT' ? 'PLACE' : 'USER', id: post.target.id }, feedPostId: post.id, body: post.body, isPublic: post.isPublic === true, images });
+    } catch {
+      // O álbum é um extra: a publicação já está no feed.
+    }
   }
 
   // ---------- Alvo e permissões ----------
@@ -387,7 +410,8 @@ export class FeedService {
     const isPublic = input.public === true && ctx.target.type === 'PLACE_EVENT' && images.length > 0;
     const watch = contentWatchFor(this.deps);
     const screening = await watch.screen(viewerId, 'FEED_POST', [body], 'body');
-    const record: FeedPostRecord = { id: this.deps.ids.next(), target: ctx.target, authorId: viewerId, kind, body, status: settings.needsApproval ? 'PENDING' : 'PUBLISHED', asVenue, isPublic, createdAt: now, reviewedAt: null };
+    const toAlbum = input.album === true && ctx.target.type !== 'VENUE' && images.length > 0;
+    const record: FeedPostRecord = { id: this.deps.ids.next(), target: ctx.target, authorId: viewerId, kind, body, status: settings.needsApproval ? 'PENDING' : 'PUBLISHED', asVenue, isPublic, toAlbum, createdAt: now, reviewedAt: null };
     await this.deps.feed.createPost(record, images);
     await watch.record(screening, { contentId: record.id, postId: record.id });
     const me = await this.deps.users.findProfileById(viewerId);
@@ -396,6 +420,7 @@ export class FeedService {
       if (ctx.moderatorId) await this.deps.notifier.notify({ userId: ctx.moderatorId, type: 'FEED_PENDING', title: `${name} quer publicar em ${ctx.title}`, body: 'Toque para aprovar ou recusar', url: `${ctx.url}?pendentes=1`, dedupeKey: `feed-pending:${ctx.target.id}` });
     } else {
       await this.afterPublished(record, ctx, settings.isModerator ? (asVenue && ctx.venue ? ctx.venue.name : name) : name);
+      await this.toAlbum(record, images);
     }
     return (await this.views(viewerId, ctx, [{ post: record, imageIds: images.map((i) => i.id) }]))[0]!;
   }
@@ -477,6 +502,8 @@ export class FeedService {
     const author = await this.deps.users.findProfileById(post.authorId);
     await this.deps.notifier.notify({ userId: post.authorId, type: 'FEED_APPROVED', title: `Sua publicação em ${ctx.title} foi aprovada`, body: snippet(post.body, 'Já está no feed'), url: `${ctx.url}?post=${post.id}`, dedupeKey: `feed-approved:${post.id}` });
     await this.afterPublished(post, ctx, author?.username ?? 'Alguém');
+    const images = (await Promise.all(found.imageIds.map((id) => this.deps.feed.findImage(id)))).filter((i): i is { mime: string; data: Uint8Array } => i !== undefined);
+    await this.toAlbum(post, images);
     return (await this.views(viewerId, ctx, [{ post, imageIds: found.imageIds }]))[0]!;
   }
 
@@ -504,6 +531,7 @@ export class FeedService {
     const { found, ctx } = await this.postFor(viewerId, postId);
     if (found.post.authorId !== viewerId && ctx.moderatorId !== viewerId) throw forbidden('Só quem publicou ou quem organiza apaga a publicação');
     await this.deps.feed.deletePost(found.post.id);
+    if (this.album) await this.album.removeFromEventPost(found.post.id).catch(() => 0);
     return { deleted: true };
   }
 

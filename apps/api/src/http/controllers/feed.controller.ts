@@ -73,7 +73,7 @@ export class FeedController {
 
   private async create(actor: Actor, place: FeedPlace, id: string, body: unknown) {
     const b = asBody(body);
-    return FeedController.presentPost(await this.core.feed.create(actor.userId, place, id, { kind: b.kind, body: b.body, images: b.images, public: b.public }));
+    return FeedController.presentPost(await this.core.feed.create(actor.userId, place, id, { kind: b.kind, body: b.body, images: b.images, public: b.public, album: b.album }));
   }
 
   private async pending(actor: Actor, place: FeedPlace, id: string) {

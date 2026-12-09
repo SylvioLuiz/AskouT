@@ -83,7 +83,7 @@ import type {
   ConsentEventRecord,
   CloakroomSettingRecord,
   CloakroomTicketRecord,
-  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditAction, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
+  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditAction, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
 } from '../types.ts';
 import type { RegionRecord, BoostPlacement, BoostRecord, BoostStatKind, BoostStatRow, BoostStatus, EventStoryMeta, EventStoryRecord, NotificationMuteSettings, EventStoryReportRecord, ExternalProvider, IdentityClaims } from '../types.ts';
 import { DELETED_BODY } from '../types.ts';
@@ -2764,6 +2764,17 @@ export class InMemoryPostRepository implements PostRepository {
     return true;
   }
 
+  async setTagSpot(postId: string, userId: string, spot: PostTagSpot | null): Promise<boolean> {
+    const tag = this.tags.get(`${postId}|${userId}`);
+    if (!tag) return false;
+    tag.spot = spot ? { ...spot } : null;
+    return true;
+  }
+
+  async removeTag(postId: string, userId: string): Promise<boolean> {
+    return this.tags.delete(`${postId}|${userId}`);
+  }
+
   readonly autoTags = new Set<string>();
 
   async autoTagUsers(userIds: string[]): Promise<Set<string>> {
@@ -4432,7 +4443,7 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     return [...this.photos.values()]
       .filter((p) => p.albumId === albumId)
       .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : 1))
-      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, visibility: p.visibility ?? 'FRIENDS', visibleGroupId: p.visibleGroupId ?? null, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, perceptualHash: p.perceptualHash ?? null, width: p.width ?? null, height: p.height ?? null, hd: !!p.hdData, createdAt: p.createdAt }));
+      .map((p) => ({ id: p.id, albumId: p.albumId, authorId: p.authorId, isPublic: p.isPublic === true, visibility: p.visibility ?? 'FRIENDS', visibleGroupId: p.visibleGroupId ?? null, reel: this.videos.has(p.id), contentHash: p.contentHash ?? null, perceptualHash: p.perceptualHash ?? null, width: p.width ?? null, height: p.height ?? null, hd: !!p.hdData, caption: p.caption ?? null, sourceFeedPostId: p.sourceFeedPostId ?? null, createdAt: p.createdAt }));
   }
 
   async setPhotoVisibility(albumId: string, photoId: string, authorId: string, visibility: AlbumPhotoVisibility, visibleGroupId: string | null, isPublic: boolean): Promise<boolean> {
@@ -4497,6 +4508,27 @@ export class InMemoryAlbumRepository implements AlbumRepository {
     for (const [k, v] of this.tags) if (v.photoId === photoId) this.tags.delete(k);
     for (const [k, v] of this.likes) if (v.photoId === photoId) this.likes.delete(k);
     return true;
+  }
+
+  async deletePhotosFromFeedPost(feedPostId: string): Promise<number> {
+    let n = 0;
+    for (const p of [...this.photos.values()]) {
+      if (p.sourceFeedPostId !== feedPostId) continue;
+      if (await this.deletePhoto(p.albumId, p.id, p.authorId)) n += 1;
+    }
+    return n;
+  }
+
+  async setPhotoCaption(albumId: string, photoId: string, authorId: string, caption: string | null): Promise<boolean> {
+    const p = this.photos.get(photoId);
+    if (!p || p.albumId !== albumId || p.authorId !== authorId) return false;
+    p.caption = caption;
+    return true;
+  }
+
+  async setCover(albumId: string, photoId: string | null): Promise<void> {
+    const album = this.albums.get(albumId);
+    if (album) album.coverPhotoId = photoId;
   }
 
   async markSummarized(albumId: string, userId: string): Promise<boolean> {

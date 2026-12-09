@@ -1280,7 +1280,8 @@ export interface PostView {
   /** Pode vir vazio: post só de texto. */
   images: PostImage[];
   mine: boolean;
-  tags: { user: PublicProfile; status: 'PENDING' | 'ACCEPTED' }[];
+  /** `spot`: onde a pessoa está numa das fotos (0 a 1), como no álbum. Servidor antigo: sem o campo. */
+  tags: { user: PublicProfile; status: 'PENDING' | 'ACCEPTED'; spot?: { imageId: string; x: number; y: number } | null }[];
   /** Sua marcação neste post, se houver. */
   myTag: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null;
   likeCount: number;
@@ -1830,6 +1831,8 @@ export interface AlbumSummary {
   friendCount: number;
   photoCount: number;
   coverPhotoId: string | null;
+  /** A capa foi escolhida por quem organiza (não é só a primeira foto). Servidor antigo: sem o campo. */
+  coverChosen?: boolean;
   /** Álbum de evento: o id da página do evento. Encontro do NOW: null. */
   eventId: string | null;
   /** Na lista: você apaga para todos (NOW: os dois; evento: quem organiza). Sem isso, excluir só tira da sua lista. */
@@ -1877,6 +1880,10 @@ export interface AlbumPhoto {
   tagSpots?: { userId: string; x: number; y: number }[];
   likeCount?: number;
   liked?: boolean;
+  /** Legenda de quem postou. */
+  caption?: string | null;
+  /** Veio de uma publicação no feed do evento. */
+  fromFeed?: boolean;
 }
 
 /** Foto pública de um evento do local (aba "Dos eventos"). */
@@ -1898,6 +1905,8 @@ export interface AlbumDetail extends AlbumSummary {
   limit?: AlbumLimit;
   /** Você organiza o evento e muda o limite. */
   canSetLimit?: boolean;
+  /** Você escolhe a capa do álbum (quem organiza o evento; no NOW, os dois). */
+  canSetCover?: boolean;
   /** Grupos do evento em que você está (dá para pôr foto só para um deles). */
   groups?: { id: string; name: string }[];
   members: PublicProfile[];

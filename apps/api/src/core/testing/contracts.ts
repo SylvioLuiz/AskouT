@@ -2431,6 +2431,18 @@ export function defineRepositoryContract(
         assert.equal((await h.posts.listPendingTags(bia, { limit: 10, offset: 0 })).length, 0);
         await h.posts.respondTag(p2.post.id, bia, 'DECLINED');
         assert.equal(await h.posts.countFor(bia), 1, 'recusada sai');
+        // ponto numa foto (como no álbum): põe, tira e apaga a marcação
+        const spotImg = p2.images[0]!.id;
+        assert.equal(await h.posts.setTagSpot(p2.post.id, bia, { imageId: spotImg, x: 0.25, y: 0.75 }), true);
+        assert.deepEqual((await h.posts.tagsFor([p2.post.id]))[0]!.spot, { imageId: spotImg, x: 0.25, y: 0.75 });
+        assert.equal(await h.posts.setTagSpot(p2.post.id, randomUUID(), { imageId: spotImg, x: 0.5, y: 0.5 }), false, 'sem marcação, sem ponto');
+        assert.equal(await h.posts.setTagSpot(p2.post.id, bia, null), true);
+        assert.equal((await h.posts.tagsFor([p2.post.id]))[0]!.spot ?? null, null);
+        assert.equal(await h.posts.removeTag(p2.post.id, bia), true);
+        assert.equal(await h.posts.removeTag(p2.post.id, bia), false);
+        assert.deepEqual(await h.posts.tagsFor([p2.post.id]), []);
+        await h.posts.createTags(p2.post.id, [bia], at(22));
+        await h.posts.respondTag(p2.post.id, bia, 'DECLINED');
         assert.equal(await h.posts.delete(p1.post.id, bia), false, 'só o autor apaga');
         assert.equal(await h.posts.delete(p1.post.id, ana), true);
         assert.equal(await h.posts.delete(p1.post.id, ana), false);

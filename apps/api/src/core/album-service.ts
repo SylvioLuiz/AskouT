@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import { ALBUM_LIMITS, ALBUM_PHOTO_VISIBILITIES, effectiveVisibility, eventRefId } from './album.ts';
+import { ALBUM_CAPTION_MAX, ALBUM_LIMITS, ALBUM_PHOTO_VISIBILITIES, effectiveVisibility, eventRefId } from './album.ts';
+import { contentWatchFor } from './content-watch.ts';
 import type { AlbumLimit, AlbumPhotoMeta, AlbumPhotoTag, AlbumPhotoVisibility, AlbumRecord, TagSpot } from './album.ts';
 import { DEFAULT_TIME_ZONE } from './availability-service.ts';
 import { forbidden, notFound, validationError } from './errors.ts';
@@ -41,8 +42,10 @@ export interface AlbumSummaryView {
   /** Quem foi, sem contar quem tem bloqueio com você nem você. */
   friendCount: number;
   photoCount: number;
-  /** Primeira foto, para a capa. */
+  /** A capa: a foto que quem organiza escolheu (se você a vê) ou, sem escolha, a primeira. */
   coverPhotoId: string | null;
+  /** A capa foi escolhida por quem organiza (não é só a primeira foto). */
+  coverChosen: boolean;
   /** Álbum de evento: o id da página do evento (`/eventos/:id`). Encontro do NOW: null. */
   eventId: string | null;
   /**
@@ -79,6 +82,10 @@ export interface AlbumPhotoView {
   liked: boolean;
   /** Tem versão em HD (`?hd=1` na rota da foto). */
   hd: boolean;
+  /** Legenda de quem postou. */
+  caption: string | null;
+  /** Veio de uma publicação no feed do evento. */
+  fromFeed: boolean;
 }
 
 /**
@@ -113,6 +120,8 @@ export interface AlbumView extends AlbumSummaryView {
   limit: AlbumLimit;
   /** Você organiza o evento e pode mudar o limite. */
   canSetLimit: boolean;
+  /** Você escolhe a capa do álbum (quem organiza o evento; no NOW, qualquer um dos dois). */
+  canSetCover: boolean;
   /** Grupos do evento em que você está: dá para pôr uma foto só para um deles. */
   groups: { id: string; name: string }[];
   /** Quem foi (você incluído), sem quem tem bloqueio com você. */
@@ -331,6 +340,7 @@ export class AlbumService {
       canAdd: member,
       limit: album.limit ?? 'ANY',
       canSetLimit: organizer,
+      canSetCover: organizer || (album.kind === 'FLASH' && member),
       groups,
       members: memberIds.flatMap((id) => byId.get(id) ?? []),
       photos: await this.photoViews(viewerId, photos, byId, blocked, new Map(groups.map((g) => [g.id, g.name])), album.limit),
@@ -443,6 +453,8 @@ export class AlbumService {
         likeCount: photoLikes.length,
         liked: photoLikes.some((l) => l.userId === viewerId),
         hd: p.hd === true,
+        caption: p.caption ?? null,
+        fromFeed: Boolean(p.sourceFeedPostId),
       };
     });
   }
@@ -583,8 +595,9 @@ export class AlbumService {
    * Foto do álbum: a versão leve (reduzida pelo app, até 100 KB, como no post) vai no mosaico; a versão em HD
    * (opcional, até 800 KB) só é baixada quando a foto abre em tela cheia ou é baixada.
    */
-  async addPhoto(viewerId: string, albumId: string, image: unknown, isPublic: unknown = false, hdImage?: unknown, visibility?: unknown, groupId?: unknown, look?: unknown): Promise<AlbumPhotoView> {
+  async addPhoto(viewerId: string, albumId: string, image: unknown, isPublic: unknown = false, hdImage?: unknown, visibility?: unknown, groupId?: unknown, look?: unknown, caption?: unknown): Promise<AlbumPhotoView> {
     const album = await this.memberAlbum(viewerId, albumId);
+    const text = await this.parseCaption(viewerId, caption);
     const { albums, ids, clock } = this.deps;
     const decoded = decodeImageDataUrl(image, POST_IMAGE_MAX_BYTES, '100 KB');
     const hd = hdImage === undefined || hdImage === null ? undefined : decodeImageDataUrl(hdImage, ALBUM_HD_MAX_BYTES, '800 KB');
@@ -607,13 +620,13 @@ export class AlbumService {
     // Quem postou escolhe quem vê. Pública em evento de local aparece também nas fotos do local.
     const chosen = await this.parseVisibility(viewerId, album, visibility, groupId, isPublic);
     const shown = chosen.visibility === 'PUBLIC' && canBePublic(album);
-    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, ...(seen ? { perceptualHash: seen.phash, width: seen.width, height: seen.height } : {}), ...(hd ? { hdMime: hd.mime, hdData: new Uint8Array(hd.bytes) } : {}), isPublic: shown, visibility: chosen.visibility, visibleGroupId: chosen.groupId, createdAt: clock.now() };
+    const photo = { id: ids.next(), albumId: album.id, authorId: viewerId, mime: decoded.mime, data: new Uint8Array(decoded.bytes), contentHash, ...(seen ? { perceptualHash: seen.phash, width: seen.width, height: seen.height } : {}), ...(hd ? { hdMime: hd.mime, hdData: new Uint8Array(hd.bytes) } : {}), isPublic: shown, visibility: chosen.visibility, visibleGroupId: chosen.groupId, caption: text, createdAt: clock.now() };
     await albums.addPhoto(photo);
     const me = (await this.deps.users.findProfilesByIds([viewerId]))[0];
     if (!me) throw notFound('Álbum não encontrado');
     await this.notifyNewPhotos(viewerId, album, me.displayName || `@${me.username}`, chosen.visibility, chosen.groupId);
     const group = chosen.groupId ? { id: chosen.groupId, name: (await this.groupsFor(viewerId, album)).find((g) => g.id === chosen.groupId)?.name ?? 'Grupo' } : null;
-    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, visibility: chosen.visibility, limitedByEvent: false, chosenVisibility: chosen.visibility, group, tags: [], tagRequests: [], myTag: null, tagSpots: [], likeCount: 0, liked: false, hd: hd !== undefined };
+    return { id: photo.id, author: toPublicProfile(me), createdAt: photo.createdAt.toISOString(), mine: true, isPublic: shown, visibility: chosen.visibility, limitedByEvent: false, chosenVisibility: chosen.visibility, group, tags: [], tagRequests: [], myTag: null, tagSpots: [], likeCount: 0, liked: false, hd: hd !== undefined, caption: photo.caption, fromFeed: false };
   }
 
   /**
@@ -686,6 +699,88 @@ export class AlbumService {
   async deletePhoto(viewerId: string, albumId: string, photoId: string): Promise<void> {
     const album = await this.memberAlbum(viewerId, albumId);
     if (!(await this.deps.albums.deletePhoto(album.id, typeof photoId === 'string' ? photoId : '', viewerId))) throw notFound('Foto não encontrada');
+  }
+
+  /** Legenda: texto livre de até 500 caracteres; vazio tira. Palavras bloqueadas pela gestão não passam. */
+  private async parseCaption(viewerId: string, caption: unknown): Promise<string | null> {
+    if (caption === undefined || caption === null) return null;
+    if (typeof caption !== 'string') throw validationError('Dados inválidos', { caption: 'Legenda inválida' });
+    const text = caption.trim();
+    if (text === '') return null;
+    if (text.length > ALBUM_CAPTION_MAX) throw validationError('Legenda longa demais', { caption: `Até ${ALBUM_CAPTION_MAX} caracteres` });
+    await contentWatchFor(this.deps).screen(viewerId, 'POST', [text], 'caption');
+    return text;
+  }
+
+  /** Quem postou escreve, troca ou tira (vazio) a legenda da foto. */
+  async setPhotoCaption(viewerId: string, albumId: string, photoId: string, caption: unknown): Promise<AlbumPhotoView> {
+    const album = await this.memberAlbum(viewerId, albumId);
+    const text = await this.parseCaption(viewerId, caption);
+    if (!(await this.deps.albums.setPhotoCaption(album.id, typeof photoId === 'string' ? photoId : '', viewerId, text))) throw notFound('Foto não encontrada');
+    return this.onePhoto(viewerId, album, photoId);
+  }
+
+  /**
+   * Quem organiza o evento escolhe a foto da capa do álbum (no NOW, qualquer um dos dois). `null` volta para a primeira.
+   * Quem não vê a foto escolhida continua vendo a primeira que vê.
+   */
+  async setCover(viewerId: string, albumId: string, photoId: unknown): Promise<AlbumView> {
+    const { album, member } = await this.access(viewerId, albumId);
+    const organizer = await this.isOrganizer(viewerId, album);
+    if (!organizer && !(album.kind === 'FLASH' && member)) throw forbidden('Só quem organiza o evento escolhe a capa do álbum');
+    if (photoId === null || photoId === undefined || photoId === '') {
+      await this.deps.albums.setCover(album.id, null);
+    } else {
+      if (typeof photoId !== 'string') throw validationError('Dados inválidos', { photoId: 'Escolha uma foto do álbum' });
+      await this.visiblePhoto(viewerId, album.id, photoId);
+      await this.deps.albums.setCover(album.id, photoId);
+    }
+    return this.get(viewerId, album.id);
+  }
+
+  /**
+   * Foto publicada no feed do evento vai junto para o álbum (se o evento tem data e o álbum não foi apagado; antes de
+   * começar, fica guardada e aparece quando o álbum abre): quem
+   * publicou entra no álbum, a foto fica visível para quem abre o evento (como no feed, apertada pelo limite de quem
+   * organiza) e o texto da publicação vira a legenda. A mesma foto não entra duas vezes e o limite de fotos por pessoa
+   * vale. Nunca derruba a publicação: devolve quantas fotos entraram.
+   */
+  async addFromEventPost(input: { authorId: string; ref: EventRef; feedPostId: string; body: string | null; isPublic: boolean; images: { mime: string; data: Uint8Array }[] }): Promise<number> {
+    if (!this.eventPages || input.images.length === 0) return 0;
+    const { albums, ids, clock } = this.deps;
+    let page: Awaited<ReturnType<EventPageService['get']>>;
+    try {
+      page = await this.eventPages.get(input.authorId, input.ref.id);
+    } catch {
+      return 0;
+    }
+    // Data ainda em votação: não há álbum. Antes de começar, a foto já fica guardada e aparece quando o álbum abrir.
+    if (!page.startsAt) return 0;
+    const album = await albums.ensure({ id: ids.next(), kind: 'EVENT', refId: eventRefId({ source: page.source, id: page.id }), title: page.title, placeName: page.venue.name || null, startedAt: new Date(page.startsAt), createdAt: clock.now() });
+    if (album.deletedAt) return 0;
+    await albums.addMembers(album.id, [input.authorId], clock.now());
+    const existing = await albums.listPhotos(album.id);
+    const hashes = new Set(existing.flatMap((p) => (p.contentHash ? [p.contentHash] : [])));
+    let mine = existing.filter((p) => p.authorId === input.authorId).length;
+    const visibility = effectiveVisibility('PUBLIC', album.limit);
+    const shown = input.isPublic && visibility === 'PUBLIC' && canBePublic(album);
+    const caption = input.body ? input.body.slice(0, ALBUM_CAPTION_MAX) : null;
+    let added = 0;
+    for (const image of input.images) {
+      if (mine >= ALBUM_PHOTOS_PER_USER) break;
+      const contentHash = createHash('sha256').update(image.data).digest('hex');
+      if (hashes.has(contentHash)) continue;
+      hashes.add(contentHash);
+      await albums.addPhoto({ id: ids.next(), albumId: album.id, authorId: input.authorId, mime: image.mime, data: image.data, contentHash, isPublic: shown, visibility, visibleGroupId: null, caption, sourceFeedPostId: input.feedPostId, createdAt: clock.now() });
+      mine += 1;
+      added += 1;
+    }
+    return added;
+  }
+
+  /** A publicação do feed foi apagada: as fotos que ela trouxe saem do álbum. */
+  async removeFromEventPost(feedPostId: string): Promise<number> {
+    return this.deps.albums.deletePhotosFromFeedPost(feedPostId);
   }
 
   /** Publica no perfil de quem pede uma foto que a própria pessoa enviou ao álbum. */
@@ -822,7 +917,8 @@ export class AlbumService {
       startedAt: album.startedAt.toISOString(),
       friendCount: members.filter((id) => id !== viewerId && !blocked.has(id)).length,
       photoCount: photos.length,
-      coverPhotoId: photos[0]?.id ?? null,
+      coverPhotoId: (album.coverPhotoId && photos.some((p) => p.id === album.coverPhotoId) ? album.coverPhotoId : photos[0]?.id) ?? null,
+      coverChosen: Boolean(album.coverPhotoId && photos.some((p) => p.id === album.coverPhotoId)),
       eventId: album.kind === 'EVENT' ? album.refId.slice(album.refId.indexOf(':') + 1) : null,
     };
   }

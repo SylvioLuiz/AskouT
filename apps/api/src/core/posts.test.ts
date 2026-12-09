@@ -558,4 +558,25 @@ test('quem curtiu: mais recente primeiro, com o estado de seguir e sem quem tem 
   await w.core.blocks.block(ana, caio);
   assert.deepEqual((await w.core.posts.likers(ana, post.id)).items.map((p) => p.username), ['ana', 'bia']);
   await rejectsWith(w.core.posts.likers(caio, post.id), 'NOT_FOUND');
+test('marcar num ponto da foto (como no álbum): quem publicou marca, muda o lugar e desfaz', async () => {
+  const { w, ana, bia, caio } = await setup();
+  const post = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG(1), JPEG(2)] });
+  const second = post.images[1]!.id;
+  const tagged = await w.core.posts.tagInPhoto(ana, post.id, { userId: bia, imageId: second, x: 0.3, y: 0.6 });
+  assert.deepEqual(tagged.tags.map((t) => [t.user.userId, t.status, t.spot]), [[bia, 'PENDING', { imageId: second, x: 0.3, y: 0.6 }]]);
+  assert.equal((await w.core.posts.get(bia, post.id)).myTag, 'PENDING', 'a marcação nova pede aprovação, igual à da criação');
+  const moved = await w.core.posts.tagInPhoto(ana, post.id, { userId: bia, imageId: post.images[0]!.id, x: 0.1, y: 0.2 });
+  assert.equal(moved.tags.length, 1, 'já marcada: só muda o lugar');
+  assert.deepEqual(moved.tags[0]!.spot, { imageId: post.images[0]!.id, x: 0.1, y: 0.2 });
+  // Só quem publicou; ponto e foto válidos; sem se marcar.
+  await rejectsWith(w.core.posts.tagInPhoto(bia, post.id, { userId: ana, imageId: second, x: 0.5, y: 0.5 }), 'FORBIDDEN');
+  await rejectsWith(w.core.posts.tagInPhoto(ana, post.id, { userId: bia, imageId: second, x: 2, y: 0.5 }), 'VALIDATION');
+  await rejectsWith(w.core.posts.tagInPhoto(ana, post.id, { userId: bia, imageId: 'outra', x: 0.5, y: 0.5 }), 'NOT_FOUND');
+  await rejectsWith(w.core.posts.tagInPhoto(ana, post.id, { userId: ana, imageId: second, x: 0.5, y: 0.5 }), 'VALIDATION');
+  // Perfil privado que não é amigo não pode ser marcado (mesma regra da criação).
+  await w.core.profiles.setPrivacy(caio, true);
+  await rejectsWith(w.core.posts.tagInPhoto(ana, post.id, { userId: caio, imageId: second, x: 0.5, y: 0.5 }), 'VALIDATION');
+  const untagged = await w.core.posts.untag(ana, post.id, bia);
+  assert.deepEqual(untagged.tags, []);
+  await rejectsWith(w.core.posts.untag(ana, post.id, bia), 'NOT_FOUND');
 });

@@ -8715,6 +8715,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 /* Barra do álbum na foto em tela cheia. */
 .albumfoot { display: flex; flex-direction: column; gap: 8px; color: #fff; }
 .albumfoot__row { display: flex; align-items: center; gap: 4px; }
+.albumfoot__caption { margin: 0; max-height: 7.5em; overflow-y: auto; font-size: 0.9375rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.albumfoot__addcap { align-self: flex-start; min-height: 32px; padding: 0 12px; border: 1px dashed rgb(255 255 255 / 0.5); border-radius: 999px; background: transparent; color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.albumgrid__cover { position: absolute; top: 6px; left: 6px; z-index: 1; padding: 2px 8px; border-radius: 999px; background: var(--brand); color: #fff; font-size: 0.75rem; font-weight: 700; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); }
 .albumfoot__author { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; margin-right: auto; color: #fff; text-decoration: none; font-weight: 700; }
 .albumfoot__author span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .albumfoot__btn { display: inline-grid; place-items: center; min-width: 44px; height: 44px; padding: 0 6px; border: 0; border-radius: 999px; background: transparent; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
@@ -9045,3 +9048,5 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .likers__name { color: var(--muted); font-size: 0.875rem; }
 .likers__row .btn { flex-shrink: 0; min-width: 104px; }
 .likers__empty { text-align: center; padding: 16px 0; }
+/* Feed do evento: pergunta se a foto vai também para o álbum. */
+.feedsheet__ask { margin: 0 0 6px; font-weight: 600; }

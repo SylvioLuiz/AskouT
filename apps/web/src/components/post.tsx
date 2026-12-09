@@ -22,7 +22,7 @@ import type { DwellSource } from '../lib/dwell.ts';
 import { timeAgo } from '../lib/format.ts';
 import type { HomeFeedItem, HomeFeedPage, PlaceEventFeedItem, PostImage, PostView, PostsPage } from '../lib/types.ts';
 import { Link, navigate } from '../router.tsx';
-import { PhotoViewer } from './photo-viewer.tsx';
+import { PostMediaViewer } from './post-media-viewer.tsx';
 import { DateRail } from './date-rail.tsx';
 import { railBefore, railMonths } from '../lib/date-rail.ts';
 import type { RailMonth } from '../lib/date-rail.ts';
@@ -406,7 +406,20 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
         </div>
       ) : null}
       {eventCard || cartaz ? null : textOnly ? (post.caption ? <p className="post__textonly">{post.caption}</p> : null) : <Carousel key={post.images.map((i) => i.id).join()} images={post.images} onOpen={openMedia} />}
-      {viewing !== undefined ? <PhotoViewer images={post.images} start={viewing} onClose={() => setViewing(undefined)} downloadName={`askout-${post.author.username}`} /> : null}
+      {viewing !== undefined ? (
+        // Mesmos gestos e menu ⋯ da foto do álbum: toque mostra os marcados, ⋯ marca pessoas no ponto da foto.
+        <PostMediaViewer
+          post={post}
+          start={viewing}
+          myTag={myTag}
+          onClose={() => setViewing(undefined)}
+          onChanged={setPost}
+          onLike={() => void toggleLike()}
+          onRemoveMyTag={() => answerTag('decline')}
+          onReport={() => setSheet('report')}
+          onPostMenu={() => setSheet('menu')}
+        />
+      ) : null}
       {cartaz ? null : (
       <div className="post__actions" role="group" aria-label={t('Ações do post')}>
         <span className="likepair">
