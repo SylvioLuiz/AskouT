@@ -144,7 +144,11 @@ export interface TopView {
 }
 
 /** Respostas do questionário "Descobrir". */
-export const DISCOVER_ANSWERS = ['TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM'] as const;
+export const DISCOVER_ANSWERS = ['NOW', 'TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM', 'LIVELY', 'DATE'] as const;
+/** Quantos tipos de lugar (gostos) a pessoa pode marcar no Descobrir. */
+const DISCOVER_TASTES_MAX = 10;
+/** "Agora": evento que já está rolando ou começa nesta janela. */
+const DISCOVER_NOW_MS = 2 * 60 * 60 * 1000;
 export type DiscoverAnswer = (typeof DISCOVER_ANSWERS)[number];
 /** Quantas sugestões o "Descobrir" devolve. */
 export const DISCOVER_RESULTS = 3;
@@ -538,13 +542,16 @@ export class DiscoveryService {
   // ---------- "Descobrir" (questionário) ----------
 
   /**
-   * Questionário: `{answers: DiscoverAnswer[], lat?, lng?, city?, exclude?}`. Com `city`, procura a cidade pelo nome
+   * Questionário: `{answers: DiscoverAnswer[], tastes?: string[], lat?, lng?, city?, exclude?}`. Com `city`, procura a cidade pelo nome
    * (fonte gratuita); sem ela, usa a posição. Devolve até 3 lugares, com o motivo de cada um.
    */
   async discover(actorId: string, input: Record<string, unknown>): Promise<DiscoverView> {
     const answers = new Set<DiscoverAnswer>((Array.isArray(input.answers) ? input.answers : []).filter((a): a is DiscoverAnswer => typeof a === 'string' && (DISCOVER_ANSWERS as readonly string[]).includes(a)));
     const exclude = new Set((Array.isArray(input.exclude) ? input.exclude : []).filter((v): v is string => typeof v === 'string' && v !== '' && v.length <= 64).slice(0, ROULETTE_EXCLUDE_MAX));
     const cityText = typeof input.city === 'string' ? input.city.trim().slice(0, 80) : '';
+    const wantedTastes = new Set((Array.isArray(input.tastes) ? input.tastes : []).filter((v): v is string => typeof v === 'string' && v !== '' && v.length <= 40).slice(0, DISCOVER_TASTES_MAX));
+    // "Agora" é um "hoje" mais apertado.
+    if (answers.has('NOW')) answers.add('TODAY');
     let center: { lat: number; lng: number };
     let where = 'perto de você';
     let radiusM: number;
@@ -562,7 +569,7 @@ export class DiscoveryService {
 
     const { discovery, places, clock } = this.deps;
     const now = clock.now();
-    const until = answers.has('TODAY') ? endOfLocalDay(now) : new Date(now.getTime() + 3 * DAY_MS);
+    const until = answers.has('NOW') ? new Date(Math.min(endOfLocalDay(now).getTime(), now.getTime() + DISCOVER_NOW_MS)) : answers.has('TODAY') ? endOfLocalDay(now) : new Date(now.getTime() + 3 * DAY_MS);
     const [catalog, events, open, withHours, wishes, visited, followed] = await Promise.all([
       loadTastes(this.deps),
       places.findEventsNear(center, radiusM, now, until, 60),
@@ -600,7 +607,7 @@ export class DiscoveryService {
     // Fora de "hoje", só entra local aberto agora ou com evento quando a pessoa pede para sair hoje.
     const list = [...pool.values()].filter((c) => !answers.has('TODAY') || c.event || c.openUntil).slice(0, DISCOVER_SCAN);
 
-    const scored: { c: Cand; score: number; reasons: string[]; rating: number | null; distanceM: number }[] = [];
+    const scored: { c: Cand; score: number; reasons: string[]; rating: number | null; distanceM: number; fits: boolean }[] = [];
     for (const c of list) {
       const distanceM = Math.round(distanceMeters(center, c.venue));
       if (distanceM > radiusM) continue;
@@ -611,6 +618,7 @@ export class DiscoveryService {
       let score = 1;
       const loud = tastes.has('NIGHT') || tastes.has('SHOW');
       const calm = ['CAFE', 'CULTURE', 'OUTDOOR', 'FOOD'].some((t) => tastes.has(t));
+      const fits = wantedTastes.size === 0 || [...tastes].some((t) => wantedTastes.has(t));
       if (c.event) {
         score += 1.5;
         const today = c.event.startsAt <= endOfLocalDay(now);
@@ -658,19 +666,37 @@ export class DiscoveryService {
         }
         if (loud) score -= 2;
       }
+      if (answers.has('LIVELY')) {
+        if (loud || c.event) {
+          score += 1.5;
+          reasons.push('Clima animado');
+        } else if (calm) score -= 1;
+      }
+      if (answers.has('DATE')) {
+        if (['FOOD', 'CAFE', 'CULTURE'].some((t) => tastes.has(t)) || (tastes.has('BAR') && !tastes.has('NIGHT'))) {
+          score += 1.2;
+          reasons.push('Bom para um encontro');
+        }
+        if (rating !== null) score += (rating - 3) * 0.3;
+        if (tastes.has('NIGHT')) score -= 0.5;
+      }
       score -= (distanceM / 1000) * (answers.has('NEAR') ? 0.3 : 0.05);
       if (answers.has('NEAR') && distanceM <= 1500) reasons.push('Bem pertinho');
       score += this.random() * 0.3;
-      scored.push({ c, score, reasons, rating, distanceM });
+      scored.push({ c, score, reasons, rating, distanceM, fits });
     }
     scored.sort((a, b) => b.score - a.score);
     const notes: string[] = [];
+    // Tipo de lugar escolhido: só entram os que batem. Sem nenhum, mostra o resto e avisa.
+    const fitting = scored.filter((s) => s.fits);
+    const shown = fitting.length > 0 || scored.length === 0 ? fitting : scored;
+    if (wantedTastes.size > 0 && fitting.length === 0 && scored.length > 0) notes.push('Não achei esse tipo de lugar por aqui. Seguem outras opções.');
     if (answers.has('BUDGET')) notes.push('O AskouT ainda não tem o preço dos locais. Usei entrada gratuita e ofertas como pista, então vale conferir antes.');
-    if (scored.length === 0) notes.push(answers.has('TODAY') ? 'Não achei nada aberto ou com evento hoje por aqui.' : 'Não achei lugares por aqui ainda.');
+    if (scored.length === 0) notes.push(answers.has('NOW') ? 'Não achei nada aberto ou começando agora por aqui.' : answers.has('TODAY') ? 'Não achei nada aberto ou com evento hoje por aqui.' : 'Não achei lugares por aqui ainda.');
     return {
       where,
       notes,
-      items: scored.slice(0, DISCOVER_RESULTS).map(({ c, reasons, rating, distanceM }) => ({
+      items: shown.slice(0, DISCOVER_RESULTS).map(({ c, reasons, rating, distanceM }) => ({
         venue: discoveryVenue(c.venue),
         reasons: reasons.slice(0, 3),
         event: c.event ? { id: c.event.id, title: c.event.title, startsAt: c.event.startsAt.toISOString(), free: c.event.free } : null,

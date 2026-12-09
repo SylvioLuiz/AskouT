@@ -880,7 +880,7 @@ export function createApi(deps: ApiDeps) {
     venueTipPhotoUrl: (path: string) => `${deps.baseUrl}${path}`,
     openNow: (position: { lat: number; lng: number }, radiusKm?: number) => request<{ items: OpenNowItem[] }>('GET', `/discovery/open-now${toQuery({ lat: position.lat, lng: position.lng, radiusKm })}`),
     roulette: (position: { lat: number; lng: number }, exclude: string[] = []) => request<{ pick: RoulettePick | null; candidates: number }>('GET', `/discovery/roulette${toQuery({ lat: position.lat, lng: position.lng, exclude: exclude.join(',') })}`),
-    discover: (input: { answers: DiscoverAnswer[]; lat?: number; lng?: number; city?: string; exclude?: string[] }) => request<DiscoverResult>('POST', '/discovery/discover', { body: input }),
+    discover: (input: { answers: DiscoverAnswer[]; tastes?: string[]; lat?: number; lng?: number; city?: string; exclude?: string[] }) => request<DiscoverResult>('POST', '/discovery/discover', { body: input }),
     topAvailable: () => request<{ available: boolean }>('GET', '/discovery/top/available'),
     venueTop: () => request<{ niches: TopNiche[] }>('GET', '/discovery/top'),
     whoWasThere: (eventId: string) => request<WhoWasThere>('GET', `/events/${id(eventId)}/who-was-there`),

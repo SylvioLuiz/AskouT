@@ -187,6 +187,18 @@ test('Descobrir: questionário sugere o lugar que combina, perto ou na cidade qu
   assert.equal(rio.where, 'Rio de Janeiro');
   assert.deepEqual(rio.items.map((i) => i.venue.id), ['longe']);
 
+  const coffee = await service.discover(ana, { answers: [], tastes: ['CAFE'], lat: here.lat, lng: here.lng });
+  assert.deepEqual(coffee.items.map((i) => i.venue.id), ['cafe'], 'só o tipo de lugar escolhido');
+  const nothingOfKind = await service.discover(ana, { answers: [], tastes: ['SPORT'], lat: here.lat, lng: here.lng });
+  assert.ok(nothingOfKind.items.length > 0 && nothingOfKind.notes.some((n) => n.includes('esse tipo')), 'sem o tipo, mostra outros e avisa');
+  const lively = await service.discover(ana, { answers: ['LIVELY'], lat: here.lat, lng: here.lng });
+  assert.equal(lively.items[0]?.venue.id, 'bar');
+  assert.ok(lively.items[0]?.reasons.includes('Clima animado'));
+  const date = await service.discover(ana, { answers: ['DATE'], lat: here.lat, lng: here.lng });
+  assert.ok(date.items.find((i) => i.venue.id === 'cafe')?.reasons.includes('Bom para um encontro'));
+  const rightNow = await service.discover(ana, { answers: ['NOW'], lat: here.lat, lng: here.lng });
+  assert.ok(!rightNow.items.some((i) => i.event?.id === 'e1'), 'o samba começa daqui a 9 horas, não é agora');
+
   await rejectsWith(service.discover(ana, { answers: [], city: 'Cidade que não existe' }), 'VALIDATION');
   await rejectsWith(service.discover(ana, { answers: ['TODAY'] }), 'VALIDATION');
   void dono;

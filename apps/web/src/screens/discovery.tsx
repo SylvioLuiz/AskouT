@@ -22,7 +22,6 @@ import {
   STRUCTURE_OPTIONS,
   accessibilityLabel,
   audienceLabel,
-  discoverLabel,
   fileSize,
   isEmptyDetails,
   minAgeLabel,
@@ -34,6 +33,9 @@ import type { DiscoverAnswer, DiscoverResult, DiscoveryVenue, RoulettePick, Venu
 import type { PublicProfile } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
+import { TastePicker, toggleTaste } from '../components/tastes.tsx';
+import { themeLabel, themeOfCategory } from '../lib/themes.ts';
+import { useThemes } from '../lib/use-themes.ts';
 
 // ---------- Ficha do local ----------
 
@@ -698,35 +700,118 @@ function FriendsLine({ pick }: { pick: RoulettePick }) {
 
 // ---------- Descobrir ----------
 
+type DiscoverWhen = 'NOW' | 'TODAY' | 'SOON';
+type DiscoverWhere = 'near' | 'region' | 'city';
+type DiscoverVibe = Extract<DiscoverAnswer, 'CALM' | 'LIVELY' | 'MEET' | 'DATE' | 'DIFFERENT' | 'BUDGET'>;
+
+/** Desenhos simples (traço, 24×24) das opções do Descobrir que não são tipos de lugar. */
+const DQ_ICONS: Record<string, readonly string[]> = {
+  now: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', 'M12 7v5l3 2'],
+  today: ['M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z'],
+  soon: ['M4 6h16v14H4z', 'M4 10h16', 'M8 3v4', 'M16 3v4'],
+  calm: ['M17 8a5 5 0 0 0-10 0c0 4 5 9 5 9s5-5 5-9z', 'M12 17v4'],
+  lively: ['M9 18V5l11-2v13', 'M6 21a3 3 0 1 0 0-6a3 3 0 1 0 0 6', 'M17 19a3 3 0 1 0 0-6a3 3 0 1 0 0 6'],
+  meet: ['M9 11a4 4 0 1 0 0-8a4 4 0 1 0 0 8', 'M2 21v-1a6 6 0 0 1 12 0v1', 'M16 3.5a4 4 0 0 1 0 7.5', 'M22 21v-1a6 6 0 0 0-4-5.6'],
+  date: ['M12 20s-7-4.5-9-9a4.5 4.5 0 0 1 9-3a4.5 4.5 0 0 1 9 3c-2 4.5-9 9-9 9z'],
+  different: ['M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z'],
+  budget: ['M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18', 'M15 9.5c-.5-1-1.6-1.5-3-1.5c-1.7 0-3 .8-3 2s1.3 1.7 3 2s3 .8 3 2s-1.3 2-3 2c-1.4 0-2.5-.5-3-1.5', 'M12 6v2', 'M12 16v2'],
+  near: ['M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z', 'M12 7a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5'],
+  region: ['M3 6l6-3l6 3l6-3v15l-6 3l-6-3l-6 3z', 'M9 3v15', 'M15 6v15'],
+  city: ['M3 21h18', 'M5 21V8l6-4v17', 'M11 21V10h8v11', 'M8 9v.01', 'M8 13v.01', 'M8 17v.01', 'M15 14v.01', 'M15 17v.01'],
+  check: ['M5 12l5 5L20 7'],
+};
+
+function DqIcon({ name, size = 22 }: { name: string; size?: number }) {
+  return (
+    <svg className="dq__icon" viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {(DQ_ICONS[name] ?? []).map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
+/** Um botão grande do questionário: desenho, título e uma linha de explicação. */
+function DqOption({ icon, title, hint, on, onClick }: { icon: string; title: string; hint: string; on: boolean; onClick: () => void }) {
+  return (
+    <li>
+      <button type="button" className={`dq__opt${on ? ' dq__opt--on' : ''}`} aria-pressed={on} onClick={onClick}>
+        <DqIcon name={icon} />
+        <strong>{title}</strong>
+        <span>{hint}</span>
+      </button>
+    </li>
+  );
+}
+
+const WHEN_OPTIONS: readonly { id: DiscoverWhen; icon: string; title: string; hint: string }[] = [
+  { id: 'NOW', icon: 'now', title: 'Agora', hint: 'Aberto ou começando nas próximas horas' },
+  { id: 'TODAY', icon: 'today', title: 'Hoje', hint: 'Mais tarde, ainda hoje' },
+  { id: 'SOON', icon: 'soon', title: 'Nos próximos dias', hint: 'Para planejar com calma' },
+];
+
+const VIBE_OPTIONS: readonly { id: DiscoverVibe; icon: string; title: string; hint: string }[] = [
+  { id: 'CALM', icon: 'calm', title: 'Tranquilo', hint: 'Dá para conversar' },
+  { id: 'LIVELY', icon: 'lively', title: 'Animado', hint: 'Música, gente, agito' },
+  { id: 'MEET', icon: 'meet', title: 'Conhecer gente', hint: 'Lugar bom para enturmar' },
+  { id: 'DATE', icon: 'date', title: 'Encontro a dois', hint: 'Um lugar bom para um date' },
+  { id: 'DIFFERENT', icon: 'different', title: 'Um lugar novo', hint: 'Onde você ainda não foi' },
+  { id: 'BUDGET', icon: 'budget', title: 'Gastar pouco', hint: 'Entrada grátis e ofertas' },
+];
+
+const WHERE_OPTIONS: readonly { id: DiscoverWhere; icon: string; title: string; hint: string }[] = [
+  { id: 'near', icon: 'near', title: 'Bem perto', hint: 'Até uns 3 km de você' },
+  { id: 'region', icon: 'region', title: 'Na minha região', hint: 'Até uns 10 km de você' },
+  { id: 'city', icon: 'city', title: 'Em outra cidade', hint: 'Diga qual e eu procuro lá' },
+];
+
+const DQ_STEPS = ['Quando?', 'Que clima você quer?', 'Que tipo de lugar?', 'Onde?'] as const;
+
+/** Tipo do local em português, pelo gosto que ele casa (o tipo cru pode vir em inglês do Google ou do OpenStreetMap). */
+function venueKindLabel(category: string | null): string | null {
+  const id = themeOfCategory(category);
+  return id ? themeLabel(id) : null;
+}
+
 export function DiscoverScreen() {
   useTitle(t('Descobrir'));
+  useThemes();
   const where = useCurrentPosition();
-  const [answers, setAnswers] = useState<DiscoverAnswer[]>(['TODAY']);
-  const [mode, setMode] = useState<'here' | 'city'>('here');
+  const [step, setStep] = useState(0);
+  const [when, setWhen] = useState<DiscoverWhen>('TODAY');
+  const [vibes, setVibes] = useState<DiscoverVibe[]>([]);
+  const [tastes, setTastes] = useState<ReadonlySet<string>>(new Set());
+  const [place, setPlace] = useState<DiscoverWhere>('region');
   const [city, setCity] = useState('');
   const [result, setResult] = useState<DiscoverResult | undefined>();
   const [seen, setSeen] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const located = where.status === 'ok';
+  const last = DQ_STEPS.length - 1;
+
+  function answers(): DiscoverAnswer[] {
+    const list: DiscoverAnswer[] = [...vibes];
+    if (when !== 'SOON') list.push(when);
+    if (place === 'near') list.push('NEAR');
+    return list;
+  }
 
   async function run(more: boolean) {
     setBusy(true);
     setError(undefined);
     try {
       const exclude = more ? seen : [];
-      const input =
-        mode === 'city'
-          ? { answers, city, exclude }
-          : where.status === 'ok'
-            ? { answers, lat: where.position.lat, lng: where.position.lng, exclude }
-            : undefined;
+      const base = { answers: answers(), tastes: [...tastes], exclude };
+      const input = place === 'city' ? { ...base, city } : located ? { ...base, lat: where.position.lat, lng: where.position.lng } : undefined;
       if (!input) {
-        setError(t('Ligue a localização ou escolha uma cidade.'));
+        setError(t('Ligue a localização ou escolha Em outra cidade.'));
         return;
       }
       const found = await api.discover(input);
       setResult(found);
       setSeen((s) => [...(more ? s : []), ...found.items.map((i) => i.venue.id)].slice(-30));
+      window.scrollTo({ top: 0 });
     } catch (failure) {
       setError(toApiError(failure).message);
     } finally {
@@ -734,76 +819,154 @@ export function DiscoverScreen() {
     }
   }
 
-  const canRun = answers.length > 0 && (mode === 'city' ? city.trim().length >= 2 : where.status === 'ok');
+  const canFinish = place === 'city' ? city.trim().length >= 2 : located;
+
+  if (result) {
+    const summary = [
+      t(WHEN_OPTIONS.find((o) => o.id === when)!.title),
+      ...vibes.map((v) => t(VIBE_OPTIONS.find((o) => o.id === v)!.title)),
+      ...[...tastes].map((id) => themeLabel(id)).filter(Boolean),
+      place === 'city' ? result.where : t(WHERE_OPTIONS.find((o) => o.id === place)!.title),
+    ];
+    return (
+      <>
+        <PageHead title={t('Descobrir')} back="/" />
+        <section className="dq dq--result">
+          <div className="dq__summary">
+            <p className="dq__summaryline">{summary.join(' · ')}</p>
+            <button type="button" className="linkbtn" onClick={() => { setResult(undefined); setStep(0); }}>
+              {t('Mudar respostas')}
+            </button>
+          </div>
+          <h2 className="dq__title">{result.items.length > 0 ? t('Minhas sugestões para você') : t('Não achei nada com essas escolhas')}</h2>
+          {error ? <Notice tone="error">{error}</Notice> : null}
+          {result.items.length === 0 ? <p className="dq__hint">{t('Tire alguma escolha ou tente outra região.')}</p> : null}
+          <ul className="dq__results">
+            {result.items.map((s) => {
+              const kind = venueKindLabel(s.venue.category);
+              const meta = [kind, place === 'city' ? s.venue.address : formatDistance(s.distanceM), s.rating !== null ? t('{rating} ★', { rating: s.rating.toFixed(1).replace('.', ',') }) : null].filter(Boolean);
+              return (
+                <li key={s.venue.id} className="dq__card">
+                  <Link to={`/bares/${encodeURIComponent(s.venue.id)}`} className="dq__cardhead">
+                    {s.venue.coverUrl || s.venue.logoUrl ? <img className="dq__thumb" src={(s.venue.coverUrl ?? s.venue.logoUrl)!} alt="" loading="lazy" /> : <span className="dq__thumb dq__thumb--empty" aria-hidden="true"><DqIcon name="near" size={26} /></span>}
+                    <span className="dq__cardtext">
+                      <strong className="dq__name">{s.venue.name}</strong>
+                      {meta.length > 0 ? <span className="dq__meta">{meta.join(' · ')}</span> : null}
+                    </span>
+                  </Link>
+                  {s.reasons.length > 0 ? (
+                    <ul className="dq__reasons">
+                      {s.reasons.map((r) => (
+                        <li key={r}>
+                          <DqIcon name="check" size={16} />
+                          <span>{r}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {s.offer ? <p className="dq__offer">{s.offer.text}</p> : null}
+                  <div className="dq__cardactions">
+                    {s.event ? (
+                      <Link to={`/eventos/${encodeURIComponent(s.event.id)}`} className="btn btn--secondary btn--small">
+                        {t('Ver o evento')}
+                      </Link>
+                    ) : (
+                      <Link to={`/bares/${encodeURIComponent(s.venue.id)}`} className="btn btn--secondary btn--small">
+                        {t('Ver o local')}
+                      </Link>
+                    )}
+                    <WishButton venueId={s.venue.id} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+          {result.notes.map((n) => (
+            <p key={n} className="dq__hint">
+              {n}
+            </p>
+          ))}
+          <div className="dq__foot">
+            {result.items.length > 0 ? (
+              <Button full loading={busy} onClick={() => run(true)}>
+                {t('Outras sugestões')}
+              </Button>
+            ) : null}
+            <Button full variant="secondary" onClick={() => { setResult(undefined); setStep(0); }}>
+              {t('Começar de novo')}
+            </Button>
+          </div>
+        </section>
+      </>
+    );
+  }
 
   return (
     <>
       <PageHead title={t('Descobrir')} back="/" />
-      <section className="discover">
-        <h2 className="section__title">{t('O que você quer?')}</h2>
-        <div className="chips discover__answers" role="group" aria-label={t('O que você quer?')}>
-          {DISCOVER_ANSWERS.map((a) => (
-            <button key={a} type="button" className="chip" aria-pressed={answers.includes(a)} onClick={() => setAnswers((cur) => toggle(cur, a))}>
-              {discoverLabel(a)}
-            </button>
+      <section className="dq">
+        <div className="dq__progress" aria-label={t('Passo {n} de {total}', { n: step + 1, total: DQ_STEPS.length })}>
+          {DQ_STEPS.map((label, i) => (
+            <span key={label} className={`dq__bar${i <= step ? ' dq__bar--on' : ''}`} />
           ))}
         </div>
-        <h2 className="section__title">{t('Onde?')}</h2>
-        <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Onde?')}>
-          <button type="button" role="tab" aria-selected={mode === 'here'} className="segtabs__tab" onClick={() => setMode('here')}>
-            {t('Perto de mim')}
-          </button>
-          <button type="button" role="tab" aria-selected={mode === 'city'} className="segtabs__tab" onClick={() => setMode('city')}>
-            {t('Em outra cidade')}
-          </button>
-        </div>
-        {mode === 'city' ? <Field label={t('Cidade')} value={city} onChange={setCity} maxLength={80} placeholder={t('Ex.: Florianópolis')} /> : null}
-        {mode === 'here' && where.status !== 'ok' && where.status !== 'asking' ? <p className="muted">{t('Sem localização. Escolha Em outra cidade e diga onde você está.')}</p> : null}
-        <Button full loading={busy} disabled={!canRun} onClick={() => run(false)}>
-          {t('Me sugira lugares')}
-        </Button>
-      </section>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {result ? (
-        <section className="section">
-          <h2 className="section__title">{t('Sugestões {where}', { where: mode === 'city' ? t('em {city}', { city: result.where }) : result.where })}</h2>
-          {result.items.length === 0 ? <p className="muted">{t('Não achei nada com essas escolhas. Tire uma opção ou tente outra cidade.')}</p> : null}
-          <ul className="discover__list">
-            {result.items.map((s) => (
-              <li key={s.venue.id} className="discover__item">
-                <Link to={`/bares/${encodeURIComponent(s.venue.id)}`} className="discover__venue">
-                  <strong>{s.venue.name}</strong>
-                  <span className="muted">
-                    {[s.venue.category, mode === 'here' ? formatDistance(s.distanceM) : s.venue.address, s.rating !== null ? t('{rating} ★', { rating: s.rating.toFixed(1).replace('.', ',') }) : null].filter(Boolean).join(' · ')}
-                  </span>
-                </Link>
-                <ul className="discover__reasons">
-                  {s.reasons.map((r) => (
-                    <li key={r}>{r}</li>
-                  ))}
-                </ul>
-                {s.offer ? <p className="roulette__offer">{s.offer.text}</p> : null}
-                {s.event ? <Link to={`/eventos/${encodeURIComponent(s.event.id)}`}>{s.event.title}</Link> : null}
-              </li>
+        <p className="dq__step">{t('Passo {n} de {total}', { n: step + 1, total: DQ_STEPS.length })}</p>
+        <h2 className="dq__title">{t(DQ_STEPS[step]!)}</h2>
+        {step === 0 ? (
+          <ul className="dq__opts dq__opts--rows">
+            {WHEN_OPTIONS.map((o) => (
+              <DqOption key={o.id} icon={o.icon} title={t(o.title)} hint={t(o.hint)} on={when === o.id} onClick={() => { setWhen(o.id); setStep(1); }} />
             ))}
           </ul>
-          {result.notes.map((n) => (
-            <p key={n} className="muted">
-              {n}
-            </p>
-          ))}
-          {result.items.length > 0 ? (
-            <Button full variant="secondary" loading={busy} onClick={() => run(true)}>
-              {t('Outras sugestões')}
+        ) : null}
+        {step === 1 ? (
+          <>
+            <p className="dq__hint">{t('Escolha quantos quiser, ou pule.')}</p>
+            <ul className="dq__opts">
+              {VIBE_OPTIONS.map((o) => (
+                <DqOption key={o.id} icon={o.icon} title={t(o.title)} hint={t(o.hint)} on={vibes.includes(o.id)} onClick={() => setVibes((cur) => toggle(cur, o.id))} />
+              ))}
+            </ul>
+          </>
+        ) : null}
+        {step === 2 ? (
+          <>
+            <p className="dq__hint">{t('Escolha quantos quiser. Sem escolher, vale qualquer lugar.')}</p>
+            <TastePicker chosen={tastes} onToggle={(ids) => setTastes((cur) => toggleTaste(cur, ids))} />
+          </>
+        ) : null}
+        {step === 3 ? (
+          <>
+            <ul className="dq__opts dq__opts--rows">
+              {WHERE_OPTIONS.map((o) => (
+                <DqOption key={o.id} icon={o.icon} title={t(o.title)} hint={t(o.hint)} on={place === o.id} onClick={() => setPlace(o.id)} />
+              ))}
+            </ul>
+            {place === 'city' ? <Field label={t('Cidade')} value={city} onChange={setCity} maxLength={80} placeholder={t('Ex.: Florianópolis')} /> : null}
+            {place !== 'city' && !located && where.status !== 'asking' ? <p className="dq__hint">{t('Sem localização. Escolha Em outra cidade e diga onde você está.')}</p> : null}
+          </>
+        ) : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <div className="dq__nav">
+          {step > 0 ? (
+            <Button variant="secondary" onClick={() => setStep((s) => s - 1)}>
+              {t('Voltar')}
             </Button>
-          ) : null}
-        </section>
-      ) : null}
+          ) : (
+            <span />
+          )}
+          {step === 0 ? null : step < last ? (
+            <Button onClick={() => setStep((s) => s + 1)}>{(step === 1 && vibes.length === 0) || (step === 2 && tastes.size === 0) ? t('Pular') : t('Continuar')}</Button>
+          ) : (
+            <Button loading={busy} disabled={!canFinish} onClick={() => run(false)}>
+              {t('Me mostre lugares')}
+            </Button>
+          )}
+        </div>
+      </section>
     </>
   );
 }
-
-// ---------- Top 10 (aparece só quando a gestão liga) ----------
 
 export function TopScreen() {
   useTitle(t('Top 10'));

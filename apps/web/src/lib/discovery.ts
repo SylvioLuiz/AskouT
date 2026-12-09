@@ -53,7 +53,7 @@ export interface RoulettePick {
   friends: { now: PublicProfile[]; following: PublicProfile[]; wanting: PublicProfile[] };
 }
 
-export const DISCOVER_ANSWERS = ['TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM'] as const;
+export const DISCOVER_ANSWERS = ['NOW', 'TODAY', 'MEET', 'DIFFERENT', 'BUDGET', 'NEAR', 'CALM', 'LIVELY', 'DATE'] as const;
 export type DiscoverAnswer = (typeof DISCOVER_ANSWERS)[number];
 
 export interface DiscoverSuggestion {
@@ -215,12 +215,15 @@ export function minAgeLabel(age: number): string {
 
 export function discoverLabel(a: DiscoverAnswer): string {
   switch (a) {
-    case 'TODAY': return t('Quero sair hoje');
-    case 'MEET': return t('Quero conhecer gente');
-    case 'DIFFERENT': return t('Quero algo diferente');
-    case 'BUDGET': return t('Quero gastar até R$ 100');
-    case 'NEAR': return t('Quero algo perto de mim');
-    case 'CALM': return t('Quero um lugar mais tranquilo');
+    case 'NOW': return t('Agora');
+    case 'TODAY': return t('Hoje');
+    case 'MEET': return t('Conhecer gente');
+    case 'DIFFERENT': return t('Um lugar novo');
+    case 'BUDGET': return t('Gastar pouco');
+    case 'NEAR': return t('Bem perto');
+    case 'CALM': return t('Tranquilo');
+    case 'LIVELY': return t('Animado');
+    case 'DATE': return t('Encontro a dois');
   }
 }
 
