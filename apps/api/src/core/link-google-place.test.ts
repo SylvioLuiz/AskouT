@@ -149,3 +149,16 @@ test('Google sem cota hoje: nada de chamada paga, sem botão e com aviso do moti
   w.placeSource.premiumPaused = false;
   assert.equal((await w.core.explore.searchPlaces(ana!, { q: 'buxixo', lat: HERE.lat, lng: HERE.lng })).googlePaused, undefined);
 });
+
+test('mesmo nome em lugares diferentes: cada campus aparece com o seu endereço; o mesmo prédio repetido, só uma vez', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  w.placeSource.searchable = [
+    { externalId: 'way/1', source: 'OSM' as const, name: 'UNIFESP', category: 'university', lat: -23.5915, lng: -46.6492, address: 'Rua Sargento José Spessoto - Vila Clementino - São Paulo' },
+    { externalId: 'node/2', source: 'OSM' as const, name: 'UNIFESP', category: 'university', lat: -23.598, lng: -46.6429, address: 'Rua Botucatu - Vila Clementino - São Paulo' },
+    { externalId: 'way/3', source: 'OSM' as const, name: 'UNIFESP', category: 'university', lat: -23.1647, lng: -45.7933, address: 'São José dos Campos' },
+  ];
+  const r = await w.core.explore.searchPlaces(ana!, { q: 'unifesp', lat: -23.59, lng: -46.65 });
+  assert.deepEqual(r.places.map((p) => p.key), ['osm:way/1', 'osm:way/3']);
+  assert.equal(r.placesAvailable, true);
+});
