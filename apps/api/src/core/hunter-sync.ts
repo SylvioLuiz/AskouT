@@ -72,11 +72,14 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
       // Textos e links grandes demais (legenda longa do Instagram, link de imagem com mais de 2000 letras) não derrubam o evento: cortam ou saem.
       const cut = (v: unknown, max: number): unknown => (typeof v === 'string' && Array.from(v.trim()).length > max ? Array.from(v.trim()).slice(0, max - 1).join('') + '…' : v);
       const link = (v: unknown): unknown => (typeof v === 'string' && v.length > 2000 ? undefined : v);
-      const r = await bridge.create({
+      const payload = {
         ref, venueId, title: cut(c['title'], 120), description: cut(c['description'], 1500), startsAt, endsAt,
         kind: c['kind'], isFree: c['free'] === true, imageUrl: link(c['imageUrl']), ticketUrl: link(c['ticketUrl']), tags: c['tags'],
         source: sourceName ?? c['source'],
-      });
+      };
+      const r = await bridge.create(payload);
+      // Evento que já existe (reenviado pelo Hunter): atualiza os dados, como a imagem que faltou.
+      if (r.ok && !r.created) await bridge.update(ref, payload);
       if (r.ok) await done('PUBLISHED', ref);
       else if (r.refusal === 'DISABLED') { report.stoppedDisabled = true; break; }
       else if (r.refusal === 'DUPLICATE') await done('REJECTED');

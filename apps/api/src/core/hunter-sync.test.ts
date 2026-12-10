@@ -18,12 +18,13 @@ function setup(enabled = true) {
     venue: async (id) => venues.find((v) => v.id === id),
     link: async (ref) => links.get(ref),
     createEvent: async (id, link, f) => { events.set(id, f); links.set(link.ref, link); },
-    updateEvent: async () => undefined,
+    updateEvent: async (id, f) => { const old = events.get(id); if (old) events.set(id, { ...old, ...f }); },
     deleteEvent: async () => undefined,
     eventsStartingBetween: async (vid, from, to) => [...events.entries()].filter(([, e]) => e.venueId === vid && e.startsAt >= from && e.startsAt < to).map(([id, e]) => ({ id, title: e.title })),
   };
   const store = {
     isEnabled: async () => enabled,
+    findLink: async (ref: string) => links.get(ref),
     searchVenues: async (t: string) => venues.filter((v) => v.name.toLowerCase().includes(t.toLowerCase().slice(0, 4))),
     transaction: async (_v: string, run: (t: HunterTx) => Promise<unknown>) => run(tx),
   } as unknown as HunterStore;
@@ -129,4 +130,13 @@ test('legenda longa, link de imagem enorme e fim antes do começo não derrubam 
   assert.equal(f.imageUrl, null);
   assert.equal(f.endsAt.toISOString(), '2027-03-21T02:00:00.000Z');
   assert.equal(Array.from(f.title).length, 120);
+});
+
+test('evento reenviado pelo Hunter atualiza o que já existe (ex.: a imagem que faltou)', async () => {
+  const w = setup();
+  await syncFromHunter(w.bridge, w.feedOf([item(k('a'), { imageUrl: undefined })]), NOW);
+  assert.equal([...w.events.values()][0]!.imageUrl, null);
+  await syncFromHunter(w.bridge, w.feedOf([item(k('a'), { imageUrl: 'https://cdn.x.com/capa.jpg' })]), NOW);
+  assert.equal(w.events.size, 1);
+  assert.equal([...w.events.values()][0]!.imageUrl, 'https://cdn.x.com/capa.jpg');
 });
