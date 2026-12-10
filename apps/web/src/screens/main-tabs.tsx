@@ -24,6 +24,8 @@ import { useWideDesktop } from '../lib/use-desktop.ts';
 
 const FOR_YOU_AFTER_EVENTS = 15;
 // A roleta "Não sei o que fazer hoje" vem num pedaço à parte, para não pesar a Home.
+// Oculta da Home por enquanto: para religar, troque para true.
+const SHOW_ROULETTE = false as boolean;
 const RouletteCard = lazyWithReload(() => import('./discovery.tsx').then((m) => ({ default: m.RouletteCard })));
 
 export function HomeScreen() {
@@ -80,9 +82,11 @@ export function HomeScreen() {
           </Link>
         ) : null}
 
-        <Suspense fallback={null}>
-          <RouletteCard />
-        </Suspense>
+        {SHOW_ROULETTE ? (
+          <Suspense fallback={null}>
+            <RouletteCard />
+          </Suspense>
+        ) : null}
     </>
   );
 
