@@ -122,7 +122,7 @@ test('evento avulso usa só o ID do local escolhido: com ID publica nesse local;
 
 test('legenda longa, link de imagem enorme e fim antes do começo não derrubam o evento', async () => {
   const w = setup();
-  await syncFromHunter(w.bridge, w.feedOf([item(k('a'), { description: 'x'.repeat(3000), imageUrl: `https://cdn.x.com/${'a'.repeat(600)}.jpg`, endsAt: '2027-03-20T20:00:00Z', title: 'T'.repeat(200) })]), NOW);
+  await syncFromHunter(w.bridge, w.feedOf([item(k('a'), { description: 'x'.repeat(3000), imageUrl: `https://cdn.x.com/${'a'.repeat(2100)}.jpg`, endsAt: '2027-03-20T20:00:00Z', title: 'T'.repeat(200) })]), NOW);
   assert.equal(w.acks[k('a')], 'PUBLISHED');
   const f = [...w.events.values()][0]!;
   assert.equal(Array.from(f.description ?? '').length, 1500);

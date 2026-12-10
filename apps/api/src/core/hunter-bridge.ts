@@ -124,7 +124,7 @@ function text(value: unknown, field: string, max: number, required: boolean): st
 }
 
 function httpsUrl(value: unknown, field: string): string | null {
-  const t = text(value, field, 500, false);
+  const t = text(value, field, 2000, false);
   if (t === null) return null;
   try {
     const u = new URL(t);

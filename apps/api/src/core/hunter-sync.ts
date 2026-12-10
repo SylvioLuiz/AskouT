@@ -69,9 +69,9 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
       // Fim que o site informou só vale se vier depois do começo; senão, começo + 4h.
       const given = str(c['endsAt']);
       const endsAt = given && Date.parse(given) > Date.parse(startsAt) ? given : new Date(Date.parse(startsAt) + 4 * 3_600_000).toISOString();
-      // Textos e links grandes demais (legenda longa do Instagram, link de imagem com mais de 500 letras) não derrubam o evento: cortam ou saem.
+      // Textos e links grandes demais (legenda longa do Instagram, link de imagem com mais de 2000 letras) não derrubam o evento: cortam ou saem.
       const cut = (v: unknown, max: number): unknown => (typeof v === 'string' && Array.from(v.trim()).length > max ? Array.from(v.trim()).slice(0, max - 1).join('') + '…' : v);
-      const link = (v: unknown): unknown => (typeof v === 'string' && v.length > 500 ? undefined : v);
+      const link = (v: unknown): unknown => (typeof v === 'string' && v.length > 2000 ? undefined : v);
       const r = await bridge.create({
         ref, venueId, title: cut(c['title'], 120), description: cut(c['description'], 1500), startsAt, endsAt,
         kind: c['kind'], isFree: c['free'] === true, imageUrl: link(c['imageUrl']), ticketUrl: link(c['ticketUrl']), tags: c['tags'],
