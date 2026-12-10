@@ -61,15 +61,17 @@ export class PrismaHunterStore implements HunterStore {
   }
 
   async searchVenues(text: string, center: { lat: number; lng: number } | undefined, radiusM: number, limit: number): Promise<HunterVenueState[]> {
-    const where: Prisma.VenueWhereInput = { isSample: false, name: { contains: text, mode: 'insensitive' } };
+    const area: Prisma.VenueWhereInput = {};
     if (center) {
       const dLat = radiusM / 111_000;
       const dLng = radiusM / (111_000 * Math.max(Math.cos((center.lat * Math.PI) / 180), 0.2));
-      where.lat = { gte: center.lat - dLat, lte: center.lat + dLat };
-      where.lng = { gte: center.lng - dLng, lte: center.lng + dLng };
+      area.lat = { gte: center.lat - dLat, lte: center.lat + dLat };
+      area.lng = { gte: center.lng - dLng, lte: center.lng + dLng };
     }
-    const rows = await this.prisma.venue.findMany({ where, select: venueSelect, take: limit });
-    return rows.map(toState);
+    // Nome igual primeiro: com vários "Baronesa..." o limite não pode cortar justamente o local certo.
+    const exact = await this.prisma.venue.findMany({ where: { ...area, isSample: false, name: { equals: text, mode: 'insensitive' } }, select: venueSelect, take: limit });
+    const rest = exact.length >= limit ? [] : await this.prisma.venue.findMany({ where: { ...area, isSample: false, name: { contains: text, mode: 'insensitive' }, id: { notIn: exact.map((v) => v.id) } }, select: venueSelect, take: limit - exact.length });
+    return [...exact, ...rest].map(toState);
   }
 
   async instagramVenues(limit: number): Promise<(HunterVenueState & { instagram: string })[]> {

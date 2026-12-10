@@ -10,7 +10,8 @@ export type AckResult = 'PUBLISHED' | 'REVIEW' | 'REJECTED';
 
 export interface HunterFeed {
   fetchApproved(): Promise<FeedItem[]>;
-  ack(key: string, result: AckResult, ref?: string): Promise<void>;
+  /** `reason`: por que voltou para revisão (o Hunter mostra na etiqueta do evento). */
+  ack(key: string, result: AckResult, ref?: string, reason?: string): Promise<void>;
 }
 
 export interface SyncReport { at: string; seen: number; published: number; review: number; rejected: number; stoppedDisabled: boolean }
@@ -35,21 +36,32 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
     if (!/^[a-f0-9]{32}$/.test(key)) continue;
     report.seen += 1;
     const ref = `hunter:${key}`;
-    const done = async (result: AckResult, askoutRef?: string): Promise<void> => {
+    const done = async (result: AckResult, askoutRef?: string, reason?: string): Promise<void> => {
       if (result === 'PUBLISHED') report.published += 1; else if (result === 'REJECTED') report.rejected += 1; else report.review += 1;
-      await feed.ack(key, result, askoutRef);
+      await feed.ack(key, result, askoutRef, reason);
     };
     try {
       const name = str(c['venueName']);
       const area = c['area'] as { lat?: unknown; lng?: unknown } | undefined;
       const startsAt = str(c['startsAt']);
-      if (!name || !startsAt) { await done('REVIEW'); continue; }
+      if (!name || !startsAt) { await done('REVIEW', undefined, 'faltou o nome do local ou a data'); continue; }
       // Vinculado no Hunter: usa direto (a regra de propriedade e a existência do local são conferidas ao criar). Senão, procura pelo nome.
       let venueId = typeof linkedVenue === 'string' && UUID.test(linkedVenue) ? linkedVenue : undefined;
       if (!venueId) {
         const found = await bridge.lookupVenues({ q: name, lat: area?.lat, lng: area?.lng });
-        const venue = found.venues.find((v) => sameVenueName(v.name, name));
-        if (!venue || !venue.canPublish) { await done('REVIEW'); continue; }
+        // Nome igual primeiro; só depois o parecido ("Buxixo" e "Buxixo Rock Bar"). Entre os parecidos, só os que a gestão pode publicar.
+        const same = found.venues.filter((v) => norm(v.name) === norm(name));
+        const alike = found.venues.filter((v) => sameVenueName(v.name, name));
+        const venue = same.find((v) => v.canPublish) ?? (same.length === 0 ? alike.find((v) => v.canPublish) : undefined);
+        if (!venue) {
+          const blocked = same[0] ?? alike[0];
+          const why = !blocked ? `local "${name}" não encontrado no AskouT`
+            : blocked.denied === 'OWNED' ? `o local "${blocked.name}" tem responsável no AskouT (só ele publica)`
+            : blocked.denied === 'CLAIM_PENDING' ? `o local "${blocked.name}" tem pedido de responsável pendente`
+            : `não consegui confirmar o local "${blocked.name}"`;
+          await done('REVIEW', undefined, why);
+          continue;
+        }
         venueId = venue.id;
       }
       const endsAt = str(c['endsAt']) ?? new Date(Date.parse(startsAt) + 4 * 3_600_000).toISOString();
@@ -61,10 +73,10 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
       if (r.ok) await done('PUBLISHED', ref);
       else if (r.refusal === 'DISABLED') { report.stoppedDisabled = true; break; }
       else if (r.refusal === 'DUPLICATE') await done('REJECTED');
-      else await done('REVIEW');
+      else await done('REVIEW', undefined, r.refusal === 'OWNED' ? 'o local tem responsável no AskouT (só ele publica)' : r.refusal === 'CLAIM_PENDING' ? 'o local tem pedido de responsável pendente' : 'a gestão não conseguiu confirmar o local');
     } catch (e) {
       // Dado recusado pela validação (evento já terminou, endereço inválido...): volta para revisão humana. Falha de rede: tenta de novo na próxima.
-      if (e instanceof DomainError) await done('REVIEW').catch(() => undefined);
+      if (e instanceof DomainError) await done('REVIEW', undefined, `dado recusado: ${e.message}`.slice(0, 140)).catch(() => undefined);
     }
   }
   return report;

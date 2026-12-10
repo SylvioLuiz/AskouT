@@ -19,8 +19,8 @@ export function httpFeed(baseUrl: string, token: string): HunterFeed {
       const json = (await res.json()) as { candidates?: FeedItem[] };
       return Array.isArray(json.candidates) ? json.candidates : [];
     },
-    async ack(key: string, result: AckResult, ref?: string): Promise<void> {
-      const res = await fetch(`${base}/export/ack`, { method: 'POST', headers, body: JSON.stringify({ key, result, ref }), signal: AbortSignal.timeout(30_000) });
+    async ack(key: string, result: AckResult, ref?: string, reason?: string): Promise<void> {
+      const res = await fetch(`${base}/export/ack`, { method: 'POST', headers, body: JSON.stringify({ key, result, ref, reason }), signal: AbortSignal.timeout(30_000) });
       if (!res.ok) throw new Error(`Hunter respondeu ${res.status} ao confirmar`);
     },
   };

@@ -83,3 +83,25 @@ test('a origem do Hunter (motor que achou) fica gravada na ligação do evento',
   await syncFromHunter(w.bridge, w.feedOf([{ ...item(k('a'), { source: 'instagram' }), sourceName: 'Instagram dos locais' }, item(k('b'), { title: 'Forró', source: 'juicy-santos' })]), NOW);
   assert.deepEqual([...w.links.values()].map((l) => l.source).sort(), ['Instagram dos locais', 'juicy-santos']);
 });
+
+test('nome igual ganha do parecido, e o motivo de voltar para revisão vai para o Hunter', async () => {
+  const VX = '33333333-3333-4333-8333-333333333333';
+  const VY = '44444444-4444-4444-8444-444444444444';
+  const venues = [venue(VX, 'Bar Baronesa do Jardim', null), venue(VY, 'Baronesa', null), venue(V2, 'Casa do Dono', 'u1')];
+  const events = new Map<string, HunterEventFields>();
+  const links = new Map<string, HunterLink>();
+  const tx: HunterTx = {
+    venue: async (id) => venues.find((v) => v.id === id), link: async (ref) => links.get(ref),
+    createEvent: async (id, link, f) => { events.set(id, f); links.set(link.ref, link); },
+    updateEvent: async () => undefined, deleteEvent: async () => undefined, eventsStartingBetween: async () => [],
+  };
+  const store = { isEnabled: async () => true, searchVenues: async (t: string) => venues.filter((v) => v.name.toLowerCase().includes(t.toLowerCase())), transaction: async (_v: string, run: (t: HunterTx) => Promise<unknown>) => run(tx) } as unknown as HunterStore;
+  const bridge = new HunterBridge({ store, serviceToken: 'a'.repeat(40), clock: { now: () => NOW }, newEventId: (r) => `00000000-0000-4000-8000-${r.length.toString().padStart(12, '0')}` });
+  const reasons: Record<string, string | undefined> = {};
+  const feed = { fetchApproved: async () => [item(k('a'), { venueName: 'Baronesa' }), item(k('b'), { venueName: 'Casa do Dono' }), item(k('c'), { venueName: 'Lugar Que Não Existe' })], ack: async (key: string, _r: AckResult, _ref?: string, reason?: string) => { reasons[key] = reason; } };
+  await syncFromHunter(bridge, feed, NOW);
+  assert.equal([...events.values()][0]!.venueId, VY);
+  assert.equal(reasons[k('a')], undefined);
+  assert.match(reasons[k('b')] ?? '', /Casa do Dono.*tem responsável/);
+  assert.match(reasons[k('c')] ?? '', /não encontrado no AskouT/);
+});
