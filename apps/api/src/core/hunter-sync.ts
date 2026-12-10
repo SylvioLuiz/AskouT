@@ -47,6 +47,8 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
       if (!name || !startsAt) { await done('REVIEW', undefined, 'faltou o nome do local ou a data'); continue; }
       // Vinculado no Hunter: usa direto (a regra de propriedade e a existência do local são conferidas ao criar). Senão, procura pelo nome.
       let venueId = typeof linkedVenue === 'string' && UUID.test(linkedVenue) ? linkedVenue : undefined;
+      // Evento avulso (Shotgun, cadastrado à mão) já nasce com o local escolhido no AskouT: só vale esse ID, nunca adivinha pelo nome.
+      if (!venueId && c['source'] === 'avulso') { await done('REVIEW', undefined, 'evento avulso sem o local vinculado (refaça o cadastro escolhendo o local)'); continue; }
       if (!venueId) {
         const found = await bridge.lookupVenues({ q: name, lat: area?.lat, lng: area?.lng });
         // Nome igual primeiro; só depois o parecido ("Buxixo" e "Buxixo Rock Bar"). Entre os parecidos, só os que a gestão pode publicar.

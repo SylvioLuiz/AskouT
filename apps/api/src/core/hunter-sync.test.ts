@@ -105,3 +105,17 @@ test('nome igual ganha do parecido, e o motivo de voltar para revisão vai para 
   assert.match(reasons[k('b')] ?? '', /Casa do Dono.*tem responsável/);
   assert.match(reasons[k('c')] ?? '', /não encontrado no AskouT/);
 });
+
+test('evento avulso usa só o ID do local escolhido: com ID publica nesse local; sem ID não adivinha pelo nome', async () => {
+  const w = setup();
+  const reasons: Record<string, string | undefined> = {};
+  const feed = { fetchApproved: async (): Promise<FeedItem[]> => [
+    { ...item(k('a'), { source: 'avulso', venueName: 'Nome Qualquer' }), venueId: V1 },
+    item(k('b'), { source: 'avulso' }), // mesmo nome de um local existente, mas sem ID
+  ], ack: async (key: string, r: AckResult, _ref?: string, reason?: string) => { w.acks[key] = r; reasons[key] = reason; } };
+  await syncFromHunter(w.bridge, feed, NOW);
+  assert.equal(w.acks[k('a')], 'PUBLISHED');
+  assert.equal([...w.events.values()][0]!.venueId, V1);
+  assert.equal(w.acks[k('b')], 'REVIEW');
+  assert.match(reasons[k('b')] ?? '', /avulso sem o local vinculado/);
+});
