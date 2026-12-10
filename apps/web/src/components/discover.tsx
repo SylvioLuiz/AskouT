@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from '../client.ts';
 import { Button, Notice } from './ui.tsx';
 import { Sheet } from './agenda.tsx';
@@ -8,7 +8,6 @@ import { useAuthContext, useUser } from '../auth.tsx';
 import { saveThemes, THEMES, userThemes } from '../lib/themes.ts';
 import type { ThemeId } from '../lib/themes.ts';
 import { useThemes } from '../lib/use-themes.ts';
-import { EventCard } from '../screens/explore.tsx';
 import { Link } from '../router.tsx';
 import { safeImage } from '../lib/explore.ts';
 import { formatDistance } from '../lib/flash.ts';
@@ -20,7 +19,7 @@ import { feedQuery, isDefaultFeedPlace, readFeedPlace, saveFeedPlace } from '../
 import type { FeedPlace } from '../lib/feed-place.ts';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 
-/** Depois deste tanto de eventos do "Veja mais" entra o "Para você" de locais. */
+/** Depois deste tanto de itens do feed da Home entra o "Para você" de locais. */
 export const VENUES_AFTER_EVENTS = 15;
 
 /** Capa do local: https ou caminho enviado da API; sem capa, o logo; sem nenhum, só o nome. */
@@ -170,15 +169,30 @@ function TypesMenu({ onChanged }: { onChanged: () => void }) {
   );
 }
 
+/** O "Veja mais" carregado para a Home: os eventos (do publicado mais recente ao mais antigo) e a cidade/raio escolhidos. */
+export interface DiscoverFeed {
+  events: ExploreEvent[];
+  hasMore: boolean;
+  loading: boolean;
+  /** A primeira página já chegou (ou falhou): antes disso a Home não mostra o feed, para nada entrar por cima depois. */
+  ready: boolean;
+  failed: boolean;
+  located: boolean;
+  place: FeedPlace;
+  setPlace: (next: FeedPlace) => void;
+  loadMore: () => void;
+  reload: () => void;
+}
+
 /**
- * "Veja mais": todos os eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data. Com a posição
- * da pessoa, os mais perto vêm primeiro. Serve para a Home de quem acabou de entrar não ficar vazia. Depois de 15 eventos
- * entra o "Para você" de locais para seguir.
+ * "Veja mais": todos os eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data. Vêm do publicado
+ * mais recente ao mais antigo, para a Home encaixar cada um entre os posts de quem você segue pela data de publicação.
  */
-export function DiscoverSection({ reloadKey, now }: { reloadKey?: string; now: Date }) {
+export function useDiscover(reloadKey?: string): DiscoverFeed {
   const [events, setEvents] = useState<ExploreEvent[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
   const where = useRef<{ lat: number; lng: number } | undefined>(undefined);
   const [located, setLocated] = useState(false);
@@ -186,107 +200,88 @@ export function DiscoverSection({ reloadKey, now }: { reloadKey?: string; now: D
   const [place, setPlaceState] = useState<FeedPlace>(() => readFeedPlace(storage()));
   const placeRef = useRef(place);
   placeRef.current = place;
-  function setPlace(next: FeedPlace) {
-    saveFeedPlace(storage(), next);
-    placeRef.current = next;
-    setPlaceState(next);
-    setEvents([]);
-    void load(0, true);
-  }
+  const count = useRef(0);
+  const busy = useRef(false);
+  // Cada recarga ganha um número: resposta de uma busca antiga (antes de trocar a cidade) é ignorada.
+  const round = useRef(0);
 
-  const load = useCallback(async (offset: number, replace: boolean) => {
+  const load = useCallback(async (replace: boolean) => {
+    if (busy.current && !replace) return;
+    const mine = replace ? ++round.current : round.current;
+    busy.current = true;
     setLoading(true);
     setFailed(false);
+    if (replace) {
+      setReady(false);
+      setEvents([]);
+      count.current = 0;
+    }
     try {
       if (replace) {
         where.current = await positionWithin(3000);
         setLocated(where.current !== undefined);
       }
-      const r = await api.discoverEvents({ ...feedQuery(placeRef.current, where.current), offset });
+      const r = await api.discoverEvents({ ...feedQuery(placeRef.current, where.current), offset: replace ? 0 : count.current, sort: 'recent' });
+      if (mine !== round.current) return;
       setEvents((prev) => {
-        if (replace) return r.events;
         const seen = new Set(prev.map((e) => e.id));
-        return [...prev, ...r.events.filter((e) => !seen.has(e.id))];
+        const next = [...prev, ...r.events.filter((e) => !seen.has(e.id))];
+        count.current = next.length;
+        return next;
       });
       setHasMore(r.hasMore);
     } catch {
+      if (mine !== round.current) return;
       setFailed(true);
+      // Sem os eventos, o feed segue só com os posts (senão ficaria tentando para sempre).
+      setHasMore(false);
     } finally {
-      setLoading(false);
+      if (mine === round.current) {
+        busy.current = false;
+        setLoading(false);
+        setReady(true);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void load(0, true);
+    void load(true);
   }, [load, reloadKey]);
 
-  // Chegou perto do fim da lista: carrega a próxima página sozinho (o botão fica como reserva).
-  const sentinel = useRef<HTMLDivElement | null>(null);
-  const count = events.length;
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el || !hasMore || loading || typeof IntersectionObserver === 'undefined') return undefined;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) void load(count, false);
-      },
-      { rootMargin: '600px 0px' },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, [hasMore, loading, count, load]);
+  function setPlace(next: FeedPlace) {
+    saveFeedPlace(storage(), next);
+    placeRef.current = next;
+    setPlaceState(next);
+    void load(true);
+  }
 
-  const venuesAt = Math.min(events.length, VENUES_AFTER_EVENTS);
-  // Com 15 eventos ou mais, os locais entram depois do 15º; com menos (e sem mais páginas), no fim da lista.
-  const venuesInline = events.length >= VENUES_AFTER_EVENTS;
-  const venuesAtEnd = !venuesInline && !hasMore && !loading;
+  return { events, hasMore, loading, ready, failed, located, place, setPlace, loadMore: () => void load(false), reload: () => void load(true) };
+}
 
+/** Cabeçalho do "Veja mais" na Home: título, cidade/raio e tipos de rolê. Os eventos em si vão no meio dos posts. */
+export function DiscoverHead({ feed }: { feed: DiscoverFeed }) {
+  const { place, events, loading, failed, located } = feed;
   const filtered = !isDefaultFeedPlace(place);
+  if (events.length === 0 && !filtered) return null;
   return (
     <>
-      {events.length > 0 || filtered ? (
-        <section className="section enter" aria-labelledby="veja-mais-titulo">
-          <div className="section__head">
-            <h2 id="veja-mais-titulo" className="section__title">
-              {place.city ? t('Veja mais em {city}', { city: place.city.label }) : t('Veja mais')}
-            </h2>
-            <div className="section__tools">
-              <FeedPlaceButton place={place} located={located} onChange={setPlace} />
-              <TypesMenu onChanged={() => void load(0, true)} />
-            </div>
-          </div>
-          {filtered && events.length === 0 && !loading && !failed ? (
-            <p className="muted section__empty">
-              {place.city
-                ? t('Nenhum evento em {city} neste raio por enquanto. Aumente o raio ou escolha outra cidade.', { city: place.city.label })
-                : t('Nenhum evento neste raio por enquanto. Aumente o raio ou escolha outra cidade.')}
-            </p>
-          ) : null}
-          <ul className="evposters">
-            {events.map((event, i) => (
-              <Fragment key={event.id}>
-                <EventCard event={event} now={now} poster />
-                {venuesInline && i === venuesAt - 1 ? (
-                  <li className="evposters__insert">
-                    <SuggestedVenues reloadKey={reloadKey} />
-                  </li>
-                ) : null}
-              </Fragment>
-            ))}
-          </ul>
-          {hasMore ? (
-            <div ref={sentinel} className="explore__more" aria-live="polite">
-              {loading ? <span className="muted">{t('Carregando mais…')}</span> : <Button small variant="secondary" onClick={() => void load(events.length, false)}>{t('Ver mais eventos')}</Button>}
-            </div>
-          ) : null}
-          {failed ? (
-            <p className="muted" role="alert">
-              {t('Não deu para carregar agora.')}
-            </p>
-          ) : null}
-        </section>
+      <div className="section__head">
+        <h2 id="veja-mais-titulo" className="section__title">
+          {place.city ? t('Veja mais em {city}', { city: place.city.label }) : t('Veja mais')}
+        </h2>
+        <div className="section__tools">
+          <FeedPlaceButton place={place} located={located} onChange={feed.setPlace} />
+          {/* No feed por data, os tipos não mudam a ordem: salvar não precisa recarregar a lista. */}
+          <TypesMenu onChanged={() => undefined} />
+        </div>
+      </div>
+      {filtered && events.length === 0 && !loading && !failed ? (
+        <p className="muted section__empty">
+          {place.city
+            ? t('Nenhum evento em {city} neste raio por enquanto. Aumente o raio ou escolha outra cidade.', { city: place.city.label })
+            : t('Nenhum evento neste raio por enquanto. Aumente o raio ou escolha outra cidade.')}
+        </p>
       ) : null}
-      {venuesAtEnd ? <SuggestedVenues reloadKey={reloadKey} /> : null}
     </>
   );
 }

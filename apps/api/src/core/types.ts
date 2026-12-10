@@ -500,6 +500,8 @@ export interface PlaceEventRecord {
   /** Adiado com nova data: o início de antes. Nulo com `postponedAt`: nova data a definir (o início guardado é o antigo). */
   postponedFrom?: Date | null;
   isSample: boolean;
+  /** Quando foi publicado no AskouT (ordem do feed da Home). Ausente em listas que não leem a data. */
+  createdAt?: Date;
 }
 
 /** Lugar vindo de uma fonte externa (Google Places ou OpenStreetMap). Dados do Google só vivem na memória, nunca no banco. */

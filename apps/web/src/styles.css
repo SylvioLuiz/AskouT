@@ -9087,3 +9087,6 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .evmap__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
 .evmap__filter--city { max-width: 100%; }
 .evmap__citylabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+
+/* Home: evento do "Veja mais" no meio dos posts, um por vez e na largura do post. */
+.evposters.evposters--one, .content .evposters.evposters--one { display: flex; flex-direction: column; }

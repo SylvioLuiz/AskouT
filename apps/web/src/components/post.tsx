@@ -20,7 +20,8 @@ import { feedRatio } from '../lib/crop.ts';
 import { trackClick, useDwell } from './dwell.tsx';
 import type { DwellSource } from '../lib/dwell.ts';
 import { timeAgo } from '../lib/format.ts';
-import type { HomeFeedItem, HomeFeedPage, PlaceEventFeedItem, PostImage, PostView, PostsPage } from '../lib/types.ts';
+import type { ExploreEvent, HomeFeedItem, HomeFeedPage, PlaceEventFeedItem, PostImage, PostView, PostsPage } from '../lib/types.ts';
+import { mergeByDate, publishedTime } from '../lib/feed-merge.ts';
 import { Link, navigate } from '../router.tsx';
 import { PostMediaViewer } from './post-media-viewer.tsx';
 import { DateRail } from './date-rail.tsx';
@@ -544,7 +545,17 @@ function feedAt(item: HomeFeedItem): string {
 }
 
 /** `poster`: posts com foto em formato de cartaz (nome e ações por cima da foto). Desligado, ficam como os eventos: nome em cima e ações embaixo. */
-export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateRail, enter, poster = true }: { load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean }) {
+/** Eventos que entram no meio dos posts pela data de publicação (o "Veja mais" da Home), carregados em páginas por fora. */
+export interface FeedExtras {
+  events: ExploreEvent[];
+  hasMore: boolean;
+  loading: boolean;
+  ready: boolean;
+  loadMore: () => void;
+  render: (event: ExploreEvent) => ReactNode;
+}
+
+export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateRail, enter, poster = true, extras: extraFeed }: { load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean; extras?: FeedExtras }) {
   const [page, setPage] = useState<{ hasMore: boolean } | undefined>();
   const [items, setItems] = useState<HomeFeedItem[]>([]);
   const [error, setError] = useState<ApiError | undefined>();
@@ -560,13 +571,30 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
   const injected = jump || inject === undefined ? [] : Array.isArray(inject) ? inject : [inject];
   const before = jump ? railBefore(jump) : undefined;
   const months = useMemo(() => (dateRail ? railMonths(new Date(), oldest) : []), [dateRail, oldest]);
+  // Depois de um pulo na régua de datas, só os posts (os eventos são do agora).
+  const extras = jump ? undefined : extraFeed;
+  const openedAt = useRef(Date.now());
+  const merged = useMemo(() => {
+    const postIds = new Set(items.flatMap((p) => ('type' in p ? [] : [p.id])));
+    return mergeByDate(
+      { items, hasMore: page?.hasMore === true, at: (p: HomeFeedItem) => publishedTime(feedAt(p), openedAt.current) },
+      {
+        // Evento de pessoa que já veio como post não aparece duas vezes.
+        items: extras ? extras.events.filter((e) => !postIds.has(e.id)) : [],
+        hasMore: extras ? extras.hasMore || !extras.ready : false,
+        at: (e: ExploreEvent) => publishedTime(e.publishedAt, openedAt.current),
+      },
+    );
+  }, [items, page, extras]);
+  const shown = useRef(0);
+  shown.current = merged.items.length;
   async function more(offset: number, from = before) {
     setLoading(true);
     setError(undefined);
     try {
       const next = await load(offset, from);
       setPage(next);
-      batchStart.current = offset;
+      batchStart.current = offset === 0 ? 0 : shown.current;
       if (offset === 0 && !from && 'oldestAt' in next && next.oldestAt !== undefined) setOldest(next.oldestAt);
       setItems((current) => (offset === 0 ? (next.items as HomeFeedItem[]) : [...current, ...(next.items as HomeFeedItem[]).filter((p) => !current.some((c) => c.id === p.id && 'type' in c === 'type' in p))]));
     } catch (failure) {
@@ -591,20 +619,30 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reloadKey]);
   // Rolar até perto do fim carrega a próxima página sozinho. Depois de um erro, só o "Tentar de novo" continua.
-  const hasMore = page?.hasMore === true;
+  // Com eventos no meio, carrega a lista que está segurando o feed (a que parou mais no alto).
+  const next = merged.next;
+  const busy = loading || extras?.loading === true;
+  function loadNext() {
+    if (next === 'posts') void more(items.length);
+    else if (next === 'extras' && extras) {
+      batchStart.current = shown.current;
+      extras.loadMore();
+    }
+  }
+  const extraCount = extras?.events.length ?? 0;
   useEffect(() => {
     const node = sentinel.current;
-    if (!node || !hasMore || loading || error || typeof IntersectionObserver === 'undefined') return;
+    if (!node || !next || busy || error || typeof IntersectionObserver === 'undefined') return;
     const watcher = new IntersectionObserver(
       (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) void more(items.length);
+        if (entries.some((entry) => entry.isIntersecting)) loadNext();
       },
       { rootMargin: '400px 0px' },
     );
     watcher.observe(node);
     return () => watcher.disconnect();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasMore, loading, error, items.length]);
+  }, [next, busy, error, items.length, extraCount]);
   const rail = months.length > 0 ? <DateRail months={months} onJump={(i) => jumpTo(i === 0 ? undefined : months[i])} /> : null;
   const banner = jump ? (
     <div className="feedjump">
@@ -613,8 +651,8 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
     </div>
   ) : null;
   if (error && items.length === 0) return <div ref={top}>{banner}<ErrorState message={error.message} onRetry={() => void more(0)} />{rail}</div>;
-  if (!page) return <div ref={top}>{banner}<Loading shape="posts" />{rail}</div>;
-  if (items.length === 0) {
+  if (!page || (extras && !extras.ready) || (merged.items.length === 0 && next)) return <div ref={top}>{banner}<Loading shape="posts" />{rail}</div>;
+  if (merged.items.length === 0) {
     return (
       <div ref={top}>
         {banner}
@@ -627,25 +665,30 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
   return (
     <div className="postlist" ref={top}>
       {banner}
-      {items.map((post, index) => (
-        <div
-          className={enter ? 'postlist__item enter' : 'postlist__item'}
-          style={enter ? ({ '--enter-i': Math.min(Math.max(index - batchStart.current, 0), 5) } as CSSProperties) : undefined}
-          data-feed-at={dateRail ? feedAt(post) : undefined}
-          key={'type' in post ? `place:${post.id}` : post.id}
-        >
-          {'type' in post ? (
-            <PlaceEventFeedCard item={post} />
-          ) : (
-            <PostCard post={post} asEvent poster={poster} track="FEED" onGone={(id) => setItems((current) => current.filter((p) => 'type' in p || p.id !== id))} />
-          )}
-          {injected.filter((i) => index === Math.min(i.after, items.length) - 1).map((i) => (<Fragment key={i.after}>{i.node}</Fragment>))}
-        </div>
-      ))}
+      {merged.items.map((entry, index) => {
+        return (
+          <div
+            className={enter ? 'postlist__item enter' : 'postlist__item'}
+            style={enter ? ({ '--enter-i': Math.min(Math.max(index - batchStart.current, 0), 5) } as CSSProperties) : undefined}
+            data-feed-at={dateRail ? new Date(entry.at).toISOString() : undefined}
+            key={entry.kind === 'extra' ? `ev:${entry.item.id}` : 'type' in entry.item ? `place:${entry.item.id}` : entry.item.id}
+          >
+            {entry.kind === 'extra' ? (
+              extras?.render(entry.item)
+            ) : 'type' in entry.item ? (
+              <PlaceEventFeedCard item={entry.item} />
+            ) : (
+              <PostCard post={entry.item} asEvent poster={poster} track="FEED" onGone={(id) => setItems((current) => current.filter((p) => 'type' in p || p.id !== id))} />
+            )}
+            {/* Com mais por vir, o bloco espera a lista chegar à posição dele (não fica no fim e depois pula). */}
+            {injected.filter((i) => index === (next ? i.after : Math.min(i.after, merged.items.length)) - 1).map((i) => (<Fragment key={i.after}>{i.node}</Fragment>))}
+          </div>
+        );
+      })}
       {error ? <ErrorState message={error.message} onRetry={() => void more(items.length)} /> : null}
-      {page.hasMore ? (
+      {next ? (
         <div className="more" ref={sentinel}>
-          {loading ? <Loading shape="posts" rows={1} /> : typeof IntersectionObserver === 'undefined' ? <Button variant="secondary" onClick={() => more(items.length)}>{t('Carregar mais')}</Button> : null}
+          {busy ? <Loading shape="posts" rows={1} /> : typeof IntersectionObserver === 'undefined' ? <Button variant="secondary" onClick={loadNext}>{t('Carregar mais')}</Button> : null}
         </div>
       ) : null}
       {rail}
