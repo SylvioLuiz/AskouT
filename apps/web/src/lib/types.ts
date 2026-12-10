@@ -857,6 +857,8 @@ export interface ExploreEvent {
   author?: { userId: string; username: string; displayName: string; avatarUrl: string | null };
   /** Acontece todo dia no mesmo horário entre `from` e `until`: `startsAt`/`endsAt` já são a sessão do dia (ou a próxima). */
   daily?: { from: string; until: string };
+  /** Quando foi publicado no AskouT (só no "Veja mais"): a Home o encaixa entre os posts por esta data. */
+  publishedAt?: string;
 }
 
 /** Quem publica no feed: todos que veem a página, todos com aprovação do dono, ou só o dono. */

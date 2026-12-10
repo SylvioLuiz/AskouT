@@ -321,6 +321,21 @@ test('"Veja mais": só eventos que não acabaram, sem limite de data, os mais pe
   assert.deepEqual((await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng })).events.map((e) => e.id), ['e1', 'e2', 'year', 'now', 'e3']);
 });
 
+test('"Veja mais" com sort=recent: do publicado mais recente ao mais antigo, com a data de publicação', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  const ev = (id: string, startsInH: number, publishedHAgo: number) =>
+    w.places.createEvent({ id, venueId: 'v-near', title: id, description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags: [], startsAt: new Date(w.clock.now().getTime() + startsInH * H), endsAt: new Date(w.clock.now().getTime() + (startsInH + 2) * H), isSample: false, createdAt: new Date(w.clock.now().getTime() - publishedHAgo * H) });
+  await ev('velho', 1, 48);
+  await ev('novo', 300, 1);
+  await ev('meio', 5, 10);
+  const r = await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, sort: 'recent' });
+  const ids = r.events.map((e) => e.id).filter((id) => ['velho', 'novo', 'meio'].includes(id));
+  assert.deepEqual(ids, ['novo', 'meio', 'velho']);
+  assert.equal(r.events.find((e) => e.id === 'novo')?.publishedAt, new Date(w.clock.now().getTime() - H).toISOString());
+});
+
 test('"Veja mais" com raio (ícone de localização da Home): só o que está dentro do raio, em volta do centro escolhido', async () => {
   const w = makeWorld();
   const { ana } = await w.signUpMany('ana');
