@@ -119,3 +119,14 @@ test('evento avulso usa só o ID do local escolhido: com ID publica nesse local;
   assert.equal(w.acks[k('b')], 'REVIEW');
   assert.match(reasons[k('b')] ?? '', /avulso sem o local vinculado/);
 });
+
+test('legenda longa, link de imagem enorme e fim antes do começo não derrubam o evento', async () => {
+  const w = setup();
+  await syncFromHunter(w.bridge, w.feedOf([item(k('a'), { description: 'x'.repeat(3000), imageUrl: `https://cdn.x.com/${'a'.repeat(600)}.jpg`, endsAt: '2027-03-20T20:00:00Z', title: 'T'.repeat(200) })]), NOW);
+  assert.equal(w.acks[k('a')], 'PUBLISHED');
+  const f = [...w.events.values()][0]!;
+  assert.equal(Array.from(f.description ?? '').length, 1500);
+  assert.equal(f.imageUrl, null);
+  assert.equal(f.endsAt.toISOString(), '2027-03-21T02:00:00.000Z');
+  assert.equal(Array.from(f.title).length, 120);
+});

@@ -66,10 +66,15 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
         }
         venueId = venue.id;
       }
-      const endsAt = str(c['endsAt']) ?? new Date(Date.parse(startsAt) + 4 * 3_600_000).toISOString();
+      // Fim que o site informou só vale se vier depois do começo; senão, começo + 4h.
+      const given = str(c['endsAt']);
+      const endsAt = given && Date.parse(given) > Date.parse(startsAt) ? given : new Date(Date.parse(startsAt) + 4 * 3_600_000).toISOString();
+      // Textos e links grandes demais (legenda longa do Instagram, link de imagem com mais de 500 letras) não derrubam o evento: cortam ou saem.
+      const cut = (v: unknown, max: number): unknown => (typeof v === 'string' && Array.from(v.trim()).length > max ? Array.from(v.trim()).slice(0, max - 1).join('') + '…' : v);
+      const link = (v: unknown): unknown => (typeof v === 'string' && v.length > 500 ? undefined : v);
       const r = await bridge.create({
-        ref, venueId, title: c['title'], description: c['description'], startsAt, endsAt,
-        kind: c['kind'], isFree: c['free'] === true, imageUrl: c['imageUrl'], ticketUrl: c['ticketUrl'], tags: c['tags'],
+        ref, venueId, title: cut(c['title'], 120), description: cut(c['description'], 1500), startsAt, endsAt,
+        kind: c['kind'], isFree: c['free'] === true, imageUrl: link(c['imageUrl']), ticketUrl: link(c['ticketUrl']), tags: c['tags'],
         source: sourceName ?? c['source'],
       });
       if (r.ok) await done('PUBLISHED', ref);
@@ -78,7 +83,7 @@ export async function syncFromHunter(bridge: HunterBridge, feed: HunterFeed, now
       else await done('REVIEW', undefined, r.refusal === 'OWNED' ? 'o local tem responsável no AskouT (só ele publica)' : r.refusal === 'CLAIM_PENDING' ? 'o local tem pedido de responsável pendente' : 'a gestão não conseguiu confirmar o local');
     } catch (e) {
       // Dado recusado pela validação (evento já terminou, endereço inválido...): volta para revisão humana. Falha de rede: tenta de novo na próxima.
-      if (e instanceof DomainError) await done('REVIEW', undefined, `dado recusado: ${e.message}`.slice(0, 140)).catch(() => undefined);
+      if (e instanceof DomainError) await done('REVIEW', undefined, `dado recusado: ${Object.entries(e.details ?? {}).map(([f, m]) => `${f} (${m})`).join('; ') || e.message}`.slice(0, 160)).catch(() => undefined);
     }
   }
   return report;
