@@ -3182,6 +3182,15 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .catsheet__title { margin: 4px 0 0; font-size: 0.9375rem; color: var(--muted); font-weight: 600; }
 .catsheet__chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .catsheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+/* Roleta (Quando?), como a de horário do iPhone. */
+.rollsheet { display: flex; flex-direction: column; gap: 12px; }
+.roll { position: relative; height: 220px; }
+.roll__band { position: absolute; left: 0; right: 0; top: 88px; height: 44px; background: var(--surface-2, rgba(127, 127, 127, 0.18)); border-radius: 12px; pointer-events: none; }
+.roll__list { position: relative; height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; padding: 88px 0; box-sizing: border-box; scrollbar-width: none; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.roll__list::-webkit-scrollbar { display: none; }
+.roll__list:focus-visible { outline: 3px solid var(--brand-soft); outline-offset: 2px; border-radius: 12px; }
+.roll__item { height: 44px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; font-size: 1.25rem; font-weight: 500; color: var(--ink); cursor: pointer; transition: opacity 0.12s, transform 0.12s; }
+.catsheet__field { display: flex; flex-direction: column; gap: 6px; }
 /* Onde a busca procura (perto de você ou outra cidade). */
 .explore__where { display: flex; gap: 8px; margin: 0 0 10px; overflow-x: auto; scrollbar-width: none; }
 .explore__where::-webkit-scrollbar { display: none; }

@@ -8,6 +8,7 @@ import { parseSearch } from '../lib/search-words.ts';
 import type { SearchFilters } from '../lib/search-words.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from '../components/agenda.tsx';
+import { WheelPicker } from '../components/wheel-picker.tsx';
 import { CreateMeetupSheet } from '../components/meetup.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { MEETUP_ACTION_LABEL } from '../lib/meetup.ts';
@@ -394,6 +395,20 @@ if (typeof window !== 'undefined') {
 }
 
 // ---------- Tela ----------
+
+/** "Quando" em roleta, como a de horário do iPhone: gira até a opção e confirma em Aplicar. */
+function WhenWheel({ initial, onApply }: { initial: RangeId | 'hot'; onApply: (id: RangeId | 'hot') => void }) {
+  const [draft, setDraft] = useState<RangeId | 'hot'>(initial);
+  const options = useMemo(() => [...RANGES, { id: 'hot' as const, label: t('Bombando') }], []);
+  return (
+    <div className="rollsheet">
+      <WheelPicker options={options} value={draft} onChange={setDraft} label={t('Quando')} />
+      <Button full onClick={() => onApply(draft)}>
+        {t('Aplicar')}
+      </Button>
+    </div>
+  );
+}
 
 export function ExploreScreen() {
   useTitle(t('Explorar'));
@@ -1015,37 +1030,17 @@ export function ExploreScreen() {
 
       {sheet === 'range' ? (
         <Sheet title={t('Quando')} onClose={() => setSheet(null)}>
-          <ul className="optlist">
-            <li>
-              <button
-                type="button"
-                className="optlist__item"
-                aria-pressed={hot}
-                onClick={() => {
-                  setHot(true);
-                  setSheet(null);
-                }}
-              >
-                {t('Bombando')}
-              </button>
-            </li>
-            {RANGES.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  className="optlist__item"
-                  aria-pressed={range === r.id && !hot}
-                  onClick={() => {
-                    setRange(r.id);
-                    setHot(false);
-                    setSheet(null);
-                  }}
-                >
-                  {r.label}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <WhenWheel
+            initial={hot ? 'hot' : range}
+            onApply={(id) => {
+              if (id === 'hot') setHot(true);
+              else {
+                setRange(id);
+                setHot(false);
+              }
+              setSheet(null);
+            }}
+          />
         </Sheet>
       ) : null}
 
@@ -1135,25 +1130,34 @@ export function ExploreScreen() {
       {sheet === 'categories' ? (
         <Sheet title={t('Categorias')} onClose={() => setSheet(null)}>
           <div className="catsheet">
-            <div className="catsheet__chips">
-              {allThemes.map((theme) => (
-                <button key={theme.id} type="button" className={`fchip fchip--theme${themes.has(theme.id) ? ' fchip--on' : ''}`} aria-pressed={themes.has(theme.id)} onClick={() => toggleTheme(theme.id)}>
-                  {theme.label}
-                </button>
-              ))}
-            </div>
-            <h3 className="catsheet__title">{t('Tipo de evento')}</h3>
-            <div className="catsheet__chips">
-              <button type="button" className="fchip" aria-pressed={kind === null} onClick={() => setKind(null)}>
-                {t('Todos os tipos')}
-              </button>
-              {KINDS.map((k) => (
-                <button key={k.id} type="button" className="fchip" aria-pressed={kind === k.id} onClick={() => setKind(k.id)}>
-                  {k.label}
-                </button>
-              ))}
-            </div>
-            <h3 className="catsheet__title">{t('Preço')}</h3>
+            <label className="catsheet__field" htmlFor="cat-theme">
+              <span className="catsheet__title">{t('Categoria')}</span>
+              <select
+                id="cat-theme"
+                className="field__input"
+                value={[...themes][0] ?? ''}
+                onChange={(e) => setThemes(e.target.value === '' ? new Set() : new Set([e.target.value as ThemeId]))}
+              >
+                <option value="">{t('Todas as categorias')}</option>
+                {allThemes.map((theme) => (
+                  <option key={theme.id} value={theme.id}>
+                    {theme.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="catsheet__field" htmlFor="cat-kind">
+              <span className="catsheet__title">{t('Tipo de evento')}</span>
+              <select id="cat-kind" className="field__input" value={kind ?? ''} onChange={(e) => setKind(e.target.value === '' ? null : (e.target.value as EventKind))}>
+                <option value="">{t('Todos os tipos')}</option>
+                {KINDS.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="catsheet__title">{t('Preço')}</span>
             <div className="catsheet__chips">
               <button type="button" className="fchip" aria-pressed={free} onClick={() => setFree((v) => !v)}>
                 {t('Grátis')}
