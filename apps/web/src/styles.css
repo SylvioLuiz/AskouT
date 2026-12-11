@@ -9104,3 +9104,15 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .evmap__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
 .evmap__filter--city { max-width: 100%; }
 .evmap__citylabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+
+/* Botão único de filtro do mapa e a aba com as opções. */
+.evmap__filter--main { align-self: center; }
+.evmap__badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: rgba(26, 11, 46, 0.22); font-size: 12px; font-weight: 700; }
+.evmap__fsheet { display: flex; flex-direction: column; gap: 12px; }
+.evmap__fsheet .evmap__seg { align-self: stretch; box-shadow: none; background: var(--surface-2, rgba(127, 127, 127, 0.16)); }
+.evmap__fsheet .evmap__seg button { flex: 1; color: var(--muted); }
+.evmap__fsheet .evmap__seg button.is-on { color: rgb(26 11 46); }
+.evmap__fsheet .evmap__filter { box-shadow: none; background: var(--surface-2, rgba(127, 127, 127, 0.16)); color: var(--ink); min-height: 44px; }
+.evmap__fsheet .evmap__filter.is-on { background: var(--brand-grad, var(--brand, rgb(58 54 245))); color: rgb(26 11 46); }
+.evmap__fsheet .evmap__filter:disabled { opacity: 0.5; cursor: not-allowed; }
+.evmap__fopts { display: flex; flex-wrap: wrap; gap: 8px; }

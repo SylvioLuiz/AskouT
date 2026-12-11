@@ -19,7 +19,7 @@ import type { OpenNowItem } from '../lib/discovery.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { matchesWords } from '../lib/search-words.ts';
 import { useCurrentPosition } from './explore.tsx';
-import { BackIcon, BoltIcon, CalendarIcon, LocationIcon, MinusIcon, PlusIcon, RouteIcon, SearchIcon } from '../components/icons.tsx';
+import { BackIcon, BoltIcon, CalendarIcon, FilterIcon, LocationIcon, MinusIcon, PlusIcon, RouteIcon, SearchIcon } from '../components/icons.tsx';
 import type { MapView } from '../components/map-engine.ts';
 import { t } from '../lib/i18n/index.ts';
 import { trackSponsoredOpen, useSponsoredView } from '../components/sponsored-view.tsx';
@@ -308,6 +308,7 @@ export function EventsMapScreen() {
   // "Buscar em outra cidade" (o mesmo do Explorar em lista): nome da cidade cuja área está sendo mostrada.
   const [areaCity, setAreaCity] = useState<string | undefined>();
   const [cityOpen, setCityOpen] = useState(false);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [cityText, setCityText] = useState('');
   const [moved, setMoved] = useState<MapView | undefined>();
   // O mapa só se enquadra sozinho até a pessoa escolher uma área ou centralizar em si.
@@ -414,6 +415,9 @@ export function EventsMapScreen() {
     const withEvent = (placesResult.data?.places ?? []).filter((p) => !keys.has(p.key) && (countByPlace.get(p.key) ?? 0) > 0);
     return [...base, ...withEvent];
   }, [onlyWithEvents, allPlaces, countByPlace, filterText, placesResult.data]);
+
+  // Quantos filtros fora do padrão estão ligados (aparece no botão).
+  const activeFilters = (mode === 'events' ? 1 : 0) + (openOn ? 1 : 0) + (mode === 'places' && onlyWithEvents ? 1 : 0) + (area ? 1 : 0);
 
   const pins = useMemo(
     () => openOn ? openItems.map((i) => ({ id: `o:${i.venue.id}`, lat: i.venue.lat, lng: i.venue.lng, kind: 'place' as const, count: i.offer ? 1 : 0, label: t('Ver {name}', { name: i.venue.name }) })) : [
@@ -571,6 +575,7 @@ export function EventsMapScreen() {
             onSelect={pick}
             onFail={() => setMapFailed(true)}
             autoFit={!manual}
+            nearMe={!area}
             onUserMove={onUserMove}
             recenter={recenter}
             followSelection={!atMe}
@@ -584,52 +589,12 @@ export function EventsMapScreen() {
         </button>
         <MapSearch value={mapQuery} onChange={setMapQuery} busy={filterText !== '' && textResult.loading} />
         <ExploreViews current="map" floating />
-        {/* Só com eventos acontecendo agora há o que escolher; sozinho, "Locais" não fazia nada. */}
-        {eventsResult.data && events.length > 0 ? (
-          <div className="evmap__seg" role="group" aria-label={t('O que mostrar no carrossel')}>
-            <button type="button" aria-pressed={mode === 'places'} className={mode === 'places' ? 'is-on' : ''} onClick={() => setMode('places')}>
-              {t('Locais')}
-            </button>
-            <button type="button" aria-pressed={mode === 'events'} className={mode === 'events' ? 'is-on' : ''} onClick={() => setMode('events')}>
-              {t('Acontecendo agora {n}', { n: events.length })}
-            </button>
-          </div>
-        ) : null}
-        <div className="evmap__chips">
-        <button
-          type="button"
-          className={`evmap__filter evmap__filter--city${areaCity ? ' is-on' : ''}`}
-          aria-haspopup="dialog"
-          onClick={() => {
-            setCityText('');
-            setCityOpen(true);
-          }}
-        >
-          <LocationIcon />
-          <span className="evmap__citylabel">{areaCity ? t('Em {city}', { city: areaCity }) : area ? t('Nesta área') : position ? t('Perto de você') : t('Escolher cidade')}</span>
-          <span aria-hidden="true">▾</span>
+        {/* Um botão só de filtro: abre as opções (locais ou acontecendo agora, perto de você, só com evento, aberto agora). */}
+        <button type="button" className={`evmap__filter evmap__filter--main${activeFilters > 0 ? ' is-on' : ''}`} aria-haspopup="dialog" onClick={() => setFilterOpen(true)}>
+          <FilterIcon />
+          {t('Filtros')}
+          {activeFilters > 0 ? <span className="evmap__badge">{activeFilters}</span> : null}
         </button>
-        {mode === 'places' ? (
-          <button type="button" className={`evmap__filter${onlyWithEvents ? ' is-on' : ''}`} aria-pressed={onlyWithEvents} onClick={toggleOnlyWithEvents}>
-            <CalendarIcon />
-            {t('Só com evento')}
-          </button>
-        ) : null}
-        {mode !== 'events' ? (
-          <button
-            type="button"
-            className={`evmap__filter evmap__filter--open${openOn ? ' is-on' : ''}`}
-            aria-pressed={openOn}
-            onClick={() => {
-              setSelectedId(undefined);
-              setMode(openOn ? 'places' : 'open');
-            }}
-          >
-            <BoltIcon />
-            {t('Aberto agora')}
-          </button>
-        ) : null}
-        </div>
         {meHint && !moved && !searching ? (
           <p key={meHint} className="evmap__hint" role="status">
             <LocationIcon />
@@ -643,6 +608,74 @@ export function EventsMapScreen() {
           </button>
         ) : null}
       </header>
+      {filterOpen ? (
+        <Sheet title={t('Filtros')} onClose={() => setFilterOpen(false)}>
+          <div className="evmap__fsheet">
+            {/* Só com eventos acontecendo agora há o que escolher; sozinho, "Locais" não fazia nada. */}
+            {eventsResult.data && events.length > 0 ? (
+              <div className="evmap__seg" role="group" aria-label={t('O que mostrar no carrossel')}>
+                <button type="button" aria-pressed={mode === 'places'} className={mode === 'places' ? 'is-on' : ''} onClick={() => setMode('places')}>
+                  {t('Locais')}
+                </button>
+                <button type="button" aria-pressed={mode === 'events'} className={mode === 'events' ? 'is-on' : ''} onClick={() => setMode('events')}>
+                  {t('Acontecendo agora {n}', { n: events.length })}
+                </button>
+              </div>
+            ) : null}
+            <div className="evmap__fopts">
+              <button
+                type="button"
+                className={`evmap__filter${!area ? ' is-on' : ''}`}
+                aria-pressed={!area}
+                disabled={!position}
+                onClick={() => {
+                  if (area) centerOnMe();
+                }}
+              >
+                <LocationIcon />
+                {t('Perto de você')}
+              </button>
+              {mode === 'places' ? (
+                <button type="button" className={`evmap__filter${onlyWithEvents ? ' is-on' : ''}`} aria-pressed={onlyWithEvents} onClick={toggleOnlyWithEvents}>
+                  <CalendarIcon />
+                  {t('Só com evento')}
+                </button>
+              ) : null}
+              {mode !== 'events' ? (
+                <button
+                  type="button"
+                  className={`evmap__filter evmap__filter--open${openOn ? ' is-on' : ''}`}
+                  aria-pressed={openOn}
+                  onClick={() => {
+                    setSelectedId(undefined);
+                    setMode(openOn ? 'places' : 'open');
+                  }}
+                >
+                  <BoltIcon />
+                  {t('Aberto agora')}
+                </button>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className={`evmap__filter evmap__filter--city${areaCity ? ' is-on' : ''}`}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setFilterOpen(false);
+                setCityText('');
+                setCityOpen(true);
+              }}
+            >
+              <LocationIcon />
+              <span className="evmap__citylabel">{areaCity ? t('Em {city}', { city: areaCity }) : t('Buscar em outra cidade')}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            <Button full onClick={() => setFilterOpen(false)}>
+              {t('Aplicar')}
+            </Button>
+          </div>
+        </Sheet>
+      ) : null}
       {cityOpen ? (
         <Sheet title={t('Buscar em outra cidade')} onClose={() => setCityOpen(false)}>
           <CityPicker
