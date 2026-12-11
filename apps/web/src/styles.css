@@ -3174,6 +3174,14 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
   margin: 0 0 12px;
 }
 
+/* Os três filtros do Explorar na mesma linha: Onde? Quando? Categorias. */
+.explore__bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.explore__bar .fchip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0 10px; font-size: 0.875rem; }
+.explore__barlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catsheet { display: flex; flex-direction: column; gap: 12px; }
+.catsheet__title { margin: 4px 0 0; font-size: 0.9375rem; color: var(--muted); font-weight: 600; }
+.catsheet__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.catsheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
 /* Onde a busca procura (perto de você ou outra cidade). */
 .explore__where { display: flex; gap: 8px; margin: 0 0 10px; overflow-x: auto; scrollbar-width: none; }
 .explore__where::-webkit-scrollbar { display: none; }
