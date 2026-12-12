@@ -575,14 +575,15 @@ export class ExploreService {
     const categories = await this.categoriesOfText(text);
     const categoriesByWord = await this.categoriesByWord(text);
     const [found, tags, venues, people] = await Promise.all([
-      places.searchEvents({ ...base, text, venueCategories: categories, categoriesByWord, relevance: true }),
+      // Evento com o texto no nome aparece mesmo fora do raio ("Perto de mim", outra cidade, "Buscar nesta área").
+      places.searchEvents({ ...base, text, venueCategories: categories, categoriesByWord, relevance: true, nameAnywhere: true }),
       first && foldedTag ? places.listTags(foldedTag, from, to, TAG_LIMIT) : Promise.resolve([]),
       first ? places.searchVenues(text, center, searchRadiusM, VENUE_LIMIT) : Promise.resolve([]),
       first && withPeople && text.length >= 2 ? this.profiles.search(actorId, text, PEOPLE_LIMIT).catch(() => []) : Promise.resolve([]),
     ]);
     const page = slicePage(found);
     const window = hot || !withPeople ? undefined : peopleWindow(found);
-    const fromPeople = window ? await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text), ...window }) : [];
+    const fromPeople = window ? await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text), nameAnywhere: true, ...window }) : [];
     if (!first) return { ...empty, events: hot ? await toItems(page.rows) : mixByRelevance(await toItems(page.rows), fromPeople), hasMore: page.hasMore };
     // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
     const byCategory = categories.length > 0 ? await places.listVenuesByCategories(categories, center, searchRadiusM, CATEGORY_VENUE_LIMIT) : [];
@@ -662,11 +663,11 @@ export class ExploreService {
   /**
    * Eventos públicos criados por pessoas, para entrar na lista do Explorar junto com os dos locais.
    * Fora: evento privado ou arquivado, conta suspensa, bloqueio em qualquer sentido e perfil privado que quem consulta não segue.
-   * Com posição, só os que têm local (rolê vinculado do AskouT) dentro do raio. "Grátis" não se aplica: eles não informam preço.
+   * Com posição, só os que têm local (rolê vinculado do AskouT) dentro do raio, a não ser os que têm o texto buscado no nome. "Grátis" não se aplica: eles não informam preço.
    */
   private async peopleEvents(
     actorId: string,
-    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; limit?: number; rows?: number; startsFrom?: string; startsBefore?: string },
+    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; nameAnywhere?: boolean; limit?: number; rows?: number; startsFrom?: string; startsBefore?: string },
   ): Promise<ExploreEventItem[]> {
     if (opts.freeOnly) return [];
     const { posts, places, users, blocks, follows } = this.deps;
@@ -685,7 +686,9 @@ export class ExploreService {
       if (opts.needle && !fold(`${post.eventTitle} ${post.placeName ?? ''} ${post.caption ?? ''}`).includes(opts.needle)) continue;
       const venue = post.placeVenueId ? await places.findVenue(post.placeVenueId) : undefined;
       const distanceM = opts.center && venue ? distanceMeters(opts.center, { lat: venue.lat, lng: venue.lng }) : null;
-      if (opts.center && (distanceM === null || distanceM > opts.radiusM)) continue;
+      // Busca pelo nome: o evento com o texto no título entra em qualquer distância (e mesmo sem local vinculado).
+      const byName = opts.nameAnywhere === true && opts.needle !== undefined && opts.needle !== '' && fold(post.eventTitle).includes(opts.needle);
+      if (opts.center && !byName && (distanceM === null || distanceM > opts.radiusM)) continue;
       if (post.authorId !== actorId) {
         const account = await users.findById(post.authorId);
         if (!account || account.status !== 'ACTIVE') continue;
