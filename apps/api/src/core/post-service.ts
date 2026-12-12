@@ -22,6 +22,7 @@ import { POST_REPORT_REASONS, toPublicProfile } from './types.ts';
 import { loadEventExtras, parseEventExtraAnswers } from './event-extras.ts';
 import type { EventExtraAnswer } from './event-extras.ts';
 import { parseEventPlaylistUrl } from './event-playlist.ts';
+import { parseTicketUrl } from './venue-service.ts';
 import { keptEntryUntil, parseEventEntryUntil } from './event-entry.ts';
 
 export const POST_IMAGES_MAX = 5;
@@ -91,6 +92,8 @@ export interface PostEventView {
   extras: EventExtraAnswer[];
   /** Link da playlist (para preencher a edição). */
   playlistUrl: string | null;
+  /** Link de compra de ingresso (para preencher a edição). */
+  ticketUrl: string | null;
   /** Horário máximo para entrar (ISO), ou nulo. */
   entryUntil: string | null;
   /** Depois que acaba ainda dá para entrar (convite de quem organiza ou Eu fui). */
@@ -289,6 +292,7 @@ export class PostService {
     const eventPrivate = event !== null && (community !== undefined || this.parsePrivate(input.event));
     const eventExtras = event !== null ? await this.parseExtras(input.event) : [];
     const eventPlaylistUrl = event !== null && input.event !== null && typeof input.event === 'object' ? parseEventPlaylistUrl((input.event as { playlistUrl?: unknown }).playlistUrl) : null;
+    const eventTicketUrl = event !== null && input.event !== null && typeof input.event === 'object' ? parseTicketUrl((input.event as { ticketUrl?: unknown }).ticketUrl, null) : null;
     const eventEntryUntil = event !== null && input.event !== null && typeof input.event === 'object' ? parseEventEntryUntil((input.event as { entryUntil?: unknown }).entryUntil, event.startsAt, event.endsAt) : null;
     const eventLateJoin = event !== null && this.parseLateJoin(input.event) === true;
     const poll = event !== null && input.datePollId !== undefined && input.datePollId !== null ? await this.pollToLink(actorId, input.datePollId) : undefined;
@@ -324,7 +328,7 @@ export class PostService {
     const tagIds = await this.validTags(actorId, input.tagUserIds);
     const watch = contentWatchFor(this.deps);
     const screening = await watch.screen(actorId, 'POST', [event?.title, caption], 'caption');
-    await posts.create({ id: postId, authorId: actorId, caption, placeName, placeAddress, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventPrivate, eventExtras, eventPlaylistUrl, eventEntryUntil, eventLateJoin, archivedAt: null, editedAt: null, createdAt: clock.now(), venueId: venue?.id ?? null, placeVenueId: placeVenue?.id ?? null, linkedEventId: linkedEvent?.id ?? null, originGroupId: community?.id ?? null }, images);
+    await posts.create({ id: postId, authorId: actorId, caption, placeName, placeAddress, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventPrivate, eventExtras, eventPlaylistUrl, eventTicketUrl, eventEntryUntil, eventLateJoin, archivedAt: null, editedAt: null, createdAt: clock.now(), venueId: venue?.id ?? null, placeVenueId: placeVenue?.id ?? null, linkedEventId: linkedEvent?.id ?? null, originGroupId: community?.id ?? null }, images);
     await watch.record(screening, { contentId: postId, postId });
     if (tagIds.length > 0) {
       await posts.createTags(postId, tagIds, clock.now());
@@ -604,6 +608,9 @@ export class PostService {
     // `event.playlistUrl` ausente mantém o link; vazio ou nulo tira; virar post comum apaga.
     const rawPlaylist = input.event !== undefined && input.event !== null ? (input.event as { playlistUrl?: unknown }).playlistUrl : undefined;
     const eventPlaylistUrl = event === null ? null : rawPlaylist === undefined ? (post.eventPlaylistUrl ?? null) : parseEventPlaylistUrl(rawPlaylist);
+    // `event.ticketUrl` ausente mantém o link de ingresso; vazio ou nulo tira; virar post comum apaga.
+    const rawTicket = input.event !== undefined && input.event !== null ? (input.event as { ticketUrl?: unknown }).ticketUrl : undefined;
+    const eventTicketUrl = event === null ? null : parseTicketUrl(rawTicket, post.eventTicketUrl ?? null);
     // `event.entryUntil` ausente mantém (se ainda couber na data nova); vazio ou nulo tira.
     const rawEntry = input.event !== undefined && input.event !== null ? (input.event as { entryUntil?: unknown }).entryUntil : undefined;
     const eventEntryUntil = event === null ? null : rawEntry === undefined ? keptEntryUntil(post.eventEntryUntil, event.startsAt, event.endsAt) : parseEventEntryUntil(rawEntry, event.startsAt, event.endsAt);
@@ -628,7 +635,7 @@ export class PostService {
     const watch = contentWatchFor(this.deps);
     const changedTitle = event !== null && event.title !== post.eventTitle ? event.title : null;
     const screening = await watch.screen(actorId, 'POST', [changedTitle, caption !== post.caption ? caption : null], 'caption');
-    const patch: PostPatch = { caption, placeName, placeAddress, placeVenueId, linkedEventId, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventExtras, eventPlaylistUrl, eventEntryUntil, ...(eventLateJoin === undefined ? {} : { eventLateJoin }), ...(eventPrivate === undefined ? {} : { eventPrivate }), editedAt: this.deps.clock.now() };
+    const patch: PostPatch = { caption, placeName, placeAddress, placeVenueId, linkedEventId, eventTitle: event?.title ?? null, eventStartsAt: event?.startsAt ?? null, eventEndsAt: event?.endsAt ?? null, eventKind: event?.kind ?? 'OTHER', eventExtras, eventPlaylistUrl, eventTicketUrl, eventEntryUntil, ...(eventLateJoin === undefined ? {} : { eventLateJoin }), ...(eventPrivate === undefined ? {} : { eventPrivate }), editedAt: this.deps.clock.now() };
     // Data de um evento que já tinha data: `event.postponed` diz se a mudança é um adiamento (ver event-changes.ts).
     let change: EventChange | null = null;
     if (event !== null && post.eventTitle !== null && post.eventStartsAt !== null && event.startsAt !== null) {
@@ -1285,7 +1292,7 @@ export class PostService {
           placeName: post.placeName,
           placeVenueId: post.venueId ? post.venueId : post.placeVenueId ? post.placeVenueId : post.placeName ? (placeVenues.get(post.placeName.trim().toLowerCase()) ?? null) : null,
           placeAddress: post.placeAddress,
-          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null } : null,
+          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, ticketUrl: post.eventTicketUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null } : null,
           linkedEvent: (post.linkedEventId && !post.eventTitle ? linked.get(post.linkedEventId) : undefined) ?? null,
           createdAt: post.createdAt.toISOString(),
           mine: post.authorId === viewerId,

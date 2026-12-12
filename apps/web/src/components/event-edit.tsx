@@ -3,6 +3,7 @@ import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, Loca
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { EventPlaylistRow } from './event-playlist.tsx';
+import { EventTicketRow } from './event-ticket.tsx';
 import { EventEntryRow, EventLateJoinRow } from './event-entry.tsx';
 import { EventInviteSheet } from './event-invite-picker.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
@@ -46,6 +47,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const [placeChanged, setPlaceChanged] = useState(false);
   const [extras, setExtras] = useState<EventExtrasDraft>(() => extrasDraftFrom(event.extras));
   const [playlist, setPlaylist] = useState(event.playlistUrl ?? '');
+  const [ticketUrl, setTicketUrl] = useState(event.ticketUrl ?? '');
   const [entry, setEntry] = useState(entryUntilTime(event.entryUntil));
   const [lateJoin, setLateJoin] = useState(event.lateJoin === true);
   const extraOptions = useAsync(() => api.eventExtras().then((r) => r.items), []);
@@ -106,7 +108,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
     setMessage(undefined);
     // O início só precisa ser válido de novo se a pessoa mudou o horário.
     const unchanged = event.startsAt !== null && starts === isoToLocalInput(event.startsAt);
-    const problem = eventProblem({ title, kind, startsAt: starts, endsAt: ends, dateByPoll }, place, unchanged ? new Date(0) : new Date());
+    const problem = eventProblem({ title, kind, startsAt: starts, endsAt: ends, dateByPoll, ticketUrl }, place, unchanged ? new Date(0) : new Date());
     if (problem) {
       setMessage(problem);
       return;
@@ -133,6 +135,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           // Sem a lista carregada, não manda `extras` e as respostas ficam como estavam.
           ...(extraOptions.data ? { extras: extrasFromDraft(extras, extraOptions.data) } : {}),
           playlistUrl: playlist.trim() || null,
+          ticketUrl: ticketUrl.trim() || null,
           entryUntil: !dateByPoll && entry ? entryUntilIso(starts, entry) : null,
           lateJoin,
         },
@@ -283,29 +286,28 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           />
         </ul>
 
-        {(extraOptions.data ?? []).length > 0 ? (
-          <div className={`evmore${moreOpen ? ' evmore--open' : ''}`}>
-            <button type="button" className="evmore__head" aria-expanded={moreOpen} aria-controls="evedit-more" onClick={() => setMoreOpen((o) => !o)}>
-              <span className="evrow__icon" aria-hidden="true">
-                <PlusIcon />
-              </span>
-              <span className="evmore__text">
-                <span className="evmore__title">{t('Mais detalhes')}</span>
-                <span className="evmore__sub">{answered > 0 ? (answered === 1 ? t('1 informação') : t('{count} informações', { count: answered })) : (extraOptions.data ?? []).slice(0, 3).map((o) => o.label.toLowerCase()).join(', ')}</span>
-              </span>
-              <span className="evmore__chev" aria-hidden="true">
-                <ChevronDownIcon />
-              </span>
-            </button>
-            {moreOpen ? (
-              <div className="evmore__panel" id="evedit-more">
-                {dateByPoll ? null : <EventEntryRow value={entry} onChange={setEntry} disabled={busy} />}
-                <EventLateJoinRow value={lateJoin} onChange={setLateJoin} disabled={busy} />
-                <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        <div className={`evmore${moreOpen ? ' evmore--open' : ''}`}>
+          <button type="button" className="evmore__head" aria-expanded={moreOpen} aria-controls="evedit-more" onClick={() => setMoreOpen((o) => !o)}>
+            <span className="evrow__icon" aria-hidden="true">
+              <PlusIcon />
+            </span>
+            <span className="evmore__text">
+              <span className="evmore__title">{t('Mais detalhes')}</span>
+              <span className="evmore__sub">{answered > 0 ? (answered === 1 ? t('1 informação') : t('{count} informações', { count: answered })) : [t('link dos ingressos'), ...(extraOptions.data ?? []).slice(0, 2).map((o) => o.label.toLowerCase())].join(', ')}</span>
+            </span>
+            <span className="evmore__chev" aria-hidden="true">
+              <ChevronDownIcon />
+            </span>
+          </button>
+          {moreOpen ? (
+            <div className="evmore__panel" id="evedit-more">
+              {dateByPoll ? null : <EventEntryRow value={entry} onChange={setEntry} disabled={busy} />}
+              <EventLateJoinRow value={lateJoin} onChange={setLateJoin} disabled={busy} />
+              <EventTicketRow value={ticketUrl} onChange={setTicketUrl} disabled={busy} />
+              <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
+            </div>
+          ) : null}
+        </div>
 
         <div className="compose__footer">
           <Button full loading={busy} disabled={missing.length > 0 || captionLength > POST_CAPTION_MAX} onClick={() => void save()}>
