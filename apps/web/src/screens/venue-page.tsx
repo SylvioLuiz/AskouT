@@ -505,17 +505,11 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   const [refreshKey, setRefreshKey] = useState(0);
   const v = page.data;
   useTitle(v?.name ?? t('Local'));
+  // A página do local sempre abre na aba Eventos (a primeira); Publicações vem logo depois.
   // Visitante: só Eventos e Sobre (publicações, ranking e fotos têm gente).
-  const [tab, setTab] = useState<Tab>(visitor ? 'events' : 'feed');
+  const [tab, setTab] = useState<Tab>('events');
   const [photoTab, setPhotoTab] = useState<'venue' | 'events'>('venue');
   const [eventsTab, setEventsTab] = useState<'upcoming' | 'past'>('upcoming');
-  // Local com evento abre direto na aba Eventos (só na primeira carga; depois vale o que a pessoa tocou).
-  const openedOnEvents = useRef(false);
-  useEffect(() => {
-    if (!v || openedOnEvents.current) return;
-    openedOnEvents.current = true;
-    if (v.upcomingEvents.length > 0 || (v.pastEvents?.length ?? 0) > 0) setTab('events');
-  }, [v]);
   const [feedSettings, setFeedSettings] = useState<FeedSettings | undefined>();
   const search = useSearch();
   const [followBusy, setFollowBusy] = useState(false);
@@ -609,14 +603,11 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   }
 
   const lines = hoursLines(v.hours, now);
-  const hasEvents = v.upcomingEvents.length > 0 || (v.pastEvents?.length ?? 0) > 0;
-  const eventsEntry: { id: Tab; label: string; n?: number } = { id: 'events', label: t('Eventos'), n: v.upcomingEvents.length };
-  // Com evento, a aba Eventos vem primeiro.
+  // Eventos é sempre a primeira aba, Publicações a segunda.
   const allTabs: { id: Tab; label: string; n?: number }[] = [
-    ...(hasEvents ? [eventsEntry] : []),
+    { id: 'events', label: t('Eventos'), n: v.upcomingEvents.length },
     { id: 'feed', label: t('Publicações') },
     { id: 'about', label: t('Sobre') },
-    ...(hasEvents ? [] : [eventsEntry]),
     { id: 'tips', label: t('Dicas') },
     { id: 'regulars', label: t('Ranking') },
     { id: 'posts', label: t('Fotos') },
