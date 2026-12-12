@@ -27,7 +27,7 @@ export function isPrivateAddress(address: string): boolean {
 }
 
 /** Resolve o nome e recusa endereço interno NA HORA da conexão (vale também para redirecionamentos e contra troca de DNS). */
-const safeLookup: LookupFunction = (hostname, options, callback) => {
+export const safeLookup: LookupFunction = (hostname, options, callback) => {
   dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
     if (error) return callback(error, '', 4);
     const list = Array.isArray(addresses) ? addresses : [];

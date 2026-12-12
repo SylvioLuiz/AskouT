@@ -11,10 +11,20 @@ const SHARE_PATH = /^\/(eventos|bares|locais)\/([A-Za-z0-9._:~%-]{1,128})\/?$/;
 
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-function absolute(path) {
-  if (!path) return null;
-  if (/^https:\/\//i.test(path)) return path;
-  return path.startsWith('/') ? API + path : null;
+/** Versão curta da capa no endereço da imagem: trocou a capa, muda o endereço e o WhatsApp busca de novo. */
+function version(value) {
+  let h = 5381;
+  for (const ch of String(value || '')) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0;
+  return h.toString(36);
+}
+
+/**
+ * Imagem da prévia: 1200×630 em JPEG montada pela API a partir da capa (ver apps/api/src/infra/share-image).
+ * A capa crua não serve: cartaz em pé vira só uma miniatura pequena no WhatsApp, WebP às vezes não aparece
+ * e o endereço do Instagram expira. Sem capa a API devolve o cartão da marca.
+ */
+function shareImage(kind, id, cover) {
+  return API + '/public/' + (kind === 'eventos' ? 'events' : 'venues') + '/' + encodeURIComponent(id) + '/share.jpg?v=' + version(cover);
 }
 
 function when(iso) {
@@ -35,10 +45,10 @@ export async function sharePreview(kind, id) {
     if (kind === 'eventos') {
       if (!d.title) return undefined;
       const desc = [when(d.session ? d.session.startsAt : d.startsAt), d.venue && d.venue.name, d.isFree ? 'Entrada grátis' : ''].filter(Boolean).join(' · ');
-      return { title: d.title, description: desc || 'Veja esse evento no AskouT', image: absolute(d.coverPath) };
+      return { title: d.title, description: desc || 'Veja esse evento no AskouT', image: shareImage(kind, id, d.coverPath) };
     }
     if (!d.name) return undefined;
-    return { title: d.name, description: [d.address, 'Veja no AskouT'].filter(Boolean).join(' · '), image: absolute(d.coverUrl || d.photoPath) };
+    return { title: d.name, description: [d.address, 'Veja no AskouT'].filter(Boolean).join(' · '), image: shareImage(kind, id, d.coverUrl || d.photoPath) };
   } catch {
     return undefined;
   }
@@ -57,7 +67,18 @@ export function withPreview(html, url, p) {
     '<meta name="twitter:title" content="' + esc(p.title) + '" />',
     '<meta name="twitter:description" content="' + esc(p.description) + '" />',
   ];
-  if (p.image) tags.push('<meta property="og:image" content="' + esc(p.image) + '" />', '<meta name="twitter:image" content="' + esc(p.image) + '" />');
+  if (p.image) {
+    // Com largura, altura e tipo o WhatsApp mostra a imagem grande já no primeiro compartilhamento.
+    tags.push(
+      '<meta property="og:image" content="' + esc(p.image) + '" />',
+      '<meta property="og:image:secure_url" content="' + esc(p.image) + '" />',
+      '<meta property="og:image:type" content="image/jpeg" />',
+      '<meta property="og:image:width" content="1200" />',
+      '<meta property="og:image:height" content="630" />',
+      '<meta property="og:image:alt" content="' + esc(p.title) + '" />',
+      '<meta name="twitter:image" content="' + esc(p.image) + '" />',
+    );
+  }
   const titled = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(p.title) + ' · AskouT</title>');
   return titled.replace(/<\/head>/i, tags.join('\n    ') + '\n  </head>');
 }
