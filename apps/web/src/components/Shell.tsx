@@ -343,8 +343,8 @@ function MainShell({ children }: { children: ReactNode }) {
         <button type="button" className={`tabbar__create${inCompose ? ' tabbar__create--active' : ''}`} aria-label={t('Criar postagem ou evento')} aria-haspopup="dialog" onClick={() => setChoosing(true)} data-tour="create">
           <PlusBigIcon />
         </button>
-        <NavLink item={flashItem} pathname={pathname} badge={flashInvited} tour="now" />
         <NavLink item={CHATS} pathname={pathname} badge={hasUnread} tour="chats" />
+        <NavLink item={flashItem} pathname={pathname} badge={flashInvited} tour="now" />
       </nav>
       {choosing ? <CreateChooser onClose={() => setChoosing(false)} /> : null}
     </div>
