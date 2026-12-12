@@ -1139,6 +1139,34 @@ export interface GifSource {
   search(q: string, query: { limit: number; offset: number; lang: string }): Promise<GifPage>;
 }
 
+/** Uma foto da busca de imagens na web (Pexels): `thumb` é a miniatura da grade; a foto em si só é baixada pelo servidor. */
+export interface WebImageItem {
+  /** Id da foto no banco de imagens (só dígitos). */
+  id: string;
+  thumb: string;
+  width: number;
+  height: number;
+  /** Descrição da foto, quando o banco informa. */
+  alt: string;
+  /** Crédito: nome de quem fotografou e a página da foto. */
+  author: string;
+  pageUrl: string;
+}
+
+export interface WebImagePage {
+  items: WebImageItem[];
+  /** Próxima página; `null` quando acabou. */
+  nextPage: number | null;
+}
+
+/** Fonte de fotos livres para usar de capa (Pexels). A chave fica só no servidor. */
+export interface WebImageSource {
+  /** Nunca lança: se falhar, devolve página vazia. */
+  search(q: string, query: { page: number; perPage: number; locale: string }): Promise<WebImagePage>;
+  /** Baixa a foto (tamanho grande) pelo id. `undefined` se não existe, é grande demais ou não é imagem. */
+  download(id: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
+}
+
 export interface EmailSender {
   /** Falha com erro comum se o e-mail não puder ser enviado. */
   sendSignupCode(input: { to: string; code: string; expiresInMinutes: number }): Promise<void>;
@@ -1909,6 +1937,8 @@ export interface CoreDeps {
   googlePicker?: GooglePlacePicker;
   /** GIFs nos comentários (Giphy). Opcional: sem a chave GIPHY_API_KEY o recurso fica desligado. */
   gifs?: GifSource;
+  /** Busca de fotos na web para a capa (Pexels). Opcional: sem a chave PEXELS_API_KEY o recurso fica desligado. */
+  webImages?: WebImageSource;
   pending: PendingSignupRepository;
   passwordResets: PasswordResetRepository;
   phoneCodes: PhoneCodeRepository;

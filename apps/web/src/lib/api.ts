@@ -86,6 +86,7 @@ import type {
   VenueStorySettings,
   FeedComment,
   GifResults,
+  WebImageResults,
   GuestListOwnerView,
   GuestListView,
   EventShoppingView,
@@ -415,6 +416,20 @@ export function createApi(deps: ApiDeps) {
     addComment: (postId: string, body: string, gif?: CommentGif, replyTo?: string) => request<PostComment>('POST', `/posts/${id(postId)}/comments`, { body: { body, ...(gif ? { gif } : {}), ...(replyTo ? { replyTo } : {}) } }),
     gifStatus: () => request<{ enabled: boolean }>('GET', '/gifs/status'),
     gifs: (q: string, offset: number, lang: string) => request<GifResults>('GET', `/gifs${toQuery({ q: q.trim() || undefined, offset: offset || undefined, lang })}`),
+    webImageStatus: () => request<{ enabled: boolean }>('GET', '/web-images/status'),
+    webImages: (q: string, page: number, lang: string) => request<WebImageResults>('GET', `/web-images${toQuery({ q: q.trim() || undefined, page: page > 1 ? page : undefined, lang })}`),
+    /** Baixa a foto escolhida na busca da web (o servidor busca no Pexels): vira arquivo e segue como foto da galeria. */
+    webImageFile: async (photoId: string): Promise<Blob> => {
+      const token = deps.getToken();
+      let response;
+      try {
+        response = await deps.fetch(`${deps.baseUrl}/web-images/${id(photoId)}/file`, { method: 'GET', headers: token !== undefined ? { Authorization: t('Bearer {token}', { token }) } : {} });
+      } catch {
+        throw networkError();
+      }
+      if (!response.ok) throw errorFromResponse(response.status, undefined, response.headers.get('Retry-After'));
+      return response.blob();
+    },
     likeComment: (postId: string, commentId: string, liked: boolean) =>
       request<{ liked: boolean; likeCount: number }>(liked ? 'POST' : 'DELETE', `/posts/${id(postId)}/comments/${id(commentId)}/like`),
     deleteComment: (postId: string, commentId: string) => request<{ deleted: true }>('DELETE', `/posts/${id(postId)}/comments/${id(commentId)}`),

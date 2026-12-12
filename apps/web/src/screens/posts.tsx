@@ -8,6 +8,7 @@ import { PeoplePickSheet } from '../components/people-pick-sheet.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { CropEditor } from '../components/crop.tsx';
 import { CoverCropper } from '../components/avatar-cropper.tsx';
+import { WebImageButton } from '../components/web-image-picker.tsx';
 import { EventDates } from '../components/event-dates.tsx';
 import { EventKindPicker } from '../components/event-kind-picker.tsx';
 import { EventExtrasFields } from '../components/event-extras.tsx';
@@ -267,6 +268,28 @@ export function CreatePostScreen() {
     if (extra > 0) skipped.push(t('Só cabem {POST_IMAGES_MAX} itens: {extra} ficou de fora.', { POST_IMAGES_MAX, extra }));
     if (skipped.length > 0) setMessage({ tone: 'error', text: skipped.join(' ') });
     setReading(false);
+  }
+
+  /** Foto da busca na web: entra como foto enviada (fica guardada no AskouT), vira a capa do evento e já abre para ajustar. */
+  async function addWebCover(file: File) {
+    if (items.length >= POST_IMAGES_MAX) {
+      setMessage({ tone: 'error', text: t('Já são {POST_IMAGES_MAX} fotos. Remova uma para usar a foto da web.', { POST_IMAGES_MAX }) });
+      return;
+    }
+    setMessage(undefined);
+    setReading(true);
+    try {
+      const dataUrl = await resizePostPhoto(file);
+      const source = await readPostSource(file).catch(() => undefined);
+      const image: DraftImage = { key: nextKey(), kind: 'UPLOAD', preview: dataUrl, dataUrl, ...(source ? { source } : {}) };
+      setItems((current) => (kind === 'EVENT' ? [image, ...current] : [...current, image]));
+      setFocusKey(image.key);
+      if (kind === 'EVENT' && source) setCoverAdjustKey(image.key);
+    } catch (failure) {
+      setMessage({ tone: 'error', text: failure instanceof Error ? failure.message : t('Não foi possível usar essa foto.') });
+    } finally {
+      setReading(false);
+    }
   }
 
   function pickPlacePhoto(p: ExplorePlace) {
@@ -566,6 +589,7 @@ export function CreatePostScreen() {
               <button type="button" className="evcover__change" onClick={() => setStep('photos')} disabled={busy}>
                 <PhotoIcon /> {items.length > 1 ? t('Capa e fotos ({count})', { count: items.length }) : t('Trocar capa')}
               </button>
+              <WebImageButton chip label={t('Da web')} disabled={busy || reading} onPick={(file) => void addWebCover(file)} />
             </span>
             {cover.kind === 'UPLOAD' && cover.video ? <span className="evcover__video" aria-hidden="true">▶</span> : null}
             <span className="evcover__kind evcover__kind--icon" aria-hidden="true">
@@ -583,6 +607,7 @@ export function CreatePostScreen() {
               <Button small variant="secondary" onClick={() => setSheet('placePhoto')}>
                 <LocationIcon /> {t('Foto de um local')}
               </Button>
+              <WebImageButton disabled={reading} onPick={(file) => void addWebCover(file)} />
             </div>
           </div>
         )}

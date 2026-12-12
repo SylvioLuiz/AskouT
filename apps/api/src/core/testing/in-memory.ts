@@ -35,6 +35,8 @@ import type {
   AdminRepository,
   PlaceSource,
   GifSource,
+  WebImagePage,
+  WebImageSource,
   GifPage,
   AvailabilityRepository,
   FlashRepository,
@@ -2223,6 +2225,25 @@ export class FakeGifSource implements GifSource {
   async search(q: string, query: { limit: number; offset: number; lang: string }): Promise<GifPage> {
     this.calls.push({ kind: 'search', q, ...query });
     return { items: this.items.filter((i) => i.title.includes(q)), nextOffset: null };
+  }
+}
+
+/** Pexels falso dos testes: devolve as fotos de `items` e os bytes de `files[id]`. */
+export class FakeWebImageSource implements WebImageSource {
+  items: WebImagePage['items'] = [
+    { id: '101', thumb: 'https://images.pexels.com/photos/101/a.jpeg?w=350', width: 1200, height: 800, alt: 'festa na praia', author: 'Ana', pageUrl: 'https://www.pexels.com/photo/101/' },
+    { id: '202', thumb: 'https://images.pexels.com/photos/202/b.jpeg?w=350', width: 1200, height: 800, alt: 'show de rock', author: 'Bia', pageUrl: 'https://www.pexels.com/photo/202/' },
+  ];
+  readonly files = new Map<string, { mime: string; data: Uint8Array }>([['101', { mime: 'image/jpeg', data: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2]) }]]);
+  readonly calls: { q: string; page: number; perPage: number; locale: string }[] = [];
+
+  async search(q: string, query: { page: number; perPage: number; locale: string }): Promise<WebImagePage> {
+    this.calls.push({ q, ...query });
+    return { items: this.items.filter((i) => i.alt.includes(q)), nextPage: query.page + 1 };
+  }
+
+  async download(id: string): Promise<{ mime: string; data: Uint8Array } | undefined> {
+    return this.files.get(id);
   }
 }
 
