@@ -7,9 +7,10 @@ import { safeImage } from '../lib/explore.ts';
 import { looksLikeImage, resizeEventCover, resizeVenueLogo } from '../lib/image.ts';
 import { CoverCropper } from './avatar-cropper.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { WebImageButton } from './web-image-picker.tsx';
 
 /**
- * Imagem de capa (evento ou estabelecimento): um quadro que mostra a imagem e, dentro dele, os botões das duas origens (aparelho ou link da web).
+ * Imagem de capa (evento ou estabelecimento): um quadro que mostra a imagem e, dentro dele, os botões das origens (aparelho, link da web ou busca de fotos na web).
  * Com `adjust` (capa de evento), a foto do aparelho abre antes numa tela para dar zoom com dois dedos e arrastar até enquadrar.
  */
 export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem imagem, a capa usa a foto do local.'), logo = false, linkOnly = false, venueId, adjust = false }: { imageUrl: string; imageData: string; onChange: (patch: { imageUrl?: string; imageData?: string }) => void; hint?: string; logo?: boolean; linkOnly?: boolean; venueId?: string; adjust?: boolean }) {
@@ -36,6 +37,23 @@ export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem image
     setReading(true);
     try {
       onChange({ imageData: await (logo ? resizeVenueLogo(file) : resizeEventCover(file)), imageUrl: '' });
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : t('Não foi possível usar essa imagem.'));
+    } finally {
+      setReading(false);
+    }
+  }
+
+  // Foto escolhida na busca da web: mesmo caminho de uma foto do aparelho (ajuste, quando tem, e envio como imagem do AskouT).
+  async function fromWeb(file: File) {
+    setError(undefined);
+    if (adjust) {
+      setAdjusting(file);
+      return;
+    }
+    setReading(true);
+    try {
+      onChange({ imageData: await resizeEventCover(file), imageUrl: '' });
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('Não foi possível usar essa imagem.'));
     } finally {
@@ -88,6 +106,7 @@ export function CoverPicker({ imageUrl, imageData, onChange, hint = t('Sem image
             <Button small variant="secondary" onClick={() => { setLinking(true); setError(undefined); }}>
               {t('Link da web')}
             </Button>
+            {logo || linkOnly ? null : <WebImageButton disabled={reading} onPick={(file) => void fromWeb(file)} />}
             {adjust && original && imageData !== '' ? (
               <Button small variant="secondary" onClick={() => setAdjusting(original)}>
                 {t('Ajustar')}

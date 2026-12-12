@@ -909,6 +909,23 @@ export interface GifResults {
   nextOffset: number | null;
 }
 
+/** Uma foto da busca na web (Pexels) para a capa: `thumb` para a grade; a foto grande o app baixa pelo servidor. */
+export interface WebImageItem {
+  id: string;
+  thumb: string;
+  width: number;
+  height: number;
+  alt: string;
+  author: string;
+  pageUrl: string;
+}
+
+export interface WebImageResults {
+  enabled: boolean;
+  items: WebImageItem[];
+  nextPage: number | null;
+}
+
 export interface FeedComment {
   id: string;
   postId: string;

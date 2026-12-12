@@ -14,6 +14,7 @@ import { useAsync } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
 import { cropPostPhoto, looksLikeImage } from '../lib/image.ts';
 import { CoverCropper } from './avatar-cropper.tsx';
+import { WebImageButton } from './web-image-picker.tsx';
 import { extrasDraftFrom, extrasFromDraft } from '../lib/event-extras.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
@@ -90,6 +91,12 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const kindLabel = labelOfKind(kind);
   const cover = post.images.find((i) => i.path);
   const answered = extrasFromDraft(extras, extraOptions.data ?? []).length;
+
+  // Foto da busca na web: abre direto na tela de ajuste, como uma foto da galeria.
+  function fromWeb(file: File) {
+    setMessage(undefined);
+    setAdjusting(file);
+  }
 
   // Ajustar a capa que já está no evento: baixa a foto e abre na tela de ajuste.
   async function adjustCurrent() {
@@ -201,6 +208,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
               <button type="button" className="evcover__change" onClick={() => coverInput.current?.click()} disabled={busy}>
                 <PhotoIcon /> {t('Trocar capa')}
               </button>
+              <WebImageButton chip label={t('Da web')} disabled={busy} onPick={fromWeb} />
             </span>
             <span className="evcover__kind evcover__kind--icon" aria-hidden="true">
               <EventKindIcon kind={kind} />
@@ -214,6 +222,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
               <Button small variant="secondary" onClick={() => coverInput.current?.click()} disabled={busy}>
                 <PhotoIcon /> {t('Galeria')}
               </Button>
+              <WebImageButton disabled={busy} onPick={fromWeb} />
             </div>
           </div>
         )}

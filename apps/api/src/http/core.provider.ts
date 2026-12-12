@@ -54,6 +54,7 @@ import { FallbackPlaceSource } from '../infra/places/fallback-place-source.ts';
 import { OverpassPlaceSource } from '../infra/overpass/overpass-place-source.ts';
 import { OsrmRouteSource } from '../infra/routing/osrm-route-source.ts';
 import { GiphyGifSource } from '../infra/giphy/giphy-gif-source.ts';
+import { PexelsImageSource } from '../infra/pexels/pexels-image-source.ts';
 import { SandboxPaymentGateway, UnconfiguredPaymentGateway } from '../infra/payments/sandbox-payment-gateway.ts';
 import { StripePaymentGateway } from '../infra/payments/stripe-payment-gateway.ts';
 import { ConsoleEmailSender } from './console-email-sender.ts';
@@ -144,6 +145,7 @@ export const coreProvider = {
       placeSource: google ? new FallbackPlaceSource(google, new OverpassPlaceSource({ contact: config.osmContact })) : new OverpassPlaceSource({ contact: config.osmContact }),
       ...(google ? { googlePicker: google } : {}),
       ...(config.giphyApiKey ? { gifs: new GiphyGifSource({ apiKey: config.giphyApiKey }) } : {}),
+      ...(config.pexelsApiKey ? { webImages: new PexelsImageSource({ apiKey: config.pexelsApiKey }) } : {}),
       routes: new OsrmRouteSource({ baseUrl: process.env['OSRM_URL']?.trim() || undefined }),
       pending: new PrismaPendingSignupRepository(prisma),
       passwordResets: new PrismaPasswordResetRepository(prisma),

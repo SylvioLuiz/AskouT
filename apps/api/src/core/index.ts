@@ -55,6 +55,7 @@ import { AccountService } from './account-service.ts';
 import { JudicialService } from './judicial-service.ts';
 import { AgeService } from './age-service.ts';
 import { GifService } from './gif.ts';
+import { WebImageService } from './web-image.ts';
 import { RecommendationService } from './recommendation-service.ts';
 import type { CoreDeps, NotificationRepository, PushSender, PushSubscriptionRepository } from './ports.ts';
 import { NotificationService, StoredNotifier } from './notification-service.ts';
@@ -178,6 +179,8 @@ export function createCore(input: CoreInput) {
     judicial,
     age: new AgeService(deps),
     gifs: new GifService(deps),
+    /** Busca de fotos na web (Pexels) para a capa do evento. */
+    webImages: new WebImageService(deps),
     notifications,
     /** "Responder" na notificação do app: confere o token e manda o texto como mensagem de quem recebeu o aviso. */
     replyFromPush: async (token: unknown, body: unknown) => {
