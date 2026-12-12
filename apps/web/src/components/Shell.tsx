@@ -328,7 +328,7 @@ function MainShell({ children }: { children: ReactNode }) {
             {hasPending ? <span className="navlink__badge" aria-hidden="true" /> : null}
           </Link>
           <Link to="/perfil" data-tour="profile" className="iconbtn" aria-label={t('Perfil')} aria-current={isActive(profile, pathname) ? 'page' : undefined}>
-            <UserIcon />
+            <Avatar profile={user.profile} size={30} />
           </Link>
         </nav>
       </header>
