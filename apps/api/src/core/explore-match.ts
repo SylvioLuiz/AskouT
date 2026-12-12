@@ -30,7 +30,7 @@ export function matchEvent(event: PlaceEventRecord, venue: VenueRecord, q: Event
   let distanceM: number | null = null;
   if (q.center) {
     distanceM = distanceMeters(q.center, venue);
-    if (q.radiusM !== undefined && distanceM > q.radiusM) return undefined;
+    if (q.radiusM !== undefined && distanceM > q.radiusM && !(q.nameAnywhere && q.text && nameMatches(event.title, q.text))) return undefined;
   }
   return { event: { ...event, tags: [...event.tags] }, venue: { ...venue }, distanceM };
 }

@@ -329,7 +329,8 @@ export class PrismaPlaceRepository implements PlaceRepository {
   }
 
   async searchEvents(q: EventSearchQuery) {
-    const box = q.center && q.radiusM !== undefined ? boundingBox(q.center, q.radiusM) : undefined;
+    // Busca pelo nome com raio: o título que combina vale em qualquer distância, então o raio fica só no `matchEvent`.
+    const box = q.center && q.radiusM !== undefined && !(q.nameAnywhere && q.text) ? boundingBox(q.center, q.radiusM) : undefined;
     // O banco separa os que começam primeiro e o filtro exato vem depois: o teto cobre a página pedida, senão rolar a lista
     // além dos primeiros 500 não trazia mais nada.
     const cap = q.prefilterCap ?? (q.offset ?? 0) + q.limit + PREFILTER_CAP;
