@@ -582,6 +582,7 @@ export function createApi(deps: ApiDeps) {
       if (params.offset) query.set('offset', String(params.offset));
       if (params.google) query.set('google', '1');
       if (params.area) query.set('area', 'true');
+      if (params.anyDate) query.set('anyDate', 'true');
       const text = query.toString();
       return visitor() ? request<ExploreResult>('GET', `/public/explore${text ? `?${text}` : ''}`, { auth: false }) : request<ExploreResult>('GET', `/explore${text ? `?${text}` : ''}`);
     },

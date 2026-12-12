@@ -557,6 +557,26 @@ test('busca pelo nome acha o evento fora do raio ("Perto de mim", outra cidade);
   assert.equal((await w.core.explore.search(ana!, { ...pos, q: 'casa da bia' })).events.length, 0);
 });
 
+test('busca pelo nome sem período escolhido acha o evento depois dos 30 dias; com data escolhida, não', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  const D = 24 * H;
+  const now = w.clock.now().getTime();
+  await w.places.createEvent({ id: 'fresno', venueId: 'v-far', title: 'Fresno – Carta de Adeus', description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags: [], startsAt: new Date(now + 35 * D), endsAt: new Date(now + 35 * D + 3 * H), isSample: false });
+  await w.places.createEvent({ id: 'longe-tipo', venueId: 'v-near', title: 'Noite qualquer', description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags: [], startsAt: new Date(now + 40 * D), endsAt: new Date(now + 40 * D + 3 * H), isSample: false });
+  const pos = { lat: HERE.lat, lng: HERE.lng, radiusKm: 5, area: 'true' };
+  const any = { from: new Date(now).toISOString(), to: new Date(now + 30 * D).toISOString() };
+  // App novo manda anyDate; o antigo manda só "agora até daqui a 30 dias", que vale igual.
+  assert.deepEqual((await w.core.explore.search(ana!, { ...pos, ...any, anyDate: 'true', q: 'fresno' })).events.map((e) => e.id), ['fresno']);
+  assert.deepEqual((await w.core.explore.search(ana!, { ...pos, ...any, q: 'fresno' })).events.map((e) => e.id), ['fresno']);
+  assert.deepEqual((await w.core.explore.search(ana!, { q: 'carta de adeus' })).events.map((e) => e.id), ['fresno']);
+  // Só pelo tipo ("show"), o período continua valendo.
+  assert.ok(!(await w.core.explore.search(ana!, { ...pos, ...any, anyDate: 'true', q: 'show' })).events.some((e) => e.id === 'longe-tipo'));
+  // Data escolhida ("Esta semana"): o nome não passa por cima.
+  assert.equal((await w.core.explore.search(ana!, { ...pos, from: new Date(now).toISOString(), to: new Date(now + 7 * D).toISOString(), q: 'fresno' })).events.length, 0);
+});
+
 test('sugestões enquanto digita: locais, eventos, # e pessoas, poucas de cada', async () => {
   const w = makeWorld();
   const { ana } = await w.signUpMany('ana', 'samuel');
