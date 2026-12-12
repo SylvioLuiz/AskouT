@@ -4166,6 +4166,8 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .placegrid__item[aria-pressed='true'] { outline: 3px solid var(--brand-text); outline-offset: -3px; }
 .placegrid__item img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .placegrid__name { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 6px 5px; color: #fff; font-size: 0.6875rem; font-weight: 700; text-align: left; background: linear-gradient(transparent, rgb(0 0 0 / 0.65)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.webimages .placegrid__item[aria-busy='true'] img { opacity: 0.5; }
+.webimages__busy { position: absolute; top: 50%; left: 50%; margin: -10px 0 0 -10px; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .tagchip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 4px; border-radius: 999px; background: var(--brand-soft); font-size: 0.875rem; }
 .tagchip button { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; color: var(--ink-2); font-size: 1.125rem; line-height: 1; cursor: pointer; }

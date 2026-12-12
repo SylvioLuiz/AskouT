@@ -13,6 +13,7 @@ import { useAsync } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
 import { cropPostPhoto, looksLikeImage } from '../lib/image.ts';
 import { CoverCropper } from './avatar-cropper.tsx';
+import { WebImageButton } from './web-image-picker.tsx';
 import { extrasFromDraft } from '../lib/event-extras.ts';
 import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
@@ -157,6 +158,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
               <button type="button" className="evcover__change" onClick={() => coverInput.current?.click()} disabled={busy}>
                 <PhotoIcon /> {t('Trocar capa')}
               </button>
+              <WebImageButton chip label={t('Da web')} disabled={busy} onPick={pickCover} />
             </span>
             <span className="evcover__kind evcover__kind--icon" aria-hidden="true">
               <EventKindIcon kind={kind} />
@@ -170,6 +172,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
               <Button small variant="secondary" onClick={() => coverInput.current?.click()} disabled={busy}>
                 <PhotoIcon /> {t('Galeria')}
               </Button>
+              <WebImageButton disabled={busy} onPick={pickCover} />
             </div>
           </div>
         )}
