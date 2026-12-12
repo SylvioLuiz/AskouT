@@ -19,6 +19,8 @@ export const EXPLORE_SEARCH_RADIUS_M = 1_000_000;
 export const EXPLORE_MAX_OFFSET = 2000;
 export const EXPLORE_MAX_SPAN_DAYS = 62;
 export const EXPLORE_DEFAULT_SPAN_DAYS = 30;
+/** Busca pelo nome sem período escolhido: evento com o texto no título aparece até um ano à frente. */
+export const EXPLORE_NAME_HORIZON_DAYS = 365;
 /** Feed da Home (locais seguidos): traz todos os eventos dos locais seguidos, também os de daqui a semanas. */
 export const FOLLOWED_SPAN_DAYS = 365;
 /** Sem corte prático: todos os eventos dos locais seguidos que ainda não acabaram (o teto só protege o servidor). */
@@ -119,6 +121,8 @@ export interface ExploreInput {
   hot?: unknown;
   /** A pessoa pediu "Procurar no Google" na busca por nome. */
   google?: unknown;
+  /** Período padrão ("Próximos 30 dias"): na busca pelo nome, o título que combina vale até um ano à frente. */
+  anyDate?: unknown;
   /** Busca com texto só dentro do raio (a busca no mapa, "Buscar nesta área"). Sem isto, texto procura em qualquer distância. */
   area?: unknown;
 }
@@ -496,6 +500,13 @@ export class ExploreService {
       kind = input.kind;
     }
     const freeOnly = parseBool(input.free);
+    // Período padrão (a pessoa não escolheu data): o app manda anyDate; versões antigas mandam "de agora até daqui a ~30 dias".
+    const span = to.getTime() - from.getTime();
+    const defaultPeriod =
+      !hot &&
+      (parseBool(input.anyDate) ||
+        (Math.abs(from.getTime() - now.getTime()) <= DAY_MS && span >= (EXPLORE_DEFAULT_SPAN_DAYS - 2) * DAY_MS && span <= (EXPLORE_DEFAULT_SPAN_DAYS + 1) * DAY_MS));
+    const nameTo = defaultPeriod ? new Date(from.getTime() + EXPLORE_NAME_HORIZON_DAYS * DAY_MS) : undefined;
 
     const isTag = rawQ.startsWith('#');
     const tag = isTag ? normalizeTag(rawQ) : '';
@@ -576,14 +587,14 @@ export class ExploreService {
     const categoriesByWord = await this.categoriesByWord(text);
     const [found, tags, venues, people] = await Promise.all([
       // Evento com o texto no nome aparece mesmo fora do raio ("Perto de mim", outra cidade, "Buscar nesta área").
-      places.searchEvents({ ...base, text, venueCategories: categories, categoriesByWord, relevance: true, nameAnywhere: true }),
+      places.searchEvents({ ...base, text, venueCategories: categories, categoriesByWord, relevance: true, nameAnywhere: true, ...(nameTo ? { nameTo } : {}) }),
       first && foldedTag ? places.listTags(foldedTag, from, to, TAG_LIMIT) : Promise.resolve([]),
       first ? places.searchVenues(text, center, searchRadiusM, VENUE_LIMIT) : Promise.resolve([]),
       first && withPeople && text.length >= 2 ? this.profiles.search(actorId, text, PEOPLE_LIMIT).catch(() => []) : Promise.resolve([]),
     ]);
     const page = slicePage(found);
     const window = hot || !withPeople ? undefined : peopleWindow(found);
-    const fromPeople = window ? await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text), nameAnywhere: true, ...window }) : [];
+    const fromPeople = window ? await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text), nameAnywhere: true, ...(nameTo ? { nameTo } : {}), ...window }) : [];
     if (!first) return { ...empty, events: hot ? await toItems(page.rows) : mixByRelevance(await toItems(page.rows), fromPeople), hasMore: page.hasMore };
     // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
     const byCategory = categories.length > 0 ? await places.listVenuesByCategories(categories, center, searchRadiusM, CATEGORY_VENUE_LIMIT) : [];
@@ -667,27 +678,28 @@ export class ExploreService {
    */
   private async peopleEvents(
     actorId: string,
-    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; nameAnywhere?: boolean; limit?: number; rows?: number; startsFrom?: string; startsBefore?: string },
+    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; nameAnywhere?: boolean; nameTo?: Date; limit?: number; rows?: number; startsFrom?: string; startsBefore?: string },
   ): Promise<ExploreEventItem[]> {
     if (opts.freeOnly) return [];
     const { posts, places, users, blocks, follows } = this.deps;
     // Começou até 1 dia antes do período e ainda não acabou também vale (evento em andamento).
     const lower = opts.startsFrom ? new Date(Date.parse(opts.startsFrom) - 1) : new Date(opts.from.getTime() - DAY_MS);
-    const upper = opts.startsBefore && new Date(opts.startsBefore) < opts.to ? new Date(opts.startsBefore) : opts.to;
+    const until = opts.nameTo && opts.nameTo > opts.to ? opts.nameTo : opts.to;
+    const upper = opts.startsBefore && new Date(opts.startsBefore) < until ? new Date(opts.startsBefore) : until;
     const rows = await posts.listEventsStartingBetween(lower, upper, opts.rows ?? PEOPLE_EVENT_ROWS);
     const out: ExploreEventItem[] = [];
     for (const { post } of rows) {
       if (out.length >= (opts.limit ?? PEOPLE_EVENT_LIMIT)) break;
       if (post.eventTitle === null || !post.eventStartsAt || !post.eventEndsAt || post.eventPrivate || post.archivedAt !== null) continue;
-      if (post.eventEndsAt.getTime() <= opts.from.getTime() || post.eventStartsAt.getTime() >= opts.to.getTime()) continue;
+      // Busca pelo nome: o evento com o texto no título entra em qualquer distância (e mesmo sem local vinculado) e, sem período escolhido, até `nameTo`.
+      const byName = opts.nameAnywhere === true && opts.needle !== undefined && opts.needle !== '' && fold(post.eventTitle).includes(opts.needle);
+      if (post.eventEndsAt.getTime() <= opts.from.getTime() || post.eventStartsAt.getTime() >= (byName ? until : opts.to).getTime()) continue;
       if (opts.startsFrom && post.eventStartsAt.toISOString() < opts.startsFrom) continue;
       if (opts.startsBefore && post.eventStartsAt.toISOString() >= opts.startsBefore) continue;
       if (opts.kind && post.eventKind !== opts.kind) continue;
       if (opts.needle && !fold(`${post.eventTitle} ${post.placeName ?? ''} ${post.caption ?? ''}`).includes(opts.needle)) continue;
       const venue = post.placeVenueId ? await places.findVenue(post.placeVenueId) : undefined;
       const distanceM = opts.center && venue ? distanceMeters(opts.center, { lat: venue.lat, lng: venue.lng }) : null;
-      // Busca pelo nome: o evento com o texto no título entra em qualquer distância (e mesmo sem local vinculado).
-      const byName = opts.nameAnywhere === true && opts.needle !== undefined && opts.needle !== '' && fold(post.eventTitle).includes(opts.needle);
       if (opts.center && !byName && (distanceM === null || distanceM > opts.radiusM)) continue;
       if (post.authorId !== actorId) {
         const account = await users.findById(post.authorId);

@@ -21,7 +21,9 @@ export interface EventMatch {
 
 /** Filtro exato (tempo, tipo, grátis, hashtag, texto, distância). Usado pelo repositório em memória e pelo Prisma. */
 export function matchEvent(event: PlaceEventRecord, venue: VenueRecord, q: EventSearchQuery): EventMatch | undefined {
-  if (!(event.endsAt > q.from && event.startsAt < q.to)) return undefined;
+  const byName = Boolean(q.text) && nameMatches(event.title, q.text as string);
+  const to = byName && q.nameTo && q.nameTo > q.to ? q.nameTo : q.to;
+  if (!(event.endsAt > q.from && event.startsAt < to)) return undefined;
   if (q.kind && event.kind !== q.kind) return undefined;
   if (q.freeOnly && !event.isFree) return undefined;
   if (q.venueIds && !q.venueIds.includes(event.venueId)) return undefined;
@@ -30,7 +32,7 @@ export function matchEvent(event: PlaceEventRecord, venue: VenueRecord, q: Event
   let distanceM: number | null = null;
   if (q.center) {
     distanceM = distanceMeters(q.center, venue);
-    if (q.radiusM !== undefined && distanceM > q.radiusM && !(q.nameAnywhere && q.text && nameMatches(event.title, q.text))) return undefined;
+    if (q.radiusM !== undefined && distanceM > q.radiusM && !(q.nameAnywhere && byName)) return undefined;
   }
   return { event: { ...event, tags: [...event.tags] }, venue: { ...venue }, distanceM };
 }
