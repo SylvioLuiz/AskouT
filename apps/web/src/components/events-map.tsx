@@ -44,6 +44,8 @@ interface Props {
   onFail: () => void;
   /** Falso depois que a pessoa escolhe uma área ou centraliza em si: o mapa fica onde ela deixou, como no Google Maps. */
   autoFit: boolean;
+  /** Sem área ou cidade escolhida: o mapa abre perto de você (zoom de bairro) em vez de enquadrar todos os pins. */
+  nearMe: boolean;
   /** A pessoa arrastou ou deu zoom e o mapa parou: a área visível agora. */
   onUserMove: (view: MapView) => void;
   /** Muda a cada toque em "Centralizar na minha localização": leva o mapa até a sua posição. */
@@ -54,9 +56,9 @@ interface Props {
   zoomStep?: { delta: number; seq: number };
 }
 
-export default function EventsMap({ pins, me, selectedId, onSelect, onFail, autoFit, onUserMove, recenter, followSelection, zoomStep }: Props) {
+export default function EventsMap({ pins, me, selectedId, onSelect, onFail, autoFit, nearMe, onUserMove, recenter, followSelection, zoomStep }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const live = useRef<{ map: MapEngine; markers: Map<string, EngineMarker>; me?: EngineMarker; fitKey: string } | undefined>(undefined);
+  const live = useRef<{ map: MapEngine; markers: Map<string, EngineMarker>; me?: EngineMarker; fitKey: string; nearDone?: boolean } | undefined>(undefined);
   const failRef = useRef(onFail);
   failRef.current = onFail;
   const selectRef = useRef(onSelect);
@@ -131,6 +133,14 @@ export default function EventsMap({ pins, me, selectedId, onSelect, onFail, auto
     // Enquadra tudo só quando a lista de pins muda.
     const fitKey = pins.map((p) => p.id).sort().join(',');
     if (!autoFit) state.fitKey = fitKey;
+    else if (nearMe && me) {
+      // Abre perto de você: só uma vez, sem sair do bairro quando os pins chegam.
+      if (!state.nearDone) {
+        state.nearDone = true;
+        map.moveTo(me, { zoom: 15 });
+      }
+      state.fitKey = fitKey;
+    }
     else if (fitKey !== state.fitKey && pins.length > 0) {
       state.fitKey = fitKey;
       const first = pins[0]!;
@@ -140,7 +150,7 @@ export default function EventsMap({ pins, me, selectedId, onSelect, onFail, auto
       state.fitKey = 'me';
       map.moveTo(me, { zoom: 14 });
     }
-  }, [ready, pins, me, autoFit]);
+  }, [ready, pins, me, autoFit, nearMe]);
 
   // Destaque do pin escolhido e deslocamento do mapa até ele.
   useEffect(() => {

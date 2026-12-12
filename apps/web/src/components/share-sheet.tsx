@@ -63,7 +63,7 @@ async function copyText(text: string): Promise<void> {
  * (toque em um ou mais, mensagem opcional, Enviar) e, embaixo, uma linha de atalhos (copiar link, WhatsApp...).
  * `link` vazio = só dentro do app (ex.: evento privado). `inApp={false}` = só os atalhos de fora (WhatsApp, link...).
  */
-export function ShareSheet({ title = t('Compartilhar'), link, card, send, onShared, actions = [], note, sentToast, initialConversations = [], inApp = true, already, onClose }: {
+export function ShareSheet({ title = t('Compartilhar'), link, card, send, onShared, actions = [], note, sentToast, initialConversations = [], inApp = true, already, peopleOnly = false, onClose }: {
   title?: string;
   link?: { title: string; text: string; url: string };
   /** Cartão pronto para postar no Instagram (Feed/Stories) e outras redes: imagem + legenda. Só com `link`. */
@@ -81,6 +81,8 @@ export function ShareSheet({ title = t('Compartilhar'), link, card, send, onShar
   inApp?: boolean;
   /** Pessoas que já receberam (ex.: convidados de um evento): aparecem com o selo `label` e continuam podendo receber de novo. */
   already?: { userIds: ReadonlySet<string>; label: string };
+  /** Só pessoas na grade, sem grupos (ex.: convidar para um evento). Um grupo que já abre marcado continua aparecendo. */
+  peopleOnly?: boolean;
   onClose: () => void;
 }) {
   const data = useAsync(() => (inApp ? Promise.all([api.conversations(), api.friends().catch(() => [])]) : Promise.resolve(null)), [inApp]);
@@ -107,7 +109,11 @@ export function ShareSheet({ title = t('Compartilhar'), link, card, send, onShar
     setPrepared(job);
   }, [Boolean(link)]);
 
-  const targets = useMemo(() => (data.data ? shareTargets(data.data[0].items, data.data[1]) : []), [data.data]);
+  const targets = useMemo(() => {
+    const all = data.data ? shareTargets(data.data[0].items, data.data[1]) : [];
+    return peopleOnly ? all.filter((target) => !target.group || (target.conversationId !== undefined && initialConversations.includes(target.conversationId))) : all;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data.data, peopleOnly]);
   const visible = useMemo(() => filterTargets(targets, query), [targets, query]);
   const chosen = targets.filter((target) => picked.includes(target.key));
   const native = isNativeApp();

@@ -3174,6 +3174,23 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
   margin: 0 0 12px;
 }
 
+/* Os três filtros do Explorar na mesma linha: Onde? Quando? Categorias. */
+.explore__bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 12px; }
+.explore__bar .fchip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; padding: 0 10px; font-size: 0.875rem; }
+.explore__barlabel { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.catsheet { display: flex; flex-direction: column; gap: 12px; }
+.catsheet__title { margin: 4px 0 0; font-size: 0.9375rem; color: var(--muted); font-weight: 600; }
+.catsheet__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.catsheet__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+/* Roleta (Quando?), como a de horário do iPhone. */
+.rollsheet { display: flex; flex-direction: column; gap: 12px; }
+.roll { position: relative; height: 220px; }
+.roll__band { position: absolute; left: 0; right: 0; top: 88px; height: 44px; background: var(--surface-2, rgba(127, 127, 127, 0.18)); border-radius: 12px; pointer-events: none; }
+.roll__list { position: relative; height: 100%; overflow-y: auto; scroll-snap-type: y mandatory; padding: 88px 0; box-sizing: border-box; scrollbar-width: none; overscroll-behavior: contain; -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.roll__list::-webkit-scrollbar { display: none; }
+.roll__list:focus-visible { outline: 3px solid var(--brand-soft); outline-offset: 2px; border-radius: 12px; }
+.roll__item { height: 44px; display: flex; align-items: center; justify-content: center; scroll-snap-align: center; font-size: 1.25rem; font-weight: 500; color: var(--ink); cursor: pointer; transition: opacity 0.12s, transform 0.12s; }
+.catsheet__field { display: flex; flex-direction: column; gap: 6px; }
 /* Onde a busca procura (perto de você ou outra cidade). */
 .explore__where { display: flex; gap: 8px; margin: 0 0 10px; overflow-x: auto; scrollbar-width: none; }
 .explore__where::-webkit-scrollbar { display: none; }
@@ -9087,6 +9104,18 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .evmap__chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 100%; }
 .evmap__filter--city { max-width: 100%; }
 .evmap__citylabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 52vw; }
+
+/* Botão único de filtro do mapa e a aba com as opções. */
+.evmap__filter--main { align-self: center; }
+.evmap__badge { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: rgba(26, 11, 46, 0.22); font-size: 12px; font-weight: 700; }
+.evmap__fsheet { display: flex; flex-direction: column; gap: 12px; }
+.evmap__fsheet .evmap__seg { align-self: stretch; box-shadow: none; background: var(--surface-2, rgba(127, 127, 127, 0.16)); }
+.evmap__fsheet .evmap__seg button { flex: 1; color: var(--muted); }
+.evmap__fsheet .evmap__seg button.is-on { color: rgb(26 11 46); }
+.evmap__fsheet .evmap__filter { box-shadow: none; background: var(--surface-2, rgba(127, 127, 127, 0.16)); color: var(--ink); min-height: 44px; }
+.evmap__fsheet .evmap__filter.is-on { background: var(--brand-grad, var(--brand, rgb(58 54 245))); color: rgb(26 11 46); }
+.evmap__fsheet .evmap__filter:disabled { opacity: 0.5; cursor: not-allowed; }
+.evmap__fopts { display: flex; flex-wrap: wrap; gap: 8px; }
 
 /* Home: evento do "Veja mais" no meio dos posts, um por vez e na largura do post. */
 .evposters.evposters--one, .content .evposters.evposters--one { display: flex; flex-direction: column; }

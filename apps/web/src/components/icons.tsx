@@ -51,6 +51,13 @@ export const CalendarIcon = () => (
     <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
   </Svg>
 );
+export const FilterIcon = () => (
+  <Svg>
+    <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+    <circle cx="15" cy="7" r="2" />
+    <circle cx="9" cy="17" r="2" />
+  </Svg>
+);
 export const BellIcon = () => (
   <Svg>
     <path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 2h-14zM10 20.5a2 2 0 0 0 4 0" />

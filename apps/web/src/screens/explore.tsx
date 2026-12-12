@@ -8,6 +8,7 @@ import { parseSearch } from '../lib/search-words.ts';
 import type { SearchFilters } from '../lib/search-words.ts';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Sheet } from '../components/agenda.tsx';
+import { WheelPicker } from '../components/wheel-picker.tsx';
 import { CreateMeetupSheet } from '../components/meetup.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { MEETUP_ACTION_LABEL } from '../lib/meetup.ts';
@@ -395,6 +396,20 @@ if (typeof window !== 'undefined') {
 
 // ---------- Tela ----------
 
+/** "Quando" em roleta, como a de horário do iPhone: gira até a opção e confirma em Aplicar. */
+function WhenWheel({ initial, onApply }: { initial: RangeId | 'hot'; onApply: (id: RangeId | 'hot') => void }) {
+  const [draft, setDraft] = useState<RangeId | 'hot'>(initial);
+  const options = useMemo(() => [...RANGES, { id: 'hot' as const, label: t('Bombando') }], []);
+  return (
+    <div className="rollsheet">
+      <WheelPicker options={options} value={draft} onChange={setDraft} label={t('Quando')} />
+      <Button full onClick={() => onApply(draft)}>
+        {t('Aplicar')}
+      </Button>
+    </div>
+  );
+}
+
 export function ExploreScreen() {
   useTitle(t('Explorar'));
   const initialQuery = useSearch().get('q') ?? '';
@@ -430,7 +445,7 @@ export function ExploreScreen() {
   const liked = useMemo(() => themeFilter(userThemes(safeStorage(), me)), [me]);
   const [themes, setThemes] = useState<ReadonlySet<ThemeId>>(() => new Set());
   const [radiusKm, setRadiusKm] = useState(RADIUS_DEFAULT_KM);
-  const [sheet, setSheet] = useState<'range' | 'kind' | 'radius' | 'city' | null>(null);
+  const [sheet, setSheet] = useState<'range' | 'kind' | 'categories' | 'city' | null>(null);
   const [tab, setTab] = useState<Tab>('all');
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -829,8 +844,8 @@ export function ExploreScreen() {
       </div>
       <ExploreViews current="list" />
 
-      {/* Onde a busca procura: perto da pessoa ou numa cidade escolhida. Dá para trocar no meio da busca. */}
-      <div className="explore__where">
+      {/* Três filtros na mesma linha: Onde? (já vem em "Perto de você"), Quando? e Categorias. */}
+      <div className="explore__bar" role="group" aria-label={t('Filtros')}>
         <button
           type="button"
           className={`fchip${searchCity ? ' fchip--on' : ''}`}
@@ -840,13 +855,14 @@ export function ExploreScreen() {
             setSheet('city');
           }}
         >
-          <LocationIcon /> {searchCity ? t('Em {city}', { city: searchCity.label }) : position ? t('Perto de você') : t('Escolher cidade')} <span aria-hidden="true">▾</span>
+          <span className="explore__barlabel">{searchCity ? t('Em {city}', { city: searchCity.label }) : position ? t('Perto de você') : t('Onde?')}</span> <span aria-hidden="true">▾</span>
         </button>
-        {searchCity && where.position ? (
-          <button type="button" className="fchip" onClick={() => setSearchCity(null)} aria-label={t('Voltar a buscar perto de você')}>
-            <span aria-hidden="true">×</span>
-          </button>
-        ) : null}
+        <button type="button" className={`fchip${hot || range !== DEFAULT_RANGE ? ' fchip--on' : ''}`} aria-haspopup="dialog" onClick={() => setSheet('range')}>
+          <span className="explore__barlabel">{hot ? t('Bombando') : range !== DEFAULT_RANGE ? rangeLabel(range) : t('Quando?')}</span> <span aria-hidden="true">▾</span>
+        </button>
+        <button type="button" className={`fchip${themes.size > 0 || kind || free ? ' fchip--on' : ''}`} aria-haspopup="dialog" onClick={() => setSheet('categories')}>
+          <span className="explore__barlabel">{themes.size + (kind ? 1 : 0) + (free ? 1 : 0) > 0 ? `${t('Categorias')} (${themes.size + (kind ? 1 : 0) + (free ? 1 : 0)})` : t('Categorias')}</span> <span aria-hidden="true">▾</span>
+        </button>
       </div>
 
       {!searching && untouched && themes.size === 0 ? <PlanCard located={position !== undefined} onDone={applyPlan} /> : null}
@@ -864,40 +880,7 @@ export function ExploreScreen() {
           }}
           onMore={() => setSheet('kind')}
         />
-      ) : (
-      <div className="filters" role="group" aria-label={t('Filtros')}>
-        {allThemes.map((theme) => (
-          <button key={theme.id} type="button" className={`fchip fchip--theme${themes.has(theme.id) ? ' fchip--on' : ''}`} aria-pressed={themes.has(theme.id)} onClick={() => toggleTheme(theme.id)}>
-            {theme.label}
-          </button>
-        ))}
-        <button type="button" className={`fchip fchip--hot${hot ? ' fchip--on' : ''}`} aria-pressed={hot} onClick={() => setHot((v) => !v)}>
-          {t('Bombando')}
-        </button>
-        <button type="button" className={`fchip${range !== DEFAULT_RANGE && !hot ? ' fchip--on' : ''}`} onClick={() => setSheet('range')} aria-haspopup="dialog" disabled={hot}>
-          {rangeLabel(range)} <span aria-hidden="true">▾</span>
-        </button>
-        <button type="button" className={`fchip${kind ? ' fchip--on' : ''}`} onClick={() => setSheet('kind')} aria-haspopup="dialog">
-          {kind ? kindLabel(kind) : t('Tipo de evento')} <span aria-hidden="true">▾</span>
-        </button>
-        <button type="button" className={`fchip${free ? ' fchip--on' : ''}`} aria-pressed={free} onClick={() => setFree((v) => !v)}>
-          {t('Grátis')}
-        </button>
-        <button type="button" className={`fchip${radiusKm !== RADIUS_DEFAULT_KM ? ' fchip--on' : ''}`} onClick={() => setSheet('radius')} aria-haspopup="dialog" disabled={!position}>
-          Raio {near ? NEAR_KM : radiusKm} km <span aria-hidden="true">▾</span>
-        </button>
-        {near ? (
-          <button type="button" className="fchip fchip--on" onClick={() => setNear(false)} aria-label={t('Tirar o filtro {name}', { name: t('Perto de mim') })}>
-            {t('Perto de mim')} <span aria-hidden="true">×</span>
-          </button>
-        ) : null}
-        {filters > 0 ? (
-          <button type="button" className="fchip fchip--clear" onClick={clearFilters}>
-            {t('Limpar')}
-          </button>
-        ) : null}
-      </div>
-      )}
+      ) : null}
 
       {!searchCity && (where.status === 'denied' || where.status === 'unavailable') ? (
         <p className="muted explore__note">
@@ -1047,23 +1030,17 @@ export function ExploreScreen() {
 
       {sheet === 'range' ? (
         <Sheet title={t('Quando')} onClose={() => setSheet(null)}>
-          <ul className="optlist">
-            {RANGES.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  className="optlist__item"
-                  aria-pressed={range === r.id}
-                  onClick={() => {
-                    setRange(r.id);
-                    setSheet(null);
-                  }}
-                >
-                  {r.label}
-                </button>
-              </li>
-            ))}
-          </ul>
+          <WhenWheel
+            initial={hot ? 'hot' : range}
+            onApply={(id) => {
+              if (id === 'hot') setHot(true);
+              else {
+                setRange(id);
+                setHot(false);
+              }
+              setSheet(null);
+            }}
+          />
         </Sheet>
       ) : null}
 
@@ -1115,6 +1092,27 @@ export function ExploreScreen() {
               setSheet(null);
             }}
           />
+          {position ? (
+            <label className="radius" htmlFor="raio">
+              <span className="radius__value">Raio: {near ? NEAR_KM : radiusKm} km</span>
+              <input
+                id="raio"
+                type="range"
+                min={RADIUS_MIN_KM}
+                max={RADIUS_MAX_KM}
+                step={1}
+                value={near ? NEAR_KM : radiusKm}
+                onChange={(e) => {
+                  setNear(false);
+                  setRadiusKm(Number(e.target.value));
+                }}
+              />
+              <span className="radius__scale">
+                <span>{RADIUS_MIN_KM} km</span>
+                <span>{RADIUS_MAX_KM} km</span>
+              </span>
+            </label>
+          ) : null}
           {searchCity && where.position ? (
             <Button
               full
@@ -1129,19 +1127,56 @@ export function ExploreScreen() {
           ) : null}
         </Sheet>
       ) : null}
-      {sheet === 'radius' ? (
-        <Sheet title={t('Raio')} onClose={() => setSheet(null)}>
-          <label className="radius" htmlFor="raio">
-            <span className="radius__value">{radiusKm} km</span>
-            <input id="raio" type="range" min={RADIUS_MIN_KM} max={RADIUS_MAX_KM} step={1} value={radiusKm} onChange={(e) => setRadiusKm(Number(e.target.value))} />
-            <span className="radius__scale">
-              <span>{RADIUS_MIN_KM} km</span>
-              <span>{RADIUS_MAX_KM} km</span>
-            </span>
-          </label>
-          <Button full onClick={() => setSheet(null)}>
-            {t('Aplicar')}
-          </Button>
+      {sheet === 'categories' ? (
+        <Sheet title={t('Categorias')} onClose={() => setSheet(null)}>
+          <div className="catsheet">
+            <label className="catsheet__field" htmlFor="cat-theme">
+              <span className="catsheet__title">{t('Categoria')}</span>
+              <select
+                id="cat-theme"
+                className="field__input"
+                value={[...themes][0] ?? ''}
+                onChange={(e) => setThemes(e.target.value === '' ? new Set() : new Set([e.target.value as ThemeId]))}
+              >
+                <option value="">{t('Todas as categorias')}</option>
+                {allThemes.map((theme) => (
+                  <option key={theme.id} value={theme.id}>
+                    {theme.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="catsheet__field" htmlFor="cat-kind">
+              <span className="catsheet__title">{t('Tipo de evento')}</span>
+              <select id="cat-kind" className="field__input" value={kind ?? ''} onChange={(e) => setKind(e.target.value === '' ? null : (e.target.value as EventKind))}>
+                <option value="">{t('Todos os tipos')}</option>
+                {KINDS.map((k) => (
+                  <option key={k.id} value={k.id}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span className="catsheet__title">{t('Preço')}</span>
+            <div className="catsheet__chips">
+              <button type="button" className="fchip" aria-pressed={free} onClick={() => setFree((v) => !v)}>
+                {t('Grátis')}
+              </button>
+            </div>
+            <div className="catsheet__actions">
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setThemes(new Set());
+                  setKind(null);
+                  setFree(false);
+                }}
+              >
+                {t('Limpar')}
+              </Button>
+              <Button onClick={() => setSheet(null)}>{t('Aplicar')}</Button>
+            </div>
+          </div>
         </Sheet>
       ) : null}
     </div>
