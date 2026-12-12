@@ -15,7 +15,7 @@ import { EventExtrasList } from '../components/event-extras.tsx';
 import { EventPlaylistPlayer } from '../components/event-playlist.tsx';
 import { PostponeChoice } from '../components/event-dates.tsx';
 import { CheckinButton, VenueDetailsLink, WhoWasThereSection } from './discovery.tsx';
-import { CalendarIcon, CalendarPlusIcon, ChatIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, EventKindIcon, LocationIcon, LockIcon, MapIcon, MoreIcon, PlusIcon, RouteIcon, ShareIcon, TicketIcon, UsersIcon } from '../components/icons.tsx';
+import { CalendarIcon, CalendarPlusIcon, ChatIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, EventKindIcon, LocationIcon, LockIcon, MapIcon, MoreIcon, PlusIcon, RouteIcon, ShareIcon, TicketIcon, TrashIcon, UsersIcon } from '../components/icons.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice } from '../components/ui.tsx';
@@ -103,16 +103,32 @@ function goBack() {
   routerGoBack(session.get() === undefined ? '/' : '/explorar');
 }
 
-/** Menu ⋯ do evento: editar e adiar (quem criou o evento ou é admin dele), compartilhar e adicionar à agenda. */
-function EventMenuSheet({ page, onShare, onEdit, onChanged, onClose }: { page: EventPage; onShare: () => void; onEdit: (post: PostView) => void; onChanged: () => void; onClose: () => void }) {
+/** Menu ⋯ do evento: editar e adiar (quem criou o evento ou é admin dele), excluir (só quem criou), compartilhar e adicionar à agenda. */
+function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }: { page: EventPage; onShare: () => void; onEdit: (post: PostView) => void; onChanged: () => void; onDeleted: () => void; onClose: () => void }) {
   const [message, setMessage] = useState<string | undefined>();
   const [opening, setOpening] = useState(false);
   const [askPostpone, setAskPostpone] = useState(false);
   const [postponing, setPostponing] = useState(false);
+  const [askDelete, setAskDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   // O evento criado por uma pessoa é um post: edita pelo mesmo formulário de "Editar" do post.
   const canEdit = (page.isOwner || page.isAdmin === true) && page.source === 'USER';
   // Adiar só vale para evento com data (o que está em votação já está sem data).
   const canPostpone = canEdit && page.startsAt !== null;
+  // Excluir é só de quem criou o evento (admin edita, mas não apaga). O evento é um post: apaga pelo mesmo caminho do post.
+  const canDelete = page.isOwner && page.source === 'USER';
+
+  async function remove() {
+    setMessage(undefined);
+    setDeleting(true);
+    try {
+      await api.deletePost(page.id);
+      onDeleted();
+    } catch (failure) {
+      setMessage(toApiError(failure).message);
+      setDeleting(false);
+    }
+  }
 
   async function setPostponed(postponed: boolean, dateSet?: boolean) {
     setMessage(undefined);
@@ -186,6 +202,23 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onClose }: { page: E
       >
         <CalendarIcon /> {t('Adicionar à agenda')}
       </Button>
+      {canDelete ? (
+        askDelete ? (
+          <>
+            <p className="muted">{t('Excluir o evento? Ele some para todo mundo, junto com as confirmações, os comentários, os flashes e o álbum. Não dá para desfazer.')}</p>
+            <Button full variant="danger" loading={deleting} onClick={() => void remove()}>
+              <TrashIcon /> {t('Excluir evento')}
+            </Button>
+            <Button full variant="quiet" disabled={deleting} onClick={() => setAskDelete(false)}>
+              {t('Cancelar')}
+            </Button>
+          </>
+        ) : (
+          <Button full variant="secondary" onClick={() => setAskDelete(true)}>
+            <TrashIcon /> {t('Excluir evento')}
+          </Button>
+        )
+      ) : null}
       </div>
     </Sheet>
   );
@@ -1136,6 +1169,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           onShare={() => { setMenu(false); if (visitor) askLogin(t('Entre para mandar o evento para seus amigos.')); else setSharing(true); }}
           onEdit={(post) => { setMenu(false); setEditing(post); }}
           onChanged={() => loaded.reload()}
+          onDeleted={() => { setMenu(false); showSuccessToast(t('Evento excluído.')); goBack(); }}
           onClose={() => setMenu(false)}
         />
       ) : null}
