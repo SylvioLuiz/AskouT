@@ -336,13 +336,15 @@ export class PrismaPlaceRepository implements PlaceRepository {
     const cap = q.prefilterCap ?? (q.offset ?? 0) + q.limit + PREFILTER_CAP;
     // Texto ou #: o banco já filtra por ele. Antes vinham os 500 primeiros eventos do país inteiro (a busca não tem raio)
     // e o texto era conferido depois, então quase tudo ficava de fora.
-    const ids = q.text || q.tagPrefix ? await this.eventIdsMatching(q, cap) : undefined;
+    // Busca pelo nome sem período escolhido: o banco olha até `nameTo` e o `matchEvent` deixa passar só os do título.
+    const until = q.text && q.nameTo && q.nameTo > q.to ? q.nameTo : q.to;
+    const ids = q.text || q.tagPrefix ? await this.eventIdsMatching(q, cap, until) : undefined;
     if (ids && ids.length === 0) return [];
     const rows = await this.prisma.placeEvent.findMany({
       where: {
         ...(ids ? { id: { in: ids } } : {}),
         endsAt: { gt: q.from },
-        startsAt: { lt: q.to },
+        startsAt: { lt: until },
         ...(q.kind ? { kind: q.kind } : {}),
         ...(q.freeOnly ? { isFree: true } : {}),
         ...(q.venueIds ? { venueId: { in: q.venueIds.filter(isUuid) } } : {}),
@@ -365,7 +367,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
    * tem um dos tipos pedidos; ou com uma hashtag que começa com o prefixo. Os que começam primeiro, até `cap`.
    * Folgado de propósito: o `matchEvent` confere de verdade depois.
    */
-  private async eventIdsMatching(q: EventSearchQuery, cap: number): Promise<string[]> {
+  private async eventIdsMatching(q: EventSearchQuery, cap: number, until: Date = q.to): Promise<string[]> {
     const folded = (column: Prisma.Sql) => Prisma.sql`translate(lower(${column}), 'áàâãäåéèêëíìîïóòôõöúùûüçñý', 'aaaaaaeeeeiiiiooooouuuucny')`;
     const like = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
     const conditions: Prisma.Sql[] = [];
@@ -385,7 +387,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
     if (q.tagPrefix) conditions.push(Prisma.sql`EXISTS (SELECT 1 FROM unnest(e.tags) AS t(tag) WHERE t.tag LIKE ${`${like(q.tagPrefix)}%`})`);
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       SELECT e.id FROM "PlaceEvent" e JOIN "Venue" v ON v.id = e."venueId"
-      WHERE e."endsAt" > ${q.from} AND e."startsAt" < ${q.to} AND ${Prisma.join(conditions, ' AND ')}
+      WHERE e."endsAt" > ${q.from} AND e."startsAt" < ${until} AND ${Prisma.join(conditions, ' AND ')}
       ORDER BY e."startsAt" ASC, e.id ASC
       LIMIT ${cap}`;
     return rows.map((r) => r.id);

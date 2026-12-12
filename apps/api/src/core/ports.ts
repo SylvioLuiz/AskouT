@@ -1069,6 +1069,8 @@ export interface EventSearchQuery {
   relevance?: boolean;
   /** Com `text` e raio: evento com o texto no título entra mesmo fora do raio (quem busca pelo nome quer achar o evento). */
   nameAnywhere?: boolean;
+  /** Com `text`: evento com o texto no título vale até esta data, mesmo depois de `to` (busca pelo nome sem período escolhido). */
+  nameTo?: Date;
   /** Só eventos destes locais. */
   venueIds?: string[];
   /** Quantos pular (paginação: "carregar mais"). */
