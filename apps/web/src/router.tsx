@@ -73,6 +73,11 @@ if (typeof window !== 'undefined' && historyIndex() === 0) {
   window.history.replaceState({ ...(state && typeof state === 'object' ? state : {}), [INDEX_KEY]: 0 }, '');
 }
 
+/** Posição da tela atual na pilha do app (para uma tela reconhecer que voltou para a mesma entrada do histórico). */
+export function currentHistoryIndex(): number {
+  return historyIndex();
+}
+
 /** Há uma tela do app atrás desta? */
 export function canGoBack(): boolean {
   return historyIndex() > 0;
