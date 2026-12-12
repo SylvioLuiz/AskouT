@@ -103,7 +103,7 @@ export function ShareEventSheet({ eventId, source = 'PLACE', title, posted, onPo
         shared();
         onShared?.();
       }}
-      {...(inviting ? { already: { userIds: invited ?? new Set<string>(), label: t('Convidado') } } : {})}
+      {...(inviting ? { already: { userIds: invited ?? new Set<string>(), label: t('Convidado') }, peopleOnly: true } : {})}
       sentToast={(names) => inviting ? (names.length === 1 ? t('Convite enviado para: {name}', { name: names[0]! }) : t('Convite enviado para: {name} e mais {n}', { name: names[0]!, n: names.length - 1 })) : (names.length === 1 ? t('Evento enviado para: {name}', { name: names[0]! }) : t('Evento enviado para: {name} e mais {n}', { name: names[0]!, n: names.length - 1 }))}
       actions={actions}
       note={note}
