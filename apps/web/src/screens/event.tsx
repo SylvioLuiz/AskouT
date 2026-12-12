@@ -819,7 +819,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
             {problem ? <Notice tone="error">{problem}</Notice> : null}
             {e.ticketUrl && !ended ? (
               <div className="evticket">
-                <a className="btn btn--secondary btn--full evticket__link" href={e.ticketUrl} target="_blank" rel="noopener noreferrer nofollow sponsored" onClick={() => trackTicketClick(e.id)}>
+                <a className="btn btn--secondary btn--full evticket__link" href={e.ticketUrl} target="_blank" rel="noopener noreferrer nofollow sponsored" onClick={() => { if (e.source === 'PLACE') trackTicketClick(e.id); }}>
                   <TicketIcon />
                   {t('Comprar ingresso')}
                 </a>

@@ -3,6 +3,7 @@ import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, Loca
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { EventPlaylistRow } from './event-playlist.tsx';
+import { EventTicketRow } from './event-ticket.tsx';
 import { EventEntryRow, EventLateJoinRow } from './event-entry.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
 import { Button, Notice } from './ui.tsx';
@@ -35,6 +36,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
   const [kind, setKind] = useState<EventKind>('OTHER');
   const [isPrivate, setPrivate] = useState(false);
   const [playlist, setPlaylist] = useState('');
+  const [ticketUrl, setTicketUrl] = useState('');
   const [entry, setEntry] = useState('');
   const [lateJoin, setLateJoin] = useState(false);
   const [place, setPlace] = useState<LinkedPlace | null>(null);
@@ -91,7 +93,7 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
 
   async function create() {
     setMessage(undefined);
-    const draft = { title, kind, startsAt: starts, endsAt: ends, private: isPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: playlist, entryUntil: entry, lateJoin };
+    const draft = { title, kind, startsAt: starts, endsAt: ends, private: isPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: playlist, ticketUrl, entryUntil: entry, lateJoin };
     const problem = eventProblem(draft, place, new Date());
     if (problem) {
       setMessage(problem);
@@ -212,29 +214,28 @@ export function CreateEventSheet({ onClose, onCreated }: { onClose: () => void; 
           <EventRow icon={isPrivate ? <LockIcon /> : <GlobeIcon />} label={t('Quem vê')} value={isPrivate ? t('Só convidados') : t('Público')} onClick={() => setSheet('audience')} disabled={busy} />
         </ul>
 
-        {(extraOptions.data ?? []).length > 0 ? (
-          <div className={`evmore${moreOpen ? ' evmore--open' : ''}`}>
-            <button type="button" className="evmore__head" aria-expanded={moreOpen} aria-controls="evcreate-more" onClick={() => setMoreOpen((o) => !o)}>
-              <span className="evrow__icon" aria-hidden="true">
-                <PlusIcon />
-              </span>
-              <span className="evmore__text">
-                <span className="evmore__title">{t('Mais detalhes')}</span>
-                <span className="evmore__sub">{answered > 0 ? (answered === 1 ? t('1 informação') : t('{count} informações', { count: answered })) : (extraOptions.data ?? []).slice(0, 3).map((o) => o.label.toLowerCase()).join(', ')}</span>
-              </span>
-              <span className="evmore__chev" aria-hidden="true">
-                <ChevronDownIcon />
-              </span>
-            </button>
-            {moreOpen ? (
-              <div className="evmore__panel" id="evcreate-more">
-                <EventEntryRow value={entry} onChange={setEntry} disabled={busy} />
-                <EventLateJoinRow value={lateJoin} onChange={setLateJoin} disabled={busy} />
-                <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
-              </div>
-            ) : null}
-          </div>
-        ) : null}
+        <div className={`evmore${moreOpen ? ' evmore--open' : ''}`}>
+          <button type="button" className="evmore__head" aria-expanded={moreOpen} aria-controls="evcreate-more" onClick={() => setMoreOpen((o) => !o)}>
+            <span className="evrow__icon" aria-hidden="true">
+              <PlusIcon />
+            </span>
+            <span className="evmore__text">
+              <span className="evmore__title">{t('Mais detalhes')}</span>
+              <span className="evmore__sub">{answered > 0 ? (answered === 1 ? t('1 informação') : t('{count} informações', { count: answered })) : [t('link dos ingressos'), ...(extraOptions.data ?? []).slice(0, 2).map((o) => o.label.toLowerCase())].join(', ')}</span>
+            </span>
+            <span className="evmore__chev" aria-hidden="true">
+              <ChevronDownIcon />
+            </span>
+          </button>
+          {moreOpen ? (
+            <div className="evmore__panel" id="evcreate-more">
+              <EventEntryRow value={entry} onChange={setEntry} disabled={busy} />
+              <EventLateJoinRow value={lateJoin} onChange={setLateJoin} disabled={busy} />
+              <EventTicketRow value={ticketUrl} onChange={setTicketUrl} disabled={busy} />
+              <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
+            </div>
+          ) : null}
+        </div>
 
         <div className="compose__footer">
           <Button full loading={busy} disabled={missing.length > 0 || captionLength > POST_CAPTION_MAX} onClick={() => create()}>

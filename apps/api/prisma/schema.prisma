@@ -1226,6 +1226,8 @@ model Post {
   eventExtras      Json    @default("[]")
   /// Link da playlist do evento (Spotify, YouTube Music, Deezer...). A página mostra o player do serviço.
   eventPlaylistUrl String?
+  /// Link https para comprar ingresso do evento criado pela pessoa (opcional, no Mais detalhes).
+  eventTicketUrl   String?
   /// Horário máximo para entrar no evento (configuração a mais de quem cria).
   eventEntryUntil  DateTime?
   /// Depois que o evento acaba ainda dá para entrar: convite de quem organiza ou o botão Eu fui (configuração a mais de quem cria).
