@@ -541,6 +541,7 @@ export function ExploreScreen() {
       // Sem texto vale o raio escolhido (padrão 100 km). Busca por nome ou # procura em qualquer distância, a não ser com "Perto de mim" ou outra cidade.
       radiusKm: searchRadius(q),
       area: searchArea(q),
+      anyDate: q && range === DEFAULT_RANGE ? true : undefined,
       from: from.toISOString(),
       to: to.toISOString(),
       kind: kind ?? undefined,
@@ -575,6 +576,7 @@ export function ExploreScreen() {
         lng: position?.lng,
         radiusKm: searchRadius(q),
         area: searchArea(q),
+        anyDate: q && range === DEFAULT_RANGE ? true : undefined,
         from: from.toISOString(),
         to: to.toISOString(),
         kind: kind ?? undefined,

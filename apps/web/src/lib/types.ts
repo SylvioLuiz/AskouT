@@ -1256,6 +1256,8 @@ export interface ExploreParams {
   google?: boolean;
   /** Texto só dentro do raio (busca no mapa, "Buscar nesta área"). */
   area?: boolean;
+  /** Período padrão (a pessoa não escolheu data): na busca pelo nome, o título que combina vale até um ano à frente. */
+  anyDate?: boolean;
 }
 
 /** Sugestões enquanto digita na busca do Explorar. */
