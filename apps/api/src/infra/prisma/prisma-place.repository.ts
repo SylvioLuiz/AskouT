@@ -2,6 +2,7 @@ import { readVenueDetails } from '../../core/venue-details.ts';
 import type { PostponedState } from '../../core/event-changes.ts';
 import { Prisma, type PrismaClient } from '@prisma/client';
 import { isUuid } from './helpers.ts';
+import { foldedSql } from './fold-sql.ts';
 import { boundingBox, distanceMeters } from '../../core/geo.ts';
 import { compactName, compareFor, searchWords, compareMatchesAt, fold, compareVenueMatches, countTags, matchEvent, matchVenue, typoAllowance, type EventMatch } from '../../core/explore-match.ts';
 import type { EventSearchQuery, PlaceRepository } from '../../core/ports.ts';
@@ -368,7 +369,7 @@ export class PrismaPlaceRepository implements PlaceRepository {
    * Folgado de propósito: o `matchEvent` confere de verdade depois.
    */
   private async eventIdsMatching(q: EventSearchQuery, cap: number, until: Date = q.to): Promise<string[]> {
-    const folded = (column: Prisma.Sql) => Prisma.sql`translate(lower(${column}), 'áàâãäåéèêëíìîïóòôõöúùûüçñý', 'aaaaaaeeeeiiiiooooouuuucny')`;
+    const folded = foldedSql;
     const like = (value: string) => value.replace(/[\\%_]/g, (c) => `\\${c}`);
     const conditions: Prisma.Sql[] = [];
     if (q.text) {
@@ -471,12 +472,12 @@ export class PrismaPlaceRepository implements PlaceRepository {
           center
             ? await this.prisma.$queryRaw<{ id: string }[]>`
                 SELECT id FROM "Venue"
-                WHERE regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
+                WHERE regexp_replace(translate(lower(normalize(name, NFC)), 'áàâãäåéèêëíìîïóòôõöúùûüçñýyÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝY', 'aaaaaaeeeeiiiiooooouuuucniiaaaaaaeeeeiiiiooooouuuucnii'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
                 ORDER BY power(lat - ${center.lat}, 2) + power((lng - ${center.lng}) * ${cosLat}, 2)
                 LIMIT ${PREFILTER_CAP}`
             : await this.prisma.$queryRaw<{ id: string }[]>`
                 SELECT id FROM "Venue"
-                WHERE regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
+                WHERE regexp_replace(translate(lower(normalize(name, NFC)), 'áàâãäåéèêëíìîïóòôõöúùûüçñýyÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝY', 'aaaaaaeeeeiiiiooooouuuucniiaaaaaaeeeeiiiiooooouuuucnii'), '[^a-z0-9]', '', 'g') LIKE ${`%${needle}%`}
                 LIMIT ${PREFILTER_CAP}`
         ).map((r) => r.id)
       : undefined;
@@ -505,14 +506,14 @@ export class PrismaPlaceRepository implements PlaceRepository {
       const rows = center
         ? await this.prisma.$queryRaw<{ id: string }[]>`
             SELECT id FROM "Venue"
-            WHERE word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) >= ${FUZZY_PREFILTER}
-            ORDER BY word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) DESC,
+            WHERE word_similarity(${needle}, regexp_replace(translate(lower(normalize(name, NFC)), 'áàâãäåéèêëíìîïóòôõöúùûüçñýyÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝY', 'aaaaaaeeeeiiiiooooouuuucniiaaaaaaeeeeiiiiooooouuuucnii'), '[^a-z0-9]', '', 'g')) >= ${FUZZY_PREFILTER}
+            ORDER BY word_similarity(${needle}, regexp_replace(translate(lower(normalize(name, NFC)), 'áàâãäåéèêëíìîïóòôõöúùûüçñýyÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝY', 'aaaaaaeeeeiiiiooooouuuucniiaaaaaaeeeeiiiiooooouuuucnii'), '[^a-z0-9]', '', 'g')) DESC,
               power(lat - ${center.lat}, 2) + power((lng - ${center.lng}) * ${cosLat}, 2)
             LIMIT ${FUZZY_CAP}`
         : await this.prisma.$queryRaw<{ id: string }[]>`
             SELECT id FROM "Venue"
-            WHERE word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) >= ${FUZZY_PREFILTER}
-            ORDER BY word_similarity(${needle}, regexp_replace(translate(lower(name), 'áàâãäåéèêëíìîïóòôõöúùûüçñýy', 'aaaaaaeeeeiiiiooooouuuucniii'), '[^a-z0-9]', '', 'g')) DESC
+            WHERE word_similarity(${needle}, regexp_replace(translate(lower(normalize(name, NFC)), 'áàâãäåéèêëíìîïóòôõöúùûüçñýyÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝY', 'aaaaaaeeeeiiiiooooouuuucniiaaaaaaeeeeiiiiooooouuuucnii'), '[^a-z0-9]', '', 'g')) >= ${FUZZY_PREFILTER}
+            ORDER BY word_similarity(${needle}, regexp_replace(translate(lower(normalize(name, NFC)), 'áàâãäåéèêëíìîïóòôõöúùûüçñýyÁÀÂÃÄÅÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑÝY', 'aaaaaaeeeeiiiiooooouuuucniiaaaaaaeeeeiiiiooooouuuucnii'), '[^a-z0-9]', '', 'g')) DESC
             LIMIT ${FUZZY_CAP}`;
       return rows.map((r) => r.id);
     } catch {
