@@ -159,6 +159,8 @@ export interface ExploreEventItem {
    * e aqui ficam o primeiro dia (com o horário de abertura) e o último (com o de fechamento).
    */
   daily?: { from: string; until: string };
+  /** Quando o evento foi publicado no AskouT (só no "Veja mais"): a Home o encaixa entre os posts por esta data. */
+  publishedAt?: string;
 }
 
 export interface ExplorePlaceItem {
@@ -260,6 +262,7 @@ function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanceM: num
     sample: event.isSample || venue.isSample,
     venue: { id: venue.id, name: venue.name, address: venue.address, category: venue.category, lat: venue.lat, lng: venue.lng, logoUrl: venue.logoUrl ?? null },
     distanceM: distanceM === null ? null : Math.round(distanceM),
+    ...(event.createdAt ? { publishedAt: event.createdAt.toISOString() } : {}),
   };
 }
 
@@ -282,6 +285,7 @@ function personEventItem(post: PostRecord, venue: VenueRecord | undefined, dista
       : { id: '', name: post.placeName ?? '', address: post.placeAddress, category: null, lat: 0, lng: 0, logoUrl: null },
     distanceM: distanceM === null ? null : Math.round(distanceM),
     author: { userId: author.userId, username: author.username, displayName: author.displayName, avatarUrl: author.avatarUrl ?? null },
+    publishedAt: post.createdAt.toISOString(),
   };
 }
 
@@ -341,8 +345,9 @@ export class ExploreService {
    * "Veja mais" na Home: eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data (locais e pessoas
    * com perfil público). Com a posição da pessoa, os mais perto vêm primeiro e os mais longe depois; sem ela, os que começam antes.
    * A contagem das datas começa de hoje: não continua de onde a seção dos locais seguidos parou, então os eventos desses locais também entram.
+   * `sort=recent`: do publicado mais recente ao mais antigo (a Home encaixa estes eventos entre os posts pela data de publicação).
    */
-  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; radiusKm?: unknown; offset?: unknown; others?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
+  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; radiusKm?: unknown; offset?: unknown; others?: unknown; sort?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
     const lat = parseNumber(input.lat, 'lat');
     const lng = parseNumber(input.lng, 'lng');
     if ((lat === undefined) !== (lng === undefined)) throw validationError('Posição incompleta', { lat: 'Envie lat e lng juntos' });
@@ -376,7 +381,10 @@ export class ExploreService {
     const inRadius = (item: ExploreEventItem): boolean => radiusM === undefined || (item.distanceM !== null && item.distanceM <= radiusM);
     const all = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people].filter(inRadius);
     const items = prioritize && hideOthers ? all.filter(wanted) : all;
-    const ordered = items
+    const recent = input.sort === 'recent';
+    const ordered = recent
+      ? [...items].sort((a, b) => (a.publishedAt ?? '') < (b.publishedAt ?? '') ? 1 : (a.publishedAt ?? '') > (b.publishedAt ?? '') ? -1 : a.id < b.id ? -1 : 1)
+      : items
       .map((item) => ({ item, friend: byFriend(item) ? 0 : 1, rank: wanted(item) ? 0 : 1, band: center ? distanceBand(item.distanceM) : 0 }))
       .sort((a, b) => a.friend - b.friend || a.rank - b.rank || a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
       .map((x) => x.item);

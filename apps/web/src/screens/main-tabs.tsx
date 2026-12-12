@@ -3,7 +3,7 @@ import { EmptyState, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useUser } from '../auth.tsx';
 import { ForYou } from '../components/for-you.tsx';
-import { DiscoverSection } from '../components/discover.tsx';
+import { DiscoverHead, SuggestedVenues, useDiscover, VENUES_AFTER_EVENTS } from '../components/discover.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { Fragment, Suspense, useMemo, useState } from 'react';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
@@ -45,6 +45,8 @@ export function HomeScreen() {
   const sponsoredEvents = sponsored.data?.events ?? [];
   const now = new Date();
   const [feedKey, setFeedKey] = useState(0);
+  // "Veja mais": eventos públicos que entram no meio dos posts, cada um na data em que foi publicado.
+  const discover = useDiscover(String(feedKey));
   const meetups = useAsync(() => api.myMeetups(), []);
   const going = useAsync(() => api.myGoingEvents(), []);
   const stories = useAsync(() => api.profileStories(), []);
@@ -167,13 +169,36 @@ export function HomeScreen() {
         </section>
       ) : null}
 
-      {/* Entre os eventos dos locais seguidos e os posts antigos: tudo que é público e ainda vai acontecer, os mais perto primeiro. */}
-      <DiscoverSection now={now} reloadKey={String(feedKey)} />
-
-      {/* Sem título: o normal da página inicial são os posts de quem você segue. Só as recomendações ("Para você") têm título. */}
-      <section className="section" aria-label={t('Posts de quem você segue')}>
+      {/* Posts de quem você segue e os eventos do "Veja mais" numa lista só, do publicado mais recente ao mais antigo. */}
+      <section className="section" aria-labelledby={discover.events.length > 0 ? 'veja-mais-titulo' : undefined} aria-label={discover.events.length > 0 ? undefined : t('Posts de quem você segue')}>
+        <DiscoverHead feed={discover} />
         {/* Na página inicial, os posts seguem o desenho dos eventos: nome de quem postou em cima, ações embaixo. */}
-        <PostList dateRail enter poster={false} load={(offset, before) => api.homeFeed({ limit: 6, offset }, before)} emptyTitle={t('Ainda não há posts')} emptyHint={t('Seus posts e os de quem você segue aparecem aqui.')} inject={[...(forYouInEvents ? [] : [{ after: 2, node: <ForYou reloadKey={String(feedKey)} /> }]), ...(wide ? [] : [{ after: 5, node: <SuggestedPeople /> }])]} reloadKey={String(feedKey)} />
+        <PostList
+          dateRail
+          enter
+          poster={false}
+          load={(offset, before) => api.homeFeed({ limit: 6, offset }, before)}
+          emptyTitle={t('Ainda não há posts')}
+          emptyHint={t('Seus posts e os de quem você segue aparecem aqui.')}
+          extras={{
+            events: discover.events,
+            hasMore: discover.hasMore,
+            loading: discover.loading,
+            ready: discover.ready,
+            loadMore: discover.loadMore,
+            render: (event) => (
+              <ul className="evposters evposters--one">
+                <EventCard event={event} now={now} poster />
+              </ul>
+            ),
+          }}
+          inject={[
+            ...(forYouInEvents ? [] : [{ after: 2, node: <ForYou reloadKey={String(feedKey)} /> }]),
+            ...(wide ? [] : [{ after: 5, node: <SuggestedPeople /> }]),
+            { after: VENUES_AFTER_EVENTS, node: <SuggestedVenues reloadKey={String(feedKey)} /> },
+          ]}
+          reloadKey={String(feedKey)}
+        />
       </section>
       </div>
       {wide ? (

@@ -9116,3 +9116,6 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .evmap__fsheet .evmap__filter.is-on { background: var(--brand-grad, var(--brand, rgb(58 54 245))); color: rgb(26 11 46); }
 .evmap__fsheet .evmap__filter:disabled { opacity: 0.5; cursor: not-allowed; }
 .evmap__fopts { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Home: evento do "Veja mais" no meio dos posts, um por vez e na largura do post. */
+.evposters.evposters--one, .content .evposters.evposters--one { display: flex; flex-direction: column; }
