@@ -60,7 +60,7 @@ import { useHoldPreview } from '../components/hold-preview.ts';
 import { createPortal } from 'react-dom';
 import { trackClick, useDwell } from '../components/dwell.tsx';
 import { trackSponsoredOpen, useSponsoredView } from '../components/sponsored-view.tsx';
-import { Link, navigate, onRouteChange, useSearch } from '../router.tsx';
+import { Link, currentHistoryIndex, navigate, onRouteChange, useSearch } from '../router.tsx';
 import { VenueLink } from '../components/venue-link.tsx';
 import { DateBadge, PosterEvent } from '../components/poster.tsx';
 import { VenueLogo } from '../components/venue-logo.tsx';
@@ -390,8 +390,38 @@ let savedSearchCity: SearchCity | null = null;
 if (typeof window !== 'undefined') {
   onRouteChange(() => {
     const path = window.location.pathname;
-    if (path !== '/explorar' && !path.startsWith('/bares/') && !path.startsWith('/eventos/') && !path.startsWith('/u/')) savedSearchCity = null;
+    if (path !== '/explorar' && !path.startsWith('/bares/') && !path.startsWith('/eventos/') && !path.startsWith('/u/')) {
+      savedSearchCity = null;
+      savedExplore = null;
+    }
   });
+}
+
+/**
+ * O que a tela do Explorar mostrava (texto, filtros, aba e resultados), guardado ao sair para um resultado.
+ * Volta igual só quando a pessoa volta para a mesma entrada do histórico (botão voltar); abrir o Explorar de novo pelo menu começa do zero.
+ */
+type ExploreSnapshot = {
+  index: number;
+  query: string;
+  range: RangeId;
+  kind: EventKind | null;
+  free: boolean;
+  hot: boolean;
+  near: boolean;
+  themes: ThemeId[];
+  radiusKm: number;
+  tab: Tab;
+  googleFor: string | null;
+  widenedFor: { q: string; removed: string[] } | null;
+  autoNote: { themes: boolean; radiusKm: number } | null;
+  raw: ExploreResult | null | undefined;
+  more: { events: ExploreEvent[]; hasMore: boolean | undefined };
+};
+let savedExplore: ExploreSnapshot | null = null;
+function takeSavedExplore(): ExploreSnapshot | null {
+  const saved = savedExplore;
+  return saved && saved.index === currentHistoryIndex() ? saved : null;
 }
 
 // ---------- Tela ----------
@@ -413,14 +443,17 @@ function WhenWheel({ initial, onApply }: { initial: RangeId | 'hot'; onApply: (i
 export function ExploreScreen() {
   useTitle(t('Explorar'));
   const initialQuery = useSearch().get('q') ?? '';
-  const [query, setQuery] = useState(initialQuery.slice(0, 80));
-  const [range, setRange] = useState<RangeId>(DEFAULT_RANGE);
-  const [kind, setKind] = useState<EventKind | null>(null);
+  // Voltou de um evento, local ou perfil aberto daqui: tudo como estava (busca, filtros, aba, resultados e rolagem).
+  const [restored] = useState(takeSavedExplore);
+  const myIndex = useRef(currentHistoryIndex());
+  const [query, setQuery] = useState(restored?.query ?? initialQuery.slice(0, 80));
+  const [range, setRange] = useState<RangeId>(restored?.range ?? DEFAULT_RANGE);
+  const [kind, setKind] = useState<EventKind | null>(restored?.kind ?? null);
   useEventTypes();
-  const [free, setFree] = useState(false);
-  const [hot, setHot] = useState(false);
+  const [free, setFree] = useState(restored?.free ?? false);
+  const [hot, setHot] = useState(restored?.hot ?? false);
   // "Perto de mim" (palavra "perto", atalho ou refinar): raio curto, que vale também para a busca com texto.
-  const [near, setNear] = useState(false);
+  const [near, setNear] = useState(restored?.near ?? false);
   const me = useUser();
   const visitorMode = useIsVisitor();
   const [focused, setFocused] = useState(false);
@@ -443,10 +476,10 @@ export function ExploreScreen() {
   // Os gostos escolhidos no começo não filtram a lista: só fazem os eventos deles aparecerem antes no mesmo dia.
   // O filtro de tema começa vazio e só vale o que a pessoa marcar aqui.
   const liked = useMemo(() => themeFilter(userThemes(safeStorage(), me)), [me]);
-  const [themes, setThemes] = useState<ReadonlySet<ThemeId>>(() => new Set());
-  const [radiusKm, setRadiusKm] = useState(RADIUS_DEFAULT_KM);
+  const [themes, setThemes] = useState<ReadonlySet<ThemeId>>(() => new Set(restored?.themes ?? []));
+  const [radiusKm, setRadiusKm] = useState(restored?.radiusKm ?? RADIUS_DEFAULT_KM);
   const [sheet, setSheet] = useState<'range' | 'kind' | 'categories' | 'city' | null>(null);
-  const [tab, setTab] = useState<Tab>('all');
+  const [tab, setTab] = useState<Tab>(restored?.tab ?? 'all');
   const inputRef = useRef<HTMLInputElement>(null);
 
   const where = useCurrentPosition();
@@ -495,7 +528,7 @@ export function ExploreScreen() {
   const searchArea = (text: string): true | undefined => (text && (near || searchCity) ? true : undefined);
 
   // "Procurar no Google": vale só para o texto em que a pessoa pediu; mudou o texto, volta à busca normal.
-  const [googleFor, setGoogleFor] = useState<string | null>(null);
+  const [googleFor, setGoogleFor] = useState<string | null>(restored?.googleFor ?? null);
   const google = q !== '' && googleFor === q;
   const result = useAsync<ExploreResult | null>(async () => {
     if (waiting) return null;
@@ -514,12 +547,18 @@ export function ExploreScreen() {
       free,
       hot,
     });
-  }, [q, google, range, kind, free, hot, near, radiusKm, position?.lat, position?.lng, waiting, searchCity]);
+  }, [q, google, range, kind, free, hot, near, radiusKm, position?.lat, position?.lng, waiting, searchCity], restored?.raw ?? undefined);
 
   const raw = result.data;
   // "Carregar mais" ao rolar: páginas seguintes dos eventos, somadas à primeira (que vem do useAsync acima).
-  const [more, setMore] = useState<{ events: ExploreEvent[]; hasMore: boolean | undefined; loading: boolean }>({ events: [], hasMore: undefined, loading: false });
+  const [more, setMore] = useState<{ events: ExploreEvent[]; hasMore: boolean | undefined; loading: boolean }>(() =>
+    restored?.raw ? { ...restored.more, loading: false } : { events: [], hasMore: undefined, loading: false },
+  );
+  const keptMore = useRef(restored?.raw ? restored.raw : undefined);
   useEffect(() => {
+    // Primeira lista ao voltar é a guardada: mantém as páginas que já tinham sido carregadas.
+    if (keptMore.current !== undefined && keptMore.current === raw) return;
+    keptMore.current = undefined;
     setMore({ events: [], hasMore: undefined, loading: false });
   }, [raw]);
   // Posição na lista do servidor: conta só os eventos de locais (os de pessoas vêm junto em cada página, por fora da contagem).
@@ -622,7 +661,7 @@ export function ExploreScreen() {
   }
 
   // Busca sem nada: tira os filtros sozinha (período, grátis, perto, tipo) e avisa o que tirou. Uma vez por texto.
-  const [widenedFor, setWidenedFor] = useState<{ q: string; removed: string[] } | null>(null);
+  const [widenedFor, setWidenedFor] = useState<{ q: string; removed: string[] } | null>(restored?.widenedFor ?? null);
 
   function searchTag(tag: string) {
     setQuery(`#${tag}`);
@@ -631,9 +670,9 @@ export function ExploreScreen() {
   }
 
   // Abriu sem nada nesta semana: procura sozinho o primeiro filtro mais amplo que tenha evento e já deixa selecionado (uma vez só, e só se a pessoa ainda não mexeu em nada).
-  const autoTried = useRef(false);
+  const autoTried = useRef(restored !== null);
   const alive = useRef(true);
-  const [autoNote, setAutoNote] = useState<{ themes: boolean; radiusKm: number } | null>(null);
+  const [autoNote, setAutoNote] = useState<{ themes: boolean; radiusKm: number } | null>(restored?.autoNote ?? null);
   // Enquanto procura um período mais amplo, a tela segue "buscando" em vez de piscar o vazio antes da troca.
   // 'found': achou e trocou os filtros; segue buscando até o resultado novo chegar (o antigo, vazio, ainda está em `raw`).
   const [widening, setWidening] = useState<false | 'searching' | 'found'>(false);
@@ -645,6 +684,31 @@ export function ExploreScreen() {
       alive.current = false;
     };
   }, []);
+  // Guarda o que está na tela; ao sair, fica para o "voltar" desta mesma entrada do histórico.
+  const snapshot = useRef<ExploreSnapshot | null>(null);
+  snapshot.current = {
+    index: myIndex.current,
+    query,
+    range,
+    kind,
+    free,
+    hot,
+    near,
+    themes: [...themes],
+    radiusKm,
+    tab,
+    googleFor,
+    widenedFor,
+    autoNote,
+    raw: result.loading ? undefined : raw,
+    more: { events: more.events, hasMore: more.hasMore },
+  };
+  useEffect(
+    () => () => {
+      savedExplore = snapshot.current;
+    },
+    [],
+  );
   useEffect(() => {
     if (autoTried.current || waiting || result.loading || !raw) return;
     autoTried.current = true;

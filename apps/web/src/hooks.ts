@@ -13,15 +13,21 @@ export interface AsyncState<T> {
 }
 
 /** Carrega dados quando `deps` mudam; ignora respostas antigas se a tela já pediu outra coisa. */
-export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> {
-  const [data, setData] = useState<T | undefined>(undefined);
+/** `initial`: dado já conhecido (ex.: a tela voltou e guardou o que mostrava); aparece na hora e não busca de novo até `deps` mudarem. */
+export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[], initial?: T): AsyncState<T> {
+  const [data, setData] = useState<T | undefined>(initial);
   const [error, setError] = useState<ApiError | undefined>(undefined);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(initial === undefined);
   const [tick, setTick] = useState(0);
   const loadRef = useRef(load);
   loadRef.current = load;
+  // Enquanto `deps` forem os mesmos da abertura, o dado inicial vale (sem buscar de novo).
+  const initialDeps = useRef<readonly unknown[] | null>(initial !== undefined ? [...deps] : null);
 
   useEffect(() => {
+    const kept = initialDeps.current;
+    if (kept && tick === 0 && kept.length === deps.length && kept.every((value, i) => Object.is(value, deps[i]))) return;
+    initialDeps.current = null;
     let cancelled = false;
     setLoading(true);
     setError(undefined);
