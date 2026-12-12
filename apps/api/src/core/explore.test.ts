@@ -522,6 +522,26 @@ test('"Buscar nesta área": texto com area respeita o raio; sem area procura em 
   assert.deepEqual(inArea.events.map((e) => e.id), ['e1']);
 });
 
+test('busca pelo nome acha o evento fora do raio ("Perto de mim", outra cidade); o resto do texto continua no raio', async () => {
+  const w = makeWorld();
+  const { ana, bia } = await w.signUpMany('ana', 'bia');
+  await seed(w);
+  const pos = { lat: HERE.lat, lng: HERE.lng, radiusKm: 5, area: 'true' };
+  // "Rock na Estrada" fica a ~22 km: pelo nome aparece mesmo com raio de 5 km; pelo tipo ("show") não.
+  assert.deepEqual((await w.core.explore.search(ana!, { ...pos, q: 'estrada' })).events.map((e) => e.id), ['e3']);
+  assert.deepEqual((await w.core.explore.search(ana!, { ...pos, q: 'show' })).events.map((e) => e.id), ['e1']);
+  // Evento de pessoa longe ou sem local também aparece pelo nome; privado continua de fora.
+  const JPEG = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(10, 1)]).toString('base64')}`;
+  const at = (h: number) => new Date(w.clock.now().getTime() + h * H).toISOString();
+  await w.core.posts.create(bia!, { images: [JPEG], placeVenueId: 'v-far', event: { title: 'Show da Fresno', startsAt: at(5) } });
+  await w.core.posts.create(bia!, { images: [JPEG], placeName: 'Casa da Bia', event: { title: 'Fresno acústico', startsAt: at(6) } });
+  await w.core.posts.create(bia!, { images: [JPEG], placeVenueId: 'v-far', event: { title: 'Fresno secreto', startsAt: at(7), private: true } });
+  const fresno = await w.core.explore.search(ana!, { ...pos, q: 'fresno' });
+  assert.deepEqual(fresno.events.map((e) => e.title).sort(), ['Fresno acústico', 'Show da Fresno']);
+  // Sem o nome no título (só no local), o raio vale.
+  assert.equal((await w.core.explore.search(ana!, { ...pos, q: 'casa da bia' })).events.length, 0);
+});
+
 test('sugestões enquanto digita: locais, eventos, # e pessoas, poucas de cada', async () => {
   const w = makeWorld();
   const { ana } = await w.signUpMany('ana', 'samuel');

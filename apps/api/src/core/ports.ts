@@ -1067,6 +1067,8 @@ export interface EventSearchQuery {
   categoriesByWord?: Readonly<Record<string, readonly string[]>>;
   /** Com `text`: ordena pelo que mais combina (nome, depois hoje, depois perto) em vez de só pelo horário. */
   relevance?: boolean;
+  /** Com `text` e raio: evento com o texto no título entra mesmo fora do raio (quem busca pelo nome quer achar o evento). */
+  nameAnywhere?: boolean;
   /** Só eventos destes locais. */
   venueIds?: string[];
   /** Quantos pular (paginação: "carregar mais"). */
