@@ -3563,8 +3563,6 @@ export const EN: Readonly<Record<string, string>> = {
   "Quem você convidar recebe o evento na conversa e marca “Eu vou” se for.": "Whoever you invite gets the event in the chat and taps “I'm going” if they'll go.",
   "Convite enviado para: {name}": "Invite sent to: {name}",
   "Convite enviado para: {name} e mais {n}": "Invite sent to: {name} and {n} more",
-  "Quem você marcou já está convidado.": "The person you tagged is already invited.",
-  "As {n} pessoas que você marcou já estão convidadas.": "The {n} people you tagged are already invited.",
   "Amigos em comum: {a}": "Mutual friends: {a}",
   "Amigos em comum: {a} e {b}": "Mutual friends: {a} and {b}",
   "Amigos em comum: {a}, {b} e mais {n}": "Mutual friends: {a}, {b} and {n} more",
@@ -4463,4 +4461,9 @@ export const EN: Readonly<Record<string, string>> = {
   "Só no feed": "Feed only",
   "Quando o evento começar, aparece no álbum com o texto como legenda. Apagar a publicação tira do álbum.": "It shows up in the album once the event starts, with the text as the caption. Deleting the post removes it from the album.",
   "Fica só aqui no feed.": "Stays only here in the feed.",
+  "Quem você escolheu já está convidado.": "The person you picked is already invited.",
+  "As {n} pessoas que você escolheu já estão convidadas.": "The {n} people you picked are already invited.",
+  "Só amigos. Quem você escolher recebe o convite quando o evento for criado.": "Friends only. The people you pick get the invite when the event is created.",
+  "Concluir (1 pessoa)": "Done (1 person)",
+  "Concluir ({n} pessoas)": "Done ({n} people)",
 };

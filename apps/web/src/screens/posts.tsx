@@ -4,7 +4,7 @@ import type { ChangeEvent } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { CalendarIcon, CarouselIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, ShareIcon, UsersIcon, XIcon } from '../components/icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from '../components/event-compose.tsx';
-import { FriendPicker } from '../components/meetup.tsx';
+import { PeoplePickSheet } from '../components/people-pick-sheet.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { CropEditor } from '../components/crop.tsx';
 import { CoverCropper } from '../components/avatar-cropper.tsx';
@@ -457,7 +457,7 @@ export function CreatePostScreen() {
               : t('Seu evento está pronto e já aparece no seu perfil.')}
           </p>
           {created.taggedCount > 0 ? (
-            <p className="muted">{created.taggedCount === 1 ? t('Quem você marcou já está convidado.') : t('As {n} pessoas que você marcou já estão convidadas.', { n: created.taggedCount })}</p>
+            <p className="muted">{created.taggedCount === 1 ? t('Quem você escolheu já está convidado.') : t('As {n} pessoas que você escolheu já estão convidadas.', { n: created.taggedCount })}</p>
           ) : null}
           {created.dateByPoll ? (
             <>
@@ -535,7 +535,7 @@ export function CreatePostScreen() {
     const extrasAnswered = extrasFromDraft(extras, extraOptions.data ?? []).length;
     const moreParts = [tagged.length > 0 ? tagged.map((f) => `@${f.username}`).join(', ') : null, eventEntry ? t('entrada até {time}', { time: eventEntry }) : null, eventTicket.trim() ? t('link dos ingressos') : null, extrasAnswered > 0 ? (extrasAnswered === 1 ? t('1 informação') : t('{count} informações', { count: extrasAnswered })) : null].filter(Boolean);
     const moreHint = (extraOptions.data ?? []).slice(0, 2).map((o) => o.label.toLowerCase());
-    const moreSub = moreParts.length > 0 ? moreParts.join(' · ') : [t('Marcar pessoas'), ...moreHint].join(', ') + ((extraOptions.data ?? []).length > 2 ? '…' : '');
+    const moreSub = moreParts.length > 0 ? moreParts.join(' · ') : [t('Convidar pessoas'), ...moreHint].join(', ') + ((extraOptions.data ?? []).length > 2 ? '…' : '');
     return (
       <div className="compose compose--event">
         <header className="compose__bar">
@@ -667,7 +667,7 @@ export function CreatePostScreen() {
                   <UsersIcon />
                 </span>
                 <span className="evmore__rowtext">
-                  <span className="evextras__label">{t('Marcar pessoas')}</span>
+                  <span className="evextras__label">{t('Convidar pessoas')}</span>
                   {tagged.length > 0 ? <span className="evmore__sub">{tagged.map((f) => `@${f.username}`).join(', ')}</span> : null}
                 </span>
                 {tagged.length > 0 ? (
@@ -755,13 +755,13 @@ export function CreatePostScreen() {
           />
         ) : null}
         {tagging ? (
-          <Sheet title={t('Marcar pessoas')} onClose={() => setTagging(false)}>
-            <p className="muted">{t('Só amigos. Cada pessoa precisa aceitar a marcação para o post aparecer no perfil e no feed dela.')}</p>
-            <FriendPicker picked={tags} onToggle={(id) => setTags((c) => toggleId(c, id))} />
-            <Button full onClick={() => setTagging(false)}>
-              {t('Concluir')}
-            </Button>
-          </Sheet>
+          <PeoplePickSheet
+            title={t('Convidar pessoas')}
+            note={t('Só amigos. Quem você escolher recebe o convite quando o evento for criado.')}
+            picked={tags}
+            onToggle={(id) => setTags((c) => toggleId(c, id))}
+            onClose={() => setTagging(false)}
+          />
         ) : null}
         {discardSheet}
       </div>
@@ -946,13 +946,13 @@ export function CreatePostScreen() {
           />
         ) : null}
         {tagging ? (
-          <Sheet title={t('Marcar pessoas')} onClose={() => setTagging(false)}>
-            <p className="muted">{t('Só amigos. Cada pessoa precisa aceitar a marcação para o post aparecer no perfil e no feed dela.')}</p>
-            <FriendPicker picked={tags} onToggle={(id) => setTags((c) => toggleId(c, id))} />
-            <Button full onClick={() => setTagging(false)}>
-              {t('Concluir')}
-            </Button>
-          </Sheet>
+          <PeoplePickSheet
+            title={t('Marcar pessoas')}
+            note={t('Só amigos. Cada pessoa precisa aceitar a marcação para o post aparecer no perfil e no feed dela.')}
+            picked={tags}
+            onToggle={(id) => setTags((c) => toggleId(c, id))}
+            onClose={() => setTagging(false)}
+          />
         ) : null}
       </div>
     );
