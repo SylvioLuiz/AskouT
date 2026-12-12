@@ -4849,4 +4849,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Imprimir QR de check-in": "Print check-in QR",
   "seguindo": "following",
   "a {d}": "{d} away",
+  "Ordem do feed": "Feed order",
+  "De um local que você segue": "From a place you follow",
+  "Do seu gosto: {x}": "Your kind of thing: {x}",
+  "Tem a ver com {x}": "Fits {x}",
 };

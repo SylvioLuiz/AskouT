@@ -67,9 +67,9 @@ export class PostsController {
 
   /** Posts seus e dos seus amigos. */
   @Get('posts/feed')
-  /** `mixed=1`: inclui eventos de bares repostados (itens com `type: 'PLACE_EVENT'`). Sem ele, só posts, como antes. `before` (ISO): só o que veio antes dessa data. */
-  async feed(@CurrentActor() actor: Actor, @Query('limit') limit?: string, @Query('offset') offset?: string, @Query('mixed') mixed?: string, @Query('before') before?: string) {
-    const page = await this.core.posts.feed(actor.userId, { limit, offset, before }, { placeEvents: mixed === '1' });
+  /** `mixed=1`: inclui eventos de bares repostados (itens com `type: 'PLACE_EVENT'`). Sem ele, só posts, como antes. `before` (ISO): só o que veio antes dessa data. `order=relevance`: as entradas mais novas vêm por relevância (com `personalize=false`, sem usar o comportamento da pessoa); sem ele, por data. */
+  async feed(@CurrentActor() actor: Actor, @Query('limit') limit?: string, @Query('offset') offset?: string, @Query('mixed') mixed?: string, @Query('before') before?: string, @Query('order') order?: string, @Query('personalize') personalize?: string) {
+    const page = await this.core.posts.feed(actor.userId, { limit, offset, before }, { placeEvents: mixed === '1', rank: order === 'relevance', personalize: personalize !== 'false' });
     return { ...page, items: page.items.map((p) => ('type' in p ? p : this.present(p))) };
   }
 

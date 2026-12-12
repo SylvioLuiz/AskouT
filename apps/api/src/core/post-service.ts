@@ -9,7 +9,11 @@ import { extractMentions } from './mentions.ts';
 import { commentEvidence, gifOf, parseCommentGif } from './gif.ts';
 import type { CommentGif } from './gif.ts';
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
-import type { CoreDeps } from './ports.ts';
+import type { CoreDeps, PlaceRepository } from './ports.ts';
+import { FEED_RANK_WINDOW, quantizeNow, rankFeed } from './feed-ranking.ts';
+import type { FeedCandidate } from './feed-ranking.ts';
+import { fold } from './explore-match.ts';
+import { hashtagsOf } from './recommendation-service.ts';
 import type { ProfileService } from './profile-service.ts';
 import type { PollRecord, PostCommentRecord, PostPatch, PostReportReason, PostKindFilter, PostImageRecord, PostRecord, PostTagSpot, PostTagStatus, PostWithImages, PublicProfile } from './types.ts';
 import type { EventKind } from './types.ts';
@@ -883,11 +887,46 @@ export class PostService {
   }
 
   /**
+   * Início por relevância: as `FEED_RANK_WINDOW` entradas mais novas ganham uma nota (novidade, afinidade com o autor,
+   * gosto, engajamento, o que a pessoa declarou) e vêm em ordem de nota; o que for mais antigo continua por data.
+   */
+  private async rankEntries<E extends { key: string; id: string; at: number; place?: boolean; row?: PostWithImages; by?: string }>(viewerId: string, merged: readonly E[], followedVenues: ReadonlySet<string>, personalize: boolean): Promise<E[]> {
+    const head = merged.slice(0, FEED_RANK_WINDOW);
+    if (head.length <= 1) return [...merged];
+    const rows = new Map<string, PostWithImages>();
+    for (const e of head) if (e.row) rows.set(e.id, e.row);
+    const missing = head.filter((e) => !e.place && !rows.has(e.id)).map((e) => e.id);
+    for (let i = 0; i < missing.length; i += 20) {
+      await Promise.all(missing.slice(i, i + 20).map(async (id) => {
+        const found = await this.deps.posts.findById(id);
+        if (found) rows.set(id, found);
+      }));
+    }
+    const postIds = [...rows.keys()];
+    const likes = new Map((await this.deps.posts.likeStats(postIds, viewerId)).map((l) => [l.postId, l.count]));
+    const comments = new Map((await this.deps.posts.commentCounts(postIds)).map((c) => [c.postId, c.count]));
+    const events = new Map<string, Awaited<ReturnType<PlaceRepository['findEvent']>>>();
+    await Promise.all(head.filter((e) => e.place).map(async (e) => void events.set(e.id, await this.deps.places.findEvent(e.id))));
+    const candidates: FeedCandidate[] = head.map((e) => {
+      if (e.place) {
+        const f = events.get(e.id);
+        return { key: e.key, at: e.at, authorId: null, venueId: f?.event.venueId ?? null, byId: e.by ?? null, features: { tags: f?.event.tags ?? [], kind: f?.event.kind ?? null, venueId: f?.event.venueId ?? null, authorId: null, category: f?.venue.category ? fold(f.venue.category) : null, text: f?.event.title }, likes: 0, comments: 0, postId: null, category: f?.venue.category ?? null, venueFollowed: f ? followedVenues.has(f.event.venueId) : false };
+      }
+      const p = rows.get(e.id)?.post;
+      const venueId = p?.venueId ?? null;
+      return { key: e.key, at: e.at, authorId: p?.authorId ?? null, venueId, byId: e.by ?? null, features: { tags: hashtagsOf(p?.caption ?? null), kind: p?.eventTitle ? p.eventKind : null, venueId, authorId: p?.authorId ?? null, category: null, text: p?.eventTitle ?? undefined }, likes: likes.get(e.id) ?? 0, comments: comments.get(e.id) ?? 0, postId: e.id, category: null, venueFollowed: venueId !== null && followedVenues.has(venueId) };
+    });
+    const ranked = await rankFeed(this.deps, viewerId, candidates, { personalize, now: quantizeNow(this.deps.clock.now()) });
+    const byKey = new Map(head.map((e) => [e.key, e] as const));
+    return [...ranked.flatMap((c) => (byKey.has(c.key) ? [byKey.get(c.key)!] : [])), ...merged.slice(FEED_RANK_WINDOW)];
+  }
+
+  /**
    * Posts seus e de quem você segue (amigos ou não; perfil privado só aparece para quem já foi aceito), do mais recente ao mais antigo.
    * Eventos de pessoas repostados por você ou por quem você segue entram também, na data do repost, com quem repostou.
    * Cada post aparece uma vez só, na entrada mais recente (o post em si ou o repost mais novo).
    */
-  async feed(viewerId: string, query: { limit?: unknown; offset?: unknown; before?: unknown } = {}, options: { placeEvents?: boolean } = {}): Promise<HomeFeedPage> {
+  async feed(viewerId: string, query: { limit?: unknown; offset?: unknown; before?: unknown } = {}, options: { placeEvents?: boolean; rank?: boolean; personalize?: boolean } = {}): Promise<HomeFeedPage> {
     const page = parsePage(query);
     // `before`: a régua de datas pula para o que foi publicado antes deste instante; `offset` conta a partir daí.
     let before: Date | undefined;
@@ -900,7 +939,8 @@ export class PostService {
     const owned = await managedVenueIds(this.deps.places, viewerId);
     const venueIds = [...new Set([...(await this.deps.places.listFollowedVenueIds(viewerId)), ...owned])];
     // As listas vêm do começo até o fim desta página e são unidas aqui (mesma regra da lista de eventos do perfil).
-    const want = page.offset + page.limit + 1;
+    // Por relevância, as FEED_RANK_WINDOW entradas mais novas são reordenadas; por isso a janela nunca é menor que isso.
+    const want = Math.max(page.offset + page.limit + 1, options.rank ? FEED_RANK_WINDOW + 1 : 0);
     const people = [viewerId, ...following];
     const [rows, reposts, placeReposts] = await Promise.all([
       this.deps.posts.listFor(people, [viewerId], { limit: want, offset: 0 }, undefined, { hideFor: viewerId, venueIds, before }),
@@ -917,7 +957,8 @@ export class PostService {
     const seen = new Set<string>();
     const merged = entries.filter((e) => (seen.has(e.key) ? false : (seen.add(e.key), true)));
     const hasMore = rows.length >= want || reposts.length >= want || placeReposts.length >= want || merged.length > page.offset + page.limit;
-    const slice = merged.slice(page.offset, page.offset + page.limit);
+    const ordered = options.rank ? await this.rankEntries(viewerId, merged, new Set(venueIds), options.personalize !== false) : merged;
+    const slice = ordered.slice(page.offset, page.offset + page.limit);
 
     // Repostados ainda não carregados: o post precisa existir, ser um evento, não estar arquivado nem escondido por quem vê.
     const missing = slice.filter((e) => !e.row && !e.place).map((e) => e.id);

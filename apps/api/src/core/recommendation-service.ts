@@ -9,7 +9,10 @@ import type { PostService, PostView } from './post-service.ts';
 import type { CoreDeps } from './ports.ts';
 import type { DirectActivityRow, DwellRecord, EventKind, PostRecord, PublicProfile } from './types.ts';
 import { toPublicProfile } from './types.ts';
+import { MUSIC_GENRES } from './tastes.ts';
 import { validationError } from './errors.ts';
+import { loadTastes, tasteIdsOfEvent } from './tastes.ts';
+import type { TasteOption } from './tastes.ts';
 
 export const RECO_DEFAULT_LIMIT = 6;
 export const RECO_MAX_LIMIT = 10;
@@ -45,7 +48,42 @@ export const RECO_FRIEND_TASTE_FACTOR = 0.6;
 export const RECO_TASTE_FRIENDS = 10;
 export const RECO_MAX_FRIENDS = 30;
 export const RECO_MAX_PER_SOURCE = 2;
-export const RECO_WEIGHTS = { social: 0.55, taste: 0.35, fresh: 0.1 } as const;
+export const RECO_WEIGHTS = { social: 0.55, taste: 0.35, fresh: 0.1, declared: 0.25, popular: 0.05 } as const;
+/** Gosto declarado: peso de cada sinal que a própria pessoa informou (soma limitada a 1). */
+export const DECLARED_TASTE = 0.5;
+export const DECLARED_GENRE = 0.3;
+export const DECLARED_FOLLOW = 0.6;
+export const DECLARED_WISH = 0.6;
+/** Quantas confirmações valem nota máxima de popularidade (escala logarítmica). */
+export const RECO_POPULAR_FULL = 25;
+/** Palavras (sem acento) que ligam um gênero musical do cadastro ao título e às hashtags de um evento. */
+export const GENRE_WORDS: Readonly<Record<string, readonly string[]>> = {
+  SERTANEJO: ['sertanej'],
+  FUNK: ['funk'],
+  PAGODE: ['pagode', 'samba'],
+  ROCK: ['rock'],
+  POP: ['pop'],
+  ELETRONICA: ['eletronic', 'techno', 'house', 'edm'],
+  RAP: ['rap', 'hip hop', 'hiphop'],
+  FORRO: ['forro'],
+  MPB: ['mpb'],
+};
+
+/** Gêneros do cadastro que aparecem no texto (título sem acento) ou nas hashtags de um evento. */
+export function genreHits(genres: readonly string[], text: string, tags: readonly string[]): string[] {
+  const hay = ` ${fold(text)} ${tags.join(' ')} `;
+  return genres.filter((g) => (GENRE_WORDS[g] ?? []).some((w) => new RegExp(`[^a-z0-9]${w.replace(/ /g, '[ -]?')}`).test(hay)));
+}
+
+/** 0 a 1: quanto um conteúdo combina com o que a própria pessoa disse querer (gostos, gêneros, locais que segue, lista Quero ir). */
+export function declaredScore(parts: { taste: boolean; genre: boolean; follow: boolean; wish: boolean }): number {
+  return Math.min(1, (parts.taste ? DECLARED_TASTE : 0) + (parts.genre ? DECLARED_GENRE : 0) + (parts.follow ? DECLARED_FOLLOW : 0) + (parts.wish ? DECLARED_WISH : 0));
+}
+
+/** Popularidade de 0 a 1 pelo número de confirmações (log: o 25º vale pouco mais que o 10º). */
+export function popularity(going: number): number {
+  return going <= 0 ? 0 : Math.min(1, Math.log1p(going) / Math.log1p(RECO_POPULAR_FULL));
+}
 /** Evento perto de quem vê (só com a posição da pessoa): só desempata DEPOIS das regras de sempre (amigos, gosto, urgência). */
 export const RECO_NEAR_BAND = 0.05;
 /** Até onde "perto" conta: a nota vai de 1 (no local) a 0 (nesta distância). */
@@ -60,6 +98,8 @@ export interface Features {
   venueId: string | null;
   authorId: string | null;
   category: string | null;
+  /** Título sem acento, só para casar gênero musical. */
+  text?: string;
 }
 
 export interface Taste {
@@ -147,10 +187,12 @@ export function hashtagsOf(caption: string | null): string[] {
   return [...new Set(found.map((t) => normalizeTag(t)).filter(Boolean))];
 }
 
-export function finalScore(social: number, taste: number, fresh: number, personalize: boolean): number {
+export function finalScore(social: number, taste: number, fresh: number, personalize: boolean, declared = 0, popular = 0): number {
   const w = RECO_WEIGHTS;
   const s = Math.min(1, social);
-  return personalize ? w.social * s + w.taste * taste + w.fresh * fresh : (w.social + w.taste) * s + w.fresh * fresh;
+  const base = personalize ? w.social * s + w.taste * taste + w.fresh * fresh : (w.social + w.taste) * s + w.fresh * fresh;
+  // O que a pessoa declarou (gostos, locais que segue) e a popularidade somam por cima; o teto continua 1.
+  return Math.min(1, base + w.declared * declared + w.popular * popular);
 }
 
 /**
@@ -231,6 +273,11 @@ interface Candidate {
   freshness: number;
   /** Proximidade de quem vê (0 a 1), só para evento e só com posição. */
   near?: number;
+  /** Combinação com o que a própria pessoa declarou (0 a 1) e os motivos em texto. */
+  declared: number;
+  declaredWhy: string[];
+  /** Popularidade (0 a 1) pelas confirmações. */
+  pop: number;
 }
 
 /**
@@ -294,11 +341,37 @@ export class RecommendationService {
       const list = [...new Set(ids)];
       for (let i = 0; i < list.length; i += 25) await Promise.all(list.slice(i, i + 25).map(load));
     };
-    const postFeatures = (p: PostRecord): Features => ({ tags: hashtagsOf(p.caption), kind: p.eventTitle ? p.eventKind : null, venueId: p.venueId ?? null, authorId: p.authorId, category: null });
-    const eventFeatures = (e: { tags: string[]; kind: EventKind; venueId: string }, category: string | null): Features => ({ tags: e.tags, kind: e.kind, venueId: e.venueId, authorId: null, category: category ? fold(category) : null });
+    const postFeatures = (p: PostRecord): Features => ({ tags: hashtagsOf(p.caption), kind: p.eventTitle ? p.eventKind : null, venueId: p.venueId ?? null, authorId: p.authorId, category: null, text: p.eventTitle ?? undefined });
+    const eventFeatures = (e: { tags: string[]; kind: EventKind; venueId: string; title?: string }, category: string | null): Features => ({ tags: e.tags, kind: e.kind, venueId: e.venueId, authorId: null, category: category ? fold(category) : null, text: e.title });
 
     const friendIds = await this.deps.follows.listFriendIds(viewerId);
     const friendSet = new Set(friendIds);
+
+    // Gosto declarado: o que a pessoa escolheu no cadastro, os locais que segue e a lista "Quero ir". Não é comportamento
+    // (não depende de ela deixar o uso do comportamento ligado): ela mesma disse que quer.
+    const me = await this.deps.users.findById(viewerId);
+    const catalog: TasteOption[] = await loadTastes(this.deps);
+    const myTastes = new Set(me?.tastes ?? []);
+    const myGenres = me?.musicGenres ?? [];
+    const followedVenues = new Set(await places.listFollowedVenueIds(viewerId));
+    const wishedVenues = new Set((await this.deps.discovery.listWishes(viewerId, 100)).map((w) => w.venueId));
+    const tasteLabel = new Map(catalog.map((o) => [o.id, o.label] as const));
+    const genreLabel = new Map(MUSIC_GENRES.map((g) => [g.id, g.label] as const));
+    const applyDeclared = (c: Candidate) => {
+      const f = c.features;
+      const ids = c.type === 'EVENT' ? tasteIdsOfEvent(catalog, { kind: f.kind ?? 'OTHER' }, f.category) : f.kind ? tasteIdsOfEvent(catalog, { kind: f.kind }, null) : [];
+      const hitTaste = ids.find((id) => myTastes.has(id));
+      const hitGenre = myGenres.length > 0 ? genreHits(myGenres, f.text ?? '', f.tags)[0] : undefined;
+      const follow = f.venueId !== null && followedVenues.has(f.venueId);
+      const wish = f.venueId !== null && wishedVenues.has(f.venueId);
+      c.declared = declaredScore({ taste: hitTaste !== undefined, genre: hitGenre !== undefined, follow, wish });
+      c.declaredWhy = [
+        ...(wish ? ['Está na sua lista Quero ir'] : []),
+        ...(follow ? ['De um local que você segue'] : []),
+        ...(hitGenre ? [`Tem a ver com ${genreLabel.get(hitGenre) ?? hitGenre}`] : []),
+        ...(hitTaste ? [`Do seu gosto: ${tasteLabel.get(hitTaste) ?? hitTaste}`] : []),
+      ];
+    };
 
     // Medições de permanência (só se a pessoa não desligou).
     const dwell: DwellRecord[] = personalize ? await this.deps.dwell.listByUser(viewerId, since, 1000) : [];
@@ -378,7 +451,7 @@ export class RecommendationService {
       const key = `${type}:${id}`;
       let c = cands.get(key);
       if (!c) {
-        c = { type, id, features, social: 0, going: new Set(), engaged: new Set(), freshness };
+        c = { type, id, features, social: 0, going: new Set(), engaged: new Set(), freshness, declared: 0, declaredWhy: [], pop: 0 };
         cands.set(key, c);
       }
       return c;
@@ -454,7 +527,9 @@ export class RecommendationService {
         c.engaged.add(friendId);
       }
     }
-    if (personalize && !isEmptyTaste(taste)) {
+    // Eventos dos próximos 14 dias entram sempre: quem tem gosto (declarado ou do uso), segue locais ou é novo no app
+    // (sem amigos nem histórico) recebe o que combina e o que está bombando, em vez de um bloco vazio.
+    {
       const upcoming = await places.searchEvents({ from: now, to: new Date(now.getTime() + 14 * 86_400_000), limit: 200 });
       for (const { event, venue } of upcoming) {
         const c = candidate('EVENT', event.id, eventFeatures(event, venue.category), upcomingFreshness(event.startsAt));
@@ -471,16 +546,32 @@ export class RecommendationService {
       }
     }
 
+    // Gosto declarado e popularidade (confirmações) de cada candidato.
+    const goingCounts = await eventRoom.countGoing([...cands.values()].map((c) => ({ source: c.type === 'EVENT' ? ('PLACE' as const) : ('USER' as const), id: c.id })));
+    for (const c of cands.values()) {
+      applyDeclared(c);
+      c.pop = popularity(goingCounts.get(c.id) ?? 0);
+    }
+
     // 4. Nota, filtros e diversidade.
     const scored: { c: Candidate; score: number; sim: number }[] = [];
+    // Sem nenhum sinal (nem amigos, gosto, perto, declarado ou confirmações) fica de reserva: só entra para completar a lista.
+    const reserve: { c: Candidate; score: number; sim: number }[] = [];
     for (const c of cands.values()) {
       if (c.type === 'POST' && (seenPosts.has(c.id) || viewerEngaged.has(c.id))) continue;
       if (c.type === 'EVENT' && (sharedEvents.has(c.id) || (impressions.get(c.id) ?? 0) >= RECO_MAX_IMPRESSIONS || (await eventRoom.isGoing({ source: 'PLACE', id: c.id }, viewerId)))) continue;
       if (c.type === 'POST' && (await eventRoom.isGoing({ source: 'USER', id: c.id }, viewerId))) continue;
       const sim = personalize ? tasteSimilarity(taste, c.features) : 0;
-      if (c.social === 0 && sim === 0 && (c.near ?? 0) < RECO_NEAR_MIN) continue;
-      scored.push({ c, sim, score: finalScore(c.social, sim, c.freshness, personalize) });
+      const row = { c, sim, score: finalScore(c.social, sim, c.freshness, personalize, c.declared, c.pop) };
+      if (c.social === 0 && sim === 0 && (c.near ?? 0) < RECO_NEAR_MIN && c.declared === 0 && c.pop === 0) {
+        if (c.type === 'EVENT') reserve.push(row);
+        continue;
+      }
+      scored.push(row);
     }
+    // Cold start: sem amigos, sem histórico e sem nada declarado, completa a lista com o que vem aí (mais popular e mais perto primeiro).
+    const cold = circle.length === 0 && isEmptyTaste(taste) && myTastes.size === 0 && myGenres.length === 0 && followedVenues.size === 0 && wishedVenues.size === 0;
+    if (cold && scored.length < limit) scored.push(...reserve);
     scored.sort((a, b) => rankOrder({ score: a.score, near: a.c.near ?? 0, id: a.c.id }, { score: b.score, near: b.c.near ?? 0, id: b.c.id }));
 
     const perSource = new Map<string, number>();
@@ -515,6 +606,8 @@ export class RecommendationService {
         const tag = c.features.tags.find((t) => taste.tags.has(t));
         reasons.push(tag ? `Tem a ver com #${tag}` : c.features.venueId && taste.venues.has(c.features.venueId) ? 'De um local que você curte' : 'Parecido com o que você curte');
       }
+      reasons.push(...c.declaredWhy);
+      if (c.pop >= 0.5) reasons.push('Bombando');
       if ((c.near ?? 0) >= 0.5) reasons.push('Perto de você');
       items.push({ type: c.type, score: Math.round(score * 100) / 100, reasons, friendsGoing, friendsEngaged: c.engaged.size, event, post, sponsored: false, match: null, source: await this.sourceOf(viewerId, event, post) });
     }

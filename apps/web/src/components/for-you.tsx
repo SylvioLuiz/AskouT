@@ -17,6 +17,14 @@ import { intlLocale, t } from '../lib/i18n/index.ts';
 
 const hour = (iso: string) => new Date(iso).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
 
+/** Os motivos vêm do servidor em português; os de frase fixa (e os com um nome no fim) saem no idioma da pessoa. */
+function reasonText(reason: string): string {
+  for (const prefix of ['Do seu gosto: ', 'Tem a ver com ']) {
+    if (reason.startsWith(prefix) && !reason.startsWith('Tem a ver com #')) return t(`${prefix}{x}`, { x: reason.slice(prefix.length) });
+  }
+  return t(reason);
+}
+
 /** Um motivo só, para não empilhar etiquetas: o principal (o servidor põe primeiro "Fulana e mais 2 amigos vão"), com os rostos de quem vai. */
 function Reason({ item }: { item: RecommendationItem }) {
   const first = item.reasons[0];
@@ -30,7 +38,7 @@ function Reason({ item }: { item: RecommendationItem }) {
           ))}
         </span>
       ) : null}
-      {first ? <span>{first}</span> : null}
+      {first ? <span>{reasonText(first)}</span> : null}
     </p>
   );
 }

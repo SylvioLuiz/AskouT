@@ -1,0 +1,152 @@
+import { fold } from './explore-match.ts';
+import { RECO_HISTORY_DAYS, RECO_SEEN_MS, RECO_TASTE_COMMENT, RECO_TASTE_LIKE, RECO_DM_ROWS, addFeatures, declaredScore, decay, directCloseness, emptyTaste, genreHits, hashtagsOf, isEmptyTaste, stickyThreshold, stickyWeight, tasteSimilarity } from './recommendation-service.ts';
+import type { Features } from './recommendation-service.ts';
+import type { CoreDeps } from './ports.ts';
+import { loadTastes, tasteIdsOfEvent } from './tastes.ts';
+import type { EventKind } from './types.ts';
+
+/** Quantas entradas mais novas do Início entram na ordenação por relevância; o que for mais antigo continua em ordem de data. */
+export const FEED_RANK_WINDOW = 60;
+/** Meia-vida da novidade de uma entrada no Início (dias). */
+export const FEED_HALF_LIFE_DAYS = 1.5;
+export const FEED_WEIGHTS = { recent: 0.35, affinity: 0.25, taste: 0.15, engagement: 0.15, declared: 0.1 } as const;
+/** Quem a pessoa já olhou com atenção perde força (o feed não repete o que ela já viu), mas continua alcançável. */
+export const FEED_SEEN_FACTOR = 0.6;
+/** Base de afinidade pela relação: a própria pessoa, amigo (segue e é seguido) ou só seguido. */
+export const FEED_REL_SELF = 0.45;
+export const FEED_REL_FRIEND = 0.35;
+export const FEED_REL_FOLLOWING = 0.15;
+export const FEED_REL_VENUE = 0.4;
+/** No máximo este tanto de entradas seguidas do mesmo autor. */
+export const FEED_MAX_RUN = 2;
+
+/** O que o ranking precisa saber de cada entrada do Início (post, repost ou evento de local repostado). */
+export interface FeedCandidate {
+  key: string;
+  /** Instante da entrada (post ou repost) em ms. */
+  at: number;
+  /** Autor do post, ou quem posta pelo local. null em evento de local repostado. */
+  authorId: string | null;
+  venueId: string | null;
+  /** Quem repostou (conta como relação, se não houver autor mais forte). */
+  byId: string | null;
+  features: Features;
+  /** Já tem curtidas/comentários? */
+  likes: number;
+  comments: number;
+  postId: string | null;
+  /** Categoria do local (só evento de local), para os gostos declarados. */
+  category: string | null;
+  /** Posts de local/evento: venue seguido ou administrado. */
+  venueFollowed: boolean;
+}
+
+export const recencyScore = (at: number, now: number): number => 0.5 ** (Math.max(0, now - at) / 86_400_000 / FEED_HALF_LIFE_DAYS);
+export const engagementScore = (likes: number, comments: number): number => Math.min(1, Math.log1p(likes + 2 * comments) / Math.log1p(30));
+
+export function feedScore(parts: { recent: number; affinity: number; taste: number; engagement: number; declared: number; seen: boolean }): number {
+  const w = FEED_WEIGHTS;
+  const base = w.recent * parts.recent + w.affinity * Math.min(1, parts.affinity) + w.taste * parts.taste + w.engagement * parts.engagement + w.declared * parts.declared;
+  return parts.seen ? base * FEED_SEEN_FACTOR : base;
+}
+
+/** Ordem final: pela nota; empate (ou nota igual) fica a mais nova. Não deixa mais que `FEED_MAX_RUN` seguidas do mesmo autor se houver alternativa. */
+export function diversify<T extends { score: number; at: number; key: string; authorId: string | null }>(rows: readonly T[]): T[] {
+  const left = [...rows].sort((a, b) => b.score - a.score || b.at - a.at || (a.key < b.key ? -1 : 1));
+  const out: T[] = [];
+  while (left.length > 0) {
+    const run = out.slice(-FEED_MAX_RUN);
+    const blocked = (r: T) => r.authorId !== null && run.length === FEED_MAX_RUN && run.every((o) => o.authorId === r.authorId);
+    const i = left.findIndex((r) => !blocked(r));
+    out.push(left.splice(i < 0 ? 0 : i, 1)[0]!);
+  }
+  return out;
+}
+
+/**
+ * Ordena as entradas mais novas do Início por relevância para a pessoa. Sinais: novidade, afinidade com o autor
+ * (relação, mensagens 1 a 1, curtidas e comentários dela, tempo olhando), gosto (o que ela curtiu e o que prendeu),
+ * engajamento do post e o que ela declarou (gostos, gêneros, locais que segue). Sem `personalize`, só vale relação e novidade.
+ * A nota usa o instante de `now` (a hora cheia, para a ordem não mudar entre páginas).
+ */
+export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: readonly FeedCandidate[], opts: { personalize: boolean; now: Date }): Promise<FeedCandidate[]> {
+  if (candidates.length <= 1) return [...candidates];
+  const now = opts.now.getTime();
+  const since = new Date(now - RECO_HISTORY_DAYS * 86_400_000);
+  const friends = new Set(await deps.follows.listFriendIds(viewerId));
+  const following = new Set(await deps.follows.listFollowingIds(viewerId));
+
+  // Afinidade por autor, e gosto, só do que a própria pessoa fez.
+  const raw = new Map<string, number>();
+  const bump = (id: string | undefined, w: number) => {
+    if (id) raw.set(id, (raw.get(id) ?? 0) + w);
+  };
+  const taste = emptyTaste();
+  const seen = new Set<string>();
+  if (opts.personalize) {
+    const dwell = await deps.dwell.listByUser(viewerId, since, 1000);
+    const threshold = stickyThreshold(dwell.filter((d) => d.ms > 0));
+    const mine = await deps.posts.listEngagement(viewerId, since, 500);
+    const postCache = new Map<string, Awaited<ReturnType<typeof deps.posts.findById>>>();
+    const postOf = async (id: string) => {
+      if (!postCache.has(id)) postCache.set(id, await deps.posts.findById(id));
+      return postCache.get(id);
+    };
+    const feat = (p: NonNullable<Awaited<ReturnType<typeof postOf>>>['post']): Features => ({ tags: hashtagsOf(p.caption), kind: p.eventTitle ? p.eventKind : null, venueId: p.venueId ?? null, authorId: p.authorId, category: null });
+    for (const row of mine) {
+      const p = await postOf(row.postId);
+      if (!p) continue;
+      bump(p.post.authorId, (row.kind === 'COMMENT' ? 2 : 1) * decay(row.at, opts.now));
+      addFeatures(taste, feat(p.post), (row.kind === 'COMMENT' ? RECO_TASTE_COMMENT : RECO_TASTE_LIKE) * decay(row.at, opts.now, 30));
+    }
+    for (const d of dwell) {
+      if (d.targetType !== 'POST') continue;
+      if (d.ms >= RECO_SEEN_MS || d.shared === true) seen.add(d.targetId);
+      const w = stickyWeight(d.ms, threshold);
+      if (w <= 0) continue;
+      const p = await postOf(d.targetId);
+      if (!p) continue;
+      bump(p.post.authorId, 1.5 * w * decay(d.createdAt, opts.now));
+      addFeatures(taste, feat(p.post), w * decay(d.createdAt, opts.now, 30));
+    }
+    for (const [id, w] of directCloseness(await deps.conversations.directActivity(viewerId, since, RECO_DM_ROWS), opts.now)) bump(id, w);
+  }
+  const maxRaw = Math.max(0, ...raw.values());
+
+  // Declarado.
+  const me = await deps.users.findById(viewerId);
+  const catalog = await loadTastes(deps);
+  const myTastes = new Set(me?.tastes ?? []);
+  const myGenres = me?.musicGenres ?? [];
+  const wished = new Set((await deps.discovery.listWishes(viewerId, 100)).map((w) => w.venueId));
+
+  const scored = candidates.map((c) => {
+    const who = c.authorId ?? c.byId;
+    const rel = who === viewerId ? FEED_REL_SELF : who && friends.has(who) ? FEED_REL_FRIEND : who && following.has(who) ? FEED_REL_FOLLOWING : c.venueFollowed ? FEED_REL_VENUE : 0;
+    const learned = maxRaw > 0 && who ? 0.65 * ((raw.get(who) ?? 0) / maxRaw) : 0;
+    const affinity = Math.min(1, rel + learned);
+    const kind: EventKind | null = c.features.kind;
+    const tasteIds = kind ? tasteIdsOfEvent(catalog, { kind }, c.category) : [];
+    const declared = declaredScore({
+      taste: tasteIds.some((id) => myTastes.has(id)),
+      genre: myGenres.length > 0 && genreHits(myGenres, c.features.text ?? fold(''), c.features.tags).length > 0,
+      follow: c.venueFollowed,
+      wish: c.venueId !== null && wished.has(c.venueId),
+    });
+    const score = feedScore({
+      recent: recencyScore(c.at, now),
+      affinity,
+      taste: opts.personalize && !isEmptyTaste(taste) ? tasteSimilarity(taste, c.features) : 0,
+      engagement: engagementScore(c.likes, c.comments),
+      declared,
+      seen: c.postId !== null && seen.has(c.postId),
+    });
+    return { ...c, score };
+  });
+  return diversify(scored);
+}
+
+/** Hora cheia: a ordem não muda entre uma página e a seguinte dentro da mesma hora. */
+export function quantizeNow(now: Date): Date {
+  return new Date(Math.floor(now.getTime() / 3_600_000) * 3_600_000);
+}
