@@ -2,7 +2,8 @@ import { entryUntilTime } from '../lib/post-draft.ts';
 import { CloakroomCard } from '../components/cloakroom-card.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { shareOrigin } from '../lib/public-origin.ts';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { lazyWithReload } from '../lib/chunk-reload.ts';
 import type { ChangeEvent, PointerEvent, TouchEvent } from 'react';
 import { useHoldPreview } from '../components/hold-preview.ts';
 import { CreateMeetupSheet } from '../components/meetup.tsx';
@@ -54,6 +55,8 @@ import { EventReminderSheet } from '../components/event-reminders.tsx';
 import { EventSkeleton } from '../components/skeletons.tsx';
 import { PullRefresh } from '../components/pull-refresh.tsx';
 import { dailySession } from '../lib/daily-session.ts';
+
+const MiniPlaceMap = lazyWithReload(() => import('../components/mini-place-map.tsx'));
 
 /** Acontecendo agora; no evento diário, só dentro do horário do dia. */
 function isLiveNow(startsAt: string, endsAt: string): boolean {
@@ -1055,7 +1058,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 </div>
               </div>
               {e.venue.name || e.venue.address ? (
-                <div className="evinfo__block evinfo__row">
+                <div className="evinfo__block evwhere">
+                <div className="evinfo__row evwhere__head">
                   <span className="evinfo__icon" aria-hidden="true"><LocationIcon /></span>
                   <div className="evinfo__main">
                     <h2 className="evinfo__title">{t('Onde')}</h2>
@@ -1078,6 +1082,15 @@ export function EventScreen({ eventId }: { eventId: string }) {
                       <div className="evinfo__checkin"><CheckinButton variant="secondary" /></div>
                     ) : null}
                   </div>
+                </div>
+                {e.venue.lat !== null && e.venue.lng !== null ? (
+                  // Mapa já aberto com o pin do local; tocar nele abre o mesmo "Abrir no mapa" (Google Maps, Waze…).
+                  <OpenInMaps className="evwhere__map" lat={e.venue.lat} lng={e.venue.lng} label={e.venue.name} address={e.venue.address}>
+                    <Suspense fallback={<div className="minimap evwhere__canvas" aria-hidden="true" />}>
+                      <MiniPlaceMap lat={e.venue.lat} lng={e.venue.lng} name={e.venue.name || e.venue.address || t('Local do evento')} pin="drop" zoom={16} className="evwhere__canvas" />
+                    </Suspense>
+                  </OpenInMaps>
+                ) : null}
                 </div>
               ) : null}
               {e.extras && e.extras.length > 0 ? (
