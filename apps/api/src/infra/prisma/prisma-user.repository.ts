@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
-import type { PrismaClient } from '@prisma/client';
+import { Prisma, type PrismaClient } from '@prisma/client';
+import { foldedSql } from './fold-sql.ts';
 import { conflict } from '../../core/errors.ts';
 import type { UserRepository } from '../../core/ports.ts';
 import type { Profile, ProfilePhotoRecord, User, UserReportRecord } from '../../core/types.ts';
@@ -306,11 +307,17 @@ export class PrismaUserRepository implements UserRepository {
 
   async searchProfiles(query: string, limit: number, excludeIds: string[]): Promise<Profile[]> {
     const q = query.toLowerCase();
+    // Nome sem acento e sem maiúscula: "joao" acha "João".
+    const folded = query.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+    const pattern = `%${folded.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+    const byName = folded
+      ? (await this.prisma.$queryRaw<{ userId: string }[]>`SELECT "userId" FROM "Profile" WHERE ${foldedSql(Prisma.sql`"displayName"`)} LIKE ${pattern} LIMIT 500`).map((r) => r.userId)
+      : [];
     const rows = await this.prisma.profile.findMany({
       where: {
         userId: { notIn: onlyUuids(excludeIds) },
         user: { status: { not: 'SUSPENDED' } },
-        OR: [{ username: { startsWith: q } }, { displayName: { contains: q, mode: 'insensitive' } }],
+        OR: [{ username: { startsWith: q } }, ...(folded && folded !== q ? [{ username: { startsWith: folded } }] : []), { displayName: { contains: q, mode: 'insensitive' } }, ...(byName.length > 0 ? [{ userId: { in: byName } }] : [])],
       },
       orderBy: { username: 'asc' },
       take: limit,
