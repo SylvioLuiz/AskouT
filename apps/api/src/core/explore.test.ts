@@ -577,6 +577,21 @@ test('busca pelo nome sem período escolhido acha o evento depois dos 30 dias; c
   assert.equal((await w.core.explore.search(ana!, { ...pos, from: new Date(now).toISOString(), to: new Date(now + 7 * D).toISOString(), q: 'fresno' })).events.length, 0);
 });
 
+test('busca sem acento e sem maiúscula acha com acento (e o contrário), também com o acento separado', async () => {
+  const w = makeWorld();
+  const { ana } = await w.signUpMany('ana');
+  await seed(w);
+  const now = w.clock.now().getTime();
+  // "Mística" com o acento como caractere à parte (texto colado do Instagram/iPhone).
+  await w.places.createEvent({ id: 'feira', venueId: 'v-near', title: 'Feira Mi\u0301stica', description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags: [], startsAt: new Date(now + 4 * H), endsAt: new Date(now + 8 * H), isSample: false });
+  await w.places.createEvent({ id: 'feira2', venueId: 'v-near', title: 'FEIRA MÍSTICA DE VERÃO', description: null, kind: 'SHOW', isFree: false, imageUrl: null, tags: [], startsAt: new Date(now + 5 * H), endsAt: new Date(now + 8 * H), isSample: false });
+  const pos = { lat: HERE.lat, lng: HERE.lng };
+  for (const q of ['feira mistica', 'Feira Mística', 'FEIRA MISTICA', 'mística']) {
+    assert.deepEqual((await w.core.explore.search(ana!, { ...pos, q })).events.map((e) => e.id).sort(), ['feira', 'feira2'], q);
+  }
+  assert.deepEqual((await w.core.explore.search(ana!, { ...pos, q: 'verao' })).events.map((e) => e.id), ['feira2']);
+});
+
 test('sugestões enquanto digita: locais, eventos, # e pessoas, poucas de cada', async () => {
   const w = makeWorld();
   const { ana } = await w.signUpMany('ana', 'samuel');

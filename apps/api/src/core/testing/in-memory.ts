@@ -278,7 +278,7 @@ export class InMemoryUserRepository implements UserRepository {
     const excluded = new Set(excludeIds);
     return [...this.profiles.values()]
       .filter((p) => !excluded.has(p.userId) && this.users.get(p.userId)?.status !== 'SUSPENDED')
-      .filter((p) => p.username.startsWith(q) || p.displayName.toLowerCase().includes(q))
+      .filter((p) => p.username.startsWith(q) || fold(p.displayName).includes(fold(q)))
       .sort((a, b) => a.username.localeCompare(b.username))
       .slice(0, limit)
       .map((p) => ({ ...p }));
