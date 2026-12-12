@@ -624,6 +624,8 @@ export interface PostRecord {
   eventExtras?: EventExtraAnswer[];
   /** Link da playlist do evento (Spotify, YouTube Music, Deezer...). Só vale quando o post é um evento. */
   eventPlaylistUrl?: string | null;
+  /** Link https para comprar ingresso (evento criado pela pessoa). */
+  eventTicketUrl?: string | null;
   /** Horário máximo para entrar. Nulo/ausente: sem limite. */
   eventEntryUntil?: Date | null;
   /** Depois que acaba ainda dá para entrar (convite de quem organiza ou Eu fui). Ausente: não. */
@@ -878,6 +880,8 @@ export interface PostPatch {
   eventExtras?: EventExtraAnswer[];
   /** Sem o campo, a playlist não muda. */
   eventPlaylistUrl?: string | null;
+  /** Link https para comprar ingresso (evento criado pela pessoa). */
+  eventTicketUrl?: string | null;
   /** Sem o campo, o horário de entrada não muda. */
   eventEntryUntil?: Date | null;
   /** Sem o campo, "entrar depois que acabou" não muda. */

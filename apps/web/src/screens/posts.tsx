@@ -12,6 +12,7 @@ import { EventDates } from '../components/event-dates.tsx';
 import { EventKindPicker } from '../components/event-kind-picker.tsx';
 import { EventExtrasFields } from '../components/event-extras.tsx';
 import { EventPlaylistRow } from '../components/event-playlist.tsx';
+import { EventTicketRow } from '../components/event-ticket.tsx';
 import { extrasFromDraft } from '../lib/event-extras.ts';
 import { whenLabel } from '../lib/event-when.ts';
 import { kindLabel as labelOfKind } from '../lib/event-types.ts';
@@ -196,6 +197,7 @@ export function CreatePostScreen() {
   const groupId = startAsEvent ? prefill.get('grupo') : null;
   const originGroup = useAsync(() => (groupId ? api.community(groupId).catch(() => null) : Promise.resolve(null)), [groupId]);
   const [eventPlaylist, setEventPlaylist] = useState('');
+  const [eventTicket, setEventTicket] = useState('');
   const [eventEntry, setEventEntry] = useState('');
   const [eventLateJoin, setEventLateJoin] = useState(false);
   const [eventPrivate, setEventPrivate] = useState(groupId !== null || prefill.get('privado') === '1');
@@ -316,7 +318,7 @@ export function CreatePostScreen() {
   async function publish() {
     setBusy(true);
     setMessage(undefined);
-    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: eventPlaylist, entryUntil: eventEntry, lateJoin: eventLateJoin } : null;
+    const eventDraft = kind === 'EVENT' ? { title: eventTitle, kind: eventKind, startsAt: eventDateByPoll ? '' : eventStart, endsAt: eventDateByPoll ? '' : eventEnd, dateByPoll: eventDateByPoll, private: eventPrivate, extras: extrasFromDraft(extras, extraOptions.data ?? []), playlistUrl: eventPlaylist, ticketUrl: eventTicket, entryUntil: eventEntry, lateJoin: eventLateJoin } : null;
     // Evento sem foto vale: a página e o cartaz usam a capa padrão do tipo de evento.
     const problem = eventDraft ? eventProblem(eventDraft, effectivePlace(items, linked), new Date()) : postProblem({ items: items.length, caption, place: effectivePlace(items, linked), event: linkedEvent });
     if (problem) {
@@ -531,7 +533,7 @@ export function CreatePostScreen() {
     const coverAdjust = adjustTarget?.kind === 'UPLOAD' && adjustTarget.source ? { key: adjustTarget.key, source: adjustTarget.source } : undefined;
     const linkedPhoto = linked?.photo && !(placePhoto && placePhoto.placeName === linked.name) ? linked.photo : null;
     const extrasAnswered = extrasFromDraft(extras, extraOptions.data ?? []).length;
-    const moreParts = [tagged.length > 0 ? tagged.map((f) => `@${f.username}`).join(', ') : null, eventEntry ? t('entrada até {time}', { time: eventEntry }) : null, extrasAnswered > 0 ? (extrasAnswered === 1 ? t('1 informação') : t('{count} informações', { count: extrasAnswered })) : null].filter(Boolean);
+    const moreParts = [tagged.length > 0 ? tagged.map((f) => `@${f.username}`).join(', ') : null, eventEntry ? t('entrada até {time}', { time: eventEntry }) : null, eventTicket.trim() ? t('link dos ingressos') : null, extrasAnswered > 0 ? (extrasAnswered === 1 ? t('1 informação') : t('{count} informações', { count: extrasAnswered })) : null].filter(Boolean);
     const moreHint = (extraOptions.data ?? []).slice(0, 2).map((o) => o.label.toLowerCase());
     const moreSub = moreParts.length > 0 ? moreParts.join(' · ') : [t('Marcar pessoas'), ...moreHint].join(', ') + ((extraOptions.data ?? []).length > 2 ? '…' : '');
     return (
@@ -681,6 +683,7 @@ export function CreatePostScreen() {
               </button>
               {eventDateByPoll ? null : <EventEntryRow value={eventEntry} onChange={setEventEntry} disabled={busy} />}
               <EventLateJoinRow value={eventLateJoin} onChange={setEventLateJoin} disabled={busy} />
+              <EventTicketRow value={eventTicket} onChange={setEventTicket} disabled={busy} />
               <EventExtrasFields embedded options={extraOptions.data ?? []} value={extras} onChange={setExtras} />
             </div>
           ) : null}

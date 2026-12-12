@@ -80,6 +80,8 @@ export interface EventDraft {
   extras?: EventExtraAnswer[];
   /** Link da playlist (Spotify, YouTube Music, Deezer...). */
   playlistUrl?: string;
+  /** Link de compra de ingresso (opcional). */
+  ticketUrl?: string;
   /** Entrada até esta hora ("23:30"), contada a partir do início. */
   entryUntil?: string;
   /** Depois que acaba ainda dá para entrar (convite ou Eu fui). */
@@ -140,8 +142,18 @@ export function postProblem(input: { items: number; caption: string; place: Link
 }
 
 /** O que falta para publicar como evento (null = tudo certo). */
+/** Link de ingresso: vazio vale (é opcional); preenchido, precisa ser o endereço completo em https. */
+export function ticketUrlProblem(value: string | undefined): string | null {
+  const raw = (value ?? '').trim();
+  if (raw === '') return null;
+  if (!/^https:\/\/[^\s/]+\.[^\s]+$/i.test(raw)) return t('Use o endereço completo do ingresso, começando com https://');
+  return null;
+}
+
 export function eventProblem(event: EventDraft, _place: LinkedPlace | null, now: Date): string | null {
   if (!event.title.trim()) return t('Dê um nome ao evento.');
+  const ticket = ticketUrlProblem(event.ticketUrl);
+  if (ticket) return ticket;
   if (event.dateByPoll && !event.startsAt) return null;
   const start = localToIso(event.startsAt);
   if (!start) return t('Escolha o dia e a hora de início.');
@@ -165,6 +177,6 @@ export function buildPostBody(images: readonly DraftImage[], caption: string, li
     ...(place ? { placeName: place.name, ...(place.address ? { placeAddress: place.address } : {}), ...(place.venueId ? { placeVenueId: place.venueId } : {}) } : {}),
     ...(tagUserIds.length > 0 ? { tagUserIds: [...tagUserIds] } : {}),
     ...(event && datePollId ? { datePollId } : {}),
-    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}), ...(event.playlistUrl?.trim() ? { playlistUrl: event.playlistUrl.trim() } : {}), ...(event.entryUntil && !event.dateByPoll ? (() => { const iso = entryUntilIso(event.startsAt, event.entryUntil); return iso ? { entryUntil: iso } : {}; })() : {}), ...(event.lateJoin ? { lateJoin: true } : {}) } } : {}),
+    ...(event ? { event: { title: event.title.trim(), kind: event.kind ?? 'OTHER', ...(event.dateByPoll && !event.startsAt ? { dateByPoll: true } : { startsAt: localToIso(event.startsAt), ...(event.endsAt ? { endsAt: localToIso(event.endsAt) } : {}) }), ...(event.private ? { private: true } : {}), ...(event.extras && event.extras.length > 0 ? { extras: event.extras } : {}), ...(event.playlistUrl?.trim() ? { playlistUrl: event.playlistUrl.trim() } : {}), ...(event.ticketUrl?.trim() ? { ticketUrl: event.ticketUrl.trim() } : {}), ...(event.entryUntil && !event.dateByPoll ? (() => { const iso = entryUntilIso(event.startsAt, event.entryUntil); return iso ? { entryUntil: iso } : {}; })() : {}), ...(event.lateJoin ? { lateJoin: true } : {}) } } : {}),
   };
 }

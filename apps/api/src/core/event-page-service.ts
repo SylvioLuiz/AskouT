@@ -162,7 +162,7 @@ export interface EventPageView {
   /** Só em evento de um local: abre a página do estabelecimento. */
   venue: { id?: string; name: string; address: string | null; lat: number | null; lng: number | null };
   tags: string[];
-  /** Só em evento do local: link https para comprar ingresso, quando o local informou. */
+  /** Link https para comprar ingresso, quando o local ou quem criou o evento informou. */
   ticketUrl: string | null;
   distanceM: number | null;
   /** Só em evento do local: o visitante já postou no próprio perfil. */
@@ -570,7 +570,7 @@ export class EventPageService {
           ? { id: linked.id, name: post.placeName ?? linked.name, address: post.placeAddress ?? linked.address, lat: linked.lat, lng: linked.lng }
           : { name: post.placeName ?? '', address: post.placeAddress, lat: null, lng: null },
         tags: [],
-        ticketUrl: null,
+        ticketUrl: post.eventTicketUrl ?? null,
         distanceM: null,
         postedByMe: await this.deps.profileEvents.hasPost(viewerId, post.id),
         isPrivate: post.eventPrivate === true,
