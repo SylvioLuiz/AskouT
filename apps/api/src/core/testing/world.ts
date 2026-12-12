@@ -4,7 +4,7 @@ import { createCore } from '../index.ts';
 import { InMemoryReportInboxRepository } from './in-memory-report-inbox.ts';
 import { FakeContentAlertNotifier, InMemoryContentAlertRepository } from './in-memory-content-alerts.ts';
 import { FakeGoogleCalendarClient, FakeOAuthStates, InMemoryPersonalCalendarRepository } from './calendar-sync-fakes.ts';
-import type { AreaCatalog, GifSource, GooglePlacePicker, RouteSource } from '../ports.ts';
+import type { AreaCatalog, GifSource, GooglePlacePicker, RouteSource, WebImageSource } from '../ports.ts';
 import type { AuthResult, MfaChallenge } from '../auth-service.ts';
 import {
   FakeClock,
@@ -59,7 +59,7 @@ export const TEST_SECRET = 'segredo-de-teste-com-mais-de-32-caracteres';
 export const PASSWORD = 'uma-senha-forte-123';
 
 /** Monta o núcleo com repositórios em memória e hash rápido (custo baixo, só para testes). */
-export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnabled?: boolean; store?: FakeStoreVerifier; storePricePerDayCents?: number; pricePerDayCents?: number; routes?: RouteSource; gifs?: GifSource; googlePicker?: GooglePlacePicker; areas?: AreaCatalog; noGoogleCalendar?: boolean; noSms?: boolean } = {}) {
+export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnabled?: boolean; store?: FakeStoreVerifier; storePricePerDayCents?: number; pricePerDayCents?: number; routes?: RouteSource; gifs?: GifSource; webImages?: WebImageSource; googlePicker?: GooglePlacePicker; areas?: AreaCatalog; noGoogleCalendar?: boolean; noSms?: boolean } = {}) {
   const blocks = new InMemoryBlockRepository();
   const users = new InMemoryUserRepository();
   const follows = new InMemoryFollowRepository(blocks, users);
@@ -130,7 +130,7 @@ export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnable
   // Códigos previsíveis nos testes (100001, 100002, ...), mas com o HMAC de verdade.
   let codeCounter = 100000;
   const codes = new HmacOneTimeCodes({ secret: TEST_SECRET, generate: () => String((codeCounter += 1)) });
-  const core = createCore({ users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, calendars, calendarFetcher, personalCalendars, ...(googleCalendar ? { googleCalendar } : {}), ...(microsoftCalendar ? { microsoftCalendar } : {}), oauthStates, admin, reportInbox, contentAlerts, contentAlertNotifier, placeSource, ...(options.routes ? { routes: options.routes } : {}), ...(options.gifs ? { gifs: options.gifs } : {}), ...(options.googlePicker ? { googlePicker: options.googlePicker } : {}), ...(options.areas ? { areas: options.areas } : {}), pending, passwordResets, phoneCodes, ...(options.noSms ? {} : { sms }), mfa, secretBox, mfaChallenges, pushReplies, liveActivityTokens, boosts, offers, discovery, boostStats, dwell, activity, regions, consents, cloakroom, account, judicial, payments, settings, referrals, ...(store ? { storeVerifier: store } : {}), ...(options.boostsEnabled === undefined ? {} : { boostsEnabled: options.boostsEnabled }), ...(options.pricePerDayCents === undefined ? {} : { boostPricePerDayCents: options.pricePerDayCents }), ...(options.storePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents: options.storePricePerDayCents }), identities, verifier, mailer, codes, hasher, tokens, clock, ids });
+  const core = createCore({ users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, calendars, calendarFetcher, personalCalendars, ...(googleCalendar ? { googleCalendar } : {}), ...(microsoftCalendar ? { microsoftCalendar } : {}), oauthStates, admin, reportInbox, contentAlerts, contentAlertNotifier, placeSource, ...(options.routes ? { routes: options.routes } : {}), ...(options.gifs ? { gifs: options.gifs } : {}), ...(options.webImages ? { webImages: options.webImages } : {}), ...(options.googlePicker ? { googlePicker: options.googlePicker } : {}), ...(options.areas ? { areas: options.areas } : {}), pending, passwordResets, phoneCodes, ...(options.noSms ? {} : { sms }), mfa, secretBox, mfaChallenges, pushReplies, liveActivityTokens, boosts, offers, discovery, boostStats, dwell, activity, regions, consents, cloakroom, account, judicial, payments, settings, referrals, ...(store ? { storeVerifier: store } : {}), ...(options.boostsEnabled === undefined ? {} : { boostsEnabled: options.boostsEnabled }), ...(options.pricePerDayCents === undefined ? {} : { boostPricePerDayCents: options.pricePerDayCents }), ...(options.storePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents: options.storePricePerDayCents }), identities, verifier, mailer, codes, hasher, tokens, clock, ids });
 
   /** Cadastro completo (dados -> código por e-mail -> confirmação). Devolve a sessão. */
   async function signUp(username: string, extra: { displayName?: string; email?: string; minor?: boolean } = {}): Promise<AuthResult> {
