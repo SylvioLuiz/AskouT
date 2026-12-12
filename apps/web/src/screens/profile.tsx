@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EndGlow } from '../components/end-glow.tsx';
-import { CameraIcon, ChevronDownIcon, LockIcon, MoreIcon, ShareIcon } from '../components/icons.tsx';
+import { CalendarIcon, CameraIcon, ChevronDownIcon, LockIcon, MoreIcon, ShareIcon } from '../components/icons.tsx';
 import { ProfileBadges } from '../components/profile-badges.tsx';
 import { StoryViewer } from '../components/event-story.tsx';
 import { ProfileActions, ShareProfileSheet } from '../components/profile-actions.tsx';
@@ -237,6 +237,9 @@ export function ProfileScreen({ username }: { username: string }) {
             <button type="button" className="iconbtn" onClick={() => setMenuOpen(true)} aria-label={t('Abrir menu')} aria-haspopup="dialog">
               <MoreIcon />
             </button>
+            <Link to="/agenda" className="iconbtn" data-tour="agenda" aria-label={t('Agenda')}>
+              <CalendarIcon />
+            </Link>
           </div>
         ) : !relationship.isSelf ? (
           <ProfileActions

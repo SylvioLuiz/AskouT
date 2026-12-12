@@ -323,10 +323,6 @@ function MainShell({ children }: { children: ReactNode }) {
           {t('AskouT')}
         </Link>
         <nav className="topbar__actions" aria-label={t('Conta')}>
-          <Link to="/conversas" data-tour="chats" className="iconbtn iconbtn--chat" aria-label={hasUnread ? t('Conversas, {unreadChats} com mensagem nova', { unreadChats }) : 'Conversas'} aria-current={pathname.startsWith('/conversas') ? 'page' : undefined}>
-            <ChatIcon />
-            {hasUnread ? <span className="iconbtn__count" aria-hidden="true">{unreadChats > 9 ? '9+' : unreadChats}</span> : null}
-          </Link>
           <Link to="/atividades" className="iconbtn" aria-label={hasPending ? t('Notificações, há novidades') : t('Notificações')} aria-current={pathname === '/atividades' ? 'page' : undefined}>
             <BellIcon />
             {hasPending ? <span className="navlink__badge" aria-hidden="true" /> : null}
@@ -348,7 +344,7 @@ function MainShell({ children }: { children: ReactNode }) {
           <PlusBigIcon />
         </button>
         <NavLink item={flashItem} pathname={pathname} badge={flashInvited} tour="now" />
-        <NavLink item={AGENDA} pathname={pathname} tour="agenda" />
+        <NavLink item={CHATS} pathname={pathname} badge={hasUnread} tour="chats" />
       </nav>
       {choosing ? <CreateChooser onClose={() => setChoosing(false)} /> : null}
     </div>
