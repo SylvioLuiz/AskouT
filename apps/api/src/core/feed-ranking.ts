@@ -1,5 +1,5 @@
 import { fold } from './explore-match.ts';
-import { GENRE_WORDS, RECO_HISTORY_DAYS, RECO_SEEN_MS, RECO_TASTE_COMMENT, RECO_TASTE_LIKE, RECO_DM_ROWS, addFeatures, declaredScore, decay, directCloseness, emptyTaste, genreHits, hashtagsOf, isEmptyTaste, stickyThreshold, stickyWeight, tasteSimilarity } from './recommendation-service.ts';
+import { GENRE_WORDS, nearScore, RECO_HISTORY_DAYS, RECO_SEEN_MS, RECO_TASTE_COMMENT, RECO_TASTE_LIKE, RECO_DM_ROWS, addFeatures, declaredScore, decay, directCloseness, emptyTaste, genreHits, hashtagsOf, isEmptyTaste, stickyThreshold, stickyWeight, tasteSimilarity } from './recommendation-service.ts';
 import type { Features } from './recommendation-service.ts';
 import type { CoreDeps } from './ports.ts';
 import { loadTastes, tasteIdsOfEvent } from './tastes.ts';
@@ -10,7 +10,14 @@ import type { EventKind } from './types.ts';
 export const FEED_RANK_WINDOW = 60;
 /** Meia-vida da novidade de uma entrada no Início (dias). */
 export const FEED_HALF_LIFE_DAYS = 1.5;
-export const FEED_WEIGHTS = { recent: 0.3, affinity: 0.25, taste: 0.1, engagement: 0.1, declared: 0.05, profile: 0.2 } as const;
+export const FEED_WEIGHTS = { recent: 0.25, affinity: 0.2, taste: 0.08, engagement: 0.08, declared: 0.04, profile: 0.17, date: 0.1, near: 0.08 } as const;
+/** Evento que começa em até este tanto de horas ganha bônus de data (cai até 0 nesse prazo). */
+export const FEED_DATE_HOURS = 72;
+/** Evento que começa em até este tanto de horas nunca fica abaixo da posição `FEED_DATE_FLOOR`. */
+export const FEED_IMMINENT_HOURS = 24;
+export const FEED_DATE_FLOOR = 8;
+/** Variação por abertura: entre notas parecidas a ordem muda, sem deixar um item ruim passar na frente de um bom. */
+export const FEED_JITTER = 0.03;
 /** Quem a pessoa já olhou com atenção perde força (o feed não repete o que ela já viu), mas continua alcançável. */
 export const FEED_SEEN_FACTOR = 0.6;
 /** Base de afinidade pela relação: a própria pessoa, amigo (segue e é seguido) ou só seguido. */
@@ -40,18 +47,51 @@ export interface FeedCandidate {
   category: string | null;
   /** Posts de local/evento: venue seguido ou administrado. */
   venueFollowed: boolean;
+  /** Quando o evento começa (ms), se a entrada é um evento. */
+  startsAt: number | null;
+  /** Evento de local (para saber se a pessoa já viu). */
+  eventId: string | null;
+  /** Onde fica o local, para a distância. */
+  venuePos: { lat: number; lng: number } | null;
 }
 
 export const recencyScore = (at: number, now: number): number => 0.5 ** (Math.max(0, now - at) / 86_400_000 / FEED_HALF_LIFE_DAYS);
 export const engagementScore = (likes: number, comments: number): number => Math.min(1, Math.log1p(likes + 2 * comments) / Math.log1p(30));
 
-export function feedScore(parts: { recent: number; affinity: number; taste: number; engagement: number; declared: number; profile?: number; seen: boolean }): number {
+export function feedScore(parts: { recent: number; affinity: number; taste: number; engagement: number; declared: number; profile?: number; date?: number; near?: number; seen: boolean }): number {
   const w = FEED_WEIGHTS;
-  const base = w.recent * parts.recent + w.affinity * Math.min(1, parts.affinity) + w.taste * parts.taste + w.engagement * parts.engagement + w.declared * parts.declared + w.profile * (parts.profile ?? 0);
+  const base = w.recent * parts.recent + w.affinity * Math.min(1, parts.affinity) + w.taste * parts.taste + w.engagement * parts.engagement + w.declared * parts.declared + w.profile * (parts.profile ?? 0) + w.date * (parts.date ?? 0) + w.near * (parts.near ?? 0);
   return parts.seen ? base * FEED_SEEN_FACTOR : base;
 }
 
 /** Ordem final: pela nota; empate (ou nota igual) fica a mais nova. Não deixa mais que `FEED_MAX_RUN` seguidas do mesmo autor se houver alternativa. */
+/** Bônus de data: 1 no início do evento, cai até 0 em `FEED_DATE_HOURS`; evento passado ou sem data não ganha. */
+export function dateBonus(startsAt: number | null, now: number): number {
+  if (startsAt === null) return 0;
+  const hours = (startsAt - now) / 3_600_000;
+  return hours < 0 ? 0 : Math.max(0, 1 - hours / FEED_DATE_HOURS);
+}
+
+/** Variação de -FEED_JITTER a +FEED_JITTER, fixa para a mesma chave e semente (a ordem não muda ao rolar). */
+export function jitter(seed: string, key: string): number {
+  let h = 2166136261;
+  for (const ch of `${seed}|${key}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0;
+  return ((h % 2001) / 1000 - 1) * FEED_JITTER;
+}
+
+/** Quem começa logo (em até `FEED_IMMINENT_HOURS`) sobe até a posição `FEED_DATE_FLOOR`, sem precisar ser o primeiro. */
+export function applyDateFloor<T extends { startsAt: number | null }>(rows: readonly T[], now: number): T[] {
+  const out = [...rows];
+  const imminent = (r: T) => r.startsAt !== null && r.startsAt >= now && r.startsAt - now <= FEED_IMMINENT_HOURS * 3_600_000;
+  const limit = FEED_DATE_FLOOR - 1;
+  for (let i = limit + 1; i < out.length; i += 1) {
+    if (!imminent(out[i]!)) continue;
+    const [moved] = out.splice(i, 1);
+    out.splice(limit, 0, moved!);
+  }
+  return out;
+}
+
 export function diversify<T extends { score: number; at: number; key: string; authorId: string | null }>(rows: readonly T[]): T[] {
   const left = [...rows].sort((a, b) => b.score - a.score || b.at - a.at || (a.key < b.key ? -1 : 1));
   const out: T[] = [];
@@ -70,7 +110,7 @@ export function diversify<T extends { score: number; at: number; key: string; au
  * engajamento do post e o que ela declarou (gostos, gêneros, locais que segue). Sem `personalize`, só vale relação e novidade.
  * A nota usa o instante de `now` (a hora cheia, para a ordem não mudar entre páginas).
  */
-export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: readonly FeedCandidate[], opts: { personalize: boolean; now: Date }): Promise<FeedCandidate[]> {
+export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: readonly FeedCandidate[], opts: { personalize: boolean; now: Date; position?: { lat: number; lng: number } }): Promise<FeedCandidate[]> {
   if (candidates.length <= 1) return [...candidates];
   const now = opts.now.getTime();
   const since = new Date(now - RECO_HISTORY_DAYS * 86_400_000);
@@ -84,6 +124,7 @@ export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: rea
   };
   const taste = emptyTaste();
   const seen = new Set<string>();
+  const seenEvents = new Set<string>();
   if (opts.personalize) {
     const dwell = await deps.dwell.listByUser(viewerId, since, 1000);
     const threshold = stickyThreshold(dwell.filter((d) => d.ms > 0));
@@ -101,7 +142,10 @@ export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: rea
       addFeatures(taste, feat(p.post), (row.kind === 'COMMENT' ? RECO_TASTE_COMMENT : RECO_TASTE_LIKE) * decay(row.at, opts.now, 30));
     }
     for (const d of dwell) {
-      if (d.targetType !== 'POST') continue;
+      if (d.targetType === 'EVENT') {
+        if (d.ms >= RECO_SEEN_MS || d.shared === true) seenEvents.add(d.targetId);
+        continue;
+      }
       if (d.ms >= RECO_SEEN_MS || d.shared === true) seen.add(d.targetId);
       const w = stickyWeight(d.ms, threshold);
       if (w <= 0) continue;
@@ -121,6 +165,7 @@ export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: rea
   const myGenres = me?.musicGenres ?? [];
   const wished = new Set((await deps.discovery.listWishes(viewerId, 100)).map((w) => w.venueId));
 
+  const seed = `${viewerId}|${opts.now.toISOString()}`;
   const profile = await buildTasteProfile(deps, viewerId, opts.now, { behavior: opts.personalize });
   const genreIds = Object.keys(GENRE_WORDS);
   const scored = candidates.map((c) => {
@@ -142,12 +187,14 @@ export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: rea
       taste: opts.personalize && !isEmptyTaste(taste) ? tasteSimilarity(taste, c.features) : 0,
       engagement: engagementScore(c.likes, c.comments),
       declared,
+      date: dateBonus(c.startsAt, now),
+      near: opts.position && c.venuePos ? nearScore(opts.position, c.venuePos) : 0,
       profile: profileFit(profile, { venueId: c.venueId, typeIds: tasteIds, genreIds: genreHits(genreIds, c.features.text ?? '', c.features.tags) }).score,
-      seen: c.postId !== null && seen.has(c.postId),
+      seen: (c.postId !== null && seen.has(c.postId)) || (c.eventId !== null && seenEvents.has(c.eventId)),
     });
-    return { ...c, score };
+    return { ...c, score: score + jitter(seed, c.key) };
   });
-  return diversify(scored);
+  return applyDateFloor(diversify(scored), now);
 }
 
 /** Hora cheia: a ordem não muda entre uma página e a seguinte dentro da mesma hora. */
