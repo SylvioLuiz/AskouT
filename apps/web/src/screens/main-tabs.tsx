@@ -37,9 +37,9 @@ export function HomeScreen() {
   const me = useAsync(() => api.getProfile(user.profile.username), [user.profile.username]);
   const flashOn = flash.data?.active === true;
   // Eventos criados pelos amigos vêm no topo, antes dos eventos dos locais.
-  const friendsEv = useAsync(() => api.friendsEvents(), []);
+  const friendsEv = useAsync(async () => api.friendsEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
   const friendsEvents = friendsEv.data?.events ?? [];
-  const followed = useAsync(() => api.followedEvents(), []);
+  const followed = useAsync(async () => api.followedEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
   const followedEvents = followed.data?.events ?? [];
   // "Para você" entra depois do 15º evento; com menos eventos que isso, continua no meio dos posts.
   const forYouInEvents = followedEvents.length >= FOR_YOU_AFTER_EVENTS;

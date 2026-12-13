@@ -7,7 +7,7 @@ import { buildTasteProfile, profileFit } from './taste-profile.ts';
 import type { EventKind } from './types.ts';
 
 /** Quantas entradas mais novas do Início entram na ordenação por relevância; o que for mais antigo continua em ordem de data. */
-export const FEED_RANK_WINDOW = 60;
+export const FEED_RANK_WINDOW = 200;
 /** Meia-vida da novidade de uma entrada no Início (dias). */
 export const FEED_HALF_LIFE_DAYS = 1.5;
 export const FEED_WEIGHTS = { recent: 0.25, affinity: 0.2, taste: 0.08, engagement: 0.08, declared: 0.04, profile: 0.17, date: 0.1, near: 0.08 } as const;
