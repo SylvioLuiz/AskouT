@@ -49,6 +49,19 @@ if (process.env.REPLACE === 'true') {
 // 2) Versão da loja (cria se não existir).
 const vs = await api('GET', `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=20`);
 let ver = vs.data.find((v) => v.attributes.versionString === VERSION);
+// Uma versão ainda editável (a que acabou de sair da revisão) vira esta versão, em vez de criar outra (a Apple só aceita uma aberta).
+if (!ver && process.env.REPLACE === 'true') {
+  for (let i = 0; i < 20 && !ver; i++) {
+    const cur = (await api('GET', `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=20`)).data;
+    const open = cur.find((v) => ['PREPARE_FOR_SUBMISSION', 'DEVELOPER_REJECTED', 'REJECTED'].includes(v.attributes.appStoreState));
+    if (open) {
+      ver = (await api('PATCH', `/v1/appStoreVersions/${open.id}`, { data: { type: 'appStoreVersions', id: open.id, attributes: { versionString: VERSION } } })).data;
+      break;
+    }
+    console.log('Esperando a Apple liberar a versão cancelada...');
+    await sleep(30_000);
+  }
+}
 if (!ver) ver = (await api('POST', '/v1/appStoreVersions', { data: { type: 'appStoreVersions', attributes: { platform: 'IOS', versionString: VERSION, releaseType: 'AFTER_APPROVAL' }, relationships: { app: { data: { type: 'apps', id: APP_ID } } } } })).data;
 console.log(`Versão ${VERSION}: ${ver.attributes.appStoreState}`);
 
