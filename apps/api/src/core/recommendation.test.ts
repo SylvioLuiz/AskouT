@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { DWELL_BATCH_MAX, DWELL_MAX_MS, DWELL_RETENTION_DAYS } from './dwell-service.ts';
-import { RECO_FRIEND_TASTE_FACTOR, RECO_TASTE_COMMENT, RECO_TASTE_GOING, RECO_TASTE_LIKE, RECO_TASTE_SHARE, addFeatures, decay, directCloseness, emptyTaste, finalScore, hashtagsOf, RECO_MIN_STICKY_MS, stickyThreshold, stickyWeight, tasteSimilarity } from './recommendation-service.ts';
+import { RECO_FRIEND_TASTE_FACTOR, declaredScore, genreHits, popularity, RECO_TASTE_COMMENT, RECO_TASTE_GOING, RECO_TASTE_LIKE, RECO_TASTE_SHARE, addFeatures, decay, directCloseness, emptyTaste, finalScore, hashtagsOf, RECO_MIN_STICKY_MS, stickyThreshold, stickyWeight, tasteSimilarity } from './recommendation-service.ts';
 import { rejectsWith } from './testing/helpers.ts';
 import { makeWorld } from './testing/world.ts';
 
@@ -253,6 +253,78 @@ describe('motor de recomendação', () => {
     const { w, ana } = await setup();
     await rejectsWith(w.core.recommendations.recommend(ana, { limit: 0 }), 'VALIDATION');
     await rejectsWith(w.core.recommendations.recommend(ana, { limit: 11 }), 'VALIDATION');
+  });
+});
+
+describe('gosto declarado e cold start', () => {
+  it('conta: cada sinal declarado soma, com teto 1; gênero casa com título e hashtags sem acento', () => {
+    assert.equal(declaredScore({ taste: false, genre: false, follow: false, wish: false }), 0);
+    assert.equal(declaredScore({ taste: true, genre: false, follow: false, wish: false }), 0.5);
+    assert.equal(declaredScore({ taste: true, genre: true, follow: true, wish: true }), 1);
+    assert.deepEqual(genreHits(['FORRO', 'ROCK', 'PAGODE'], 'Noite de Forró', []), ['FORRO']);
+    assert.deepEqual(genreHits(['PAGODE'], 'Roda', ['samba']), ['PAGODE']);
+    assert.equal(popularity(0), 0);
+    assert.ok(popularity(5) > 0 && popularity(5) < popularity(25));
+    assert.equal(popularity(500), 1);
+  });
+
+  it('pessoa nova, sem amigos nem histórico, recebe os próximos eventos (o mais confirmado primeiro)', async () => {
+    const w = makeWorld();
+    const { novato, amiga, bruno } = await w.signUpMany('novato', 'amiga', 'bruno');
+    await w.places.createVenue({ id: 'v1', name: 'Casa', address: null, category: 'bar', lat: 0, lng: 0, isSample: false });
+    await event(w, 'quieto', 'v1', 30);
+    await event(w, 'bomba', 'v1', 40);
+    await w.eventRoom.addGoing({ source: 'PLACE', id: 'bomba' }, amiga!, w.clock.now());
+    await w.eventRoom.addGoing({ source: 'PLACE', id: 'bomba' }, bruno!, w.clock.now());
+    const r = await w.core.recommendations.recommend(novato!);
+    assert.deepEqual(ids(r), ['bomba', 'quieto']);
+    assert.ok(r.items[0]!.reasons.includes('Bombando') || r.items[0]!.reasons.length === 0);
+  });
+
+  it('gosto do cadastro puxa eventos do tipo, mesmo sem amigos nem histórico', async () => {
+    const w = makeWorld();
+    const { ana } = await w.signUpMany('ana');
+    await w.places.createVenue({ id: 'v1', name: 'Casa', address: null, category: 'bar', lat: 0, lng: 0, isSample: false });
+    await event(w, 'show', 'v1', 30, 'SHOW');
+    await event(w, 'balada', 'v1', 30, 'NIGHT');
+    await w.core.auth.setTastes({ userId: ana!, role: 'USER' }, ['NIGHT']);
+    const r = await w.core.recommendations.recommend(ana!);
+    assert.equal(ids(r)[0], 'balada');
+    assert.ok(r.items[0]!.reasons.some((x) => x.startsWith('Do seu gosto')));
+  });
+
+  it('gênero musical do cadastro puxa evento com o gênero no título', async () => {
+    const w = makeWorld();
+    const { ana, bia } = await w.signUpMany('ana', 'bia');
+    await w.core.follows.follow(ana!, bia!);
+    await w.core.follows.follow(bia!, ana!);
+    await w.places.createVenue({ id: 'v1', name: 'Casa', address: null, category: 'bar', lat: 0, lng: 0, isSample: false });
+    await w.places.createEvent({ id: 'forro', venueId: 'v1', title: 'Noite de Forró', description: null, kind: 'OTHER', isFree: false, imageUrl: null, tags: [], startsAt: new Date(w.clock.now().getTime() + 30 * H), endsAt: new Date(w.clock.now().getTime() + 33 * H), isSample: false });
+    await event(w, 'outro', 'v1', 30, 'OTHER');
+    await w.core.auth.setTastes({ userId: ana!, role: 'USER' }, [], ['FORRO']);
+    const r = await w.core.recommendations.recommend(ana!);
+    assert.equal(ids(r)[0], 'forro');
+    assert.ok(r.items[0]!.reasons.includes('Tem a ver com Forró'));
+  });
+
+  it('evento de local que a pessoa segue ou quer ir sobe, com o motivo', async () => {
+    const w = makeWorld();
+    const { ana, bia } = await w.signUpMany('ana', 'bia');
+    await w.core.follows.follow(ana!, bia!);
+    await w.core.follows.follow(bia!, ana!);
+    await w.places.createVenue({ id: 'v1', name: 'Seguido', address: null, category: 'bar', lat: 0, lng: 0, isSample: false });
+    await w.places.createVenue({ id: 'v2', name: 'Querido', address: null, category: 'bar', lat: 0, lng: 0, isSample: false });
+    await w.places.createVenue({ id: 'v3', name: 'Qualquer', address: null, category: 'bar', lat: 0, lng: 0, isSample: false });
+    await event(w, 'seg', 'v1', 30, 'OTHER');
+    await event(w, 'qui', 'v2', 30, 'OTHER');
+    await event(w, 'qq', 'v3', 30, 'OTHER');
+    await w.places.followVenue(ana!, 'v1', w.clock.now());
+    await w.core.discovery.wish(ana!, 'v2');
+    const r = await w.core.recommendations.recommend(ana!);
+    const got = ids(r);
+    assert.ok(got.indexOf('seg') < got.indexOf('qq') || !got.includes('qq'));
+    assert.ok(r.items.find((i) => i.event?.id === 'seg')!.reasons.includes('De um local que você segue'));
+    assert.ok(r.items.find((i) => i.event?.id === 'qui')!.reasons.includes('Está na sua lista Quero ir'));
   });
 });
 

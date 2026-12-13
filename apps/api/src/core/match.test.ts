@@ -263,12 +263,13 @@ describe('Para você com a posição da pessoa', () => {
 
   it('eventos perto entram, sem amigos nem gosto, dizendo "Perto de você"; sem posição ou longe, não', async () => {
     const { w, ana } = await setup();
-    assert.deepEqual(ids(await w.core.recommendations.recommend(ana)), [], 'sem posição e sem sinais, nada');
+    // Cold start: sem posição nem sinais, a pessoa nova recebe os próximos eventos (sem o motivo "Perto de você").
+    assert.deepEqual(ids(await w.core.recommendations.recommend(ana)).sort(), ['noite', 'sem-tag']);
     const near = await w.core.recommendations.recommend(ana, { lat: -23.56, lng: -46.64 });
     assert.deepEqual(ids(near).sort(), ['noite', 'sem-tag']);
     assert.ok(near.items.every((i) => i.reasons.includes('Perto de você')));
     const far = await w.core.recommendations.recommend(ana, { lat: -22.9, lng: -43.2 });
-    assert.deepEqual(ids(far), [], 'no Rio, o bar de São Paulo não é perto');
+    assert.ok(far.items.every((i) => !i.reasons.includes('Perto de você')), 'no Rio, o bar de São Paulo não é perto (só entra pelo cold start)');
   });
 
   it('perto só desempata: quem já pontua pelas regras de sempre vem na frente', async () => {

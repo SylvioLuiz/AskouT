@@ -9130,3 +9130,4 @@ body:has(.photoview) .sheet { z-index: 1001; }
 
 /* Home: evento do "Veja mais" no meio dos posts, um por vez e na largura do post. */
 .evposters.evposters--one, .content .evposters.evposters--one { display: flex; flex-direction: column; }
+.homeorder { margin: 0 0 12px; }

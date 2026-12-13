@@ -311,7 +311,7 @@ function PlaceRow({ place }: { place: ExplorePlace }) {
           <span className="placerow__info">
             <span className="placerow__name">{place.name}{place.sponsored ? <span className="tag-sponsored">{t('Patrocinado')}</span> : null}</span>
             <span className="placerow__line">
-              {[place.category ?? 'Local', place.rating !== null ? `★ ${formatRating(place.rating)}${place.ratingCount ? ` (${place.ratingCount})` : ''}` : null, pluralize(followers, 'seguidor', 'seguidores'), status?.short, place.distanceM !== null ? `a ${formatDistance(place.distanceM)}` : null]
+              {[place.category ?? t('Local'), place.rating !== null ? `★ ${formatRating(place.rating)}${place.ratingCount ? ` (${place.ratingCount})` : ''}` : null, pluralize(followers, t('seguidor'), t('seguidores')), status?.short, place.distanceM !== null ? t('a {d}', { d: formatDistance(place.distanceM) }) : null]
                 .filter(Boolean)
                 .join(' · ')}
             </span>

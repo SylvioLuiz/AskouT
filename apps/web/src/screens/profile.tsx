@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EndGlow } from '../components/end-glow.tsx';
-import { CameraIcon, ChevronDownIcon, LockIcon, MoreIcon, ShareIcon } from '../components/icons.tsx';
+import { CalendarIcon, CameraIcon, ChevronDownIcon, LockIcon, MoreIcon, ShareIcon } from '../components/icons.tsx';
 import { ProfileBadges } from '../components/profile-badges.tsx';
 import { StoryViewer } from '../components/event-story.tsx';
 import { ProfileActions, ShareProfileSheet } from '../components/profile-actions.tsx';
@@ -237,6 +237,9 @@ export function ProfileScreen({ username }: { username: string }) {
             <button type="button" className="iconbtn" onClick={() => setMenuOpen(true)} aria-label={t('Abrir menu')} aria-haspopup="dialog">
               <MoreIcon />
             </button>
+            <Link to="/agenda" className="iconbtn" data-tour="agenda" aria-label={t('Agenda')}>
+              <CalendarIcon />
+            </Link>
           </div>
         ) : !relationship.isSelf ? (
           <ProfileActions
@@ -257,24 +260,24 @@ export function ProfileScreen({ username }: { username: string }) {
           {canViewContent ? (
             <>
               <Link to={`${base}/seguidores`}>
-                <strong>{formatCount(counts.followers)}</strong> {counts.followers === 1 ? 'seguidor' : 'seguidores'}
+                <strong>{formatCount(counts.followers)}</strong> {counts.followers === 1 ? t('seguidor') : t('seguidores')}
               </Link>
               <Link to={`${base}/seguindo`}>
-                <strong>{formatCount(counts.following)}</strong> seguindo
+                <strong>{formatCount(counts.following)}</strong> {t('seguindo')}
               </Link>
             </>
           ) : (
             <>
               <span>
-                <strong>{formatCount(counts.followers)}</strong> {counts.followers === 1 ? 'seguidor' : 'seguidores'}
+                <strong>{formatCount(counts.followers)}</strong> {counts.followers === 1 ? t('seguidor') : t('seguidores')}
               </span>
               <span>
-                <strong>{formatCount(counts.following)}</strong> seguindo
+                <strong>{formatCount(counts.following)}</strong> {t('seguindo')}
               </span>
             </>
           )}
           <span>
-            <strong>{formatCount(eventTotal ?? counts.events)}</strong> {(eventTotal ?? counts.events) === 1 ? 'evento' : 'eventos'}
+            <strong>{formatCount(eventTotal ?? counts.events)}</strong> {(eventTotal ?? counts.events) === 1 ? t('evento') : t('eventos')}
           </span>
         </p>
       ) : null}
@@ -532,7 +535,7 @@ export function ConnectionsScreen({ username, direction }: { username: string; d
       {peopleTab && page && page.items.length === 0 && !term ? <EmptyState title={direction === 'followers' ? t('Ninguém segue este perfil ainda') : t('Não segue ninguém ainda')} /> : null}
       {peopleTab && page && page.items.length > 0 ? (
         <>
-          <p className="muted">{term ? pluralize(page.total, t('resultado'), t('resultados')) : pluralize(page.total, direction === 'followers' ? 'seguidor' : 'pessoa', direction === 'followers' ? 'seguidores' : 'pessoas')}</p>
+          <p className="muted">{term ? pluralize(page.total, t('resultado'), t('resultados')) : pluralize(page.total, direction === 'followers' ? t('seguidor') : t('pessoa'), direction === 'followers' ? t('seguidores') : t('pessoas'))}</p>
           <ul className="list">
             {page.items.map((profile) => (
               <PersonRow key={profile.userId} profile={profile} />

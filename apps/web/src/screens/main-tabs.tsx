@@ -6,6 +6,7 @@ import { ForYou } from '../components/for-you.tsx';
 import { DiscoverHead, SuggestedVenues, useDiscover, VENUES_AFTER_EVENTS } from '../components/discover.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { Fragment, Suspense, useMemo, useState } from 'react';
+import { readPersonalize } from '../lib/dwell.ts';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import { agendaEvents, nextPlan, planWhenLabel } from '../lib/agenda.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -47,6 +48,22 @@ export function HomeScreen() {
   const [feedKey, setFeedKey] = useState(0);
   // "Veja mais": eventos públicos que entram no meio dos posts, cada um na data em que foi publicado.
   const discover = useDiscover(String(feedKey));
+  // Ordem do feed principal: por relevância (padrão) ou do mais novo ao mais antigo. A escolha fica neste aparelho.
+  const [feedOrder, setFeedOrder] = useState<'relevance' | 'recent'>(() => {
+    try {
+      return window.localStorage.getItem('askout.feedOrder') === 'recent' ? 'recent' : 'relevance';
+    } catch {
+      return 'relevance';
+    }
+  });
+  const chooseOrder = (order: 'relevance' | 'recent') => {
+    setFeedOrder(order);
+    try {
+      window.localStorage.setItem('askout.feedOrder', order);
+    } catch {
+      /* sem armazenamento: vale só nesta sessão */
+    }
+  };
   const meetups = useAsync(() => api.myMeetups(), []);
   const going = useAsync(() => api.myGoingEvents(), []);
   const stories = useAsync(() => api.profileStories(), []);
@@ -173,11 +190,20 @@ export function HomeScreen() {
       <section className="section" aria-labelledby={discover.events.length > 0 ? 'veja-mais-titulo' : undefined} aria-label={discover.events.length > 0 ? undefined : t('Posts de quem você segue')}>
         <DiscoverHead feed={discover} />
         {/* Na página inicial, os posts seguem o desenho dos eventos: nome de quem postou em cima, ações embaixo. */}
+        <div className="segmented homeorder" role="group" aria-label={t('Ordem do feed')}>
+          <button type="button" className={`segmented__tab${feedOrder === 'relevance' ? ' segmented__tab--on' : ''}`} aria-pressed={feedOrder === 'relevance'} onClick={() => chooseOrder('relevance')}>
+            {t('Para você')}
+          </button>
+          <button type="button" className={`segmented__tab${feedOrder === 'recent' ? ' segmented__tab--on' : ''}`} aria-pressed={feedOrder === 'recent'} onClick={() => chooseOrder('recent')}>
+            {t('Recentes')}
+          </button>
+        </div>
         <PostList
-          dateRail
+          key={feedOrder}
+          dateRail={feedOrder === 'recent'}
           enter
           poster={false}
-          load={(offset, before) => api.homeFeed({ limit: 6, offset }, before)}
+          load={(offset, before) => api.homeFeed({ limit: 6, offset }, feedOrder === 'recent' ? before : undefined, feedOrder === 'relevance' ? { personalize: readPersonalize(user.profile.userId) } : undefined)}
           emptyTitle={t('Ainda não há posts')}
           emptyHint={t('Seus posts e os de quem você segue aparecem aqui.')}
           extras={{

@@ -453,7 +453,7 @@ export function createApi(deps: ApiDeps) {
     archivedPosts: (page?: PageRequest) => request<PostsPage>('GET', `/posts/archived${pageQuery(page)}`),
     postsFeed: (page?: PageRequest) => request<PostsPage>('GET', `/posts/feed${pageQuery(page)}`),
     /** Início com eventos de bares repostados misturados (`type: 'PLACE_EVENT'`). */
-    homeFeed: (page?: PageRequest, before?: string) => request<HomeFeedPage>('GET', `/posts/feed${pageQuery(page)}${pageQuery(page) ? '&' : '?'}mixed=1${before ? `&before=${encodeURIComponent(before)}` : ''}`),
+    homeFeed: (page?: PageRequest, before?: string, rank?: { personalize: boolean }) => request<HomeFeedPage>('GET', `/posts/feed${pageQuery(page)}${pageQuery(page) ? '&' : '?'}mixed=1${before ? `&before=${encodeURIComponent(before)}` : ''}${rank ? `&order=relevance&personalize=${rank.personalize ? 'true' : 'false'}` : ''}`),
     userPosts: (username: string, page?: PageRequest, kind?: 'event' | 'post') => request<PostsPage>('GET', `/profiles/${id(username)}/posts${pageQuery(page)}${kind ? `${page ? '&' : '?'}kind=${kind}` : ''}`),
     myMeetups: () => request<{ items: MeetupView[] }>('GET', '/meetups'),
     /** `recentDays`: inclui também os que acabaram há até tantos dias (escolher o evento de um post). */
