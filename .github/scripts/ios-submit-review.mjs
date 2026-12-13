@@ -36,6 +36,16 @@ for (let i = 0; i < 40; i++) {
 }
 if (build?.attributes.processingState !== 'VALID') throw new Error(`A build ${BUILD} não ficou pronta a tempo.`);
 
+// 1b) Com REPLACE=true, tira da fila a versão que está esperando revisão (a Apple devolve ela para "preparar envio").
+if (process.env.REPLACE === 'true') {
+  const waiting = await api('GET', `/v1/reviewSubmissions?filter[app]=${APP_ID}&filter[platform]=IOS&filter[state]=WAITING_FOR_REVIEW&limit=5`);
+  for (const w of waiting.data) {
+    await api('PATCH', `/v1/reviewSubmissions/${w.id}`, { data: { type: 'reviewSubmissions', id: w.id, attributes: { canceled: true } } });
+    console.log(`Revisão ${w.id} cancelada.`);
+  }
+  if (waiting.data.length) await sleep(15_000);
+}
+
 // 2) Versão da loja (cria se não existir).
 const vs = await api('GET', `/v1/apps/${APP_ID}/appStoreVersions?filter[platform]=IOS&limit=20`);
 let ver = vs.data.find((v) => v.attributes.versionString === VERSION);
