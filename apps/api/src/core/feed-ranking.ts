@@ -1,15 +1,16 @@
 import { fold } from './explore-match.ts';
-import { RECO_HISTORY_DAYS, RECO_SEEN_MS, RECO_TASTE_COMMENT, RECO_TASTE_LIKE, RECO_DM_ROWS, addFeatures, declaredScore, decay, directCloseness, emptyTaste, genreHits, hashtagsOf, isEmptyTaste, stickyThreshold, stickyWeight, tasteSimilarity } from './recommendation-service.ts';
+import { GENRE_WORDS, RECO_HISTORY_DAYS, RECO_SEEN_MS, RECO_TASTE_COMMENT, RECO_TASTE_LIKE, RECO_DM_ROWS, addFeatures, declaredScore, decay, directCloseness, emptyTaste, genreHits, hashtagsOf, isEmptyTaste, stickyThreshold, stickyWeight, tasteSimilarity } from './recommendation-service.ts';
 import type { Features } from './recommendation-service.ts';
 import type { CoreDeps } from './ports.ts';
 import { loadTastes, tasteIdsOfEvent } from './tastes.ts';
+import { buildTasteProfile, profileFit } from './taste-profile.ts';
 import type { EventKind } from './types.ts';
 
 /** Quantas entradas mais novas do Início entram na ordenação por relevância; o que for mais antigo continua em ordem de data. */
 export const FEED_RANK_WINDOW = 60;
 /** Meia-vida da novidade de uma entrada no Início (dias). */
 export const FEED_HALF_LIFE_DAYS = 1.5;
-export const FEED_WEIGHTS = { recent: 0.35, affinity: 0.25, taste: 0.15, engagement: 0.15, declared: 0.1 } as const;
+export const FEED_WEIGHTS = { recent: 0.3, affinity: 0.25, taste: 0.1, engagement: 0.1, declared: 0.05, profile: 0.2 } as const;
 /** Quem a pessoa já olhou com atenção perde força (o feed não repete o que ela já viu), mas continua alcançável. */
 export const FEED_SEEN_FACTOR = 0.6;
 /** Base de afinidade pela relação: a própria pessoa, amigo (segue e é seguido) ou só seguido. */
@@ -44,9 +45,9 @@ export interface FeedCandidate {
 export const recencyScore = (at: number, now: number): number => 0.5 ** (Math.max(0, now - at) / 86_400_000 / FEED_HALF_LIFE_DAYS);
 export const engagementScore = (likes: number, comments: number): number => Math.min(1, Math.log1p(likes + 2 * comments) / Math.log1p(30));
 
-export function feedScore(parts: { recent: number; affinity: number; taste: number; engagement: number; declared: number; seen: boolean }): number {
+export function feedScore(parts: { recent: number; affinity: number; taste: number; engagement: number; declared: number; profile?: number; seen: boolean }): number {
   const w = FEED_WEIGHTS;
-  const base = w.recent * parts.recent + w.affinity * Math.min(1, parts.affinity) + w.taste * parts.taste + w.engagement * parts.engagement + w.declared * parts.declared;
+  const base = w.recent * parts.recent + w.affinity * Math.min(1, parts.affinity) + w.taste * parts.taste + w.engagement * parts.engagement + w.declared * parts.declared + w.profile * (parts.profile ?? 0);
   return parts.seen ? base * FEED_SEEN_FACTOR : base;
 }
 
@@ -120,6 +121,8 @@ export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: rea
   const myGenres = me?.musicGenres ?? [];
   const wished = new Set((await deps.discovery.listWishes(viewerId, 100)).map((w) => w.venueId));
 
+  const profile = await buildTasteProfile(deps, viewerId, opts.now, { behavior: opts.personalize });
+  const genreIds = Object.keys(GENRE_WORDS);
   const scored = candidates.map((c) => {
     const who = c.authorId ?? c.byId;
     const rel = who === viewerId ? FEED_REL_SELF : who && friends.has(who) ? FEED_REL_FRIEND : who && following.has(who) ? FEED_REL_FOLLOWING : c.venueFollowed ? FEED_REL_VENUE : 0;
@@ -139,6 +142,7 @@ export async function rankFeed(deps: CoreDeps, viewerId: string, candidates: rea
       taste: opts.personalize && !isEmptyTaste(taste) ? tasteSimilarity(taste, c.features) : 0,
       engagement: engagementScore(c.likes, c.comments),
       declared,
+      profile: profileFit(profile, { venueId: c.venueId, typeIds: tasteIds, genreIds: genreHits(genreIds, c.features.text ?? '', c.features.tags) }).score,
       seen: c.postId !== null && seen.has(c.postId),
     });
     return { ...c, score };

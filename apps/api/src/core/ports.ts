@@ -5,7 +5,7 @@ import type { ContentAlertNotifier, ContentAlertRepository } from './content-wat
 import type { JudicialRepository } from './judicial.ts';
 import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumRecord, PublicAlbumPhoto, VenueReelRecord, AlbumPhotoTag, AlbumPhotoLike, AlbumTagStatus, TagSpot } from './album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from './venue-story.ts';
-import type { VenueMenuFileRecord, VenueMenuRecord, VenueTipRecord, VenueTopCandidate, VenueWishRecord, EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
+import type { VenueMenuFileRecord, VenueMenuRecord, VenueTipRecord, VenueTopCandidate, VenueWishRecord, EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, SearchSignalRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
 
 /**
  * Portas (interfaces) que a lógica de negócio precisa. As implementações reais
@@ -187,6 +187,15 @@ export interface MfaChallengeTokens {
   issue(userId: string): string;
   /** userId, ou undefined se inválido ou expirado. */
   verify(token: string): string | undefined;
+}
+
+/** Buscas do Explorar traduzidas em gostos. Dado de comportamento: tem prazo e a pessoa pode apagar. */
+export interface SearchSignalRepository {
+  add(record: SearchSignalRecord): Promise<void>;
+  /** Mais recentes primeiro. */
+  listByUser(userId: string, since: Date, limit: number): Promise<SearchSignalRecord[]>;
+  deleteByUser(userId: string): Promise<number>;
+  deleteOlderThan(userId: string, before: Date): Promise<number>;
 }
 
 /** Tempo que cada conteúdo ficou na tela de cada pessoa. Dado de comportamento: tem prazo e a pessoa pode apagar. */
@@ -1959,6 +1968,8 @@ export interface CoreDeps {
   /** "Quero ir", dicas dos locais, "Aberto agora" e Top 10. */
   discovery: DiscoveryRepository;
   dwell: DwellRepository;
+  /** Opcional: sem ele a busca não gera sinal de gosto. */
+  searchSignals?: SearchSignalRepository;
   regions: RegionRepository;
   consents: ConsentRepository;
   cloakroom: CloakroomRepository;

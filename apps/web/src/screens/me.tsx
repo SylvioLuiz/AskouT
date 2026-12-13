@@ -861,7 +861,7 @@ function PersonalizeSetting({ userId, onChange }: { userId: string; onChange: ()
     setBusy(true);
     try {
       await Promise.all([api.eraseDwell(), api.clearRegion()]);
-      setMessage({ tone: 'ok', text: t('Desligado. Apagamos o seu histórico de tempo na tela e a sua região. Você ainda vê o que os amigos fizeram, mas sem usar o seu comportamento.') });
+      setMessage({ tone: 'ok', text: t('Desligado. Apagamos o seu histórico de tempo na tela, de buscas e a sua região. Você ainda vê o que os amigos fizeram, mas sem usar o seu comportamento.') });
     } catch (failure) {
       setMessage({ tone: 'error', text: t('Desligamos, mas não deu para apagar o histórico agora: {message}', { message: toApiError(failure).message }) });
     } finally {

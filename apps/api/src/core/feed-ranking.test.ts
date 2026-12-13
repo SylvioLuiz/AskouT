@@ -16,7 +16,7 @@ describe('contas do ranking do Início', () => {
   });
 
   it('nota: o que já foi visto perde força; soma máxima 1', () => {
-    const all = { recent: 1, affinity: 1, taste: 1, engagement: 1, declared: 1, seen: false };
+    const all = { recent: 1, affinity: 1, taste: 1, engagement: 1, declared: 1, profile: 1, seen: false };
     assert.ok(Math.abs(feedScore(all) - 1) < 1e-9);
     assert.ok(feedScore({ ...all, seen: true }) < feedScore(all));
   });

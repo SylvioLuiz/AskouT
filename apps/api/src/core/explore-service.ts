@@ -1,3 +1,4 @@
+import { SEARCH_SIGNAL_RETENTION_DAYS, deriveSearch } from './taste-profile.ts';
 import { byDayAndNightlife } from './explore-priority.ts';
 import { dailySession, isDailyEvent } from './daily-session.ts';
 import { ratingView } from './venue-service.ts';
@@ -119,6 +120,8 @@ export interface ExploreInput {
   free?: unknown;
   /** "Bombando": só eventos acontecendo agora com muita gente confirmada. */
   hot?: unknown;
+  /** `false`: a pessoa desligou o uso do comportamento, então esta busca não vira sinal de gosto. */
+  track?: unknown;
   /** A pessoa pediu "Procurar no Google" na busca por nome. */
   google?: unknown;
   /** Período padrão ("Próximos 30 dias"): na busca pelo nome, o título que combina vale até um ano à frente. */
@@ -474,6 +477,25 @@ export class ExploreService {
    * Explorar: sem texto devolve os eventos perto; com texto busca eventos, lugares, pessoas e hashtags (`#texto` só hashtags e eventos).
    * A posição vale só para esta consulta; nada é guardado.
    */
+  /** A busca vira sinal de gosto (tipo de local, gênero musical, local pesquisado). Nunca atrapalha a busca. */
+  private async rememberSearch(userId: string, rawQ: string): Promise<void> {
+    const repo = this.deps.searchSignals;
+    if (!repo) return;
+    try {
+      const d = await deriveSearch(this.deps, rawQ);
+      if (!d) return;
+      const now = this.deps.clock.now();
+      // Quem digita aos poucos (ex.: "rock", "rock bar") não conta a mesma busca várias vezes em seguida.
+      const recent = await repo.listByUser(userId, new Date(now.getTime() - 120_000), 5);
+      const sig = (x: { tasteIds: string[]; genres: string[]; venueId: string | null }) => `${[...x.tasteIds].sort().join(',')}|${[...x.genres].sort().join(',')}|${x.venueId ?? ''}`;
+      if (recent.some((r) => sig(r) === sig(d))) return;
+      await repo.add({ id: this.deps.ids.next(), userId, ...d, createdAt: now });
+      await repo.deleteOlderThan(userId, new Date(now.getTime() - SEARCH_SIGNAL_RETENTION_DAYS * 86_400_000));
+    } catch {
+      /* o sinal é um extra: se falhar, a busca segue */
+    }
+  }
+
   async search(actorId: string, input: ExploreInput, opts: { withPeople?: boolean } = {}): Promise<ExploreView> {
     const withPeople = opts.withPeople !== false;
     const { places, clock } = this.deps;
@@ -493,6 +515,7 @@ export class ExploreService {
     const radiusM = Math.round(radiusKm * 1000);
     const offset = parseNumber(input.offset, 'offset') ?? 0;
     if (!Number.isInteger(offset) || offset < 0 || offset > EXPLORE_MAX_OFFSET) throw validationError('Posição da lista inválida', { offset: `Entre 0 e ${EXPLORE_MAX_OFFSET}` });
+    if (rawQ !== '' && offset === 0 && input.track !== false && input.track !== 'false') await this.rememberSearch(actorId, rawQ);
 
     const now = clock.now();
     const hot = parseBool(input.hot);

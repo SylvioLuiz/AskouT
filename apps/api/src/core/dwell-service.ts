@@ -58,6 +58,7 @@ export class DwellService {
 
   /** "Apagar meu histórico de recomendações". */
   async erase(userId: string): Promise<{ removed: number }> {
-    return { removed: await this.deps.dwell.deleteByUser(userId) };
+    const searches = (await this.deps.searchSignals?.deleteByUser(userId)) ?? 0;
+    return { removed: (await this.deps.dwell.deleteByUser(userId)) + searches };
   }
 }

@@ -1,3 +1,4 @@
+import { trackSearches } from './track.ts';
 import type { AppVersionConfig } from './app-update.ts';
 import type { EventTypeDefinition } from './event-types.ts';
 import { errorFromResponse, networkError } from './errors.ts';
@@ -583,6 +584,7 @@ export function createApi(deps: ApiDeps) {
       if (params.google) query.set('google', '1');
       if (params.area) query.set('area', 'true');
       if (params.anyDate) query.set('anyDate', 'true');
+      if (params.q && !trackSearches()) query.set('track', 'false');
       const text = query.toString();
       return visitor() ? request<ExploreResult>('GET', `/public/explore${text ? `?${text}` : ''}`, { auth: false }) : request<ExploreResult>('GET', `/explore${text ? `?${text}` : ''}`);
     },

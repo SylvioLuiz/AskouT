@@ -148,7 +148,8 @@ describe('motor de recomendação', () => {
     await event(w, 'rock', 'v2', 60, 'OTHER', ['rock']);
     await w.eventRoom.addGoing({ source: 'PLACE', id: 'vou' }, ana, w.clock.now());
     const r = await w.core.recommendations.recommend(ana);
-    assert.deepEqual(ids(r), ['parecido']);
+    // O mesmo local e a mesma hashtag vêm primeiro; o evento de outro local do mesmo tipo (bar) também entra, mais abaixo.
+    assert.deepEqual(ids(r), ['parecido', 'rock']);
     assert.ok(r.items[0]!.reasons.includes('Tem a ver com #samba'));
     assert.deepEqual((await w.core.recommendations.recommend(ana, { personalize: false })).items, []);
   });

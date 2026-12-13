@@ -1,3 +1,4 @@
+import { setTrackSearches } from './track.ts';
 export type DwellTarget = 'POST' | 'EVENT';
 export type DwellSource = 'FEED' | 'RECO' | 'OTHER';
 
@@ -70,14 +71,18 @@ const keyOf = (userId: string) => `askout.personalize.${userId}`;
 
 /** Recomendações usando o comportamento da pessoa. Ligado por padrão; ela pode desligar em Privacidade. */
 export function readPersonalize(userId: string, storage: Pick<Storage, 'getItem'> | undefined = safe()): boolean {
+  let on = true;
   try {
-    return storage?.getItem(keyOf(userId)) !== 'off';
+    on = storage?.getItem(keyOf(userId)) !== 'off';
   } catch {
-    return true;
+    on = true;
   }
+  setTrackSearches(on);
+  return on;
 }
 
 export function savePersonalize(userId: string, on: boolean, storage: Pick<Storage, 'setItem' | 'removeItem'> | undefined = safe()): void {
+  setTrackSearches(on);
   try {
     if (on) storage?.removeItem(keyOf(userId));
     else storage?.setItem(keyOf(userId), 'off');

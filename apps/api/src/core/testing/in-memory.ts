@@ -57,6 +57,7 @@ import type {
   CloakroomRepository,
   AccountRepository,
   DwellRepository,
+  SearchSignalRepository,
   PaymentCharge,
   PaymentGateway,
   AppSettingRecord,
@@ -77,6 +78,7 @@ import { DEFAULT_SOUNDS, type NotificationSoundSettings } from '../notification-
 import type {
   DirectActivityRow,
   DwellRecord,
+  SearchSignalRecord,
   VenueOfferRecord,
   VenueMenuFileRecord,
   VenueTipRecord,
@@ -926,6 +928,37 @@ export class FakeSmsSender implements SmsSender {
   lastCodeFor(phone: string): string {
     for (let i = this.sent.length - 1; i >= 0; i -= 1) if (this.sent[i]!.to === phone) return this.sent[i]!.code;
     return '';
+  }
+}
+
+export class InMemorySearchSignalRepository implements SearchSignalRepository {
+  readonly rows: SearchSignalRecord[] = [];
+
+  async add(record: SearchSignalRecord): Promise<void> {
+    this.rows.push({ ...record, tasteIds: [...record.tasteIds], genres: [...record.genres] });
+  }
+
+  async listByUser(userId: string, since: Date, limit: number): Promise<SearchSignalRecord[]> {
+    return this.rows
+      .filter((r) => r.userId === userId && r.createdAt >= since)
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1))
+      .slice(0, limit)
+      .map((r) => ({ ...r }));
+  }
+
+  async deleteByUser(userId: string): Promise<number> {
+    return this.removeWhere((r) => r.userId === userId);
+  }
+
+  async deleteOlderThan(userId: string, before: Date): Promise<number> {
+    return this.removeWhere((r) => r.userId === userId && r.createdAt < before);
+  }
+
+  private removeWhere(test: (r: SearchSignalRecord) => boolean): number {
+    const keep = this.rows.filter((r) => !test(r));
+    const removed = this.rows.length - keep.length;
+    this.rows.splice(0, this.rows.length, ...keep);
+    return removed;
   }
 }
 

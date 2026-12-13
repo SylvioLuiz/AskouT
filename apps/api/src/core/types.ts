@@ -1658,6 +1658,17 @@ export type DwellTarget = 'POST' | 'EVENT';
 /** De onde veio a exibição: feed normal, bloco "Para você" ou outro lugar. */
 export type DwellSource = 'FEED' | 'RECO' | 'OTHER';
 
+/** Uma busca do Explorar já traduzida em gostos. Só texto normalizado e significado, sem posição. */
+export interface SearchSignalRecord {
+  id: string;
+  userId: string;
+  query: string;
+  tasteIds: string[];
+  genres: string[];
+  venueId: string | null;
+  createdAt: Date;
+}
+
 /** Quanto tempo um conteúdo ficou visível na tela da pessoa (uma medição). */
 export interface DwellRecord {
   id: string;

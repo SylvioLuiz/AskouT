@@ -378,6 +378,13 @@ export class AdminController {
     return this.core.admin.userStats(actor, id);
   }
 
+  /** Perfil de gosto da pessoa (tipo de local, gênero musical e locais), do que ela declarou, pesquisa e frequenta. */
+  @Get('users/:id/taste-profile')
+  @Header('Cache-Control', 'private, no-store')
+  userTasteProfile(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.admin.userTasteProfile(actor, id);
+  }
+
   /** Atividade da pessoa (`kind`: LIKE, COMMENT, POST, FOLLOW, EVENT; `cursor` da página anterior). */
   @Get('users/:id/activity')
   userActivity(@CurrentActor() actor: Actor, @Param('id') id: string, @Query() q: { kind?: unknown; cursor?: unknown }) {

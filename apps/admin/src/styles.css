@@ -564,3 +564,9 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
   .health { padding: 12px 14px; }
   img, video, iframe { max-width: 100%; }
 }
+.tastebars { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tastebars li { display: grid; grid-template-columns: minmax(110px, 180px) 1fr; gap: 4px 10px; align-items: center; }
+.tastebars__label { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tastebars__bar { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: hidden; }
+.tastebars__bar > span { display: block; height: 100%; background: var(--brand, #8b5cf6); }
+.tastebars__note { grid-column: 2; }

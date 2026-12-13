@@ -5,6 +5,8 @@ import type { ActivityPage } from './activity-service.ts';
 import { bioProblem, displayNameProblem, normalizeBio, normalizeDisplayName, normalizeUsername, usernameProblem } from './validation.ts';
 import { buildRetentionComparison } from './retention.ts';
 import type { RetentionComparison } from './retention.ts';
+import { buildTasteProfile } from './taste-profile.ts';
+import type { TasteProfile } from './taste-profile.ts';
 import { DomainError, conflict, forbidden, notFound, unauthorized, validationError } from './errors.ts';
 import type { AuthResult, AuthService, LoginInput, MfaChallenge, SocialLoginInput } from './auth-service.ts';
 import type { CoreDeps } from './ports.ts';
@@ -746,6 +748,14 @@ export class AdminService {
     const stats = await this.deps.admin.userStats(target.id, target.createdAt, this.deps.clock.now());
     if (!stats) throw notFound('Usuário não encontrado');
     return stats;
+  }
+
+  /** O que sabemos do gosto da pessoa (tipo de local, gênero, locais), para a gestão ver o que alimenta o feed dela. */
+  async userTasteProfile(actor: Actor, userId: unknown): Promise<TasteProfile> {
+    this.assertAdmin(actor);
+    const target = typeof userId === 'string' && userId.length <= 64 ? await this.deps.users.findById(userId) : undefined;
+    if (!target) throw notFound('Usuário não encontrado');
+    return buildTasteProfile(this.deps, target.id, this.deps.clock.now());
   }
 
   /** O registro de atividade de uma pessoa (curtidas, comentários, posts, eventos, quem seguiu), como ela vê no app. */
