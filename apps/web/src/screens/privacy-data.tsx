@@ -106,6 +106,7 @@ export function PrivacyDataScreen() {
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
 
       <h2 className="settingshub__group">{t('Comunicações opcionais')}</h2>
+      <div className="privacyhub__consents">
       {status.consents.map((consent) => {
         const id = `consent-${consent.purpose}`;
         return (
@@ -125,6 +126,7 @@ export function PrivacyDataScreen() {
           </section>
         );
       })}
+      </div>
 
       <h2 className="settingshub__group">{t('Como seus dados são usados')}</h2>
       <ul className="menulist">

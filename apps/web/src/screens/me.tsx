@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { WhoWasThereToggle } from './discovery.tsx';
 import { NOW_RADIUS_CHOICES_KM, nowRadiusKm, setNowRadiusKm } from '../lib/now-radius.ts';
-import type { FormEvent, ReactNode } from 'react';
+import type { CSSProperties, FormEvent, ReactNode } from 'react';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PersonRow } from '../components/ui.tsx';
 import { MuteCard, PushCard, PushTestCard, SoundCard } from '../components/notifications.tsx';
 import { EventReminderCard } from '../components/event-reminders.tsx';
@@ -590,24 +590,55 @@ function NowRadiusSetting() {
     setKm(next);
     setNowRadiusKm(next);
   }
+  const auto = km === null;
+  // A barra anda pelas distâncias da lista (2, 5, 10... km), não por km soltos: são os raios que a busca entende.
+  const index = auto ? NOW_RADIUS_CHOICES_KM.indexOf(10) : Math.max(0, NOW_RADIUS_CHOICES_KM.indexOf(km));
+  const last = NOW_RADIUS_CHOICES_KM.length - 1;
   return (
     <section className="setting setting--stack">
       <div>
-        <h2 className="setting__title" id="now-raio-titulo">
-          {t('Distância dos locais no NOW')}
-        </h2>
-        <p className="setting__help">{t('Até quantos km do meio do caminho entre você e o amigo buscar bares e eventos. No automático, a busca cresce quanto mais longe vocês estão.')}</p>
+        <h2 className="setting__title">{t('Distância dos locais no NOW')}</h2>
+        <p className="setting__help">{t('Até quantos km do meio do caminho entre você e o amigo buscar bares e eventos.')}</p>
       </div>
-      <div className="nowsort" role="radiogroup" aria-labelledby="now-raio-titulo">
-        <button type="button" role="radio" aria-checked={km === null} aria-pressed={km === null} className="chip" onClick={() => choose(null)}>
-          {t('Automático')}
+      <div className="nowrange__auto">
+        <div className="setting__text">
+          <h3 className="setting__title" id="now-raio-auto">
+            {t('Automático')}
+          </h3>
+          <p className="setting__help">{t('A busca cresce quanto mais longe vocês estão.')}</p>
+        </div>
+        <button type="button" role="switch" aria-checked={auto} aria-labelledby="now-raio-auto" className="switch" onClick={() => choose(auto ? NOW_RADIUS_CHOICES_KM[index] ?? 10 : null)}>
+          <span className="switch__thumb" />
         </button>
-        {NOW_RADIUS_CHOICES_KM.map((option) => (
-          <button key={option} type="button" role="radio" aria-checked={km === option} aria-pressed={km === option} className="chip" onClick={() => choose(option)}>
-            {option} km
-          </button>
-        ))}
       </div>
+      {auto ? null : (
+        <div className="nowrange">
+          <div className="nowrange__head">
+            <label htmlFor="now-raio" className="nowrange__label">
+              {t('Buscar até')}
+            </label>
+            <output htmlFor="now-raio" className="nowrange__value">
+              {NOW_RADIUS_CHOICES_KM[index]} km
+            </output>
+          </div>
+          <input
+            id="now-raio"
+            className="nowrange__input"
+            type="range"
+            min={0}
+            max={last}
+            step={1}
+            value={index}
+            aria-valuetext={`${NOW_RADIUS_CHOICES_KM[index]} km`}
+            style={{ '--fill': `${(index / last) * 100}%` } as CSSProperties}
+            onChange={(event) => choose(NOW_RADIUS_CHOICES_KM[Number(event.currentTarget.value)] ?? null)}
+          />
+          <div className="nowrange__ends" aria-hidden="true">
+            <span>{NOW_RADIUS_CHOICES_KM[0]} km</span>
+            <span>{NOW_RADIUS_CHOICES_KM[last]} km</span>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

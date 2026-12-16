@@ -1,3 +1,4 @@
+import { AutoFab } from '../components/auto-fab.tsx';
 import { useRef, useState } from 'react';
 import { FriendPicker, ManageMeetupSheet } from '../components/meetup.tsx';
 import { GroupPolls } from '../components/date-poll-summary.tsx';
@@ -208,9 +209,7 @@ export function GroupScreen({ conversationId }: { conversationId: string }) {
       {tab === 'events' && isCommunity ? (
         <>
           <div className="groupevent-create">
-            <Button full onClick={() => navigate(`/criar?tipo=evento&grupo=${encodeURIComponent(conversationId)}`)}>
-              {t('Criar evento no grupo')}
-            </Button>
+            <AutoFab label={t('Criar evento no grupo')} onClick={() => navigate(`/criar?tipo=evento&grupo=${encodeURIComponent(conversationId)}`)} />
             <p className="muted">{t('O evento nasce privado e o convite já vai para todos do grupo. Dá para abrir ao público depois, editando o evento; o grupo continua fechado.')}</p>
           </div>
           {(community.data?.events.length ?? 0) > 0 ? (

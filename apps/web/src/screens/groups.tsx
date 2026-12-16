@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../client.ts';
 import { NewConversationSheet } from '../components/new-conversation.tsx';
+import { AutoFab } from '../components/auto-fab.tsx';
 import { Button, EmptyState, ErrorState, GroupAvatar, Loading, PageHead } from '../components/ui.tsx';
 import { useAsync, useTitle } from '../hooks.ts';
 import { formatWhen } from '../lib/chat.ts';
@@ -40,11 +41,8 @@ export function GroupsScreen() {
   }
 
   const head = <PageHead title={t('Grupos')} back="/conversas" />;
-  const create = (
-    <Button full onClick={() => setCreating(true)}>
-      {t('Criar grupo')}
-    </Button>
-  );
+  // Igual ao "Nova conversa" do chat: botão flutuante que encolhe para um "+" quando a lista fica parada.
+  const create = <AutoFab label={t('Criar grupo')} onClick={() => setCreating(true)} />;
   const sheet = creating ? <NewConversationSheet group onClose={() => setCreating(false)} /> : null;
   if (list.loading && !list.data) {
     return (
@@ -68,7 +66,7 @@ export function GroupsScreen() {
   return (
     <>
       {head}
-      <div className="groupscreen__create">{create}</div>
+      {create}
       {problem ? <p className="sugcard__problem" role="alert">{problem}</p> : null}
 
       {invites.length > 0 ? (
