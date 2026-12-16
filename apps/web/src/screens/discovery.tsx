@@ -7,7 +7,6 @@ import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { CityPicker } from '../components/city-picker.tsx';
 import { CheckIcon } from '../components/icons.tsx';
-import { AutoFab } from '../components/auto-fab.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -258,60 +257,68 @@ function VenueToolTabs({ venueId, active }: { venueId: string; active: 'numeros'
   );
 }
 
+type MenuKind = 'TEXT' | 'PDF' | 'IMAGE';
+
 export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
   useTitle(t('Números e cardápio'));
   const venue = useAsync(() => api.venueProfile(venueId), [venueId]);
   const menu = useAsync(() => api.venueMenu(venueId), [venueId]);
   const [text, setText] = useState<string | undefined>();
+  const [chosen, setChosen] = useState<MenuKind | undefined>();
+  /** Arquivos escolhidos e ainda não salvos (PDF ou fotos). */
+  const [staged, setStaged] = useState<File[]>([]);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | undefined>();
   const input = useRef<HTMLInputElement>(null);
   const back = `/bares/${encodeURIComponent(venueId)}/painel`;
   const current = menu.data?.menu ?? null;
   const value = text ?? current?.text ?? '';
+  // O tipo começa no que o local já usa: PDF, fotos ou texto.
+  const kind: MenuKind = chosen ?? (current?.files.some((f) => f.kind === 'PDF') ? 'PDF' : current?.files.some((f) => f.kind === 'IMAGE') ? 'IMAGE' : 'TEXT');
+  const files = (current?.files ?? []).filter((f) => f.kind === kind);
 
   if ((venue.loading && !venue.data) || (menu.loading && !menu.data)) return (<><PageHead title={t('Números e cardápio')} back={back} /><VenueToolTabs venueId={venueId} active="cardapio" /><Loading shape="lines" rows={4} /></>);
   if (!venue.data) return <ErrorState message={venue.error?.message ?? t('Não foi possível abrir esta página.')} onRetry={venue.reload} />;
   if (!venue.data.canManage) return <EmptyState title={t('Só quem administra o local muda o cardápio')} />;
 
+  function pickKind(next: MenuKind) {
+    setChosen(next);
+    setStaged([]);
+    setMessage(undefined);
+  }
+
+  function pickFiles(event: ChangeEvent<HTMLInputElement>) {
+    const picked = Array.from(event.target.files ?? []);
+    event.target.value = '';
+    if (picked.length === 0) return;
+    setStaged((c) => (kind === 'PDF' ? picked.slice(0, 1) : [...c, ...picked].slice(0, 12)));
+    setMessage(undefined);
+  }
+
   async function save() {
     setSaving(true);
     setMessage(undefined);
     try {
-      const saved = await api.setVenueMenuText(venueId, value);
-      menu.setData(saved);
-      setText(undefined);
-      setMessage({ tone: 'ok', text: t('Cardápio salvo.') });
-    } catch (failure) {
-      setMessage({ tone: 'error', text: toApiError(failure).message });
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  async function upload(event: ChangeEvent<HTMLInputElement>) {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
-    if (files.length === 0) return;
-    setUploading(true);
-    setMessage(undefined);
-    try {
-      for (const file of files) {
-        let blob: Blob = file;
-        if (file.type !== 'application/pdf') {
-          // Fotos grandes do celular: reduz para caber em 2 MB.
-          const dataUrl = await resizePhoto(file, { side: 2000, maxBytes: 1_900_000 });
-          blob = await (await fetch(dataUrl)).blob();
+      if (kind === 'TEXT') {
+        menu.setData(await api.setVenueMenuText(venueId, value));
+        setText(undefined);
+      } else {
+        for (const file of staged) {
+          let blob: Blob = file;
+          if (file.type !== 'application/pdf') {
+            // Fotos grandes do celular: reduz para caber em 2 MB.
+            const dataUrl = await resizePhoto(file, { side: 2000, maxBytes: 1_900_000 });
+            blob = await (await fetch(dataUrl)).blob();
+          }
+          menu.setData(await api.addVenueMenuFile(venueId, blob));
         }
-        const saved = await api.addVenueMenuFile(venueId, blob);
-        menu.setData(saved);
+        setStaged([]);
       }
-      setMessage({ tone: 'ok', text: files.length === 1 ? t('Arquivo adicionado.') : t('{n} arquivos adicionados.', { n: files.length }) });
+      setMessage({ tone: 'ok', text: t('Cardápio salvo.') });
     } catch (failure) {
       setMessage({ tone: 'error', text: failure instanceof Error && !('code' in failure) ? failure.message : toApiError(failure).message });
     } finally {
-      setUploading(false);
+      setSaving(false);
     }
   }
 
@@ -323,46 +330,76 @@ export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
     }
   }
 
+  const canSave = kind === 'TEXT' ? text !== undefined : staged.length > 0;
+  const kinds: { id: MenuKind; label: string }[] = [
+    { id: 'TEXT', label: t('Texto') },
+    { id: 'PDF', label: t('PDF') },
+    { id: 'IMAGE', label: t('Fotos') },
+  ];
+
   return (
     <>
       <PageHead title={t('Números e cardápio')} subtitle={venue.data.name} back={back} />
       <VenueToolTabs venueId={venueId} active="cardapio" />
-      <section className="section">
-        <h2 className="section__title">{t('Em texto')}</h2>
-        <p className="muted">{t(MENU_HINT)}</p>
-        <label className="field">
-          <span className="field__label">{t('Cardápio')}</span>
-          <textarea className="field__input vmenu-edit__text" value={value} rows={12} maxLength={8000} placeholder={MENU_EXAMPLE} onChange={(e) => setText(e.target.value)} />
-        </label>
-        <Button full loading={saving} onClick={save} disabled={text === undefined}>
-          {t('Salvar texto')}
-        </Button>
-      </section>
+      <section className="section vmenu-edit">
+        <h2 className="section__title">{t('Como é o seu cardápio?')}</h2>
+        <div className="chips" role="radiogroup" aria-label={t('Tipo de cardápio')}>
+          {kinds.map((k) => (
+            <button key={k.id} type="button" role="radio" aria-checked={kind === k.id} aria-pressed={kind === k.id} className="chip" onClick={() => pickKind(k.id)}>
+              {k.label}
+            </button>
+          ))}
+        </div>
 
-      <section className="section">
-        <h2 className="section__title">{t('PDF ou fotos')}</h2>
-        <p className="muted">{t('PDF de até 10 MB ou fotos do cardápio. Até 12 arquivos.')}</p>
-        <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => void upload(e)} />
-        {uploading ? <p className="muted" role="status">{t('Enviando...')}</p> : null}
-        {current && current.files.length === 0 && !uploading ? <p className="muted">{t('Toque em Adicionar cardápio para enviar.')}</p> : null}
-        {current && current.files.length > 0 ? (
-          <ul className="vmenu-edit__files">
-            {current.files.map((f) => (
-              <li key={f.id}>
-                <a href={api.venueMenuFileUrl(f.url)} target="_blank" rel="noopener">
-                  {f.kind === 'PDF' ? t('PDF') : t('Foto')} · {fileSize(f.size)}
-                </a>
-                <button type="button" className="linkbtn" onClick={() => void remove(f.id)}>
-                  {t('Tirar')}
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+        {kind === 'TEXT' ? (
+          <>
+            <p className="muted">{t(MENU_HINT)}</p>
+            <label className="field">
+              <span className="field__label">{t('Cardápio')}</span>
+              <textarea className="field__input vmenu-edit__text" value={value} rows={12} maxLength={8000} placeholder={MENU_EXAMPLE} onChange={(e) => setText(e.target.value)} />
+            </label>
+          </>
+        ) : (
+          <>
+            <p className="muted">{kind === 'PDF' ? t('Um PDF de até 10 MB.') : t('Fotos do cardápio, até 12.')}</p>
+            <input ref={input} type="file" accept={kind === 'PDF' ? 'application/pdf' : 'image/jpeg,image/png,image/webp'} multiple={kind === 'IMAGE'} hidden onChange={pickFiles} />
+            <button type="button" className="vmenu-edit__pick" onClick={() => input.current?.click()}>
+              {kind === 'PDF' ? t('Escolher PDF') : t('Escolher fotos')}
+            </button>
+            {staged.length > 0 ? (
+              <ul className="vmenu-edit__files">
+                {staged.map((f, i) => (
+                  <li key={`${f.name}-${i}`}>
+                    <span>{f.name} · {fileSize(f.size)}</span>
+                    <button type="button" className="linkbtn" onClick={() => setStaged((c) => c.filter((_, j) => j !== i))}>
+                      {t('Tirar')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {files.length > 0 ? (
+              <ul className="vmenu-edit__files" aria-label={t('Já no cardápio')}>
+                {files.map((f) => (
+                  <li key={f.id}>
+                    <a href={api.venueMenuFileUrl(f.url)} target="_blank" rel="noopener">
+                      {f.kind === 'PDF' ? t('PDF') : t('Foto')} · {fileSize(f.size)}
+                    </a>
+                    <button type="button" className="linkbtn" onClick={() => void remove(f.id)}>
+                      {t('Tirar')}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        )}
+        <Button full loading={saving} onClick={save} disabled={!canSave}>
+          {t('Salvar cardápio')}
+        </Button>
       </section>
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
       {current ? <MenuView menu={current} venueId={venueId} canManage={false} /> : null}
-      <AutoFab label={t('Adicionar cardápio')} onClick={() => { if (!uploading) input.current?.click(); }} />
     </>
   );
 }
