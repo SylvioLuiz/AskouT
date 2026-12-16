@@ -7,16 +7,32 @@ import { t } from '../lib/i18n/index.ts';
 import type { ChatView, ConversationItem } from '../lib/types.ts';
 import { navigate } from '../router.tsx';
 import { Avatar, Button, GroupAvatar, Loading } from './ui.tsx';
+import { PinIcon } from './icons.tsx';
 
 const PEEK_MESSAGES = 15;
 
 /**
  * Prévia da conversa ao segurar na lista (como no WhatsApp): as últimas mensagens sem marcar como lidas,
- * com "Abrir conversa" e, na conversa com uma pessoa, "Ver perfil". Toque fora fecha.
+ * com "Abrir conversa", "Fixar no topo" (ou "Desafixar") e, na conversa com uma pessoa, "Ver perfil". Toque fora fecha.
  */
-export function ChatPeek({ item, onClose }: { item: ConversationItem; onClose: () => void }) {
+export function ChatPeek({ item, onClose, onPrefsChanged }: { item: ConversationItem; onClose: () => void; onPrefsChanged?: () => void }) {
   const [view, setView] = useState<ChatView | undefined>();
   const [error, setError] = useState<string | undefined>();
+  const [pinning, setPinning] = useState(false);
+  const [pinProblem, setPinProblem] = useState<string | undefined>();
+
+  async function togglePin() {
+    setPinning(true);
+    setPinProblem(undefined);
+    try {
+      await api.setChatPrefs(item.id, { pinned: !item.pinned });
+      onPrefsChanged?.();
+      onClose();
+    } catch (failure) {
+      setPinProblem(toApiError(failure).message);
+      setPinning(false);
+    }
+  }
 
   useEffect(() => {
     let alive = true;
@@ -55,7 +71,14 @@ export function ChatPeek({ item, onClose }: { item: ConversationItem; onClose: (
         </div>
       </div>
       <div className="chatpeek__actions">
+        {pinProblem ? <p className="chatpeek__problem" role="alert">{pinProblem}</p> : null}
         <Button full onClick={() => { onClose(); navigate(`/conversas/${item.id}`); }}>{t('Abrir conversa')}</Button>
+        {onPrefsChanged ? (
+          <Button full variant="secondary" disabled={pinning} onClick={() => void togglePin()}>
+            <PinIcon />
+            {item.pinned ? t('Desafixar conversa') : t('Fixar no topo')}
+          </Button>
+        ) : null}
         {item.other ? (
           <Button full variant="secondary" onClick={() => { onClose(); navigate(`/u/${encodeURIComponent(item.other!.username)}`); }}>
             {t('Ver perfil de {name}', { name: item.other.displayName })}
