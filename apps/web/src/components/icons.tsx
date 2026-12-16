@@ -587,3 +587,15 @@ export const CropFrameIcon = () => (
     <path d="M18 22V8a2 2 0 0 0-2-2H2" />
   </Svg>
 );
+
+export const QrIcon = () => (
+  <Svg>
+    <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h2v2h-2zM18 14h2M14 18v2M17 17h3v3h-3z" />
+  </Svg>
+);
+
+export const ChartIcon = () => (
+  <Svg>
+    <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
+  </Svg>
+);
