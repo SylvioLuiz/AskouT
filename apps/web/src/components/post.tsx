@@ -22,6 +22,7 @@ import type { DwellSource } from '../lib/dwell.ts';
 import { timeAgo } from '../lib/format.ts';
 import type { ExploreEvent, HomeFeedItem, HomeFeedPage, PlaceEventFeedItem, PostImage, PostView, PostsPage } from '../lib/types.ts';
 import { mergeByDate, publishedTime } from '../lib/feed-merge.ts';
+import { readCache, refreshFirstPage, writeCache } from '../lib/screen-cache.ts';
 import { Link, navigate } from '../router.tsx';
 import { PostMediaViewer } from './post-media-viewer.tsx';
 import { DateRail } from './date-rail.tsx';
@@ -555,13 +556,28 @@ export interface FeedExtras {
   render: (event: ExploreEvent) => ReactNode;
 }
 
-export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateRail, enter, poster = true, extras: extraFeed }: { load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean; extras?: FeedExtras }) {
-  const [page, setPage] = useState<{ hasMore: boolean } | undefined>();
-  const [items, setItems] = useState<HomeFeedItem[]>([]);
+/** O que o feed guarda no cache do aparelho para aparecer na hora ao voltar. */
+interface CachedPostList {
+  items: HomeFeedItem[];
+  hasMore: boolean;
+  oldest?: string | null;
+}
+/** No aparelho fica só o começo do feed; na memória, tudo o que já foi carregado (para a rolagem voltar ao lugar). */
+const PERSISTED_FEED_ITEMS = 18;
+
+/**
+ * `cacheKey`: guarda o feed no cache do aparelho. Ao voltar para a tela, ele aparece na hora com o que tinha; a
+ * busca nova corre por trás e só troca a lista quando chega (sem tela de carregamento). Uma falha nessa hora não
+ * aparece: a lista antiga continua.
+ */
+export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateRail, enter, poster = true, extras: extraFeed, cacheKey }: { load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean; extras?: FeedExtras; cacheKey?: string }) {
+  const [cached] = useState(() => (cacheKey ? readCache<CachedPostList>(cacheKey) : undefined));
+  const [page, setPage] = useState<{ hasMore: boolean } | undefined>(cached ? { hasMore: cached.hasMore } : undefined);
+  const [items, setItems] = useState<HomeFeedItem[]>(cached?.items ?? []);
   const [error, setError] = useState<ApiError | undefined>();
   const [loading, setLoading] = useState(false);
   // Régua de datas: até onde o feed vai e, depois de um pulo, o mês escolhido (o feed mostra dali para trás).
-  const [oldest, setOldest] = useState<string | null | undefined>();
+  const [oldest, setOldest] = useState<string | null | undefined>(cached?.oldest);
   const [jump, setJump] = useState<RailMonth | undefined>();
   const sentinel = useRef<HTMLDivElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -588,21 +604,38 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
   }, [items, page, extras]);
   const shown = useRef(0);
   shown.current = merged.items.length;
-  async function more(offset: number, from = before) {
-    setLoading(true);
-    setError(undefined);
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
+  const sameItem = (a: HomeFeedItem, b: HomeFeedItem) => a.id === b.id && 'type' in a === 'type' in b;
+  /** `quiet`: atualização com a lista já na tela. Não mostra carregando nem erro; a lista só troca quando a resposta chega. */
+  async function more(offset: number, from = before, quiet = false) {
+    if (!quiet) {
+      setLoading(true);
+      setError(undefined);
+    }
     try {
       const next = await load(offset, from);
-      setPage(next);
-      batchStart.current = offset === 0 ? 0 : shown.current;
+      const fresh = next.items as HomeFeedItem[];
+      // Quem já desceu além da primeira página continua vendo o que carregou embaixo (a tela não pula).
+      const keepTail = quiet && window.scrollY > 300;
+      const tail = keepTail ? itemsRef.current.filter((c) => !fresh.some((f) => sameItem(f, c))) : [];
+      setPage(tail.length > 0 ? { hasMore: page?.hasMore ?? next.hasMore } : next);
+      batchStart.current = offset === 0 ? (quiet ? shown.current : 0) : shown.current;
       if (offset === 0 && !from && 'oldestAt' in next && next.oldestAt !== undefined) setOldest(next.oldestAt);
-      setItems((current) => (offset === 0 ? (next.items as HomeFeedItem[]) : [...current, ...(next.items as HomeFeedItem[]).filter((p) => !current.some((c) => c.id === p.id && 'type' in c === 'type' in p))]));
+      setItems((current) => (offset === 0 ? refreshFirstPage(current, fresh, keepTail, sameItem) : [...current, ...fresh.filter((p) => !current.some((c) => sameItem(c, p)))]));
+      if (quiet) setError(undefined);
     } catch (failure) {
-      setError(toApiError(failure));
+      if (!quiet) setError(toApiError(failure));
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }
+  // Guarda o feed (fora de um pulo na régua de datas, que é só uma consulta).
+  useEffect(() => {
+    if (!cacheKey || jump || !page) return;
+    const value: CachedPostList = { items, hasMore: page.hasMore, oldest };
+    writeCache(cacheKey, value, { ...value, items: items.slice(0, PERSISTED_FEED_ITEMS), hasMore: page.hasMore || items.length > PERSISTED_FEED_ITEMS });
+  }, [cacheKey, jump, page, items, oldest]);
   function jumpTo(month: RailMonth | undefined) {
     setJump(month);
     setPage(undefined);
@@ -612,6 +645,11 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
     if (node) window.scrollTo({ top: Math.max(0, node.getBoundingClientRect().top + window.scrollY - 72), behavior: 'auto' });
   }
   useEffect(() => {
+    // Com a lista na tela (do cache ou de antes), atualiza por trás, sem esvaziar nem mostrar carregando.
+    if (cacheKey && !jump && itemsRef.current.length > 0) {
+      void more(0, undefined, true);
+      return;
+    }
     setJump(undefined);
     setPage(undefined);
     setItems([]);

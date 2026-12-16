@@ -13,6 +13,7 @@ import { safeImage } from '../lib/explore.ts';
 import { formatDistance } from '../lib/flash.ts';
 import { toApiError } from '../lib/errors.ts';
 import { positionWithin } from '../lib/position.ts';
+import { readCache, writeCache } from '../lib/screen-cache.ts';
 import type { ExploreEvent, SuggestedVenue } from '../lib/types.ts';
 import { FeedPlaceButton } from './feed-place.tsx';
 import { feedQuery, isDefaultFeedPlace, readFeedPlace, saveFeedPlace } from '../lib/feed-place.ts';
@@ -78,17 +79,20 @@ function VenueCard({ venue }: { venue: SuggestedVenue }) {
 
 /** "Para você" de locais: quem acabou de entrar vê locais perto dele para seguir, cada um com o botão Seguir. */
 export function SuggestedVenues({ reloadKey }: { reloadKey?: string }) {
-  const [venues, setVenues] = useState<SuggestedVenue[]>([]);
+  const [venues, setVenues] = useState<SuggestedVenue[]>(() => readCache<SuggestedVenue[]>('home.suggestedVenues') ?? []);
   useEffect(() => {
     let cancelled = false;
     positionWithin(3000)
       .then((position) => api.suggestedVenues(position ?? {}))
       .then(
         (r) => {
-          if (!cancelled) setVenues(r.venues);
+          if (!cancelled) {
+            setVenues(r.venues);
+            writeCache('home.suggestedVenues', r.venues);
+          }
         },
         () => {
-          if (!cancelled) setVenues([]);
+          // Falhou: fica o que já estava na tela.
         },
       );
     return () => {
@@ -188,11 +192,24 @@ export interface DiscoverFeed {
  * "Veja mais": todos os eventos públicos que estão acontecendo ou ainda vão acontecer, sem limite de data. Vêm do publicado
  * mais recente ao mais antigo, para a Home encaixar cada um entre os posts de quem você segue pela data de publicação.
  */
-export function useDiscover(reloadKey?: string): DiscoverFeed {
-  const [events, setEvents] = useState<ExploreEvent[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [ready, setReady] = useState(false);
+/** O "Veja mais" guardado no cache do aparelho, junto da cidade/raio em que foi buscado. */
+interface CachedDiscover {
+  place: string;
+  events: ExploreEvent[];
+  hasMore: boolean;
+}
+
+export function useDiscover(reloadKey?: string, cacheKey?: string): DiscoverFeed {
+  // Com `cacheKey`, o que estava na tela volta na hora (se a cidade/raio forem os mesmos) e a busca nova corre por trás.
+  const [cached] = useState(() => {
+    if (!cacheKey) return undefined;
+    const value = readCache<CachedDiscover>(cacheKey);
+    return value && value.place === JSON.stringify(readFeedPlace(storage())) ? value : undefined;
+  });
+  const [events, setEvents] = useState<ExploreEvent[]>(cached?.events ?? []);
+  const [hasMore, setHasMore] = useState(cached?.hasMore ?? false);
+  const [loading, setLoading] = useState(cached === undefined);
+  const [ready, setReady] = useState(cached !== undefined);
   const [failed, setFailed] = useState(false);
   const where = useRef<{ lat: number; lng: number } | undefined>(undefined);
   const [located, setLocated] = useState(false);
@@ -200,18 +217,25 @@ export function useDiscover(reloadKey?: string): DiscoverFeed {
   const [place, setPlaceState] = useState<FeedPlace>(() => readFeedPlace(storage()));
   const placeRef = useRef(place);
   placeRef.current = place;
-  const count = useRef(0);
+  const count = useRef(cached?.events.length ?? 0);
   const busy = useRef(false);
+  const eventsRef = useRef(events);
+  eventsRef.current = events;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
   // Cada recarga ganha um número: resposta de uma busca antiga (antes de trocar a cidade) é ignorada.
   const round = useRef(0);
 
-  const load = useCallback(async (replace: boolean) => {
+  /** `quiet`: atualização com a lista já na tela. Nada some nem mostra carregando; troca quando a resposta chega. */
+  const load = useCallback(async (replace: boolean, quiet = false) => {
     if (busy.current && !replace) return;
     const mine = replace ? ++round.current : round.current;
     busy.current = true;
-    setLoading(true);
-    setFailed(false);
-    if (replace) {
+    if (!quiet) {
+      setLoading(true);
+      setFailed(false);
+    }
+    if (replace && !quiet) {
       setReady(false);
       setEvents([]);
       count.current = 0;
@@ -223,18 +247,30 @@ export function useDiscover(reloadKey?: string): DiscoverFeed {
       }
       const r = await api.discoverEvents({ ...feedQuery(placeRef.current, where.current), offset: replace ? 0 : count.current, sort: 'recent' });
       if (mine !== round.current) return;
-      setEvents((prev) => {
-        const seen = new Set(prev.map((e) => e.id));
-        const next = [...prev, ...r.events.filter((e) => !seen.has(e.id))];
-        count.current = next.length;
-        return next;
-      });
-      setHasMore(r.hasMore);
+      const base = replace ? (quiet && window.scrollY > 300 ? eventsRef.current : []) : eventsRef.current;
+      const fresh = replace ? r.events : [];
+      const seen = new Set(fresh.map((e) => e.id));
+      const next = replace
+        ? [...fresh, ...base.filter((e) => !seen.has(e.id))]
+        : [...base, ...r.events.filter((e) => !base.some((b) => b.id === e.id))];
+      count.current = next.length;
+      eventsRef.current = next;
+      setEvents(next);
+      const more = r.hasMore || (replace && next.length > fresh.length);
+      setHasMore(more);
+      setFailed(false);
+      if (cacheKey) {
+        const value: CachedDiscover = { place: JSON.stringify(placeRef.current), events: next, hasMore: more };
+        writeCache(cacheKey, value, { ...value, events: next.slice(0, 18), hasMore: more || next.length > 18 });
+      }
     } catch {
       if (mine !== round.current) return;
-      setFailed(true);
-      // Sem os eventos, o feed segue só com os posts (senão ficaria tentando para sempre).
-      setHasMore(false);
+      // Atualização por trás que falhou: fica o que já estava.
+      if (!quiet) {
+        setFailed(true);
+        // Sem os eventos, o feed segue só com os posts (senão ficaria tentando para sempre).
+        setHasMore(false);
+      }
     } finally {
       if (mine === round.current) {
         busy.current = false;
@@ -242,11 +278,11 @@ export function useDiscover(reloadKey?: string): DiscoverFeed {
         setReady(true);
       }
     }
-  }, []);
+  }, [cacheKey]);
 
   useEffect(() => {
-    void load(true);
-  }, [load, reloadKey]);
+    void load(true, cacheKey !== undefined && readyRef.current);
+  }, [load, reloadKey, cacheKey]);
 
   function setPlace(next: FeedPlace) {
     saveFeedPlace(storage(), next);

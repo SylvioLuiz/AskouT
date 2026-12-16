@@ -10,7 +10,8 @@ import { readPersonalize } from '../lib/dwell.ts';
 import { positionWithin } from '../lib/position.ts';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import { agendaEvents, nextPlan, planWhenLabel } from '../lib/agenda.ts';
-import { useAsync, useTitle } from '../hooks.ts';
+import { useCachedAsync, useRefreshOnReturn, useTitle } from '../hooks.ts';
+import { setCacheOwner } from '../lib/screen-cache.ts';
 import { PullRefresh } from '../components/pull-refresh.tsx';
 import { formatRemaining, minutesLeft } from '../lib/flash.ts';
 import { showFlashCard } from '../lib/age.ts';
@@ -33,22 +34,24 @@ const RouletteCard = lazyWithReload(() => import('./discovery.tsx').then((m) => 
 export function HomeScreen() {
   useTitle(t('Home'));
   const user = useUser();
-  const flash = useAsync(() => api.flashStatus(), []);
-  const me = useAsync(() => api.getProfile(user.profile.username), [user.profile.username]);
+  // O feed usa o cache deste aparelho: ao voltar, aparece o que já estava e o novo chega por trás.
+  setCacheOwner(user.profile.userId);
+  const flash = useCachedAsync('home.flash', () => api.flashStatus(), []);
+  const me = useCachedAsync(`home.me.${user.profile.username}`, () => api.getProfile(user.profile.username), []);
   const flashOn = flash.data?.active === true;
   // Eventos criados pelos amigos vêm no topo, antes dos eventos dos locais.
-  const friendsEv = useAsync(async () => api.friendsEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
+  const friendsEv = useCachedAsync('home.friendsEvents', async () => api.friendsEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
   const friendsEvents = friendsEv.data?.events ?? [];
-  const followed = useAsync(async () => api.followedEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
+  const followed = useCachedAsync('home.followedEvents', async () => api.followedEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
   const followedEvents = followed.data?.events ?? [];
   // "Para você" entra depois do 15º evento; com menos eventos que isso, continua no meio dos posts.
   const forYouInEvents = followedEvents.length >= FOR_YOU_AFTER_EVENTS;
-  const sponsored = useAsync(() => api.sponsoredEvents(), []);
+  const sponsored = useCachedAsync('home.sponsored', () => api.sponsoredEvents(), []);
   const sponsoredEvents = sponsored.data?.events ?? [];
   const now = new Date();
   const [feedKey, setFeedKey] = useState(0);
   // "Veja mais": eventos públicos que entram no meio dos posts, cada um na data em que foi publicado.
-  const discover = useDiscover(String(feedKey));
+  const discover = useDiscover(String(feedKey), 'home.discover');
   // Ordem do feed principal: por relevância (padrão) ou do mais novo ao mais antigo. A escolha fica neste aparelho.
   const [feedOrder, setFeedOrder] = useState<'relevance' | 'recent'>(() => {
     try {
@@ -65,10 +68,10 @@ export function HomeScreen() {
       /* sem armazenamento: vale só nesta sessão */
     }
   };
-  const meetups = useAsync(() => api.myMeetups(), []);
-  const going = useAsync(() => api.myGoingEvents(), []);
-  const stories = useAsync(() => api.profileStories(), []);
-  const venueStories = useAsync(() => api.venueStoriesHome(), []);
+  const meetups = useCachedAsync('home.meetups', () => api.myMeetups(), []);
+  const going = useCachedAsync('home.going', () => api.myGoingEvents(), []);
+  const stories = useCachedAsync('home.stories', () => api.profileStories(), []);
+  const venueStories = useCachedAsync('home.venueStories', () => api.venueStoriesHome(), []);
   const wide = useWideDesktop();
   const plan = useMemo(() => nextPlan(agendaEvents(meetups.data?.items ?? [], going.data?.items ?? []), new Date()), [meetups.data, going.data]);
 
@@ -110,19 +113,26 @@ export function HomeScreen() {
     </>
   );
 
+  // Puxar a tela para baixo ou voltar ao app depois de um tempo fora: tudo busca de novo, mas o que está
+  // na tela só troca quando os dados novos chegam (sem tela de carregamento no meio).
+  const refreshAll = () => {
+    setFeedKey((k) => k + 1);
+    flash.reload();
+    me.reload();
+    friendsEv.reload();
+    followed.reload();
+    sponsored.reload();
+    meetups.reload();
+    going.reload();
+    stories.reload();
+    venueStories.reload();
+  };
+  useRefreshOnReturn(refreshAll);
+
   return (
     <PullRefresh
       onRefresh={async () => {
-        setFeedKey((k) => k + 1);
-        flash.reload();
-        me.reload();
-        friendsEv.reload();
-        followed.reload();
-        sponsored.reload();
-        meetups.reload();
-        going.reload();
-        stories.reload();
-        venueStories.reload();
+        refreshAll();
         await new Promise((resolve) => setTimeout(resolve, 700));
       }}
     >
@@ -201,6 +211,7 @@ export function HomeScreen() {
         </div>
         <PostList
           key={feedOrder}
+          cacheKey={`home.feed.${feedOrder}`}
           dateRail={feedOrder === 'recent'}
           enter
           poster={false}
