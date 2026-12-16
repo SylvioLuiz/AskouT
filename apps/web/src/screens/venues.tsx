@@ -7,7 +7,7 @@ import { EventKindPicker } from '../components/event-kind-picker.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
 import { PlaceSearchMore } from '../components/place-search-more.tsx';
 import { Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
-import { ChevronRightIcon, EditIcon, GlobeIcon, PlusIcon, SearchIcon } from '../components/icons.tsx';
+import { ChartIcon, ChevronRightIcon, EditIcon, GlobeIcon, PlusIcon, QrIcon, SearchIcon } from '../components/icons.tsx';
 import { api } from '../client.ts';
 import { useAsync, useDebounced, useTitle } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -601,26 +601,26 @@ export function VenuesScreen() {
                     <VenueLine venue={v} />
                     {mine.data?.managed.some((m) => m.id === v.id) ? <span className="venuerow__sub">{t('Você é administrador')}</span> : null}
                   </Link>
-                  <div className="venuerow__tools">
-                    <Button small variant="secondary" onClick={() => setQrFor({ id: v.id, name: v.name })}>
-                      {t('Imprimir QR de check-in')}
-                    </Button>
-                    <Link to={`/bares/${encodeURIComponent(v.id)}/numeros`} className="btn btn--quiet btn--small">
-                      {t('Números')}
-                    </Link>
-                    <Link to={`/bares/${encodeURIComponent(v.id)}/cardapio`} className="btn btn--quiet btn--small">
-                      {t('Cardápio')}
+                  <div className="venuetiles">
+                    <button type="button" className="venuetile" onClick={() => setQrFor({ id: v.id, name: v.name })}>
+                      <span className="venuetile__icon"><QrIcon /></span>
+                      <span className="venuetile__text">
+                        <strong>{t('QR de check-in')}</strong>
+                        <span>{t('Imprimir e colar na entrada')}</span>
+                      </span>
+                    </button>
+                    <Link to={`/bares/${encodeURIComponent(v.id)}/numeros`} className="venuetile">
+                      <span className="venuetile__icon"><ChartIcon /></span>
+                      <span className="venuetile__text">
+                        <strong>{t('Números e cardápio')}</strong>
+                        <span>{t('Check-ins, quem volta e menu')}</span>
+                      </span>
                     </Link>
                   </div>
                 </li>
               ))}
             </ul>
           )}
-          <div className="venueactions venueactions--fab">
-            <Button full variant="secondary" onClick={() => setCreatingOrg(true)}>
-              {t('Criar página de organização (atlética, coletivo, produtora...)')}
-            </Button>
-          </div>
         </>
       ) : null}
       {mine.data ? (

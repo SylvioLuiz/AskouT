@@ -1,6 +1,7 @@
 import { LikersSheet } from './post-likers.tsx';
 import { dateByPollLabel } from '../lib/event-page.ts';
-import { createContext, Fragment, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
 import { CarouselIcon, CalendarIcon, CommentIcon, HeartIcon, MoreIcon, RepostIcon, SendIcon, VolumeIcon, VolumeOffIcon } from './icons.tsx';
 import { SoundToggle } from './sound-toggle.tsx';
@@ -645,6 +646,7 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
   }, [items, page, extras]);
   const shown = useRef(0);
   shown.current = merged.items.length;
+  const freshRound = useRef(0);
   const itemsRef = useRef(items);
   itemsRef.current = items;
   const sameItem = (a: HomeFeedItem, b: HomeFeedItem) => a.id === b.id && 'type' in a === 'type' in b;
@@ -656,6 +658,8 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
     }
     try {
       const next = await load(offset, from);
+      // A resposta da rede chegou: um cache que ainda viesse depois não passa por cima dela.
+      freshRound.current += 1;
       const fresh = next.items as HomeFeedItem[];
       // Quem já desceu além da primeira página continua vendo o que carregou embaixo (a tela não pula).
       const keepTail = quiet && window.scrollY > 300;
@@ -666,7 +670,7 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
       setItems((current) => (offset === 0 ? refreshFirstPage(current, fresh, keepTail, sameItem) : [...current, ...fresh.filter((p) => !current.some((c) => sameItem(c, p)))]));
       if (quiet) setError(undefined);
     } catch (failure) {
-      if (!quiet) setError(toApiError(failure));
+      if (!quiet || itemsRef.current.length === 0) setError(toApiError(failure));
     } finally {
       if (!quiet) setLoading(false);
     }
@@ -685,11 +689,32 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
     const node = top.current;
     if (node) window.scrollTo({ top: Math.max(0, node.getBoundingClientRect().top + window.scrollY - 72), behavior: 'auto' });
   }
-  useEffect(() => {
+  useLayoutEffect(() => {
     // Com a lista na tela (do cache ou de antes), atualiza por trás, sem esvaziar nem mostrar carregando.
     if (cacheKey && !jump && itemsRef.current.length > 0) {
       void more(0, undefined, true);
       return;
+    }
+    // Primeira abertura desta lista aqui: se a primeira página já veio antes neste aparelho, ela aparece na hora
+    // (antes de a tela ser desenhada) e a nova troca quando chega.
+    if (!jump && itemsRef.current.length === 0) {
+      const replay = api.replayFromCache(() => load(0, undefined));
+      if (replay) {
+        const round = ++freshRound.current;
+        replay.then(
+          (next) => {
+            if (round !== freshRound.current) return;
+            flushSync(() => {
+              setPage(next);
+              if ('oldestAt' in next && next.oldestAt !== undefined) setOldest(next.oldestAt);
+              setItems(next.items as HomeFeedItem[]);
+            });
+          },
+          () => undefined,
+        );
+        void more(0, undefined, true);
+        return;
+      }
     }
     setJump(undefined);
     setPage(undefined);

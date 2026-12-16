@@ -147,7 +147,7 @@ import type {
   SocialProvider,
   SocialProviderId,
 } from './types.ts';
-import type { CloakroomPanel, CloakroomPublic, CloakroomSettingBody, CloakroomStaffTicket, CloakroomTicket } from './cloakroom.ts';
+import type { CloakroomOwnTicket, CloakroomPanel, CloakroomPublic, CloakroomSettingBody, CloakroomStaffTicket } from './cloakroom.ts';
 import type { EventExtraAnswer, EventExtraOption, StoryOverlay } from './types.ts';
 import type { TasteDefinition } from './themes.ts';
 import { overlaysHeader } from './story-overlays.ts';
@@ -173,7 +173,12 @@ export interface ApiDeps {
   onUnauthorized: () => void;
   /** Token novo emitido pelo servidor (renovação ou troca de senha): guarde no lugar do atual. */
   onToken?: (token: string) => void;
+  /** Cache das respostas GET neste aparelho: cada resposta é guardada pelo caminho, e `replayFromCache` as reaproveita. */
+  cache?: { read: (path: string) => unknown; write: (path: string, payload: unknown) => void };
 }
+
+/** Resultado de `replayFromCache`: a mesma carga da tela, respondida só com o que estava no cache. */
+export type CacheReplay<T> = Promise<T> | undefined;
 
 interface RequestOptions {
   body?: unknown;
@@ -226,8 +231,19 @@ function toQuery(values: Record<string, string | number | undefined>): string {
 export function createApi(deps: ApiDeps) {
   // Pedidos GET idênticos feitos ao mesmo tempo (ex.: duas telas pedindo a mesma lista) viram uma só ida à rede.
   const inFlight = new Map<string, Promise<unknown>>();
+  // Durante `replayFromCache`, os pedidos feitos de imediato são respondidos com o cache, sem ir à rede.
+  let replaying: { hits: number; misses: number } | undefined;
 
   function request<T>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
+    if (replaying) {
+      const cached = method === 'GET' ? deps.cache?.read(path) : undefined;
+      if (cached === undefined) {
+        replaying.misses += 1;
+        return Promise.reject(new Error('cache-miss'));
+      }
+      replaying.hits += 1;
+      return Promise.resolve(cached as T);
+    }
     if (method !== 'GET') return send<T>(method, path, options);
     const key = `${options.auth === false ? '' : (deps.getToken() ?? '')}|${path}`;
     const running = inFlight.get(key);
@@ -267,7 +283,10 @@ export function createApi(deps: ApiDeps) {
       payload = undefined;
     }
 
-    if (response.ok) return payload as T;
+    if (response.ok) {
+      if (method === 'GET' && payload !== undefined) deps.cache?.write(path, payload);
+      return payload as T;
+    }
 
     const error = errorFromResponse(response.status, payload, response.headers.get('Retry-After'));
     // Só derruba a sessão se o token recusado ainda é o atual (outra chamada pode já ter trocado por um novo).
@@ -278,7 +297,31 @@ export function createApi(deps: ApiDeps) {
   /** Sem login (modo visitante): Explorar, mapa, evento e local vêm das leituras públicas, sem dados de pessoas. */
   const visitor = () => deps.getToken() === undefined;
 
+  /**
+   * Roda a carga de uma tela respondendo com o cache do aparelho (sem rede). Só vale se todos os pedidos que ela fez
+   * de imediato estavam guardados; senão devolve `undefined` e a tela segue como sempre.
+   */
+  function replayFromCache<T>(load: () => Promise<T>): CacheReplay<T> {
+    if (!deps.cache || replaying) return undefined;
+    const counts = { hits: 0, misses: 0 };
+    replaying = counts;
+    let result: Promise<T>;
+    try {
+      result = load();
+    } catch {
+      return undefined;
+    } finally {
+      replaying = undefined;
+    }
+    if (counts.misses > 0 || counts.hits === 0) {
+      result.catch(() => undefined);
+      return undefined;
+    }
+    return result;
+  }
+
   return {
+    replayFromCache,
     // Cadastro e sessão
     /** Versões das lojas informadas pela gestão (aviso de atualização ao abrir o app). Sem login. */
     appVersion: () => request<AppVersionConfig>('GET', '/public/app-version', { auth: false }),
@@ -981,8 +1024,10 @@ export function createApi(deps: ApiDeps) {
     createVenuePost: (venueId: string, input: { images: string[]; caption?: string }) => request<PostView>('POST', `/me/venues/${id(venueId)}/posts`, { body: input }),
     openExternalVenue: (input: { key: string; lat: number; lng: number; number?: string }) => request<{ venueId: string }>('POST', '/venues/external', { body: input }),
     cloakroom: (eventId: string) => request<CloakroomPublic>('GET', `/events/${id(eventId)}/cloakroom`),
-    requestCloakroomTicket: (eventId: string, body: { description: string; itemCount: number }) => request<CloakroomTicket>('POST', `/events/${id(eventId)}/cloakroom/tickets`, { body }),
-    cancelCloakroomTicket: (ticketId: string) => request<CloakroomTicket>('DELETE', `/cloakroom/tickets/${id(ticketId)}`),
+    requestCloakroomTicket: (eventId: string, body: { description: string; itemCount: number; pay?: boolean }) => request<CloakroomOwnTicket>('POST', `/events/${id(eventId)}/cloakroom/tickets`, { body }),
+    cancelCloakroomTicket: (ticketId: string) => request<CloakroomOwnTicket>('DELETE', `/cloakroom/tickets/${id(ticketId)}`),
+    payCloakroomTicket: (ticketId: string) => request<CloakroomOwnTicket>('POST', `/cloakroom/tickets/${id(ticketId)}/pay`),
+    simulateCloakroomPayment: (ticketId: string) => request<CloakroomOwnTicket>('POST', `/cloakroom/tickets/${id(ticketId)}/simulate-payment`),
     cloakroomPanel: (venueId: string, eventId: string) => request<CloakroomPanel>('GET', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom`),
     saveCloakroom: (venueId: string, eventId: string, body: CloakroomSettingBody) => request<CloakroomPanel>('PUT', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom`, { body }),
     cloakroomLookup: (venueId: string, eventId: string, code: string) => request<CloakroomStaffTicket>('POST', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom/lookup`, { body: { code } }),

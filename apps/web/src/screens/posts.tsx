@@ -5,6 +5,8 @@ import { Sheet } from '../components/agenda.tsx';
 import { CalendarIcon, CarouselIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, ShareIcon, UsersIcon, XIcon } from '../components/icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from '../components/event-compose.tsx';
 import { PeoplePickSheet } from '../components/people-pick-sheet.tsx';
+import { ComposeTagger } from '../components/compose-tagger.tsx';
+import type { DraftTagSpot } from '../components/compose-tagger.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { CropEditor } from '../components/crop.tsx';
 import { CoverCropper } from '../components/avatar-cropper.tsx';
@@ -148,6 +150,8 @@ export function CreatePostScreen() {
   // Criando um evento por cima do post (o rascunho fica intacto por trás).
   const [creatingEvent, setCreatingEvent] = useState(false);
   const [tags, setTags] = useState<string[]>([]);
+  /** Onde cada marcado está nas fotos (como no Instagram). Só em post comum: no evento, marcar é convidar. */
+  const [tagSpots, setTagSpots] = useState<Record<string, DraftTagSpot>>({});
   const [busy, setBusy] = useState(false);
   const [upload, setUpload] = useState<{ sent: number; total: number } | undefined>();
   // Otimização do vídeo: começa assim que o vídeo é escolhido, em segundo plano, enquanto a pessoa escreve a legenda.
@@ -377,6 +381,15 @@ export function CreatePostScreen() {
         }
       }
       setUpload(undefined);
+      if (!created.event) {
+        // As etiquetas na foto vão depois do post existir (precisam do id de cada foto). Se uma falhar, a marcação continua, só sem o ponto.
+        for (const [userId, s] of Object.entries(tagSpots)) {
+          const at = items.findIndex((i) => i.key === s.key);
+          const target = created.images[at];
+          if (at < 0 || !target || !tags.includes(userId)) continue;
+          await api.tagPostPhoto(created.id, userId, target.id, { x: s.x, y: s.y }).catch(() => undefined);
+        }
+      }
       if (created.event && groupId && created.event.startsAt !== null) {
         // Evento do grupo: o convite já foi para todo mundo do grupo. Vai direto para a página do evento.
         navigate(`/eventos/${encodeURIComponent(created.id)}`, { replace: true });
@@ -971,11 +984,14 @@ export function CreatePostScreen() {
           />
         ) : null}
         {tagging ? (
-          <PeoplePickSheet
-            title={t('Marcar pessoas')}
-            note={t('Só amigos. Cada pessoa precisa aceitar a marcação para o post aparecer no perfil e no feed dela.')}
-            picked={tags}
-            onToggle={(id) => setTags((c) => toggleId(c, id))}
+          <ComposeTagger
+            items={items}
+            tags={tags}
+            spots={tagSpots}
+            onChange={(nextTags, nextSpots) => {
+              setTags(nextTags);
+              setTagSpots(nextSpots);
+            }}
             onClose={() => setTagging(false)}
           />
         ) : null}

@@ -7,6 +7,7 @@ import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { CityPicker } from '../components/city-picker.tsx';
 import { CheckIcon } from '../components/icons.tsx';
+import { AutoFab } from '../components/auto-fab.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -152,34 +153,31 @@ export function VenueDetailsInfo({ details }: { details: VenueDetails | null | u
 /** No evento: abre a ficha e o cardápio do local numa folha. */
 export function VenueDetailsLink({ venueId, venueName }: { venueId: string; venueName: string }) {
   const [open, setOpen] = useState(false);
+  // Só mostra o botão quando o local tem o que mostrar: descrição, ficha (acessibilidade, público, estrutura) ou cardápio.
+  const info = useAsync(async () => {
+    const [profile, menu] = await Promise.all([api.venueProfile(venueId), api.venueMenu(venueId).catch(() => ({ menu: null }))]);
+    return { profile, hasMenu: menu.menu !== null };
+  }, [venueId]);
+  const v = info.data?.profile;
+  if (!v || (!v.description && isEmptyDetails(v.details) && !info.data?.hasMenu)) return null;
   return (
     <>
       <button type="button" className="linkbtn" onClick={() => setOpen(true)}>
         {t('Ver detalhes do local')}
       </button>
-      {open ? <VenueDetailsSheet venueId={venueId} venueName={venueName} onClose={() => setOpen(false)} /> : null}
-    </>
-  );
-}
-
-function VenueDetailsSheet({ venueId, venueName, onClose }: { venueId: string; venueName: string; onClose: () => void }) {
-  const page = useAsync(() => api.venueProfile(venueId), [venueId]);
-  const v = page.data;
-  return (
-    <Sheet title={venueName} onClose={onClose}>
-      {page.loading && !v ? <Loading shape="lines" rows={3} /> : null}
-      {page.error ? <ErrorState message={page.error.message} onRetry={page.reload} /> : null}
-      {v ? (
-        <div className="vdetails-sheet">
-          {v.description ? <p>{v.description}</p> : null}
-          {isEmptyDetails(v.details) ? <p className="muted">{t('O local ainda não preencheu a ficha de acessibilidade, público e estrutura.')}</p> : <VenueDetailsInfo details={v.details} />}
-          <VenueMenuInfo venueId={venueId} canManage={false} />
-          <Link to={`/bares/${encodeURIComponent(venueId)}`} className="btn btn--secondary btn--full">
-            {t('Abrir a página do local')}
-          </Link>
-        </div>
+      {open ? (
+        <Sheet title={venueName} onClose={() => setOpen(false)}>
+          <div className="vdetails-sheet">
+            {v.description ? <p>{v.description}</p> : null}
+            {isEmptyDetails(v.details) ? null : <VenueDetailsInfo details={v.details} />}
+            {info.data?.hasMenu ? <VenueMenuInfo venueId={venueId} canManage={false} /> : null}
+            <Link to={`/bares/${encodeURIComponent(venueId)}`} className="btn btn--secondary btn--full">
+              {t('Abrir a página do local')}
+            </Link>
+          </div>
+        </Sheet>
       ) : null}
-    </Sheet>
+    </>
   );
 }
 
@@ -243,8 +241,25 @@ const MENU_HINT = 'Escreva como num bloco de notas. Cada bloco separado por uma 
 const MENU_EXAMPLE = 'Drinks\nCaipirinha ..... 25\nGin tônica 32\n\nPetiscos\nBatata frita 28\nBolinho de bacalhau 39';
 
 /** Cadastro do cardápio: texto, PDF ou fotos. */
+/** Números e Cardápio do local como abas de uma tela só (cada aba tem o seu endereço). */
+function VenueToolTabs({ venueId, active }: { venueId: string; active: 'numeros' | 'cardapio' }) {
+  const go = (tab: 'numeros' | 'cardapio') => {
+    if (tab !== active) navigate(`/bares/${encodeURIComponent(venueId)}/${tab}`, { replace: true });
+  };
+  return (
+    <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Números e cardápio')}>
+      <button type="button" role="tab" aria-selected={active === 'numeros'} className="segtabs__tab" onClick={() => go('numeros')}>
+        {t('Números')}
+      </button>
+      <button type="button" role="tab" aria-selected={active === 'cardapio'} className="segtabs__tab" onClick={() => go('cardapio')}>
+        {t('Cardápio')}
+      </button>
+    </div>
+  );
+}
+
 export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
-  useTitle(t('Cardápio'));
+  useTitle(t('Números e cardápio'));
   const venue = useAsync(() => api.venueProfile(venueId), [venueId]);
   const menu = useAsync(() => api.venueMenu(venueId), [venueId]);
   const [text, setText] = useState<string | undefined>();
@@ -256,7 +271,7 @@ export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
   const current = menu.data?.menu ?? null;
   const value = text ?? current?.text ?? '';
 
-  if ((venue.loading && !venue.data) || (menu.loading && !menu.data)) return (<><PageHead title={t('Cardápio')} back={back} /><Loading shape="lines" rows={4} /></>);
+  if ((venue.loading && !venue.data) || (menu.loading && !menu.data)) return (<><PageHead title={t('Números e cardápio')} back={back} /><VenueToolTabs venueId={venueId} active="cardapio" /><Loading shape="lines" rows={4} /></>);
   if (!venue.data) return <ErrorState message={venue.error?.message ?? t('Não foi possível abrir esta página.')} onRetry={venue.reload} />;
   if (!venue.data.canManage) return <EmptyState title={t('Só quem administra o local muda o cardápio')} />;
 
@@ -310,7 +325,8 @@ export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
 
   return (
     <>
-      <PageHead title={t('Cardápio')} subtitle={venue.data.name} back={back} />
+      <PageHead title={t('Números e cardápio')} subtitle={venue.data.name} back={back} />
+      <VenueToolTabs venueId={venueId} active="cardapio" />
       <section className="section">
         <h2 className="section__title">{t('Em texto')}</h2>
         <p className="muted">{t(MENU_HINT)}</p>
@@ -327,9 +343,8 @@ export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
         <h2 className="section__title">{t('PDF ou fotos')}</h2>
         <p className="muted">{t('PDF de até 10 MB ou fotos do cardápio. Até 12 arquivos.')}</p>
         <input ref={input} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple hidden onChange={(e) => void upload(e)} />
-        <Button full variant="secondary" loading={uploading} onClick={() => input.current?.click()}>
-          {t('Enviar PDF ou fotos')}
-        </Button>
+        {uploading ? <p className="muted" role="status">{t('Enviando...')}</p> : null}
+        {current && current.files.length === 0 && !uploading ? <p className="muted">{t('Toque em Adicionar cardápio para enviar.')}</p> : null}
         {current && current.files.length > 0 ? (
           <ul className="vmenu-edit__files">
             {current.files.map((f) => (
@@ -347,6 +362,7 @@ export function VenueMenuEditorScreen({ venueId }: { venueId: string }) {
       </section>
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
       {current ? <MenuView menu={current} venueId={venueId} canManage={false} /> : null}
+      <AutoFab label={t('Adicionar cardápio')} onClick={() => { if (!uploading) input.current?.click(); }} />
     </>
   );
 }
@@ -1135,17 +1151,18 @@ export function WhoWasThereToggle() {
 // ---------- Números do dono ----------
 
 export function VenueInsightsScreen({ venueId }: { venueId: string }) {
-  useTitle(t('Números do local'));
+  useTitle(t('Números e cardápio'));
   const [days, setDays] = useState<7 | 30 | 90>(30);
   const data = useAsync(() => api.venueInsights(venueId, days), [venueId, days]);
   const back = `/bares/${encodeURIComponent(venueId)}/painel`;
   const n = data.data;
   return (
     <>
-      <PageHead title={t('Números do local')} back={back} />
-      <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Período')}>
+      <PageHead title={t('Números e cardápio')} back={back} />
+      <VenueToolTabs venueId={venueId} active="numeros" />
+      <div className="chips venueinsights__period" role="group" aria-label={t('Período')}>
         {([7, 30, 90] as const).map((d) => (
-          <button key={d} type="button" role="tab" aria-selected={days === d} className="segtabs__tab" onClick={() => setDays(d)}>
+          <button key={d} type="button" aria-pressed={days === d} className="chip" onClick={() => setDays(d)}>
             {t('{n} dias', { n: d })}
           </button>
         ))}

@@ -121,7 +121,7 @@ function EventRecord({ e, onClose, reload, onOpenDate }: { e: EventDetail; onClo
             <>Hunter · <Mono>{x.hunterRef}</Mono></>
           ) : null,
         },
-        { label: 'Chapelaria', value: x?.cloakroom ? `${x.cloakroom.enabled ? 'Ligada' : 'Desligada'} · ${x.cloakroom.priceCents === null ? 'grátis' : formatCents(x.cloakroom.priceCents)}${x.cloakroom.capacity !== null ? ` · até ${x.cloakroom.capacity} itens` : ''}` : x ? 'Não configurada' : null },
+        { label: 'Chapelaria', value: x?.cloakroom ? `${x.cloakroom.enabled ? 'Ligada' : 'Desligada'} · ${x.cloakroom.priceMode === 'BAG' ? 'por tamanho de saco' : x.cloakroom.priceCents === null ? 'grátis' : `${formatCents(x.cloakroom.priceCents)} ${x.cloakroom.priceMode === 'PERSON' ? 'por pessoa' : 'por item'}`}${x.cloakroom.capacity !== null ? ` · até ${x.cloakroom.capacity} itens` : ''}` : x ? 'Não configurada' : null },
         { label: 'Lista de nomes', value: x?.guestList ? `${x.guestList.limit === null ? 'sem limite' : `até ${x.guestList.limit} nomes`} · ${x.guestList.maxCompanions} acompanhante(s)${x.guestList.closesAt ? ` · fecha ${formatDateTime(x.guestList.closesAt)}` : ''}` : x ? 'Não tem' : null },
         { label: 'Criado em', value: x ? formatDateTime(x.createdAt) : null },
         { label: 'Atualizado em', value: x ? formatDateTime(x.updatedAt) : null },

@@ -265,7 +265,7 @@ export interface EventExtras {
   counts: { stories: number; feedPosts: number; meetings: number; posts: number; cloakroomTickets: number };
   hunterRef: string | null;
   origin?: EventOrigin;
-  cloakroom: { enabled: boolean; priceCents: number | null; capacity: number | null } | null;
+  cloakroom: { enabled: boolean; priceMode?: 'ITEM' | 'PERSON' | 'BAG'; priceCents: number | null; capacity: number | null } | null;
   guestList: { limit: number | null; closesAt: string | null; maxCompanions: number } | null;
 }
 
