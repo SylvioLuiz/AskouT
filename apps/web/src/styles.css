@@ -5598,7 +5598,7 @@ select option:checked { color: var(--brand-ink); background-color: var(--brand);
 .calsync__conn-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .calsync__ok { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--ok); color: #fff; font-size: 0.875rem; font-weight: 700; }
 .calsync__account { display: flex; align-items: center; gap: 8px; }
-.calsync__heading { margin: 0 0 4px; font-size: 0.8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted, inherit); }
+.calsync__heading { margin: 0 0 4px; font-size: 0.8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .calsync__item--col { flex-direction: column; align-items: stretch; }
 .calsync__item--warn { border-color: var(--bad); }
 .calsync__row { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -6703,6 +6703,14 @@ div.optrow__main { cursor: default; }
 .cloak__status { font-size: 0.85rem; font-weight: 600; }
 .cloak__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .cloak__found { margin: 0; }
+.cloak__status { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
+.cloak__paid { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.cloak__paid--paid { color: var(--ok-ink); }
+.cloak__pay { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cloak__pay .boost__code { flex: 1 1 100%; }
+.cloak__hint { margin: 0; font-size: 0.85rem; }
+.cloak__check { display: flex; gap: 10px; align-items: flex-start; }
+.cloak__check span { display: flex; flex-direction: column; gap: 2px; }
 
 .coverpics { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
 .coverpics__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px; margin: 0; padding: 0; list-style: none; }

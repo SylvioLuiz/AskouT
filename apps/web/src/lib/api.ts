@@ -147,7 +147,7 @@ import type {
   SocialProvider,
   SocialProviderId,
 } from './types.ts';
-import type { CloakroomPanel, CloakroomPublic, CloakroomSettingBody, CloakroomStaffTicket, CloakroomTicket } from './cloakroom.ts';
+import type { CloakroomOwnTicket, CloakroomPanel, CloakroomPublic, CloakroomSettingBody, CloakroomStaffTicket } from './cloakroom.ts';
 import type { EventExtraAnswer, EventExtraOption, StoryOverlay } from './types.ts';
 import type { TasteDefinition } from './themes.ts';
 import { overlaysHeader } from './story-overlays.ts';
@@ -981,8 +981,10 @@ export function createApi(deps: ApiDeps) {
     createVenuePost: (venueId: string, input: { images: string[]; caption?: string }) => request<PostView>('POST', `/me/venues/${id(venueId)}/posts`, { body: input }),
     openExternalVenue: (input: { key: string; lat: number; lng: number; number?: string }) => request<{ venueId: string }>('POST', '/venues/external', { body: input }),
     cloakroom: (eventId: string) => request<CloakroomPublic>('GET', `/events/${id(eventId)}/cloakroom`),
-    requestCloakroomTicket: (eventId: string, body: { description: string; itemCount: number }) => request<CloakroomTicket>('POST', `/events/${id(eventId)}/cloakroom/tickets`, { body }),
-    cancelCloakroomTicket: (ticketId: string) => request<CloakroomTicket>('DELETE', `/cloakroom/tickets/${id(ticketId)}`),
+    requestCloakroomTicket: (eventId: string, body: { description: string; itemCount: number; pay?: boolean }) => request<CloakroomOwnTicket>('POST', `/events/${id(eventId)}/cloakroom/tickets`, { body }),
+    cancelCloakroomTicket: (ticketId: string) => request<CloakroomOwnTicket>('DELETE', `/cloakroom/tickets/${id(ticketId)}`),
+    payCloakroomTicket: (ticketId: string) => request<CloakroomOwnTicket>('POST', `/cloakroom/tickets/${id(ticketId)}/pay`),
+    simulateCloakroomPayment: (ticketId: string) => request<CloakroomOwnTicket>('POST', `/cloakroom/tickets/${id(ticketId)}/simulate-payment`),
     cloakroomPanel: (venueId: string, eventId: string) => request<CloakroomPanel>('GET', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom`),
     saveCloakroom: (venueId: string, eventId: string, body: CloakroomSettingBody) => request<CloakroomPanel>('PUT', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom`, { body }),
     cloakroomLookup: (venueId: string, eventId: string, code: string) => request<CloakroomStaffTicket>('POST', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom/lookup`, { body: { code } }),

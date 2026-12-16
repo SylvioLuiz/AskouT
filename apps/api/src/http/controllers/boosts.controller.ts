@@ -83,7 +83,8 @@ export class BoostsController {
   @HttpCode(200)
   async webhook(@Headers() headers: Record<string, string | undefined>, @Req() req: { rawBody?: Buffer }, @Body() body: unknown) {
     const raw = req.rawBody ? req.rawBody.toString('utf8') : JSON.stringify(body ?? {});
-    await this.core.boosts.handleWebhook(headers, raw);
+    // Um só endereço para todos os pagamentos (impulsionamento e chapelaria).
+    await this.core.paymentWebhook(headers, raw);
     // Sempre 200: o provedor não precisa saber se o aviso valeu (e não repete à toa).
     return { ok: true };
   }
