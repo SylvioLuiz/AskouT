@@ -37,7 +37,7 @@ test('só quem administra o local configura e vê o painel', async () => {
   const empty = await w.core.cloakroom.panel(ana, 'v1', 'e1');
   assert.equal(empty.setting.enabled, false);
   const panel = await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 500, capacity: 10, note: ' Só casacos e bolsas ' });
-  assert.deepEqual(panel.setting, { enabled: true, priceCents: 500, capacity: 10, note: 'Só casacos e bolsas', payInApp: false, payInAppAvailable: true });
+  assert.deepEqual(panel.setting, { enabled: true, priceMode: 'ITEM', bagSizes: [], priceCents: 500, capacity: 10, note: 'Só casacos e bolsas', payInApp: false, payInAppAvailable: true });
   const view = await w.core.cloakroom.publicView(bia, 'e1');
   assert.deepEqual([view.enabled, view.priceCents, view.spotsLeft, view.canRequest], [true, 500, 10, true]);
 });
@@ -251,4 +251,51 @@ test('sem provedor de pagamento, não oferece pagar pelo app', async () => {
   assert.equal(panel.setting.payInAppAvailable, false);
   assert.equal((await w.core.cloakroom.publicView(bia, 'e1')).canPayInApp, false);
   await rejectsWith(w.core.cloakroom.request(bia, 'e1', { description: 'Casaco', pay: true }), 'CONFLICT');
+});
+
+// ---------------------------------------------------------------- formas de cobrança
+
+test('cobrança por pessoa: preço fixo no ticket, qualquer quantidade de itens', async () => {
+  const { w, ana, bia } = await setup();
+  await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceMode: 'PERSON', priceCents: 1000, payInApp: true });
+  const view = await w.core.cloakroom.publicView(bia, 'e1');
+  assert.equal(view.priceMode, 'PERSON');
+  const ticket = await w.core.cloakroom.request(bia, 'e1', { description: 'Casaco e bolsa', itemCount: 3, pay: true });
+  assert.equal(ticket.amountCents, 1000);
+  await rejectsWith(w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceMode: 'POR_HORA' }), 'VALIDATION');
+});
+
+test('cobrança por tamanho de saco: escolhe o tamanho e paga o preço dele', async () => {
+  const { w, ana, bia } = await setup();
+  await rejectsWith(w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceMode: 'BAG' }), 'VALIDATION');
+  await rejectsWith(w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceMode: 'BAG', bagSizes: [{ name: 'P', priceCents: 500 }, { name: 'p', priceCents: 800 }] }), 'VALIDATION');
+  await rejectsWith(w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceMode: 'BAG', bagSizes: [{ name: '', priceCents: 500 }] }), 'VALIDATION');
+  const panel = await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceMode: 'BAG', bagSizes: [{ name: ' Pequeno ', priceCents: 500 }, { name: 'Grande', priceCents: 1200 }], payInApp: true });
+  assert.deepEqual(panel.setting.bagSizes, [{ name: 'Pequeno', priceCents: 500 }, { name: 'Grande', priceCents: 1200 }]);
+  const view = await w.core.cloakroom.publicView(bia, 'e1');
+  assert.deepEqual([view.priceMode, view.bagSizes.length, view.canPayInApp], ['BAG', 2, true]);
+
+  await rejectsWith(w.core.cloakroom.request(bia, 'e1', { description: 'Mochila' }), 'VALIDATION');
+  await rejectsWith(w.core.cloakroom.request(bia, 'e1', { description: 'Mochila', bagSize: 'Médio' }), 'VALIDATION');
+  const ticket = await w.core.cloakroom.request(bia, 'e1', { description: 'Mochila', bagSize: 'grande', itemCount: 2, pay: true });
+  assert.equal(ticket.bagSize, 'Grande');
+  assert.equal(ticket.amountCents, 2400);
+  assert.equal((await w.core.cloakroom.lookup(ana, 'v1', 'e1', ticket.code)).bagSize, 'Grande');
+
+  // Trocar de modo mantém os tamanhos guardados.
+  const back = await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceMode: 'ITEM', priceCents: 300 });
+  assert.equal(back.setting.bagSizes.length, 2);
+  assert.equal((await w.core.cloakroom.request(bia, 'e1', { description: 'Casaco' })).bagSize, null);
+});
+
+test('com os pagamentos desligados pela gestão, pagar pelo app fica "em breve"', async () => {
+  const w0 = await setup();
+  const { w, ana, bia } = w0;
+  await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 500, payInApp: true });
+  await w.settings.set({ key: 'payments.enabled', value: 'false', updatedAt: w.clock.now(), updatedBy: ana });
+  assert.equal((await w.core.cloakroom.panel(ana, 'v1', 'e1')).setting.payInAppAvailable, false);
+  assert.equal((await w.core.cloakroom.publicView(bia, 'e1')).canPayInApp, false);
+  await rejectsWith(w.core.cloakroom.request(bia, 'e1', { description: 'Casaco', pay: true }), 'CONFLICT');
+  // O pedido normal (pagando na porta) continua funcionando.
+  assert.equal((await w.core.cloakroom.request(bia, 'e1', { description: 'Casaco' })).paymentStatus, 'NONE');
 });

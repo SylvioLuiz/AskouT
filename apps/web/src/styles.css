@@ -6713,6 +6713,9 @@ div.optrow__main { cursor: default; }
 .cloak__pay { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .cloak__pay .boost__code { flex: 1 1 100%; }
 .cloak__hint { margin: 0; font-size: 0.85rem; }
+.cloak__sizes { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloak__modes { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloak__bag { display: grid; grid-template-columns: 1fr 120px auto; gap: 8px; align-items: end; }
 .cloak__check { display: flex; gap: 10px; align-items: flex-start; }
 .cloak__check span { display: flex; flex-direction: column; gap: 2px; }
 

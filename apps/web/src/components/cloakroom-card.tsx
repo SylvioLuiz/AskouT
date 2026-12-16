@@ -18,6 +18,7 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
   const loaded = useAsync<CloakroomPublic>(() => api.cloakroom(eventId), [eventId]);
   const [description, setDescription] = useState('');
   const [items, setItems] = useState('1');
+  const [bag, setBag] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
@@ -34,7 +35,10 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
   if (!view || !view.enabled) return null;
   const canPay = view.canPayInApp === true;
   const itemCount = Number(items) || 1;
-  const total = ticketTotalCents(view.priceCents, itemCount);
+  const byBag = view.priceMode === 'BAG';
+  const sizes = view.bagSizes ?? [];
+  const bagSize = byBag ? (bag && sizes.some((b) => b.name === bag) ? bag : sizes[0]?.name) : undefined;
+  const total = ticketTotalCents(view, itemCount, bagSize);
 
   async function run(action: () => Promise<void>) {
     setBusy(true);
@@ -57,7 +61,8 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
 
   function request(pay: boolean) {
     void run(async () => {
-      const ticket = await api.requestCloakroomTicket(eventId, pay ? { description, itemCount, pay: true } : { description, itemCount });
+      const base = bagSize ? { description, itemCount, bagSize } : { description, itemCount };
+      const ticket = await api.requestCloakroomTicket(eventId, pay ? { ...base, pay: true } : base);
       setDescription('');
       setItems('1');
       if (pay) goPay(ticket);
@@ -94,7 +99,7 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
       );
     }
     if (!canPay) return null;
-    const amount = ticketTotalCents(view?.priceCents ?? null, ticket.itemCount);
+    const amount = view ? ticketTotalCents(view, ticket.itemCount, ticket.bagSize) : null;
     return (
       <div className="cloak__pay">
         <Button small variant="quiet" disabled={busy} onClick={() => run(async () => goPay(await api.payCloakroomTicket(ticket.id)))}>
@@ -108,7 +113,7 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
     <div className="evinfo__block cloak" aria-label={t('Chapelaria')}>
       <h2 className="evinfo__title">{t('Chapelaria')}</h2>
       <p className="muted">
-        {priceLabel(view.priceCents)}
+        {priceLabel(view)}
         {view.spotsLeft !== null ? ` · ${t('{n} vagas', { n: view.spotsLeft })}` : ''}
       </p>
       {view.note ? <p className="muted">{view.note}</p> : null}
@@ -120,7 +125,7 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
               <li key={ticket.id} className={`cloak__ticket cloak__ticket--${ticket.status.toLowerCase()}`}>
                 <span className="cloak__code" aria-label={t('Código do ticket')}>{ticket.code}</span>
                 <span className="cloak__what">
-                  #{ticket.number} · {ticket.description} ({ticket.itemCount})
+                  #{ticket.number} · {ticket.description} ({ticket.bagSize ? t('{n} × saco {size}', { n: ticket.itemCount, size: ticket.bagSize }) : ticket.itemCount})
                 </span>
                 <span className="cloak__status">
                   {ticketStatusLabel(ticket.status)}
@@ -148,7 +153,16 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
           }}
         >
           <Field label={t('O que você vai guardar')} value={description} onChange={setDescription} maxLength={80} />
-          <Field label={t('Quantidade de itens')} value={items} onChange={setItems} type="number" inputMode="numeric" min="1" max="10" />
+          {byBag ? (
+            <div className="cloak__sizes" role="group" aria-label={t('Tamanho do saco')}>
+              {sizes.map((b) => (
+                <button key={b.name} type="button" aria-pressed={b.name === bagSize} className="chip chip--small" onClick={() => setBag(b.name)}>
+                  {b.name} · {b.priceCents > 0 ? formatBrl(b.priceCents) : t('grátis')}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          <Field label={byBag ? t('Quantidade de sacos') : t('Quantidade de itens')} value={items} onChange={setItems} type="number" inputMode="numeric" min="1" max="10" />
           <Button type="submit" full loading={busy} disabled={description.trim() === ''}>
             {t('Pedir ticket')}
           </Button>

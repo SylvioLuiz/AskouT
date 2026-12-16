@@ -2274,6 +2274,13 @@ enum CloakroomStatus {
   CANCELED
 }
 
+/// ITEM: preço × itens. PERSON: preço fixo por pessoa. BAG: preço do tamanho de saco × sacos.
+enum CloakroomPriceMode {
+  ITEM
+  PERSON
+  BAG
+}
+
 /// NONE: paga na porta (ou grátis). PENDING: cobrança aberta pelo app. PAID: pago pelo app.
 enum CloakroomPaymentStatus {
   NONE
@@ -2285,6 +2292,9 @@ enum CloakroomPaymentStatus {
 model CloakroomSetting {
   placeEventId String   @id @db.Uuid
   enabled      Boolean  @default(true)
+  priceMode    CloakroomPriceMode @default(ITEM)
+  /// Tamanhos de saco: [{name, priceCents}] (modo BAG).
+  bagSizes     Json     @default("[]")
   /// Preço por item, em centavos, cobrado na porta (ou pelo app, se payInApp). Nulo: grátis.
   priceCents   Int?
   /// Máximo de itens ao mesmo tempo. Nulo: sem limite.
@@ -2307,6 +2317,8 @@ model CloakroomTicket {
   code         String
   description  String
   itemCount    Int             @default(1)
+  /// Tamanho de saco escolhido (modo BAG).
+  bagSize      String?
   status       CloakroomStatus @default(ISSUED)
   createdAt    DateTime        @default(now())
   storedAt     DateTime?

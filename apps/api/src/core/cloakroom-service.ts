@@ -2,7 +2,8 @@ import { canManageVenue } from './venue-access.ts';
 import { brl, recordAudit } from './audit.ts';
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
 import type { CoreDeps } from './ports.ts';
-import type { CloakroomPaymentStatus, CloakroomSettingRecord, CloakroomStatus, CloakroomTicketRecord, PlaceEventRecord, PublicProfile, VenueRecord } from './types.ts';
+import type { PaymentsSwitch } from './payments-switch.ts';
+import type { CloakroomBagSize, CloakroomPaymentStatus, CloakroomPriceMode, CloakroomSettingRecord, CloakroomStatus, CloakroomTicketRecord, PlaceEventRecord, PublicProfile, VenueRecord } from './types.ts';
 
 export const CLOAKROOM_DESCRIPTION_MAX = 80;
 export const CLOAKROOM_NOTE_MAX = 200;
@@ -11,6 +12,34 @@ export const CLOAKROOM_ITEMS_MAX = 10;
 export const CLOAKROOM_OPEN_TICKETS_MAX = 3;
 export const CLOAKROOM_PRICE_MAX_CENTS = 100_000;
 export const CLOAKROOM_CAPACITY_MAX = 10_000;
+export const CLOAKROOM_BAG_SIZES_MAX = 5;
+export const CLOAKROOM_BAG_NAME_MAX = 20;
+const PRICE_MODES: readonly CloakroomPriceMode[] = ['ITEM', 'PERSON', 'BAG'];
+
+/** Quanto custa um ticket: por item (preço × itens), por pessoa (preço fixo) ou por saco (preço do tamanho × sacos). `null`: grátis/indefinido. */
+export function cloakroomTicketPrice(setting: Pick<CloakroomSettingRecord, 'priceMode' | 'priceCents' | 'bagSizes'>, itemCount: number, bagSize: string | null): number | null {
+  if (setting.priceMode === 'BAG') {
+    const size = setting.bagSizes.find((b) => b.name === bagSize);
+    return size && size.priceCents > 0 ? size.priceCents * itemCount : null;
+  }
+  if (setting.priceCents === null || setting.priceCents <= 0) return null;
+  return setting.priceMode === 'PERSON' ? setting.priceCents : setting.priceCents * itemCount;
+}
+
+function parseBagSizes(value: unknown): CloakroomBagSize[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > CLOAKROOM_BAG_SIZES_MAX) throw validationError('Tamanhos de saco inválidos', { bagSizes: `Cadastre de 1 a ${CLOAKROOM_BAG_SIZES_MAX} tamanhos` });
+  const out: CloakroomBagSize[] = [];
+  for (const raw of value) {
+    const r = (typeof raw === 'object' && raw !== null ? raw : {}) as { name?: unknown; priceCents?: unknown };
+    const name = typeof r.name === 'string' ? r.name.trim() : '';
+    if (name === '' || name.length > CLOAKROOM_BAG_NAME_MAX) throw validationError('Nome do tamanho inválido', { bagSizes: `Dê um nome de 1 a ${CLOAKROOM_BAG_NAME_MAX} caracteres a cada tamanho` });
+    if (out.some((b) => b.name.toLowerCase() === name.toLowerCase())) throw validationError('Tamanho repetido', { bagSizes: `"${name}" aparece mais de uma vez` });
+    const price = r.priceCents;
+    if (typeof price !== 'number' || !Number.isInteger(price) || price < 0 || price > CLOAKROOM_PRICE_MAX_CENTS) throw validationError('Preço do tamanho inválido', { bagSizes: `Preço de "${name}" inválido` });
+    out.push({ name, priceCents: price });
+  }
+  return out;
+}
 
 export interface CloakroomTicketView {
   id: string;
@@ -18,6 +47,7 @@ export interface CloakroomTicketView {
   code: string;
   description: string;
   itemCount: number;
+  bagSize: string | null;
   status: CloakroomStatus;
   createdAt: string;
   storedAt: string | null;
@@ -35,11 +65,13 @@ export interface CloakroomOwnTicketView extends CloakroomTicketView {
 
 export interface CloakroomSettingView {
   enabled: boolean;
+  priceMode: CloakroomPriceMode;
+  bagSizes: CloakroomBagSize[];
   priceCents: number | null;
   capacity: number | null;
   note: string | null;
   payInApp: boolean;
-  /** Dá para cobrar pelo app neste servidor (há provedor de pagamento). Sem isso, `payInApp` não tem efeito. */
+  /** Dá para cobrar pelo app agora (há provedor e a gestão ligou os pagamentos). Sem isso, `payInApp` fica "em breve". */
   payInAppAvailable: boolean;
 }
 
@@ -57,6 +89,8 @@ export interface CloakroomStats {
 /** O que o participante vê na página do evento. */
 export interface CloakroomPublicView {
   enabled: boolean;
+  priceMode: CloakroomPriceMode;
+  bagSizes: CloakroomBagSize[];
   priceCents: number | null;
   capacity: number | null;
   note: string | null;
@@ -87,6 +121,8 @@ export interface CloakroomPanel {
 
 export interface CloakroomSettingInput {
   enabled?: unknown;
+  priceMode?: unknown;
+  bagSizes?: unknown;
   priceCents?: unknown;
   capacity?: unknown;
   note?: unknown;
@@ -115,9 +151,11 @@ function normalizeCode(value: unknown): string {
  */
 export class CloakroomService {
   private readonly deps: CoreDeps;
+  private readonly paymentsSwitch: PaymentsSwitch;
 
-  constructor(deps: CoreDeps) {
+  constructor(deps: CoreDeps, paymentsSwitch: PaymentsSwitch) {
     this.deps = deps;
+    this.paymentsSwitch = paymentsSwitch;
   }
 
   // ---------------------------------------------------------------- organização
@@ -142,8 +180,13 @@ export class CloakroomService {
     }
     if (input.payInApp !== undefined && typeof input.payInApp !== 'boolean') throw validationError('Informe se aceita pagamento pelo app', { payInApp: 'Use true ou false' });
     const previous = await this.deps.cloakroom.findSetting(event.id);
+    if (input.priceMode !== undefined && !PRICE_MODES.includes(input.priceMode as CloakroomPriceMode)) throw validationError('Forma de cobrança inválida', { priceMode: 'Use ITEM, PERSON ou BAG' });
+    const priceMode = (input.priceMode as CloakroomPriceMode | undefined) ?? previous?.priceMode ?? 'ITEM';
+    // Os tamanhos ficam guardados mesmo fora do modo saco, para não se perderem ao trocar de modo.
+    const bagSizes = input.bagSizes !== undefined && input.bagSizes !== null ? parseBagSizes(input.bagSizes) : (previous?.bagSizes ?? []);
+    if (priceMode === 'BAG' && bagSizes.length === 0) throw validationError('Cadastre os tamanhos de saco', { bagSizes: 'Informe pelo menos um tamanho com o preço' });
     const payInApp = typeof input.payInApp === 'boolean' ? input.payInApp : (previous?.payInApp ?? false);
-    await this.deps.cloakroom.saveSetting({ placeEventId: event.id, enabled: input.enabled, priceCents: priceCents === 0 ? null : priceCents, capacity, note, payInApp });
+    await this.deps.cloakroom.saveSetting({ placeEventId: event.id, enabled: input.enabled, priceMode, bagSizes, priceCents: priceCents === 0 ? null : priceCents, capacity, note, payInApp });
     return this.buildPanel(event);
   }
 
@@ -181,21 +224,21 @@ export class CloakroomService {
     const found = await this.eventOrThrow(eventId);
     const setting = await this.deps.cloakroom.findSetting(found.id);
     const sandbox = this.deps.payments.sandbox;
-    if (!setting || !setting.enabled) return { enabled: false, priceCents: null, capacity: null, note: null, full: false, spotsLeft: null, canRequest: false, canPayInApp: false, sandbox, mine: [] };
+    if (!setting || !setting.enabled) return { enabled: false, priceMode: 'ITEM', bagSizes: [], priceCents: null, capacity: null, note: null, full: false, spotsLeft: null, canRequest: false, canPayInApp: false, sandbox, mine: [] };
     const used = this.itemsInUse(await this.deps.cloakroom.listByEvent(found.id));
     const spotsLeft = setting.capacity === null ? null : Math.max(0, setting.capacity - used);
     const full = spotsLeft === 0;
     const over = found.endsAt.getTime() <= this.deps.clock.now().getTime();
     const mine = await this.deps.cloakroom.listByUser(userId, found.id);
-    const canPayInApp = !over && this.payable(setting);
-    return { enabled: true, priceCents: setting.priceCents, capacity: setting.capacity, note: setting.note, full, spotsLeft, canRequest: !full && !over, canPayInApp, sandbox, mine: mine.map((t) => this.ownView(t)) };
+    const canPayInApp = !over && (await this.payable(setting));
+    return { enabled: true, priceMode: setting.priceMode, bagSizes: setting.priceMode === 'BAG' ? setting.bagSizes : [], priceCents: setting.priceCents, capacity: setting.capacity, note: setting.note, full, spotsLeft, canRequest: !full && !over, canPayInApp, sandbox, mine: mine.map((t) => this.ownView(t)) };
   }
 
   /**
-   * `{description, itemCount, pay?}`: pede o ticket da chapelaria. O código aparece para mostrar à equipe.
+   * `{description, itemCount, bagSize?, pay?}`: pede o ticket da chapelaria. O código aparece para mostrar à equipe.
    * Com `pay: true` (e o organizador aceitando), já cria a cobrança pelo app; sem ela, paga na porta como sempre.
    */
-  async request(userId: string, eventId: unknown, input: { description?: unknown; itemCount?: unknown; pay?: unknown }): Promise<CloakroomOwnTicketView> {
+  async request(userId: string, eventId: unknown, input: { description?: unknown; itemCount?: unknown; bagSize?: unknown; pay?: unknown }): Promise<CloakroomOwnTicketView> {
     const found = await this.eventOrThrow(eventId);
     const setting = await this.deps.cloakroom.findSetting(found.id);
     if (!setting || !setting.enabled) throw notFound('Este evento não tem chapelaria');
@@ -205,19 +248,25 @@ export class CloakroomService {
     if (description === '' || description.length > CLOAKROOM_DESCRIPTION_MAX) throw validationError('Descreva o que vai guardar', { description: `Informe de 1 a ${CLOAKROOM_DESCRIPTION_MAX} caracteres` });
     const itemCount = input.itemCount === undefined ? 1 : input.itemCount;
     if (typeof itemCount !== 'number' || !Number.isInteger(itemCount) || itemCount < 1 || itemCount > CLOAKROOM_ITEMS_MAX) throw validationError('Quantidade inválida', { itemCount: `Use de 1 a ${CLOAKROOM_ITEMS_MAX} itens` });
+    let bagSize: string | null = null;
+    if (setting.priceMode === 'BAG') {
+      const chosen = setting.bagSizes.find((b) => typeof input.bagSize === 'string' && b.name.toLowerCase() === input.bagSize.trim().toLowerCase());
+      if (!chosen) throw validationError('Escolha o tamanho do saco', { bagSize: `Use ${setting.bagSizes.map((b) => b.name).join(', ')}` });
+      bagSize = chosen.name;
+    }
     const all = await this.deps.cloakroom.listByEvent(found.id);
     if (all.filter((t) => t.userId === userId && OPEN.includes(t.status)).length >= CLOAKROOM_OPEN_TICKETS_MAX) throw conflict(`Você já tem ${CLOAKROOM_OPEN_TICKETS_MAX} tickets abertos neste evento`);
     if (setting.capacity !== null && this.itemsInUse(all) + itemCount > setting.capacity) throw conflict('A chapelaria está lotada');
     if (input.pay !== undefined && typeof input.pay !== 'boolean') throw validationError('Dados inválidos', { pay: 'Use true ou false' });
-    if (input.pay === true && !this.payable(setting)) throw conflict('Esta chapelaria não aceita pagamento pelo app. O pagamento é na porta.');
+    if (input.pay === true && !(await this.payable(setting, itemCount, bagSize))) throw conflict('Esta chapelaria não aceita pagamento pelo app. O pagamento é na porta.');
     const taken = new Set(all.map((t) => t.code));
     let code = this.newCode();
     while (taken.has(code)) code = this.newCode();
     const id = this.deps.ids.next();
     const unpaid = { paymentStatus: 'NONE' as const, amountCents: null, chargeId: null, payCode: null, payUrl: null, paidAt: null };
     // A cobrança vem antes do ticket: se o provedor falhar, nada fica pela metade.
-    const payment = input.pay === true ? await this.charge(id, found, setting.priceCents!, itemCount) : unpaid;
-    const ticket = await this.deps.cloakroom.createTicket({ id, placeEventId: found.id, userId, code, description, itemCount, status: 'ISSUED', createdAt: this.deps.clock.now(), storedAt: null, returnedAt: null, ...payment });
+    const payment = input.pay === true ? await this.charge(id, found, cloakroomTicketPrice(setting, itemCount, bagSize)!, itemCount, bagSize) : unpaid;
+    const ticket = await this.deps.cloakroom.createTicket({ id, placeEventId: found.id, userId, code, description, itemCount, bagSize, status: 'ISSUED', createdAt: this.deps.clock.now(), storedAt: null, returnedAt: null, ...payment });
     return this.ownView(ticket);
   }
 
@@ -233,8 +282,8 @@ export class CloakroomService {
     const found = await this.eventOrThrow(ticket.placeEventId);
     if (found.endsAt.getTime() <= this.deps.clock.now().getTime()) throw conflict('O evento já terminou');
     const setting = await this.deps.cloakroom.findSetting(found.id);
-    if (!setting || !setting.enabled || !this.payable(setting)) throw conflict('Esta chapelaria não aceita pagamento pelo app. O pagamento é na porta.');
-    const next: CloakroomTicketRecord = { ...ticket, ...(await this.charge(ticket.id, found, setting.priceCents!, ticket.itemCount)) };
+    if (!setting || !setting.enabled || !(await this.payable(setting, ticket.itemCount, ticket.bagSize))) throw conflict('Esta chapelaria não aceita pagamento pelo app. O pagamento é na porta.');
+    const next: CloakroomTicketRecord = { ...ticket, ...(await this.charge(ticket.id, found, cloakroomTicketPrice(setting, ticket.itemCount, ticket.bagSize)!, ticket.itemCount, ticket.bagSize)) };
     await this.deps.cloakroom.updateTicket(next);
     return this.ownView(next);
   }
@@ -293,17 +342,29 @@ export class CloakroomService {
 
   // ---------------------------------------------------------------- internos
 
-  /** Pagar pelo app: organizador aceitou, tem preço e o servidor tem como cobrar. */
-  private payable(setting: CloakroomSettingRecord): boolean {
-    return setting.payInApp && setting.priceCents !== null && setting.priceCents > 0 && this.deps.payments.provider !== 'none';
+  /** Cobrar pelo app agora: há provedor e a gestão ligou os pagamentos (senão é "em breve"). */
+  private async paymentsOn(): Promise<boolean> {
+    return this.deps.payments.provider !== 'none' && (await this.paymentsSwitch.isEnabled());
   }
 
-  private async charge(ticketId: string, event: PlaceEventRecord, priceCents: number, itemCount: number): Promise<Pick<CloakroomTicketRecord, 'paymentStatus' | 'amountCents' | 'chargeId' | 'payCode' | 'payUrl' | 'paidAt'>> {
-    const amountCents = priceCents * itemCount;
+  /**
+   * Pagar pelo app: organizador aceitou, os pagamentos estão ligados e há algo a cobrar.
+   * Sem ticket (itemCount indefinido), basta haver algum preço maior que zero.
+   */
+  private async payable(setting: CloakroomSettingRecord, itemCount?: number, bagSize?: string | null): Promise<boolean> {
+    if (!setting.payInApp) return false;
+    const priced = itemCount === undefined
+      ? (setting.priceMode === 'BAG' ? setting.bagSizes.some((b) => b.priceCents > 0) : setting.priceCents !== null && setting.priceCents > 0)
+      : cloakroomTicketPrice(setting, itemCount, bagSize ?? null) !== null;
+    return priced && (await this.paymentsOn());
+  }
+
+  private async charge(ticketId: string, event: PlaceEventRecord, amountCents: number, itemCount: number, bagSize: string | null): Promise<Pick<CloakroomTicketRecord, 'paymentStatus' | 'amountCents' | 'chargeId' | 'payCode' | 'payUrl' | 'paidAt'>> {
+    const what = bagSize ? `${itemCount} saco${itemCount === 1 ? '' : 's'} ${bagSize}` : `${itemCount} ${itemCount === 1 ? 'item' : 'itens'}`;
     const charge = await this.deps.payments.createCharge({
       reference: ticketId,
       amountCents,
-      description: `Chapelaria: ${event.title} (${itemCount} ${itemCount === 1 ? 'item' : 'itens'})`,
+      description: `Chapelaria: ${event.title} (${what})`,
       returnPath: `/eventos/${encodeURIComponent(event.id)}`,
     });
     return { paymentStatus: 'PENDING', amountCents, chargeId: charge.chargeId, payCode: charge.pixCode, payUrl: charge.checkoutUrl, paidAt: null };
@@ -334,7 +395,7 @@ export class CloakroomService {
   }
 
   private view(t: CloakroomTicketRecord): CloakroomTicketView {
-    return { id: t.id, number: t.number, code: t.code, description: t.description, itemCount: t.itemCount, status: t.status, createdAt: t.createdAt.toISOString(), storedAt: t.storedAt?.toISOString() ?? null, returnedAt: t.returnedAt?.toISOString() ?? null, paymentStatus: t.paymentStatus, amountCents: t.amountCents, paidAt: t.paidAt?.toISOString() ?? null };
+    return { id: t.id, number: t.number, code: t.code, description: t.description, itemCount: t.itemCount, bagSize: t.bagSize, status: t.status, createdAt: t.createdAt.toISOString(), storedAt: t.storedAt?.toISOString() ?? null, returnedAt: t.returnedAt?.toISOString() ?? null, paymentStatus: t.paymentStatus, amountCents: t.amountCents, paidAt: t.paidAt?.toISOString() ?? null };
   }
 
   private async staffView(t: CloakroomTicketRecord): Promise<CloakroomStaffTicket> {
@@ -343,7 +404,7 @@ export class CloakroomService {
   }
 
   private async buildPanel(event: PlaceEventRecord): Promise<CloakroomPanel> {
-    const setting = (await this.deps.cloakroom.findSetting(event.id)) ?? { placeEventId: event.id, enabled: false, priceCents: null, capacity: null, note: null, payInApp: false };
+    const setting = (await this.deps.cloakroom.findSetting(event.id)) ?? { placeEventId: event.id, enabled: false, priceMode: 'ITEM' as const, bagSizes: [], priceCents: null, capacity: null, note: null, payInApp: false };
     const all = await this.deps.cloakroom.listByEvent(event.id);
     const profiles = new Map((await this.deps.users.findProfilesByIds([...new Set(all.map((t) => t.userId))])).map((p) => [p.userId, p]));
     const tickets = all.map((t): CloakroomStaffTicket => {
@@ -352,7 +413,7 @@ export class CloakroomService {
     });
     return {
       event: { id: event.id, title: event.title, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() },
-      setting: this.settingView(setting),
+      setting: await this.settingView(setting),
       stats: {
         waiting: all.filter((t) => t.status === 'ISSUED').length,
         stored: all.filter((t) => t.status === 'STORED').length,
@@ -364,8 +425,8 @@ export class CloakroomService {
     };
   }
 
-  private settingView(s: CloakroomSettingRecord): CloakroomSettingView {
-    return { enabled: s.enabled, priceCents: s.priceCents, capacity: s.capacity, note: s.note, payInApp: s.payInApp, payInAppAvailable: this.deps.payments.provider !== 'none' };
+  private async settingView(s: CloakroomSettingRecord): Promise<CloakroomSettingView> {
+    return { enabled: s.enabled, priceMode: s.priceMode, bagSizes: s.bagSizes, priceCents: s.priceCents, capacity: s.capacity, note: s.note, payInApp: s.payInApp, payInAppAvailable: await this.paymentsOn() };
   }
 
   private async eventOrThrow(eventId: unknown): Promise<PlaceEventRecord> {

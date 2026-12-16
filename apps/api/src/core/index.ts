@@ -105,7 +105,7 @@ export function createCore(input: CoreInput) {
     match,
     paymentsSwitch,
   );
-  const cloakroom = new CloakroomService(deps);
+  const cloakroom = new CloakroomService(deps, paymentsSwitch);
   const explore = new ExploreService(deps, profiles, boosts);
   const meetups = new MeetupService(deps);
   const albums = new AlbumService(deps, posts, eventPages);
@@ -217,7 +217,7 @@ export {
   MAX_CODE_SENDS,
   RESEND_COOLDOWN_SECONDS,
 } from './auth-service.ts';
-export { CloakroomService } from './cloakroom-service.ts';
+export { CloakroomService, cloakroomTicketPrice } from './cloakroom-service.ts';
 export type { CloakroomOwnTicketView, CloakroomPanel, CloakroomPublicView, CloakroomStaffTicket, CloakroomTicketView } from './cloakroom-service.ts';
 export { MfaService } from './mfa-service.ts';
 export type { MfaRecoveryCodes, MfaSetup, MfaStatus } from './mfa-service.ts';

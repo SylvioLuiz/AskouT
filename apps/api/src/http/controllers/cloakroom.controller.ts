@@ -26,11 +26,11 @@ export class CloakroomController {
     return this.core.cloakroom.publicView(actor.userId, id);
   }
 
-  /** `{description, itemCount, pay?}`: pede um ticket. Com `pay: true`, já cria a cobrança pelo app (opcional). */
+  /** `{description, itemCount, bagSize?, pay?}`: pede um ticket. Com `pay: true`, já cria a cobrança pelo app (opcional). */
   @Post('events/:id/cloakroom/tickets')
   request(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.cloakroom.request(actor.userId, id, { description: b.description, itemCount: b.itemCount, pay: b.pay });
+    return this.core.cloakroom.request(actor.userId, id, { description: b.description, itemCount: b.itemCount, bagSize: b.bagSize, pay: b.pay });
   }
 
   /** Paga pelo app um ticket que já existe (devolve a cobrança aberta, se houver). */
@@ -59,11 +59,11 @@ export class CloakroomController {
     return this.core.cloakroom.panel(actor.userId, id, eventId);
   }
 
-  /** `{enabled, priceCents?, capacity?, note?, payInApp?}` */
+  /** `{enabled, priceMode?, bagSizes?, priceCents?, capacity?, note?, payInApp?}` */
   @Put('me/venues/:id/events/:eventId/cloakroom')
   configure(@CurrentActor() actor: Actor, @Param('id') id: string, @Param('eventId') eventId: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.cloakroom.configure(actor.userId, id, eventId, { enabled: b.enabled, priceCents: b.priceCents, capacity: b.capacity, note: b.note, payInApp: b.payInApp });
+    return this.core.cloakroom.configure(actor.userId, id, eventId, { enabled: b.enabled, priceMode: b.priceMode, bagSizes: b.bagSizes, priceCents: b.priceCents, capacity: b.capacity, note: b.note, payInApp: b.payInApp });
   }
 
   /** `{code}`: consulta o ticket sem mudar nada. */

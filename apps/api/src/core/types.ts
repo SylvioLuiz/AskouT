@@ -1223,7 +1223,7 @@ export interface AdminPlaceEventExtras {
   counts: { stories: number; feedPosts: number; meetings: number; posts: number; cloakroomTickets: number };
   hunterRef: string | null;
   origin: EventOrigin;
-  cloakroom: { enabled: boolean; priceCents: number | null; capacity: number | null } | null;
+  cloakroom: { enabled: boolean; priceMode?: CloakroomPriceMode; priceCents: number | null; capacity: number | null } | null;
   guestList: { limit: number | null; closesAt: Date | null; maxCompanions: number } | null;
 }
 
@@ -1820,8 +1820,22 @@ export interface CloakroomSettingRecord {
   /** Máximo de itens guardados ao mesmo tempo. Nulo: sem limite. */
   capacity: number | null;
   note: string | null;
+  /** Como o preço é cobrado: por item, por pessoa (por ticket) ou por tamanho de saco. */
+  priceMode: CloakroomPriceMode;
+  /** Tamanhos de saco com o preço de cada um (só no modo BAG). */
+  bagSizes: CloakroomBagSize[];
   /** Quem organiza aceita que a pessoa pague o ticket pelo app (Pix/cartão). Opcional: a porta continua cobrando quem não pagou. */
   payInApp: boolean;
+}
+
+/** ITEM: preço × itens. PERSON: preço fixo por pessoa (por ticket). BAG: preço do tamanho de saco × sacos. */
+export type CloakroomPriceMode = 'ITEM' | 'PERSON' | 'BAG';
+
+export interface CloakroomBagSize {
+  /** Nome curto mostrado ao público ("P", "Médio", "Mochila grande"). */
+  name: string;
+  /** Preço do saco, em centavos. 0: grátis. */
+  priceCents: number;
 }
 
 /** ISSUED: ticket emitido, itens ainda não entregues. STORED: itens guardados. RETURNED: retirados. CANCELED: desistiu antes de entregar. */
@@ -1840,6 +1854,8 @@ export interface CloakroomTicketRecord {
   code: string;
   description: string;
   itemCount: number;
+  /** Tamanho de saco escolhido (modo BAG). */
+  bagSize: string | null;
   status: CloakroomStatus;
   createdAt: Date;
   storedAt: Date | null;
