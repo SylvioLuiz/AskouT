@@ -457,6 +457,7 @@ export function ExploreScreen() {
   const me = useUser();
   const visitorMode = useIsVisitor();
   const [focused, setFocused] = useState(false);
+  const blurTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [recent, setRecent] = useState<string[]>(() => readRecent(safeStorage(), me.id));
   function commitSearch(term: string) {
     setRecent((current) => {
@@ -772,7 +773,9 @@ export function ExploreScreen() {
   const showPanel = focused && query.trim() === '';
   const showSuggest = focused && !visitorMode && effectiveQuery(query) !== '';
   function pick(term: string) {
+    clearTimeout(blurTimer.current);
     setQuery(term);
+    setFocused(false);
     commitSearch(term);
   }
 
@@ -843,14 +846,20 @@ export function ExploreScreen() {
             setQuery(parsed.text);
             if (effectiveQuery(parsed.text)) commitSearch(parsed.text);
           }}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
+          onFocus={() => {
+            clearTimeout(blurTimer.current);
+            setFocused(true);
+          }}
+          onBlur={() => {
+            // No iOS o campo perde o foco antes do toque valer: o painel espera um instante para o item receber o clique.
+            blurTimer.current = setTimeout(() => setFocused(false), 200);
+          }}
           busy={typing || (searching && result.loading)}
         />
 
         {showPanel ? (
           // onPointerDown evita que o campo perca o foco (e o painel suma) antes do toque valer.
-          <div className="searchpanel" onPointerDown={(event) => event.preventDefault()}>
+          <div className="searchpanel" onPointerDown={(event) => event.preventDefault()} onMouseDown={(event) => event.preventDefault()} onTouchStart={(event) => { if (event.target === event.currentTarget) event.preventDefault(); }}>
             <SearchShortcuts onPick={pickShortcut} located={position !== undefined} />
             {recent.length > 0 ? (
               <section aria-label={t('Buscas recentes')}>

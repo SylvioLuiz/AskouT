@@ -21,14 +21,14 @@ export class ExploreController {
 
   /** Eventos que ainda vão acontecer nos locais que você segue (feed). */
   @Get('explore/followed-events')
-  async followedEvents(@CurrentActor() actor: Actor) {
-    return this.core.explore.followedEvents(actor.userId);
+  async followedEvents(@CurrentActor() actor: Actor, @Query() query: Record<string, unknown>) {
+    return this.core.explore.followedEvents(actor.userId, query);
   }
 
   /** Topo da Home: eventos criados pelos amigos que ainda não acabaram (antes dos eventos dos locais). */
   @Get('explore/friends-events')
-  friendsEvents(@CurrentActor() actor: Actor) {
-    return this.core.explore.friendsEvents(actor.userId);
+  friendsEvents(@CurrentActor() actor: Actor, @Query() query: Record<string, unknown>) {
+    return this.core.explore.friendsEvents(actor.userId, query);
   }
 
   /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro (`lat`, `lng`, `offset`). */

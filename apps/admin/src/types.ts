@@ -1050,3 +1050,29 @@ export interface VenueTopView {
   public: boolean;
   niches: { niche: { id: string; label: string }; venues: VenueTopRow[] }[];
 }
+
+/** Perfil de gosto de uma pessoa: tipo de local, gênero musical e locais (0 a 1, satura). */
+export interface TasteProfileAxis {
+  id: string;
+  label: string;
+  score: number;
+  declared: boolean;
+  searches: number;
+  going: number;
+}
+export interface TasteProfileVenue {
+  id: string;
+  name: string;
+  score: number;
+  searches: number;
+  confirmed: number;
+  checkins: number;
+  follows: boolean;
+  wish: boolean;
+}
+export interface TasteProfile {
+  venueTypes: TasteProfileAxis[];
+  genres: TasteProfileAxis[];
+  venues: TasteProfileVenue[];
+  searches: number;
+}

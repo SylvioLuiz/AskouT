@@ -1,3 +1,4 @@
+import { SEARCH_SIGNAL_RETENTION_DAYS, deriveSearch } from './taste-profile.ts';
 import { byDayAndNightlife } from './explore-priority.ts';
 import { dailySession, isDailyEvent } from './daily-session.ts';
 import { ratingView } from './venue-service.ts';
@@ -11,6 +12,8 @@ import type { BoostService } from './boost-service.ts';
 import type { ProfileService } from './profile-service.ts';
 import type { EventKind, ExternalPlace, PlaceEventRecord, PostRecord, Profile, VenueHours, VenueRecord } from './types.ts';
 import { isEventKindKey, loadEventTypes } from './event-types.ts';
+import { rankEvents } from './event-rank.ts';
+import type { EventSection } from './event-rank.ts';
 
 export const EXPLORE_DEFAULT_RADIUS_KM = 100;
 export const EXPLORE_MAX_RADIUS_KM = 200;
@@ -70,7 +73,7 @@ const PEOPLE_EVENT_LIMIT = 40;
 const PEOPLE_EVENT_ROWS = 500;
 const DAY_MS = 86_400_000;
 /** Início: quantos eventos dos amigos aparecem no topo (os que começam antes primeiro). */
-export const FRIENDS_EVENTS_LIMIT = 30;
+export const FRIENDS_EVENTS_LIMIT = 100;
 /** "Veja mais" na Home: quantos eventos por página, e até onde olhar para a frente (sem limite prático de data). */
 export const DISCOVER_PAGE = 15;
 export const DISCOVER_SPAN_DAYS = 365 * 5;
@@ -119,6 +122,8 @@ export interface ExploreInput {
   free?: unknown;
   /** "Bombando": só eventos acontecendo agora com muita gente confirmada. */
   hot?: unknown;
+  /** `false`: a pessoa desligou o uso do comportamento, então esta busca não vira sinal de gosto. */
+  track?: unknown;
   /** A pessoa pediu "Procurar no Google" na busca por nome. */
   google?: unknown;
   /** Período padrão ("Próximos 30 dias"): na busca pelo nome, o título que combina vale até um ano à frente. */
@@ -248,7 +253,7 @@ function parseBool(raw: unknown): boolean {
  * sai com o horário da sessão desse dia (ou da próxima) e `daily` com o período inteiro; assim qualquer versão do app
  * mostra "hoje, 14h às 20h" em vez de "acontecendo agora, até daqui a um mês".
  */
-function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanceM: number | null, at: Date): ExploreEventItem {
+export function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanceM: number | null, at: Date): ExploreEventItem {
   const daily = isDailyEvent(event.startsAt, event.endsAt);
   const session = dailySession(event.startsAt, event.endsAt, at);
   return {
@@ -296,6 +301,14 @@ function personEventItem(post: PostRecord, venue: VenueRecord | undefined, dista
 /** Quantos anúncios a Home mostra de uma vez. */
 export const EXPLORE_SPONSORED_LIMIT = 2;
 
+/** Parâmetros opcionais das seções da Home: posição, semente da abertura do app e se pode personalizar. */
+export interface SectionInput {
+  lat?: unknown;
+  lng?: unknown;
+  seed?: unknown;
+  personalize?: unknown;
+}
+
 export class ExploreService {
   private readonly deps: CoreDeps;
   private readonly profiles: ProfileService;
@@ -308,20 +321,21 @@ export class ExploreService {
   }
 
   /** Eventos que ainda não acabaram nos locais que a pessoa segue, para o feed. */
-  async followedEvents(actorId: string): Promise<{ events: ExploreEventItem[] }> {
+  async followedEvents(actorId: string, input: SectionInput = {}): Promise<{ events: ExploreEventItem[] }> {
     const venueIds = await this.deps.places.listFollowedVenueIds(actorId);
     if (venueIds.length === 0) return { events: [] };
     const from = this.deps.clock.now();
     const to = new Date(from.getTime() + FOLLOWED_SPAN_DAYS * DAY_MS);
     const found = await this.deps.places.searchEvents({ from, to, venueIds, limit: FOLLOWED_LIMIT });
-    return { events: found.map((r) => toEventItem(r.event, r.venue, null, from)) };
+    const items = found.map((r) => toEventItem(r.event, r.venue, null, from));
+    return { events: await this.rankSection(actorId, items, 'followed', input) };
   }
 
   /**
    * Início: eventos criados pelos amigos (seguimento mútuo) que ainda não acabaram, os que começam antes primeiro.
    * Vêm antes dos eventos dos locais. Uma consulta pelos autores (só os amigos), mais uma para os perfis e uma por local.
    */
-  async friendsEvents(actorId: string): Promise<{ events: ExploreEventItem[] }> {
+  async friendsEvents(actorId: string, input: SectionInput = {}): Promise<{ events: ExploreEventItem[] }> {
     const friendIds = await this.deps.follows.listFriendIds(actorId);
     if (friendIds.length === 0) return { events: [] };
     const from = this.deps.clock.now();
@@ -342,7 +356,17 @@ export class ExploreService {
       const item = personEventItem(post, post.placeVenueId ? venueById.get(post.placeVenueId) : undefined, null, author);
       return item ? [item] : [];
     });
-    return { events };
+    return { events: await this.rankSection(actorId, events, 'friends', input, new Set(friendIds)) };
+  }
+
+  /** Ordena uma seção da Home com a nota única de eventos (ver `event-rank.ts`). */
+  private async rankSection(actorId: string, items: ExploreEventItem[], section: EventSection, input: SectionInput, friendIds?: ReadonlySet<string>): Promise<ExploreEventItem[]> {
+    const lat = parseNumber(input.lat, 'lat');
+    const lng = parseNumber(input.lng, 'lng');
+    const position = lat !== undefined && lng !== undefined && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? { lat, lng } : undefined;
+    const personalize = !(input.personalize === false || input.personalize === 'false');
+    const seed = typeof input.seed === 'string' && input.seed.length > 0 ? input.seed.slice(0, 40) : undefined;
+    return rankEvents(this.deps, actorId, items, { section, personalize, now: this.deps.clock.now(), position, seed, friendIds });
   }
 
   /**
@@ -351,7 +375,7 @@ export class ExploreService {
    * A contagem das datas começa de hoje: não continua de onde a seção dos locais seguidos parou, então os eventos desses locais também entram.
    * `sort=recent`: do publicado mais recente ao mais antigo (a Home encaixa estes eventos entre os posts pela data de publicação).
    */
-  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; radiusKm?: unknown; offset?: unknown; others?: unknown; sort?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
+  async discover(actorId: string, input: { lat?: unknown; lng?: unknown; radiusKm?: unknown; offset?: unknown; others?: unknown; sort?: unknown; seed?: unknown; personalize?: unknown }): Promise<{ events: ExploreEventItem[]; hasMore: boolean; offset: number; located: boolean }> {
     const lat = parseNumber(input.lat, 'lat');
     const lng = parseNumber(input.lng, 'lng');
     if ((lat === undefined) !== (lng === undefined)) throw validationError('Posição incompleta', { lat: 'Envie lat e lng juntos' });
@@ -386,11 +410,14 @@ export class ExploreService {
     const all = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people].filter(inRadius);
     const items = prioritize && hideOthers ? all.filter(wanted) : all;
     const recent = input.sort === 'recent';
-    const ordered = recent
+    const sorted = recent
       ? [...items].sort((a, b) => (a.publishedAt ?? '') < (b.publishedAt ?? '') ? 1 : (a.publishedAt ?? '') > (b.publishedAt ?? '') ? -1 : a.id < b.id ? -1 : 1)
-      : items
-      .map((item) => ({ item, friend: byFriend(item) ? 0 : 1, rank: wanted(item) ? 0 : 1, band: center ? distanceBand(item.distanceM) : 0 }))
-      .sort((a, b) => a.friend - b.friend || a.rank - b.rank || a.band - b.band || (a.item.startsAt < b.item.startsAt ? -1 : a.item.startsAt > b.item.startsAt ? 1 : a.item.id < b.item.id ? -1 : 1))
+      : null;
+    // Amigos e tipos escolhidos continuam na frente; dentro de cada faixa vale a nota única de eventos (perfil de gosto, distância, data, rotação).
+    const ranked = sorted ? null : await this.rankSection(actorId, items, 'discover', { lat, lng, seed: input.seed, personalize: input.personalize }, friends);
+    const ordered = sorted ?? ranked!
+      .map((item, i) => ({ item, i, tier: (byFriend(item) ? 0 : 2) + (wanted(item) ? 0 : 1), band: center ? distanceBand(item.distanceM) : 0 }))
+      .sort((a, b) => a.tier - b.tier || a.band - b.band || a.i - b.i)
       .map((x) => x.item);
     return { events: ordered.slice(offset, offset + DISCOVER_PAGE), hasMore: ordered.length > offset + DISCOVER_PAGE, offset, located: Boolean(center) };
   }
@@ -474,6 +501,25 @@ export class ExploreService {
    * Explorar: sem texto devolve os eventos perto; com texto busca eventos, lugares, pessoas e hashtags (`#texto` só hashtags e eventos).
    * A posição vale só para esta consulta; nada é guardado.
    */
+  /** A busca vira sinal de gosto (tipo de local, gênero musical, local pesquisado). Nunca atrapalha a busca. */
+  private async rememberSearch(userId: string, rawQ: string): Promise<void> {
+    const repo = this.deps.searchSignals;
+    if (!repo) return;
+    try {
+      const d = await deriveSearch(this.deps, rawQ);
+      if (!d) return;
+      const now = this.deps.clock.now();
+      // Quem digita aos poucos (ex.: "rock", "rock bar") não conta a mesma busca várias vezes em seguida.
+      const recent = await repo.listByUser(userId, new Date(now.getTime() - 120_000), 5);
+      const sig = (x: { tasteIds: string[]; genres: string[]; venueId: string | null }) => `${[...x.tasteIds].sort().join(',')}|${[...x.genres].sort().join(',')}|${x.venueId ?? ''}`;
+      if (recent.some((r) => sig(r) === sig(d))) return;
+      await repo.add({ id: this.deps.ids.next(), userId, ...d, createdAt: now });
+      await repo.deleteOlderThan(userId, new Date(now.getTime() - SEARCH_SIGNAL_RETENTION_DAYS * 86_400_000));
+    } catch {
+      /* o sinal é um extra: se falhar, a busca segue */
+    }
+  }
+
   async search(actorId: string, input: ExploreInput, opts: { withPeople?: boolean } = {}): Promise<ExploreView> {
     const withPeople = opts.withPeople !== false;
     const { places, clock } = this.deps;
@@ -493,6 +539,7 @@ export class ExploreService {
     const radiusM = Math.round(radiusKm * 1000);
     const offset = parseNumber(input.offset, 'offset') ?? 0;
     if (!Number.isInteger(offset) || offset < 0 || offset > EXPLORE_MAX_OFFSET) throw validationError('Posição da lista inválida', { offset: `Entre 0 e ${EXPLORE_MAX_OFFSET}` });
+    if (rawQ !== '' && offset === 0 && input.track !== false && input.track !== 'false') await this.rememberSearch(actorId, rawQ);
 
     const now = clock.now();
     const hot = parseBool(input.hot);

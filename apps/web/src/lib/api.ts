@@ -1,3 +1,4 @@
+import { trackSearches } from './track.ts';
 import type { AppVersionConfig } from './app-update.ts';
 import type { EventTypeDefinition } from './event-types.ts';
 import { errorFromResponse, networkError } from './errors.ts';
@@ -177,6 +178,23 @@ interface RequestOptions {
   body?: unknown;
   /** Falso nas rotas públicas (cadastro e login): não envia o token. */
   auth?: boolean;
+}
+
+/** Posição e opção de personalização para ordenar as seções da Home. */
+export interface SectionRank {
+  personalize: boolean;
+  position?: { lat: number; lng: number };
+}
+/** Muda a cada abertura do app: a ordem das seções só gira quando o app é aberto de novo. */
+export const SESSION_SEED = Math.random().toString(36).slice(2, 10);
+function sectionQuery(rank?: SectionRank): string {
+  if (!rank) return '';
+  const q = new URLSearchParams({ seed: SESSION_SEED, personalize: rank.personalize ? 'true' : 'false' });
+  if (rank.position) {
+    q.set('lat', String(rank.position.lat));
+    q.set('lng', String(rank.position.lng));
+  }
+  return `?${q.toString()}`;
 }
 
 function pageQuery(page: PageRequest | undefined): string {
@@ -453,7 +471,7 @@ export function createApi(deps: ApiDeps) {
     archivedPosts: (page?: PageRequest) => request<PostsPage>('GET', `/posts/archived${pageQuery(page)}`),
     postsFeed: (page?: PageRequest) => request<PostsPage>('GET', `/posts/feed${pageQuery(page)}`),
     /** Início com eventos de bares repostados misturados (`type: 'PLACE_EVENT'`). */
-    homeFeed: (page?: PageRequest, before?: string, rank?: { personalize: boolean }) => request<HomeFeedPage>('GET', `/posts/feed${pageQuery(page)}${pageQuery(page) ? '&' : '?'}mixed=1${before ? `&before=${encodeURIComponent(before)}` : ''}${rank ? `&order=relevance&personalize=${rank.personalize ? 'true' : 'false'}` : ''}`),
+    homeFeed: (page?: PageRequest, before?: string, rank?: { personalize: boolean; position?: { lat: number; lng: number } }) => request<HomeFeedPage>('GET', `/posts/feed${pageQuery(page)}${pageQuery(page) ? '&' : '?'}mixed=1${before ? `&before=${encodeURIComponent(before)}` : ''}${rank ? `&order=relevance&personalize=${rank.personalize ? 'true' : 'false'}${rank.position ? `&lat=${rank.position.lat}&lng=${rank.position.lng}` : ''}` : ''}`),
     userPosts: (username: string, page?: PageRequest, kind?: 'event' | 'post') => request<PostsPage>('GET', `/profiles/${id(username)}/posts${pageQuery(page)}${kind ? `${page ? '&' : '?'}kind=${kind}` : ''}`),
     myMeetups: () => request<{ items: MeetupView[] }>('GET', '/meetups'),
     /** `recentDays`: inclui também os que acabaram há até tantos dias (escolher o evento de um post). */
@@ -583,6 +601,7 @@ export function createApi(deps: ApiDeps) {
       if (params.google) query.set('google', '1');
       if (params.area) query.set('area', 'true');
       if (params.anyDate) query.set('anyDate', 'true');
+      if (params.q && !trackSearches()) query.set('track', 'false');
       const text = query.toString();
       return visitor() ? request<ExploreResult>('GET', `/public/explore${text ? `?${text}` : ''}`, { auth: false }) : request<ExploreResult>('GET', `/explore${text ? `?${text}` : ''}`);
     },
@@ -656,11 +675,11 @@ export function createApi(deps: ApiDeps) {
     simulateBoostPayment: (boostId: string) => request<BoostView>('POST', `/me/boosts/${id(boostId)}/simulate-payment`),
     confirmStorePurchase: (boostId: string, receipt: string) => request<BoostView>('POST', `/me/boosts/${id(boostId)}/store-purchase`, { body: { receipt } }),
     sponsoredEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/sponsored'),
-    followedEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/followed-events'),
+    followedEvents: (rank?: SectionRank) => request<{ events: ExploreEvent[] }>('GET', `/explore/followed-events${sectionQuery(rank)}`),
     /** Topo da Home: eventos criados pelos amigos que ainda não acabaram. */
-    friendsEvents: () => request<{ events: ExploreEvent[] }>('GET', '/explore/friends-events'),
+    friendsEvents: (rank?: SectionRank) => request<{ events: ExploreEvent[] }>('GET', `/explore/friends-events${sectionQuery(rank)}`),
     /** "Veja mais" da Home: eventos públicos que ainda não acabaram, os mais perto primeiro. */
-    discoverEvents: (params: { lat?: number; lng?: number; radiusKm?: number; offset?: number; others?: 'last' | 'hide'; sort?: 'recent' }) => {
+    discoverEvents: (params: { lat?: number; lng?: number; radiusKm?: number; offset?: number; others?: 'last' | 'hide'; sort?: 'recent'; personalize?: boolean }) => {
       const query = new URLSearchParams();
       if (params.lat !== undefined && params.lng !== undefined) {
         query.set('lat', String(params.lat));
@@ -670,6 +689,8 @@ export function createApi(deps: ApiDeps) {
       if (params.offset) query.set('offset', String(params.offset));
       if (params.others) query.set('others', params.others);
       if (params.sort) query.set('sort', params.sort);
+      if (params.sort !== 'recent') query.set('seed', SESSION_SEED);
+      if (params.personalize === false) query.set('personalize', 'false');
       const text = query.toString();
       return request<{ events: ExploreEvent[]; hasMore: boolean; offset: number; located: boolean }>('GET', `/explore/discover${text ? `?${text}` : ''}`);
     },

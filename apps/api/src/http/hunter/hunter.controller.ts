@@ -12,6 +12,7 @@ import { PRISMA } from '../tokens.ts';
 import { PrismaHunterStore } from './prisma-hunter-store.ts';
 import { HunterSync, fetchHunterRuns } from './hunter-feed.ts';
 import { HunterLog } from './hunter-log.ts';
+import { isEphemeralImage, mirrorCover } from './cover-mirror.ts';
 import type { Core } from '../../core/index.ts';
 import { CORE, PLACE_PHOTOS } from '../tokens.ts';
 import type { PlacePhotos } from '../controllers/places.controller.ts';
@@ -63,6 +64,17 @@ export class HunterServiceController {
     this.bridge = bridge;
     this.core = core;
     this.photos = photos;
+  }
+
+  /** Link de imagem com validade (Instagram): baixa e guarda a capa no AskouT. Se falhar, fica o link e o próximo reenvio tenta de novo. */
+  private async keepCover(eventId: string, imageUrl: unknown): Promise<void> {
+    if (!isEphemeralImage(imageUrl)) return;
+    try {
+      const imageData = await mirrorCover(imageUrl);
+      if (imageData) await this.core.venues.adminUpdateEvent(eventId, { imageData });
+    } catch {
+      // sem capa guardada ainda: não derruba a publicação do evento
+    }
   }
 
   private auth(header: unknown): void {
@@ -162,8 +174,10 @@ export class HunterServiceController {
   @HttpCode(200)
   async create(@Headers('authorization') authorization: string | undefined, @Body() body: unknown) {
     this.auth(authorization);
-    const r = await this.bridge.create(asBody(body));
+    const input = asBody(body);
+    const r = await this.bridge.create(input);
     if (!r.ok) refuse(r.refusal);
+    await this.keepCover(r.eventId, input['imageUrl']);
     return { eventId: r.eventId, created: r.created };
   }
 
@@ -178,8 +192,10 @@ export class HunterServiceController {
   @Patch('events/:ref')
   async update(@Headers('authorization') authorization: string | undefined, @Param('ref') ref: string, @Body() body: unknown) {
     this.auth(authorization);
-    const r = await this.bridge.update(ref, asBody(body));
+    const input = asBody(body);
+    const r = await this.bridge.update(ref, input);
     if (!r.ok) refuse(r.refusal);
+    await this.keepCover(r.eventId, input['imageUrl']);
     return { eventId: r.eventId };
   }
 

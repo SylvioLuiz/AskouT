@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { FEED_MAX_RUN, FEED_RANK_WINDOW, diversify, engagementScore, feedScore, quantizeNow, recencyScore } from './feed-ranking.ts';
+import { FEED_DATE_FLOOR, FEED_JITTER, applyDateFloor, dateBonus, jitter, FEED_MAX_RUN, FEED_RANK_WINDOW, diversify, engagementScore, feedScore, quantizeNow, recencyScore } from './feed-ranking.ts';
 import { makeWorld } from './testing/world.ts';
 
 const JPEG = `data:image/jpeg;base64,${Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(10, 1)]).toString('base64')}`;
@@ -16,7 +16,7 @@ describe('contas do ranking do Início', () => {
   });
 
   it('nota: o que já foi visto perde força; soma máxima 1', () => {
-    const all = { recent: 1, affinity: 1, taste: 1, engagement: 1, declared: 1, seen: false };
+    const all = { recent: 1, affinity: 1, taste: 1, engagement: 1, declared: 1, profile: 1, date: 1, near: 1, seen: false };
     assert.ok(Math.abs(feedScore(all) - 1) < 1e-9);
     assert.ok(feedScore({ ...all, seen: true }) < feedScore(all));
   });
@@ -36,6 +36,33 @@ describe('contas do ranking do Início', () => {
   it('a hora cheia vale para a nota (a ordem não muda entre páginas)', () => {
     assert.equal(quantizeNow(new Date('2026-12-12T20:43:10Z')).toISOString(), '2026-12-12T20:00:00.000Z');
     assert.ok(FEED_RANK_WINDOW >= 20);
+  });
+});
+
+describe('data próxima, variação e piso', () => {
+  const H = 3_600_000;
+  it('bônus de data: 1 no início, 0 depois de 72 h; passado e sem data não ganham', () => {
+    assert.equal(dateBonus(1000, 1000), 1);
+    assert.equal(dateBonus(1000 + 72 * H, 1000), 0);
+    assert.ok(dateBonus(1000 + 24 * H, 1000) > dateBonus(1000 + 48 * H, 1000));
+    assert.equal(dateBonus(500, 1000), 0);
+    assert.equal(dateBonus(null, 1000), 0);
+  });
+
+  it('variação: dentro do limite, igual para a mesma chave e semente, diferente entre sementes', () => {
+    for (const k of ['a', 'b', 'c', 'd']) assert.ok(Math.abs(jitter('s1', k)) <= FEED_JITTER);
+    assert.equal(jitter('s1', 'a'), jitter('s1', 'a'));
+    assert.ok(['a', 'b', 'c', 'd', 'e'].some((k) => jitter('s1', k) !== jitter('s2', k)));
+  });
+
+  it('piso: evento nas próximas 24 h sobe até a posição 8, sem passar quem já está na frente; os outros ficam', () => {
+    const now = 0;
+    const rows = Array.from({ length: 12 }, (_, i) => ({ key: `r${i}`, startsAt: i === 10 ? 5 * H : i === 11 ? 60 * H : null }));
+    const out = applyDateFloor(rows, now).map((r) => r.key);
+    assert.equal(out.indexOf('r10'), FEED_DATE_FLOOR - 1, 'o iminente vai para a posição 8');
+    assert.ok(out.indexOf('r11') > FEED_DATE_FLOOR, 'quem começa daqui a 60 h não sobe');
+    const early = [{ key: 'x', startsAt: 2 * H }, ...rows.slice(0, 5)];
+    assert.equal(applyDateFloor(early, now)[0]!.key, 'x', 'quem já está no topo continua');
   });
 });
 

@@ -371,7 +371,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Desfazer": "Deshacer",
   "Desistir deste pedido?": "¿Desistir de esta solicitud?",
   "Desistir do pedido": "Desistir de la solicitud",
-  "Desligado. Apagamos o seu histórico de tempo na tela e a sua região. Você ainda vê o que os amigos fizeram, mas sem usar o seu comportamento.": "Desactivado. Eliminamos tu historial de tiempo en pantalla y tu zona. Sigues viendo lo que hicieron tus amigos, pero sin usar tu comportamiento.",
+  "Desligado. Apagamos o seu histórico de tempo na tela, de buscas e a sua região. Você ainda vê o que os amigos fizeram, mas sem usar o seu comportamento.": "Desactivado. Eliminamos tu historial de tiempo en pantalla y de búsquedas, y tu zona. Sigues viendo lo que hicieron tus amigos, pero sin usar tu comportamiento.",
   "Desligamos, mas não deu para apagar o histórico agora: {message}": "Desactivado, pero no pudimos eliminar el historial ahora: {message}",
   "Desligar": "Desactivar",
   "Desligar NOW": "Desactivar NOW",

@@ -7,6 +7,7 @@ on:
     inputs:
       version: { description: 'Versão (ex. 1.0.11)', required: true }
       build: { description: 'Número da build no TestFlight', required: true }
+      replace: { description: 'Cancelar a versão que está esperando revisão (true/false)', required: false, default: 'false' }
       notes: { description: 'O que há de novo', required: false, default: 'Correção de estabilidade na abertura do app.' }
 jobs:
   submit:
@@ -24,6 +25,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           BUILD: ${{ inputs.build }}
           NOTES: ${{ inputs.notes }}
+          REPLACE: ${{ inputs.replace }}
           APP_RELEASE_SECRET: ${{ secrets.APP_RELEASE_SECRET }}
           APP_RELEASE_API: https://api.askout.com.br
         run: |

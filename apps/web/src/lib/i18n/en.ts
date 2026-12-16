@@ -410,7 +410,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Desistir": "Give up",
   "Desistir deste pedido?": "Give up on this request?",
   "Desistir do pedido": "Give up on the request",
-  "Desligado. Apagamos o seu histórico de tempo na tela e a sua região. Você ainda vê o que os amigos fizeram, mas sem usar o seu comportamento.": "Turned off. We deleted your screen time history and your area. You still see what friends did, but without using your behavior.",
+  "Desligado. Apagamos o seu histórico de tempo na tela, de buscas e a sua região. Você ainda vê o que os amigos fizeram, mas sem usar o seu comportamento.": "Turned off. We deleted your screen time and search history and your area. You still see what friends did, but without using your behavior.",
   "Desligamos, mas não deu para apagar o histórico agora: {message}": "Turned off, but we couldn't delete the history right now: {message}",
   "Desligar": "Turn off",
   "Desligar NOW": "Turn off NOW",

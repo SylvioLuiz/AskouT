@@ -7,6 +7,7 @@ import { DiscoverHead, SuggestedVenues, useDiscover, VENUES_AFTER_EVENTS } from 
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { Fragment, Suspense, useMemo, useState } from 'react';
 import { readPersonalize } from '../lib/dwell.ts';
+import { positionWithin } from '../lib/position.ts';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import { agendaEvents, nextPlan, planWhenLabel } from '../lib/agenda.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -36,9 +37,9 @@ export function HomeScreen() {
   const me = useAsync(() => api.getProfile(user.profile.username), [user.profile.username]);
   const flashOn = flash.data?.active === true;
   // Eventos criados pelos amigos vêm no topo, antes dos eventos dos locais.
-  const friendsEv = useAsync(() => api.friendsEvents(), []);
+  const friendsEv = useAsync(async () => api.friendsEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
   const friendsEvents = friendsEv.data?.events ?? [];
-  const followed = useAsync(() => api.followedEvents(), []);
+  const followed = useAsync(async () => api.followedEvents({ personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) }), []);
   const followedEvents = followed.data?.events ?? [];
   // "Para você" entra depois do 15º evento; com menos eventos que isso, continua no meio dos posts.
   const forYouInEvents = followedEvents.length >= FOR_YOU_AFTER_EVENTS;
@@ -203,7 +204,7 @@ export function HomeScreen() {
           dateRail={feedOrder === 'recent'}
           enter
           poster={false}
-          load={(offset, before) => api.homeFeed({ limit: 6, offset }, feedOrder === 'recent' ? before : undefined, feedOrder === 'relevance' ? { personalize: readPersonalize(user.profile.userId) } : undefined)}
+          load={async (offset, before) => api.homeFeed({ limit: 6, offset }, feedOrder === 'recent' ? before : undefined, feedOrder === 'relevance' ? { personalize: readPersonalize(user.profile.userId), ...(await feedPosition()) } : undefined)}
           emptyTitle={t('Ainda não há posts')}
           emptyHint={t('Seus posts e os de quem você segue aparecem aqui.')}
           extras={{
@@ -253,3 +254,12 @@ export function SoonScreen({ title, text }: { title: string; text: string }) {
   );
 }
 
+
+/** Posição para ordenar o feed por proximidade: pedida uma vez (até 3 s) e reaproveitada nas páginas seguintes. Sem ela, só não conta a distância. */
+let feedPositionAsked: Promise<{ position?: { lat: number; lng: number } }> | undefined;
+function feedPosition(): Promise<{ position?: { lat: number; lng: number } }> {
+  feedPositionAsked ??= positionWithin(3000)
+    .then((p) => (p ? { position: { lat: p.lat, lng: p.lng } } : {}))
+    .catch(() => ({}));
+  return feedPositionAsked;
+}
