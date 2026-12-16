@@ -10,6 +10,7 @@ import { PlacePhoto, SampleBadge } from '../components/suggestions.tsx';
 import { BellIcon, BellOffIcon, CalendarIcon, ChatIcon, ChevronDownIcon, ChevronLeftIcon, ClockIcon, LocationIcon, ShareIcon, StarIcon } from '../components/icons.tsx';
 import { ShareLinkSheet } from '../components/post-actions.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
+import { AutoFab } from '../components/auto-fab.tsx';
 import { api, session } from '../client.ts';
 import { VenueEventPhotos } from '../components/venue-event-photos.tsx';
 import { useIsVisitor } from '../auth.tsx';
@@ -473,12 +474,10 @@ export function OwnerEvents({ venueId, now, reloadKey, onNew, onEdit, onChanged 
   const panel = useAsync(() => api.venuePanel(venueId), [venueId, reloadKey]);
   return (
     <section className="vowner">
-      <Button full onClick={onNew}>
-        {t('Novo evento')}
-      </Button>
+      <AutoFab label={t('Novo evento')} onClick={onNew} />
       {panel.loading && !panel.data ? <Loading shape="lines" /> : null}
       {panel.error && !panel.data ? <ErrorState message={panel.error.message} onRetry={panel.reload} /> : null}
-      {panel.data && panel.data.events.length === 0 ? <EmptyState title={t('Nenhum evento ainda')}>{t('Os eventos que você criar aparecem aqui e no Explorar para quem está perto.')}</EmptyState> : null}
+      {panel.data && panel.data.events.length === 0 ? <EmptyState title={t('Nenhum evento ainda')}>{t('Toque em Novo evento para criar. Os eventos aparecem aqui e no Explorar para quem está perto.')}</EmptyState> : null}
       {panel.data && panel.data.events.length > 0 ? (
         <ul className="velist" aria-label={t('Eventos do local')}>
           {panel.data.events.map((e) => (
