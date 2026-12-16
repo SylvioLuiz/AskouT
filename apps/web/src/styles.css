@@ -7741,6 +7741,20 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowpick__name { display: grid; flex: 1; min-width: 0; }
 .nowpick__name span { color: var(--muted); font-size: 0.8125rem; }
 .nowpick__check { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--line-strong); border-radius: 50%; color: var(--now-on-pink); }
+/* Listas de transmissão do NOW */
+.nowlists { display: grid; gap: 2px; max-height: 40dvh; margin: 8px 0 10px; padding: 0; list-style: none; overflow-y: auto; }
+.nowlists__row { display: flex; align-items: center; gap: 4px; }
+.nowlists__item { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 8px 4px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nowlists__item[aria-checked='true'] { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
+.nowlists__item[aria-checked='true'] .nowpick__check { border-color: var(--now-pink); background: var(--now-pink); }
+.nowlists__faces { display: flex; flex: none; width: 64px; }
+.nowlists__faces > * { box-shadow: 0 0 0 2px var(--bg, #fff); border-radius: 50%; }
+.nowlists__faces > * + * { margin-left: -8px; }
+.nowlists__edit { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.nowlists__edit svg { width: 18px; height: 18px; }
+.nowlists__new { margin-bottom: 14px; }
+.nowlists__back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 4px 0; border: 0; background: transparent; color: var(--brand-text); font: inherit; font-weight: 600; cursor: pointer; }
+.nowlists__back svg { width: 16px; height: 16px; transform: rotate(180deg); }
 .nowpick__item[aria-pressed='true'] .nowpick__check { border-color: var(--now-pink); background: var(--now-pink); }
 .nowpick__check svg { width: 14px; height: 14px; }
 
