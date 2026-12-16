@@ -10,6 +10,7 @@ import { nowRadiusKm } from '../lib/now-radius.ts';
 import { recentNowFix, rememberNowFix } from '../lib/now-fix.ts';
 import { ChatButton } from '../components/chat-button.tsx';
 import { InviteSheet } from '../components/invite.tsx';
+import { NowListsSheet } from '../components/now-lists.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PageHeadSkeleton } from '../components/ui.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { api, apiBaseUrl, session } from '../client.ts';
@@ -171,6 +172,7 @@ function FlashContent() {
   const mapRef = useRef<HTMLElement>(null);
   const [inviting, setInviting] = useState(false);
   const [asking, setAsking] = useState(false);
+  const [listsOpen, setListsOpen] = useState(false);
   const [plusOpen, setPlusOpen] = useState(false);
   // Com encontro em andamento, o seu NOW vira uma barra fina embaixo dele; quem quiser abre o cartão (e a escolha fica).
   const [nowCardOpen, setNowCardOpen] = useState(() => safeStorage()?.getItem(NOW_CARD_KEY) === '1');
@@ -365,6 +367,7 @@ function FlashContent() {
 
   const howSheet = infoOpen ? <HowItWorks onClose={() => setInfoOpen(false)} /> : null;
   const askSheet = asking ? <AskSheet onClose={() => setAsking(false)} onFeedback={setFeedback} /> : null;
+  const listsSheet = listsOpen ? <NowListsSheet active={active} onClose={() => setListsOpen(false)} onFeedback={setFeedback} /> : null;
   const feedbackLine = feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null;
 
   if (!active) {
@@ -478,6 +481,17 @@ function FlashContent() {
           <ChevronRightIcon />
         </button>
 
+        <button type="button" className="nowask" onClick={() => setListsOpen(true)}>
+          <span className="nowask__icon" aria-hidden="true">
+            <BellIcon />
+          </span>
+          <span className="nowask__body">
+            <strong>{t('Listas de transmissão')}</strong>
+            <span>{t('Monte grupos de amigos para avisar, com uma mensagem, quando estiver disponível.')}</span>
+          </span>
+          <ChevronRightIcon />
+        </button>
+
         {explaining ? (
           <Sheet title={t('Antes de ligar o NOW')} onClose={() => setExplaining(false)}>
             <ul className="flashnotice">
@@ -499,6 +513,7 @@ function FlashContent() {
         ) : null}
         {howSheet}
         {askSheet}
+        {listsSheet}
       </section>
     );
   }
@@ -683,6 +698,16 @@ function FlashContent() {
         </Sheet>
       ) : null}
       {share.state.phase === 'error' ? <p className="muted nowcard__hint">{share.state.message}</p> : null}
+      <button type="button" className="nowask" onClick={() => setListsOpen(true)}>
+        <span className="nowask__icon" aria-hidden="true">
+          <BellIcon />
+        </span>
+        <span className="nowask__body">
+          <strong>{t('Avisar uma lista')}</strong>
+          <span>{t('Mande um aviso extra, com mensagem, só para um grupo de amigos.')}</span>
+        </span>
+        <ChevronRightIcon />
+      </button>
       {confirmOff ? <Confirm question={(invites.data?.matches.length ?? 0) > 0 ? t('Parar o NOW? Convites sem resposta serão cancelados. Seus encontros em andamento continuam, com a localização, até acabarem.') : t('Parar o NOW? Convites abertos serão cancelados.')} confirmLabel={t('Parar')} onConfirm={turnOff} onCancel={() => setConfirmOff(false)} busy={busy} danger /> : null}
 
       <NowPageMap
@@ -769,6 +794,7 @@ function FlashContent() {
       {inviting ? <InviteSheet onClose={() => setInviting(false)} /> : null}
       {howSheet}
       {askSheet}
+      {listsSheet}
     </div>
   );
 }

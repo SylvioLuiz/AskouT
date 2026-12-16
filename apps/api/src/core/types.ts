@@ -944,6 +944,22 @@ export interface PostTagSpot {
 }
 
 /** Ocultação do Flash entre duas pessoas, do ponto de vista de `ownerId`. Cada pessoa tem a sua linha. */
+/**
+ * Lista de transmissão do NOW: um grupo de amigos escolhido pela pessoa para receber um aviso extra ("estou
+ * disponível") com mensagem, além do aviso normal que vai para todos os amigos quando ela liga o NOW. Só a dona vê a
+ * lista: quem recebe não sabe o nome nem quem mais está nela.
+ */
+export interface FlashListRecord {
+  id: string;
+  ownerId: string;
+  name: string;
+  memberIds: string[];
+  createdAt: Date;
+  updatedAt: Date;
+  /** Último aviso mandado para a lista (para o intervalo mínimo entre avisos). */
+  lastSentAt: Date | null;
+}
+
 export interface FlashHiddenRecord {
   ownerId: string;
   otherId: string;

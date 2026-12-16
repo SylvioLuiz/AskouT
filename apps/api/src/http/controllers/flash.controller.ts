@@ -73,6 +73,38 @@ export class FlashController {
     return this.core.flash.listInvites(actor.userId);
   }
 
+  /** Listas de transmissão do NOW (só a dona vê). */
+  @Get('flash/lists')
+  lists(@CurrentActor() actor: Actor) {
+    return this.core.flash.listLists(actor.userId);
+  }
+
+  /** Cria uma lista: `{name, userIds: [...]}`. */
+  @Post('flash/lists')
+  createList(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.flash.createList(actor.userId, { name: b.name, userIds: b.userIds });
+  }
+
+  /** Troca nome e/ou amigos: `{name?, userIds?}`. */
+  @Put('flash/lists/:id')
+  updateList(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
+    const b = asBody(body);
+    return this.core.flash.updateList(actor.userId, id, { name: b.name, userIds: b.userIds });
+  }
+
+  @Delete('flash/lists/:id')
+  deleteList(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.core.flash.deleteList(actor.userId, id);
+  }
+
+  /** Avisa a lista que você está disponível (NOW ligado): `{message?}`. */
+  @Post('flash/lists/:id/send')
+  @HttpCode(200)
+  sendToList(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
+    return this.core.flash.sendToList(actor.userId, id, { message: asBody(body).message });
+  }
+
   /** "Perguntar se está livre": `{userIds: [...]}`. Cada amigo recebe um aviso que abre o NOW. */
   @Post('flash/ask')
   @HttpCode(200)

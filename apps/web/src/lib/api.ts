@@ -64,6 +64,7 @@ import type {
   FlashRoutes,
   FlashStatus,
   FlashVisibility,
+  FlashBroadcastList,
   StoryVisibility,
   SharedView,
   Slot,
@@ -544,6 +545,13 @@ export function createApi(deps: ApiDeps) {
     flashInvites: () => request<FlashInvites>('GET', '/flash/invites'),
     /** "Perguntar se está livre": cada amigo recebe um aviso que abre o NOW dele. */
     flashAsk: (userIds: string[]) => request<{ asked: string[]; skipped: string[] }>('POST', '/flash/ask', { body: { userIds } }),
+    /** Listas de transmissão do NOW (só você vê). */
+    flashLists: () => request<FlashBroadcastList[]>('GET', '/flash/lists'),
+    createFlashList: (name: string, userIds: string[]) => request<FlashBroadcastList>('POST', '/flash/lists', { body: { name, userIds } }),
+    updateFlashList: (listId: string, body: { name?: string; userIds?: string[] }) => request<FlashBroadcastList>('PUT', `/flash/lists/${id(listId)}`, { body }),
+    deleteFlashList: (listId: string) => request<{ deleted: boolean }>('DELETE', `/flash/lists/${id(listId)}`),
+    /** Aviso extra para a lista de que você está disponível (precisa do NOW ligado). */
+    sendFlashList: (listId: string, message: string) => request<{ sent: number; skipped: number; cooldownUntil: string }>('POST', `/flash/lists/${id(listId)}/send`, { body: { message } }),
     /** `fix`: sua posição agora; quem aceitar já vê você no mapa (ninguém vê antes do aceite). */
     flashInvite: (userId: string, approx = false, fix?: { lat: number; lng: number; accuracyM: number }, place?: SuggestionCard) =>
       request<FlashInvite>('POST', '/flash/invites', { body: { userId, approx, ...(fix ?? {}), ...(place ? { place } : {}) } }),

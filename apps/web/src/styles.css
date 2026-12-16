@@ -3896,6 +3896,8 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .tag--origin-public { background: var(--surface); color: var(--ok-ink); }
 .ptile__remove { width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--danger); font-size: 0.8125rem; cursor: pointer; }
 .attinfo { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: -4px 0 12px; }
+.attinfo__bar { display: flex; align-items: center; gap: 4px; }
+.attinfo__filter { -webkit-appearance: none; appearance: none; height: 32px; padding: 0 30px 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--ink); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
 .attinfo__btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .attinfo__btn[aria-expanded='true'] { color: var(--brand-text); background: var(--surface); }
 .attinfo__btn svg { width: 20px; height: 20px; }
@@ -4087,6 +4089,11 @@ a.actlog__row:hover { background: var(--surface); }
 .post__repostwhen { color: var(--muted); }
 .post__author { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink); text-decoration: none; }
 .post__author strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.venuefollow { flex: none; padding: 3px 10px; border: 0; border-radius: 999px; background: var(--brand); color: #fff; font-size: 0.75rem; font-weight: 700; line-height: 1.3; cursor: pointer; }
+.venuefollow--on { background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px var(--line, currentColor); }
+.venuefollow--dark.venuefollow--on { color: rgb(255 255 255 / 0.85); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.5); }
+.venuefollow:disabled { opacity: 0.7; cursor: default; }
+.poster__namerow { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .post__when { margin-right: auto; color: var(--muted); font-size: 0.8125rem; text-decoration: none; }
 .post__place { font-size: 0.9375rem; color: var(--ink-2); }
 .post__caption { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -7746,6 +7753,20 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowpick__name { display: grid; flex: 1; min-width: 0; }
 .nowpick__name span { color: var(--muted); font-size: 0.8125rem; }
 .nowpick__check { display: grid; place-items: center; width: 24px; height: 24px; border: 2px solid var(--line-strong); border-radius: 50%; color: var(--now-on-pink); }
+/* Listas de transmissão do NOW */
+.nowlists { display: grid; gap: 2px; max-height: 40dvh; margin: 8px 0 10px; padding: 0; list-style: none; overflow-y: auto; }
+.nowlists__row { display: flex; align-items: center; gap: 4px; }
+.nowlists__item { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding: 8px 4px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.nowlists__item[aria-checked='true'] { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
+.nowlists__item[aria-checked='true'] .nowpick__check { border-color: var(--now-pink); background: var(--now-pink); }
+.nowlists__faces { display: flex; flex: none; width: 64px; }
+.nowlists__faces > * { box-shadow: 0 0 0 2px var(--bg, #fff); border-radius: 50%; }
+.nowlists__faces > * + * { margin-left: -8px; }
+.nowlists__edit { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.nowlists__edit svg { width: 18px; height: 18px; }
+.nowlists__new { margin-bottom: 14px; }
+.nowlists__back { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 8px; padding: 4px 0; border: 0; background: transparent; color: var(--brand-text); font: inherit; font-weight: 600; cursor: pointer; }
+.nowlists__back svg { width: 16px; height: 16px; transform: rotate(180deg); }
 .nowpick__item[aria-pressed='true'] .nowpick__check { border-color: var(--now-pink); background: var(--now-pink); }
 .nowpick__check svg { width: 14px; height: 14px; }
 

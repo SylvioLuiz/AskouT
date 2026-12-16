@@ -36,6 +36,43 @@ import { intlLocale, t } from '../lib/i18n/index.ts';
  */
 const PostSound = createContext<{ muted: boolean; setMuted: (muted: boolean) => void } | null>(null);
 
+/**
+ * Botão pequeno de seguir o local, ao lado do nome dele no post. Só aparece para quem ainda não segue;
+ * depois de seguir vira "Seguindo" (tocar de novo desfaz). Servidor antigo (sem o campo): não mostra.
+ */
+function VenueFollowChip({ venueId, name, following, onDark }: { venueId: string; name: string; following: boolean | undefined; onDark?: boolean }) {
+  const [state, setState] = useState<boolean | undefined>(following);
+  const [shown] = useState(following === false);
+  const [busy, setBusy] = useState(false);
+  if (!shown) return null;
+  async function toggle() {
+    if (busy) return;
+    const was = state === true;
+    setBusy(true);
+    setState(!was);
+    try {
+      const r = was ? await api.unfollowVenue(venueId) : await api.followVenue(venueId);
+      setState(r.following);
+    } catch {
+      setState(was);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <button
+      type="button"
+      className={`venuefollow${state ? ' venuefollow--on' : ''}${onDark ? ' venuefollow--dark' : ''}`}
+      onClick={toggle}
+      disabled={busy}
+      aria-pressed={state === true}
+      aria-label={state ? t('Deixar de seguir {name}', { name }) : t('Seguir {name}', { name })}
+    >
+      {state ? t('Seguindo') : t('Seguir')}
+    </button>
+  );
+}
+
 function Slide({ image, index, total, onFirstLoad, onOpen }: { image: PostImage; index: number; total: number; onFirstLoad?: (w: number, h: number) => void; onOpen?: (index: number) => void }) {
   const [failed, setFailed] = useState(false);
   // O navegador só deixa o vídeo começar sozinho sem som; quem quiser o som toca no botão.
@@ -274,6 +311,7 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
             <strong>{post.author.username}</strong>
           </Link>
         )}
+        {post.venue && !post.mine ? <VenueFollowChip venueId={post.venue.id} name={post.venue.name} following={post.venue.following} /> : null}
         <Link to={`/posts/${encodeURIComponent(post.id)}`} className="post__when">
           {timeAgo(post.createdAt, new Date())}
           {post.edited ? ' · editado' : ''}
@@ -329,7 +367,10 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
               )}
               <span className="poster__whotext">
                 {post.venue ? (
-                  <Link to={`/bares/${encodeURIComponent(post.venue.id)}`} className="poster__name">{post.venue.name}</Link>
+                  <span className="poster__namerow">
+                    <Link to={`/bares/${encodeURIComponent(post.venue.id)}`} className="poster__name">{post.venue.name}</Link>
+                    {!post.mine ? <VenueFollowChip venueId={post.venue.id} name={post.venue.name} following={post.venue.following} onDark /> : null}
+                  </span>
                 ) : (
                   <Link to={`/u/${encodeURIComponent(post.author.username)}`} className="poster__name">{post.author.username}</Link>
                 )}
