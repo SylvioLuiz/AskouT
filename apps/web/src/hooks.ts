@@ -163,6 +163,30 @@ export function useRefreshOnReturn(refresh: () => void, awayMs = 30_000): void {
   }, [awayMs]);
 }
 
+/** Primeira página de uma lista guardada no cache do aparelho (ver `replayFirst`). */
+export interface CachedFirst {
+  /** A resposta da rede chegou: o cache não passa mais por cima dela. */
+  stop: () => void;
+}
+
+/**
+ * Para listas que carregam por conta própria (sem `useAsync`): se a mesma primeira página já veio antes neste aparelho,
+ * `apply` recebe ela na hora, antes de a tela ser desenhada. Chame dentro de um `useLayoutEffect` e, quando a busca
+ * nova chegar, chame `stop()`. Sem cache, devolve `undefined` (a lista mostra o carregando de sempre).
+ */
+export function replayFirst<T>(load: () => Promise<T>, apply: (value: T) => void): CachedFirst | undefined {
+  const replay = api.replayFromCache(load);
+  if (!replay) return undefined;
+  let stopped = false;
+  replay.then(
+    (value) => {
+      if (!stopped) flushSync(() => apply(value));
+    },
+    () => undefined,
+  );
+  return { stop: () => void (stopped = true) };
+}
+
 /** Título da aba do navegador. `undefined`: não mexe (parte de outra tela, que já põe o próprio título). */
 export function useTitle(title: string | undefined): void {
   useEffect(() => {
