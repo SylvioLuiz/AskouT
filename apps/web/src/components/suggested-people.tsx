@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../client.ts';
-import { useAsync } from '../hooks.ts';
+import { useCachedAsync } from '../hooks.ts';
 import { markHidden, readHiddenAt, shouldShowSuggestions, suggestionReasonText } from '../lib/suggested-people.ts';
 import { Link } from '../router.tsx';
 import { Avatar, Button } from './ui.tsx';
@@ -9,7 +9,7 @@ import { t } from '../lib/i18n/index.ts';
 
 /** "Pessoas que você talvez conheça": amigos em comum, rolês, quem já segue você e gostos parecidos, em carrossel. Aparece sempre que há sugestões; "Ocultar" esconde por 3 dias. */
 export function SuggestedPeople() {
-  const data = useAsync(() => api.suggestedPeople(), []);
+  const data = useCachedAsync('home.suggestedPeople', () => api.suggestedPeople(), []);
   const [hidden, setHidden] = useState(() => !shouldShowSuggestions(readHiddenAt(), Date.now()));
   const connected = useContactsConnected();
   const items = data.data?.items ?? [];

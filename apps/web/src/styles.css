@@ -4510,6 +4510,11 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .vabout__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .vabout__h { margin: 8px 0 0; font-size: 17px; }
 .vabout__addr { margin: 0; color: var(--muted); }
+.vabout .mapsbtn.vabout__map { display: block; width: 100%; padding: 0; border: 0; border-radius: calc(var(--radius-panel) - 4px); background: none; cursor: pointer; }
+.vabout .mapsbtn.vabout__map:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.minimap.vabout__canvas { height: 180px; margin: 0; }
+.vabout__canvas .evpin { cursor: inherit; }
+@media (min-width: 1100px) { .minimap.vabout__canvas { height: 240px; } }
 .vhours { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; background: var(--surface); border-radius: var(--radius-control); }
 .vhours__row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
 .vhours__row:last-child { border-bottom: 0; }

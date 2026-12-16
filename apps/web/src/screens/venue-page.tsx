@@ -1,6 +1,7 @@
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { shareOrigin } from '../lib/public-origin.ts';
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { lazyWithReload } from '../lib/chunk-reload.ts';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { CoverPicker } from '../components/cover-picker.tsx';
@@ -33,6 +34,8 @@ import { t } from '../lib/i18n/index.ts';
 import { VenueSkeleton } from '../components/skeletons.tsx';
 import { CheckinButton, VenueDetailsEditor, VenueDetailsInfo, VenueMenuInfo, VenueTipsTab, WishButton } from './discovery.tsx';
 import type { VenueDetails } from '../lib/discovery.ts';
+
+const MiniPlaceMap = lazyWithReload(() => import('../components/mini-place-map.tsx'));
 
 type Tab = 'feed' | 'about' | 'events' | 'regulars' | 'posts' | 'tips';
 
@@ -760,6 +763,14 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
             ) : null}
             <RatingInfo venue={v} onChanged={page.reload} />
           </div>
+          {Number.isFinite(v.lat) && Number.isFinite(v.lng) && (v.lat !== 0 || v.lng !== 0) ? (
+            // Mapa já aberto com o pin do local; tocar nele abre o mesmo "Como chegar" (Google Maps, Waze…).
+            <OpenInMaps className="vabout__map" lat={v.lat} lng={v.lng} label={v.name} address={v.address}>
+              <Suspense fallback={<div className="minimap vabout__canvas" aria-hidden="true" />}>
+                <MiniPlaceMap lat={v.lat} lng={v.lng} name={v.name} pin="drop" zoom={16} className="vabout__canvas" />
+              </Suspense>
+            </OpenInMaps>
+          ) : null}
           <VenueDetailsInfo details={v.details} />
           {v.canManage && !v.details ? <p className="muted">{t('Preencha a ficha do local (acessibilidade, público e estrutura) em Administrar > Editar perfil.')}</p> : null}
           {!visitor ? <VenueMenuInfo venueId={v.id} canManage={v.canManage} /> : null}
