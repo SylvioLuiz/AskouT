@@ -38,7 +38,9 @@ import type { VenueDetails } from '../lib/discovery.ts';
 
 const MiniPlaceMap = lazyWithReload(() => import('../components/mini-place-map.tsx'));
 
-type Tab = 'feed' | 'about' | 'events' | 'regulars' | 'posts' | 'tips';
+type Tab = 'feed' | 'about' | 'events' | 'regulars';
+/** Dentro de Publicações: os posts, as dicas e as fotos do local. */
+type PubTab = 'posts' | 'tips' | 'photos';
 
 function initialsOf(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -511,7 +513,7 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   // Visitante: só Eventos e Sobre (publicações, ranking e fotos têm gente).
   const [tab, setTab] = useState<Tab>('events');
   const [photoTab, setPhotoTab] = useState<'venue' | 'events'>('venue');
-  const [eventsTab, setEventsTab] = useState<'upcoming' | 'past'>('upcoming');
+  const [pubTab, setPubTab] = useState<PubTab>('posts');
   const [feedSettings, setFeedSettings] = useState<FeedSettings | undefined>();
   const search = useSearch();
   const [followBusy, setFollowBusy] = useState(false);
@@ -605,14 +607,12 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   }
 
   const lines = hoursLines(v.hours, now);
-  // Eventos é sempre a primeira aba, Publicações a segunda.
+  // Eventos é sempre a primeira aba, Publicações a segunda (com Dicas e Fotos dentro dela).
   const allTabs: { id: Tab; label: string; n?: number }[] = [
     { id: 'events', label: t('Eventos'), n: v.upcomingEvents.length },
     { id: 'feed', label: t('Publicações') },
     { id: 'about', label: t('Sobre') },
-    { id: 'tips', label: t('Dicas') },
     { id: 'regulars', label: t('Ranking') },
-    { id: 'posts', label: t('Fotos') },
   ];
   const tabs = visitor ? allTabs.filter((x) => x.id === 'events' || x.id === 'about') : allTabs;
   const status = openStatus(v.hours, now);
@@ -705,6 +705,16 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
       </div>
 
       {tab === 'feed' && !visitor ? (
+        <div className="segtabs segtabs--fill vphotos__tabs" role="tablist" aria-label={t('Publicações do local')}>
+          {([['posts', t('Posts')], ['tips', t('Dicas')], ['photos', t('Fotos')]] as const).map(([id, label]) => (
+            <button key={id} type="button" role="tab" aria-selected={pubTab === id} className="segtabs__tab" onClick={() => setPubTab(id)}>
+              {label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {tab === 'feed' && pubTab === 'posts' && !visitor ? (
         <Feed
           where="venues"
           targetId={v.id}
@@ -784,28 +794,20 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
 
       {tab === 'events' ? (
         <>
-          {v.pastEvents && v.pastEvents.length > 0 ? (
-            <div className="segtabs segtabs--fill vphotos__tabs" role="tablist" aria-label={t('Eventos do local')}>
-              <button type="button" role="tab" aria-selected={eventsTab === 'upcoming'} className="segtabs__tab" onClick={() => setEventsTab('upcoming')}>
-                {t('Próximos')}
-                {v.upcomingEvents.length > 0 ? <span className="segtabs__n">{v.upcomingEvents.length}</span> : null}
-              </button>
-              <button type="button" role="tab" aria-selected={eventsTab === 'past'} className="segtabs__tab" onClick={() => setEventsTab('past')}>
-                {t('Passados')}
-              </button>
-            </div>
-          ) : null}
-          {eventsTab === 'past' && v.pastEvents && v.pastEvents.length > 0 ? (
-            <EventTiles events={v.pastEvents} label={t('Já rolou aqui')} goingNote past now={now} />
-          ) : v.upcomingEvents.length === 0 ? (
+          {v.upcomingEvents.length === 0 && !(v.pastEvents && v.pastEvents.length > 0) ? (
             <EmptyState title={t('Nenhum evento marcado')}>{t('Quando o local divulgar eventos, eles aparecem aqui.')}</EmptyState>
-          ) : (
-            <EventTiles events={v.upcomingEvents} label={t('Próximos eventos')} now={now} />
-          )}
+          ) : null}
+          {v.upcomingEvents.length > 0 ? <EventTiles events={v.upcomingEvents} label={t('Próximos eventos')} now={now} /> : null}
+          {v.pastEvents && v.pastEvents.length > 0 ? (
+            <>
+              <h2 className="evinfo__title">{t('Passados')}</h2>
+              <EventTiles events={v.pastEvents} label={t('Já rolou aqui')} goingNote past now={now} />
+            </>
+          ) : null}
         </>
       ) : null}
 
-      {tab === 'tips' && !visitor ? <VenueTipsTab venueId={v.id} /> : null}
+      {tab === 'feed' && pubTab === 'tips' && !visitor ? <VenueTipsTab venueId={v.id} /> : null}
 
       {tab === 'regulars' && !visitor ? (
         v.regulars.length === 0 ? (
@@ -837,7 +839,7 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
         )
       ) : null}
 
-      {tab === 'posts' && !visitor ? (
+      {tab === 'feed' && pubTab === 'photos' && !visitor ? (
         <>
           {/* Fotos do próprio local e as que quem foi aos eventos daqui deixou públicas. */}
           <div className="segtabs segtabs--fill vphotos__tabs" role="tablist" aria-label={t('Fotos do local')}>
