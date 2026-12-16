@@ -667,7 +667,7 @@ export class PrismaAdminRepository implements AdminRepository {
         createdAt: true, updatedAt: true, feedPolicy: true, isSample: true, description: true,
         _count: { select: { stories: true, feedPosts: true, meetings: true, posts: true, cloakroomTickets: true } },
         hunterLink: { select: { ref: true, source: true } },
-        cloakroom: { select: { enabled: true, priceCents: true, capacity: true } },
+        cloakroom: { select: { enabled: true, priceMode: true, priceCents: true, capacity: true } },
         guestList: { select: { limit: true, closesAt: true, maxCompanions: true } },
       },
     });

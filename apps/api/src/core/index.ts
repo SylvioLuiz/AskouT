@@ -105,6 +105,7 @@ export function createCore(input: CoreInput) {
     match,
     paymentsSwitch,
   );
+  const cloakroom = new CloakroomService(deps, paymentsSwitch);
   const explore = new ExploreService(deps, profiles, boosts);
   const meetups = new MeetupService(deps);
   const albums = new AlbumService(deps, posts, eventPages);
@@ -173,7 +174,20 @@ export function createCore(input: CoreInput) {
     recommendations: new RecommendationService(deps, posts, match, recoExperiment),
     regions: new RegionService(deps),
     consents: new ConsentService(deps),
-    cloakroom: new CloakroomService(deps),
+    cloakroom,
+    /**
+     * Aviso (webhook) do provedor de pagamento, para tudo que se paga por ele (impulsionamento e chapelaria).
+     * Aviso inválido é ignorado. A cobrança é procurada pelo id em cada lugar; repetir o aviso não paga duas vezes.
+     */
+    paymentWebhook: async (headers: Record<string, string | undefined>, rawBody: string): Promise<{ accepted: boolean }> => {
+      const parsed = await deps.payments.parseWebhook(headers, rawBody);
+      if (!parsed) return { accepted: false };
+      if (parsed.paid) {
+        const ticket = await cloakroom.confirmCharge(parsed.chargeId, parsed.amountCents);
+        if (!ticket.found) await boosts.confirmCharge(parsed.chargeId, parsed.amountCents);
+      }
+      return { accepted: true };
+    },
     account: new AccountService(deps, auth, judicial),
     /** Proteção judicial: retenção legal, registros de acesso (Marco Civil) e exportação para ordem judicial. */
     judicial,
@@ -203,8 +217,8 @@ export {
   MAX_CODE_SENDS,
   RESEND_COOLDOWN_SECONDS,
 } from './auth-service.ts';
-export { CloakroomService } from './cloakroom-service.ts';
-export type { CloakroomPanel, CloakroomPublicView, CloakroomStaffTicket, CloakroomTicketView } from './cloakroom-service.ts';
+export { CloakroomService, cloakroomTicketPrice } from './cloakroom-service.ts';
+export type { CloakroomOwnTicketView, CloakroomPanel, CloakroomPublicView, CloakroomStaffTicket, CloakroomTicketView } from './cloakroom-service.ts';
 export { MfaService } from './mfa-service.ts';
 export type { MfaRecoveryCodes, MfaSetup, MfaStatus } from './mfa-service.ts';
 export type {

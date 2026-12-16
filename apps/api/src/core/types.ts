@@ -1223,7 +1223,7 @@ export interface AdminPlaceEventExtras {
   counts: { stories: number; feedPosts: number; meetings: number; posts: number; cloakroomTickets: number };
   hunterRef: string | null;
   origin: EventOrigin;
-  cloakroom: { enabled: boolean; priceCents: number | null; capacity: number | null } | null;
+  cloakroom: { enabled: boolean; priceMode?: CloakroomPriceMode; priceCents: number | null; capacity: number | null } | null;
   guestList: { limit: number | null; closesAt: Date | null; maxCompanions: number } | null;
 }
 
@@ -1462,6 +1462,8 @@ export type AuditAction =
   // Sistema
   | 'BOOST_PAID'
   | 'BOOST_PAYMENT_REFUSED'
+  | 'CLOAKROOM_PAID'
+  | 'CLOAKROOM_PAYMENT_REFUSED'
   | 'ROLE_CHANGED';
 
 /** Quem fez: alguém da gestão, a própria pessoa no app ou o sistema (pagamento, script). */
@@ -1813,15 +1815,34 @@ export interface ActivityRecord {
 export interface CloakroomSettingRecord {
   placeEventId: string;
   enabled: boolean;
-  /** Preço por item, em centavos (cobrado na porta, fora do app). Nulo: grátis. */
+  /** Preço por item, em centavos (cobrado na porta, ou pelo app se `payInApp`). Nulo: grátis. */
   priceCents: number | null;
   /** Máximo de itens guardados ao mesmo tempo. Nulo: sem limite. */
   capacity: number | null;
   note: string | null;
+  /** Como o preço é cobrado: por item, por pessoa (por ticket) ou por tamanho de saco. */
+  priceMode: CloakroomPriceMode;
+  /** Tamanhos de saco com o preço de cada um (só no modo BAG). */
+  bagSizes: CloakroomBagSize[];
+  /** Quem organiza aceita que a pessoa pague o ticket pelo app (Pix/cartão). Opcional: a porta continua cobrando quem não pagou. */
+  payInApp: boolean;
+}
+
+/** ITEM: preço × itens. PERSON: preço fixo por pessoa (por ticket). BAG: preço do tamanho de saco × sacos. */
+export type CloakroomPriceMode = 'ITEM' | 'PERSON' | 'BAG';
+
+export interface CloakroomBagSize {
+  /** Nome curto mostrado ao público ("P", "Médio", "Mochila grande"). */
+  name: string;
+  /** Preço do saco, em centavos. 0: grátis. */
+  priceCents: number;
 }
 
 /** ISSUED: ticket emitido, itens ainda não entregues. STORED: itens guardados. RETURNED: retirados. CANCELED: desistiu antes de entregar. */
 export type CloakroomStatus = 'ISSUED' | 'STORED' | 'RETURNED' | 'CANCELED';
+
+/** NONE: paga na porta (ou grátis). PENDING: cobrança criada no app, aguardando o provedor. PAID: pago pelo app. */
+export type CloakroomPaymentStatus = 'NONE' | 'PENDING' | 'PAID';
 
 export interface CloakroomTicketRecord {
   id: string;
@@ -1833,10 +1854,21 @@ export interface CloakroomTicketRecord {
   code: string;
   description: string;
   itemCount: number;
+  /** Tamanho de saco escolhido (modo BAG). */
+  bagSize: string | null;
   status: CloakroomStatus;
   createdAt: Date;
   storedAt: Date | null;
   returnedAt: Date | null;
+  paymentStatus: CloakroomPaymentStatus;
+  /** Valor cobrado pelo app (preço × itens no momento da cobrança). */
+  amountCents: number | null;
+  chargeId: string | null;
+  /** Pix copia e cola, quando o provedor devolve. */
+  payCode: string | null;
+  /** Página de pagamento do provedor. */
+  payUrl: string | null;
+  paidAt: Date | null;
 }
 
 // ---------- Oferta relâmpago do bar ----------
