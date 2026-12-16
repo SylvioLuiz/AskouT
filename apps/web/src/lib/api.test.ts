@@ -170,3 +170,49 @@ describe('cliente da API', () => {
     await assert.rejects(odd.api.me(), (e: unknown) => e instanceof ApiError && e.code === 'CONFLICT');
   });
 });
+
+describe('cache das respostas (replayFromCache)', () => {
+  function cached() {
+    const store = new Map<string, unknown>();
+    let fetches = 0;
+    const api = createApi({
+      baseUrl: '/api',
+      fetch: async () => {
+        fetches += 1;
+        return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ id: 'u1' }), blob: async () => new Blob() };
+      },
+      getToken: () => 'tok',
+      onUnauthorized: () => undefined,
+      cache: { read: (path) => store.get(path), write: (path, payload) => void store.set(path, payload) },
+    });
+    return { api, store, fetches: () => fetches };
+  }
+
+  it('sem nada guardado, não responde do cache', () => {
+    const t = cached();
+    assert.equal(t.api.replayFromCache(() => t.api.me()), undefined);
+    assert.equal(t.fetches(), 0);
+  });
+
+  it('depois de uma resposta, a mesma carga sai do cache sem ir à rede', async () => {
+    const t = cached();
+    await t.api.me();
+    assert.equal(t.fetches(), 1);
+    const replay = t.api.replayFromCache(() => t.api.me());
+    assert.ok(replay);
+    assert.deepEqual(await replay, { id: 'u1' });
+    assert.equal(t.fetches(), 1);
+  });
+
+  it('se faltar uma das respostas da carga, não usa o cache', async () => {
+    const t = cached();
+    await t.api.me();
+    assert.equal(t.api.replayFromCache(() => Promise.all([t.api.me(), t.api.socialProviders()])), undefined);
+  });
+
+  it('nunca envia nada que não seja leitura durante o cache', () => {
+    const t = cached();
+    assert.equal(t.api.replayFromCache(() => t.api.markPhonePrompted()), undefined);
+    assert.equal(t.fetches(), 0);
+  });
+});

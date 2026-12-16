@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
+import { api } from './client.ts';
 import { toApiError } from './lib/errors.ts';
 import type { ApiError } from './lib/errors.ts';
 import { setBaseTitle } from './lib/tab-badge.ts';
@@ -13,7 +15,11 @@ export interface AsyncState<T> {
   setData: (data: T) => void;
 }
 
-/** Carrega dados quando `deps` mudam; ignora respostas antigas se a tela já pediu outra coisa. */
+/**
+ * Carrega dados quando `deps` mudam; ignora respostas antigas se a tela já pediu outra coisa.
+ * Se a mesma carga já foi feita antes neste aparelho, a tela aparece na hora com o que veio da última vez (cache) e a
+ * busca nova corre por trás, sem carregando; quando ela chega, a tela troca de uma vez. Se ela falhar, fica o do cache.
+ */
 /** `initial`: dado já conhecido (ex.: a tela voltou e guardou o que mostrava); aparece na hora e não busca de novo até `deps` mudarem. */
 export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[], initial?: T): AsyncState<T> {
   const [data, setData] = useState<T | undefined>(initial);
@@ -24,23 +30,51 @@ export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[], in
   loadRef.current = load;
   // Enquanto `deps` forem os mesmos da abertura, o dado inicial vale (sem buscar de novo).
   const initialDeps = useRef<readonly unknown[] | null>(initial !== undefined ? [...deps] : null);
+  const lastTick = useRef(0);
+  const hasData = useRef(data !== undefined);
+  hasData.current = data !== undefined;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const kept = initialDeps.current;
     if (kept && tick === 0 && kept.length === deps.length && kept.every((value, i) => Object.is(value, deps[i]))) return;
     initialDeps.current = null;
     let cancelled = false;
-    setLoading(true);
-    setError(undefined);
+    let arrived = false;
+    // `reload()` (mesma tela, mesmos dados pedidos de novo): não volta ao cache, que pode ser mais velho do que a tela
+    // acabou de mudar; só busca por trás, mantendo o que está na tela.
+    const reloading = tick !== lastTick.current && hasData.current;
+    lastTick.current = tick;
+    const cached = reloading ? undefined : api.replayFromCache(() => loadRef.current());
+    if (cached) {
+      // Antes de a tela ser desenhada: nada de tela de carregamento no meio.
+      cached.then(
+        (result) => {
+          if (cancelled || arrived) return;
+          flushSync(() => {
+            setData(result);
+            setError(undefined);
+            setLoading(false);
+          });
+        },
+        () => undefined,
+      );
+    } else if (!reloading) {
+      setLoading(true);
+      setError(undefined);
+    }
     loadRef.current().then(
       (result) => {
+        arrived = true;
         if (cancelled) return;
         setData(result);
+        setError(undefined);
         setLoading(false);
       },
       (failure: unknown) => {
+        arrived = true;
         if (cancelled) return;
-        setError(toApiError(failure));
+        // Com o cache na tela, uma falha na atualização não aparece.
+        if (!cached) setError(toApiError(failure));
         setLoading(false);
       },
     );
