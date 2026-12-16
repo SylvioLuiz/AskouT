@@ -1462,6 +1462,8 @@ export type AuditAction =
   // Sistema
   | 'BOOST_PAID'
   | 'BOOST_PAYMENT_REFUSED'
+  | 'CLOAKROOM_PAID'
+  | 'CLOAKROOM_PAYMENT_REFUSED'
   | 'ROLE_CHANGED';
 
 /** Quem fez: alguém da gestão, a própria pessoa no app ou o sistema (pagamento, script). */
@@ -1813,15 +1815,20 @@ export interface ActivityRecord {
 export interface CloakroomSettingRecord {
   placeEventId: string;
   enabled: boolean;
-  /** Preço por item, em centavos (cobrado na porta, fora do app). Nulo: grátis. */
+  /** Preço por item, em centavos (cobrado na porta, ou pelo app se `payInApp`). Nulo: grátis. */
   priceCents: number | null;
   /** Máximo de itens guardados ao mesmo tempo. Nulo: sem limite. */
   capacity: number | null;
   note: string | null;
+  /** Quem organiza aceita que a pessoa pague o ticket pelo app (Pix/cartão). Opcional: a porta continua cobrando quem não pagou. */
+  payInApp: boolean;
 }
 
 /** ISSUED: ticket emitido, itens ainda não entregues. STORED: itens guardados. RETURNED: retirados. CANCELED: desistiu antes de entregar. */
 export type CloakroomStatus = 'ISSUED' | 'STORED' | 'RETURNED' | 'CANCELED';
+
+/** NONE: paga na porta (ou grátis). PENDING: cobrança criada no app, aguardando o provedor. PAID: pago pelo app. */
+export type CloakroomPaymentStatus = 'NONE' | 'PENDING' | 'PAID';
 
 export interface CloakroomTicketRecord {
   id: string;
@@ -1837,6 +1844,15 @@ export interface CloakroomTicketRecord {
   createdAt: Date;
   storedAt: Date | null;
   returnedAt: Date | null;
+  paymentStatus: CloakroomPaymentStatus;
+  /** Valor cobrado pelo app (preço × itens no momento da cobrança). */
+  amountCents: number | null;
+  chargeId: string | null;
+  /** Pix copia e cola, quando o provedor devolve. */
+  payCode: string | null;
+  /** Página de pagamento do provedor. */
+  payUrl: string | null;
+  paidAt: Date | null;
 }
 
 // ---------- Oferta relâmpago do bar ----------

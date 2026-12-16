@@ -1057,6 +1057,18 @@ export class InMemoryCloakroomRepository implements CloakroomRepository {
     this.tickets.set(ticket.id, { ...ticket });
   }
 
+  async findTicketByChargeId(chargeId: string) {
+    const t = [...this.tickets.values()].find((x) => x.chargeId === chargeId);
+    return t ? { ...t } : undefined;
+  }
+
+  async markPaid(id: string, paidAt: Date): Promise<boolean> {
+    const t = this.tickets.get(id);
+    if (!t || t.paymentStatus === 'PAID') return false;
+    this.tickets.set(id, { ...t, paymentStatus: 'PAID', paidAt });
+    return true;
+  }
+
   async listByEvent(placeEventId: string) {
     return [...this.tickets.values()].filter((t) => t.placeEventId === placeEventId).sort((a, b) => b.number - a.number).map((t) => ({ ...t }));
   }

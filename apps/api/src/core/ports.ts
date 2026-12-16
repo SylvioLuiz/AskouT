@@ -219,6 +219,9 @@ export interface CloakroomRepository {
   findTicket(id: string): Promise<CloakroomTicketRecord | undefined>;
   findTicketByCode(placeEventId: string, code: string): Promise<CloakroomTicketRecord | undefined>;
   updateTicket(ticket: CloakroomTicketRecord): Promise<void>;
+  findTicketByChargeId(chargeId: string): Promise<CloakroomTicketRecord | undefined>;
+  /** Marca como pago só se ainda não estava (repetir o aviso não paga duas vezes). Devolve se mudou. */
+  markPaid(id: string, paidAt: Date): Promise<boolean>;
   /** Tickets do evento, do mais novo para o mais antigo. */
   listByEvent(placeEventId: string): Promise<CloakroomTicketRecord[]>;
   /** Tickets da pessoa no evento (ou em todos, sem `placeEventId`), do mais novo para o mais antigo. */

@@ -2274,15 +2274,24 @@ enum CloakroomStatus {
   CANCELED
 }
 
+/// NONE: paga na porta (ou grátis). PENDING: cobrança aberta pelo app. PAID: pago pelo app.
+enum CloakroomPaymentStatus {
+  NONE
+  PENDING
+  PAID
+}
+
 /// Chapelaria do evento (guarda-volumes). Sem linha, o evento não tem chapelaria.
 model CloakroomSetting {
   placeEventId String   @id @db.Uuid
   enabled      Boolean  @default(true)
-  /// Preço por item, em centavos, cobrado na porta. Nulo: grátis.
+  /// Preço por item, em centavos, cobrado na porta (ou pelo app, se payInApp). Nulo: grátis.
   priceCents   Int?
   /// Máximo de itens ao mesmo tempo. Nulo: sem limite.
   capacity     Int?
   note         String?
+  /// Aceita que a pessoa pague o ticket pelo app (opcional; quem não paga, paga na porta).
+  payInApp     Boolean  @default(false)
   updatedAt    DateTime @updatedAt
 
   placeEvent PlaceEvent @relation(fields: [placeEventId], references: [id], onDelete: Cascade)
@@ -2302,6 +2311,14 @@ model CloakroomTicket {
   createdAt    DateTime        @default(now())
   storedAt     DateTime?
   returnedAt   DateTime?
+  paymentStatus CloakroomPaymentStatus @default(NONE)
+  /// Valor cobrado pelo app, em centavos.
+  amountCents  Int?
+  /// Id da cobrança no provedor (Stripe…).
+  chargeId     String?                 @unique
+  payCode      String?
+  payUrl       String?
+  paidAt       DateTime?
 
   placeEvent PlaceEvent @relation(fields: [placeEventId], references: [id], onDelete: Cascade)
   user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)

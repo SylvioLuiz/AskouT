@@ -3,7 +3,7 @@ import { Button, ErrorState, Field, Loading, Notice, PageHead, PageHeadSkeleton 
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
-import { parseLimitInput, parsePriceInput, ticketStatusLabel } from '../lib/cloakroom.ts';
+import { parseLimitInput, parsePriceInput, staffPaymentLabel, ticketStatusLabel } from '../lib/cloakroom.ts';
 import type { CloakroomPanel, CloakroomStaffTicket } from '../lib/cloakroom.ts';
 import { t } from '../lib/i18n/index.ts';
 
@@ -18,6 +18,7 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
   const [price, setPrice] = useState<string | undefined>();
   const [limit, setLimit] = useState<string | undefined>();
   const [note, setNote] = useState<string | undefined>();
+  const [payInApp, setPayInApp] = useState<boolean | undefined>();
   const [code, setCode] = useState('');
   const [found, setFound] = useState<CloakroomStaffTicket | undefined>();
   const [message, setMessage] = useState<string | undefined>();
@@ -48,7 +49,8 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
     if (priceCents === undefined) return setError(t('Preço inválido. Use, por exemplo, 5,00.'));
     if (capacity === undefined) return setError(t('Limite inválido. Use um número inteiro ou deixe em branco.'));
     void run(async () => {
-      await api.saveCloakroom(venueId, eventId, { enabled, priceCents, capacity, note: (note ?? setting.note ?? '').trim() || null });
+      await api.saveCloakroom(venueId, eventId, { enabled, priceCents, capacity, note: (note ?? setting.note ?? '').trim() || null, payInApp: payInApp ?? setting.payInApp ?? false });
+      setPayInApp(undefined);
       setPrice(undefined);
       setLimit(undefined);
       setNote(undefined);
@@ -76,6 +78,15 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
         <Field label={t('Preço por item (R$)')} value={price ?? centsToInput(setting.priceCents)} onChange={setPrice} inputMode="text" hint={t('Deixe em branco para grátis. A cobrança é feita na porta.')} />
         <Field label={t('Limite de itens')} value={limit ?? (setting.capacity === null ? '' : String(setting.capacity))} onChange={setLimit} inputMode="numeric" hint={t('Deixe em branco para sem limite.')} />
         <Field label={t('Aviso para o público')} value={note ?? setting.note ?? ''} onChange={setNote} maxLength={200} multiline />
+        {setting.payInAppAvailable ? (
+          <label className="cloak__check">
+            <input type="checkbox" checked={payInApp ?? setting.payInApp ?? false} onChange={(e) => setPayInApp(e.target.checked)} />
+            <span>
+              {t('Aceitar pagamento pelo app')}
+              <small className="muted">{t('Opcional: a pessoa pode pagar o ticket antes, por Pix ou cartão. Quem não pagar continua pagando na porta.')}</small>
+            </span>
+          </label>
+        ) : null}
         <div className="cloak__actions">
           <Button loading={busy} onClick={() => save(true)}>
             {setting.enabled ? t('Salvar') : t('Ligar chapelaria')}
@@ -111,6 +122,7 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
             {found ? (
               <p className="cloak__found">
                 #{found.number} · {found.owner ? `@${found.owner.username}` : ''} · {found.description} ({found.itemCount}) · <strong>{ticketStatusLabel(found.status)}</strong>
+                {staffPaymentLabel(found, setting.priceCents) ? <> · <strong className={`cloak__paid cloak__paid--${(found.paymentStatus ?? 'none').toLowerCase()}`}>{staffPaymentLabel(found, setting.priceCents)}</strong></> : null}
               </p>
             ) : null}
           </section>
@@ -123,7 +135,10 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
                 <span className="cloak__what">
                   #{ticket.number} · {ticket.owner?.displayName ?? '—'} · {ticket.description} ({ticket.itemCount})
                 </span>
-                <span className="cloak__status">{ticketStatusLabel(ticket.status)}</span>
+                <span className="cloak__status">
+                  {ticketStatusLabel(ticket.status)}
+                  {ticket.paymentStatus === 'PAID' ? <span className="cloak__paid cloak__paid--paid">{t('Pago pelo app')}</span> : null}
+                </span>
               </li>
             ))}
           </ul>

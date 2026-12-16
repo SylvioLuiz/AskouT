@@ -37,7 +37,7 @@ test('só quem administra o local configura e vê o painel', async () => {
   const empty = await w.core.cloakroom.panel(ana, 'v1', 'e1');
   assert.equal(empty.setting.enabled, false);
   const panel = await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 500, capacity: 10, note: ' Só casacos e bolsas ' });
-  assert.deepEqual(panel.setting, { enabled: true, priceCents: 500, capacity: 10, note: 'Só casacos e bolsas' });
+  assert.deepEqual(panel.setting, { enabled: true, priceCents: 500, capacity: 10, note: 'Só casacos e bolsas', payInApp: false, payInAppAvailable: true });
   const view = await w.core.cloakroom.publicView(bia, 'e1');
   assert.deepEqual([view.enabled, view.priceCents, view.spotsLeft, view.canRequest], [true, 500, 10, true]);
 });
@@ -167,4 +167,88 @@ test('"meus tickets" lista tudo da pessoa com o nome do evento', async () => {
   await w.core.cloakroom.request(caio, 'e1', { description: 'Capacete' });
   const mine = await w.core.cloakroom.mine(bia);
   assert.deepEqual(mine.map((t) => [t.description, t.event.title]), [['Bolsa', 'Festa'], ['Casaco', 'Festa']]);
+});
+
+// ---------------------------------------------------------------- pagamento pelo app (opcional)
+
+test('pagar pelo app só quando o organizador aceita e há preço', async () => {
+  const { w, ana, bia } = await setup();
+  await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 500 });
+  let view = await w.core.cloakroom.publicView(bia, 'e1');
+  assert.equal(view.canPayInApp, false, 'sem aceitar, é só na porta');
+  await rejectsWith(w.core.cloakroom.request(bia, 'e1', { description: 'Casaco', pay: true }), 'CONFLICT');
+  const doorTicket = await w.core.cloakroom.request(bia, 'e1', { description: 'Casaco' });
+  assert.equal(doorTicket.paymentStatus, 'NONE');
+  await rejectsWith(w.core.cloakroom.pay(bia, doorTicket.id), 'CONFLICT');
+
+  // Grátis não tem o que pagar, mesmo aceitando.
+  await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: null, payInApp: true });
+  assert.equal((await w.core.cloakroom.publicView(bia, 'e1')).canPayInApp, false);
+
+  const panel = await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 500 });
+  assert.equal(panel.setting.payInApp, true, 'mantém a escolha quando não vem no pedido');
+  assert.equal(panel.setting.payInAppAvailable, true);
+  view = await w.core.cloakroom.publicView(bia, 'e1');
+  assert.equal(view.canPayInApp, true);
+  await rejectsWith(w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, payInApp: 'sim' }), 'VALIDATION');
+});
+
+test('pede e paga pelo app: cobrança, aviso do provedor e painel da equipe', async () => {
+  const { w, ana, bia } = await setup();
+  await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 500, payInApp: true });
+  const ticket = await w.core.cloakroom.request(bia, 'e1', { description: 'Mochila', itemCount: 2, pay: true });
+  assert.equal(ticket.paymentStatus, 'PENDING');
+  assert.equal(ticket.amountCents, 1000);
+  assert.ok(ticket.payment?.pixCode);
+  const charge = w.payments.charges.at(-1)!;
+  assert.deepEqual([charge.reference, charge.amountCents, charge.returnPath], [ticket.id, 1000, '/eventos/e1']);
+
+  // Pedir para pagar de novo devolve a mesma cobrança.
+  await w.core.cloakroom.pay(bia, ticket.id);
+  assert.equal(w.payments.charges.length, 1);
+
+  // Aviso com valor errado não libera; o certo libera, e repetir não muda nada.
+  const hook = (body: object) => w.core.paymentWebhook({ 'x-signature': 'segredo-de-teste' }, JSON.stringify(body));
+  await hook({ chargeId: charge.chargeId, status: 'paid', amountCents: 999 });
+  assert.equal((await w.core.cloakroom.publicView(bia, 'e1')).mine[0]!.paymentStatus, 'PENDING');
+  assert.deepEqual(await hook({ chargeId: charge.chargeId, status: 'paid', amountCents: 1000 }), { accepted: true });
+  await hook({ chargeId: charge.chargeId, status: 'paid', amountCents: 1000 });
+  const mine = (await w.core.cloakroom.publicView(bia, 'e1')).mine[0]!;
+  assert.equal(mine.paymentStatus, 'PAID');
+  assert.equal(mine.payment, null);
+  assert.ok(mine.paidAt);
+
+  // A equipe vê que já foi pago; pago não se cancela pelo app.
+  const staff = await w.core.cloakroom.lookup(ana, 'v1', 'e1', ticket.code);
+  assert.equal(staff.paymentStatus, 'PAID');
+  await rejectsWith(w.core.cloakroom.cancel(bia, ticket.id), 'CONFLICT');
+  const actions = [...w.admin.audit.values()].map((r) => r.action);
+  assert.ok(actions.includes('CLOAKROOM_PAID'));
+  assert.ok(actions.includes('CLOAKROOM_PAYMENT_REFUSED'));
+});
+
+test('ticket pedido para a porta pode ser pago depois; aviso de impulsionamento continua funcionando', async () => {
+  const { w, ana, bia, caio } = await setup();
+  await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 300, payInApp: true });
+  const ticket = await w.core.cloakroom.request(bia, 'e1', { description: 'Casaco' });
+  assert.equal(ticket.paymentStatus, 'NONE');
+  await rejectsWith(w.core.cloakroom.pay(caio, ticket.id), 'NOT_FOUND');
+  const paying = await w.core.cloakroom.pay(bia, ticket.id);
+  assert.equal(paying.paymentStatus, 'PENDING');
+  assert.equal(paying.amountCents, 300);
+  const paid = await w.core.cloakroom.simulatePayment(bia, ticket.id);
+  assert.equal(paid.paymentStatus, 'PAID');
+
+  // Cobrança que não é da chapelaria segue para o impulsionamento (sem quebrar nada).
+  assert.deepEqual(await w.core.paymentWebhook({ 'x-signature': 'segredo-de-teste' }, JSON.stringify({ chargeId: 'ch_nao_existe', status: 'paid' })), { accepted: true });
+  assert.deepEqual(await w.core.paymentWebhook({ 'x-signature': 'errada' }, '{}'), { accepted: false });
+});
+
+test('sem provedor de pagamento, não oferece pagar pelo app', async () => {
+  const { w, ana, bia } = await setup();
+  w.payments.provider = 'none';
+  const panel = await w.core.cloakroom.configure(ana, 'v1', 'e1', { enabled: true, priceCents: 500, payInApp: true });
+  assert.equal(panel.setting.payInAppAvailable, false);
+  assert.equal((await w.core.cloakroom.publicView(bia, 'e1')).canPayInApp, false);
+  await rejectsWith(w.core.cloakroom.request(bia, 'e1', { description: 'Casaco', pay: true }), 'CONFLICT');
 });
