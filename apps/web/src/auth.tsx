@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api, session, setUnauthorizedHandler } from './client.ts';
+import { clearScreenCache } from './lib/screen-cache.ts';
 import { toApiError } from './lib/errors.ts';
 import { forgetNativePush } from './lib/push.ts';
 import type { AuthResult, MfaChallenge, PublicProfile, SessionUser } from './lib/types.ts';
@@ -55,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Espera no máximo 3 s; sem rede, sai do mesmo jeito.
     const leave = () => {
       session.clear();
+      clearScreenCache();
       setState({ status: 'guest' });
       navigate('/entrar', { replace: true });
     };
@@ -65,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setUnauthorizedHandler(() => {
       session.clear();
+      clearScreenCache();
       setState({ status: 'guest' });
       navigate('/entrar?expirou=1', { replace: true });
     });
@@ -89,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const error = toApiError(failure);
         if (error.code === 'UNAUTHORIZED') {
           session.clear();
+          clearScreenCache();
           setState({ status: 'guest' });
         } else {
           setState({ status: 'failed', message: error.message });

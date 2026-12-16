@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../client.ts';
-import { useAsync } from '../hooks.ts';
+import { useCachedAsync } from '../hooks.ts';
 import { offerIsLive, offerUntil } from '../lib/offer.ts';
 import { Link } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
@@ -10,7 +10,7 @@ import { t } from '../lib/i18n/index.ts';
  * Não aparece sem oferta, e some sozinha ao vencer. Falha ao carregar = simplesmente não mostra nada.
  */
 export function OfferBanner({ reloadKey }: { reloadKey?: string | number }) {
-  const offers = useAsync(() => api.nearbyOffers(), [reloadKey]);
+  const offers = useCachedAsync('home.nearbyOffers', () => api.nearbyOffers(), [reloadKey]);
   const [now, setNow] = useState(() => new Date());
   const offer = offers.data?.items[0];
 

@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { api } from '../client.ts';
-import { useAsync } from '../hooks.ts';
+import { useCachedAsync } from '../hooks.ts';
 import { albumName } from '../lib/album.ts';
 import { toApiError } from '../lib/errors.ts';
 import { resizeAlbumPhoto } from '../lib/image.ts';
@@ -69,7 +69,7 @@ function Preview({ albumId, photoId }: { albumId: string; photoId: string }) {
  * outros). Fica no topo, logo depois dos stories, como os lembretes "compartilhe as fotos de ontem" das redes sociais.
  */
 export function RecentRecap({ reloadKey }: { reloadKey: string }) {
-  const list = useAsync(() => api.recentAlbums(), [reloadKey]);
+  const list = useCachedAsync('home.recentAlbums', () => api.recentAlbums(), [reloadKey]);
   const [hidden, setHidden] = useState<Record<string, number>>(readHidden);
   /** Abertos agora, antes de a lista recarregar. */
   const [openedNow, setOpenedNow] = useState<ReadonlySet<string>>(() => new Set());

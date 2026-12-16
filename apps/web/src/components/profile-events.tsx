@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Button, Confirm, EmptyState, ErrorState, Loading } from './ui.tsx';
 import { api } from '../client.ts';
 import { formatWhen } from '../lib/chat.ts';
@@ -90,6 +91,14 @@ function PostTile({ post, username, mine, onRemove, onHide, busy }: { post: Post
       ) : null}
     </li>
   );
+}
+
+/** Data do evento, do mais recente ao mais antigo; sem data primeiro. Estável para datas iguais. */
+export function byStartDesc(a: string | null, b: string | null): number {
+  if (a === b) return 0;
+  if (!a) return -1;
+  if (!b) return 1;
+  return Date.parse(b) - Date.parse(a);
 }
 
 /** Grade de duas colunas com os eventos que a pessoa postou. */
@@ -216,21 +225,24 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
     );
   }
 
-  // Os eventos publicados como post vêm primeiro (mais novos), depois os eventos postados do Explorar.
-  const tiles = [
-    ...eventPosts.map((post) => <PostTile key={`p-${post.id}`} post={post} username={username} mine={mine} busy={busyId === post.id} onRemove={() => void removePost(post)} onHide={() => void hidePost(post)} />),
-    ...page.items.map((event) => <Tile key={event.id} event={event} mine={mine} busy={busyId === event.id} onRemove={() => void remove(event)} />),
+  // Todos os eventos do perfil (publicados como post, postados do Explorar e presenças mostradas)
+  // juntos, em ordem cronológica decrescente pela data do evento. Sem data (votação em aberto) fica no topo.
+  const entries: { at: string | null; node: ReactNode }[] = [
+    ...eventPosts.map((post) => ({ at: post.event?.startsAt ?? null, node: <PostTile key={`p-${post.id}`} post={post} username={username} mine={mine} busy={busyId === post.id} onRemove={() => void removePost(post)} onHide={() => void hidePost(post)} /> })),
+    ...page.items.map((event) => ({ at: event.startsAt, node: <Tile key={event.id} event={event} mine={mine} busy={busyId === event.id} onRemove={() => void remove(event)} /> })),
     // Presenças mostradas no perfil, sem repetir o que já está postado. Tirar daqui leva o evento para a aba Participou.
     ...going
       .filter((event) => !page.items.some((x) => x.id === event.id) && !eventPosts.some((x) => x.id === event.id))
-      .map((event) => (
-        <GoingTile
+      .map((event) => ({
+        at: event.startsAt,
+        node: <GoingTile
           key={`g-${event.id}`}
           event={event}
           action={mine ? { label: t('Tirar do perfil'), aria: t('Tirar {title} do perfil', { title: event.title }), busy: busyId === event.id, run: () => void hideGoing(event) } : undefined}
-        />
-      )),
+        />,
+      })),
   ];
+  const tiles = entries.sort((a, b) => byStartDesc(a.at, b.at)).map((entry) => entry.node);
   return (
     <>
       {error ? <ErrorState message={error.message} onRetry={() => void load(page.items.length)} /> : null}

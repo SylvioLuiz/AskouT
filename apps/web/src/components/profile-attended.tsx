@@ -63,14 +63,53 @@ export function GoingTile({ event, action, note, badge, past = false }: { event:
   );
 }
 
-/** Aba "Participou" (só a dona do perfil vê): eventos em que ela disse "Eu vou" e escolheu não mostrar na aba Eventos. */
+type AttendedFilter = 'went' | 'missed';
+
+/** Aba "Participou" (só a dona do perfil vê). Um filtro no topo separa "Eu fui" (padrão: eventos em que ela disse "Eu vou" sem mostrar no perfil) de "Não fui". */
 export function AttendedEvents({ username }: { username: string }) {
+  const [filter, setFilter] = useState<AttendedFilter>('went');
+  const [infoOpen, setInfoOpen] = useState(false);
+  // O filtro e a explicação ficam no topo, à direita; a explicação só abre quando a pessoa toca no ícone.
+  const intro = (
+    <div className="attinfo">
+      <div className="attinfo__bar">
+        <select className="attinfo__filter" value={filter} onChange={(e) => setFilter(e.target.value as AttendedFilter)} aria-label={t('Filtrar eventos')}>
+          <option value="went">{t('Eu fui')}</option>
+          <option value="missed">{t('Não fui')}</option>
+        </select>
+        <button type="button" className="attinfo__btn" onClick={() => setInfoOpen((v) => !v)} aria-expanded={infoOpen} aria-controls="attinfo-texto" aria-label={t('Sobre esta aba')}>
+          <InfoIcon />
+        </button>
+      </div>
+      {infoOpen ? (
+        <p className="attinfo__text" id="attinfo-texto" role="note">
+          {filter === 'went' ? (
+            <>
+              {t('Só você vê esta aba. Aqui ficam os eventos em que você disse Eu vou sem mostrar no perfil.')}{' '}
+              {t('Segure um evento para tirar ou mostrar no perfil.')}
+            </>
+          ) : (
+            t('Só você vê. Segure um evento para mudar para Eu fui.')
+          )}
+        </p>
+      ) : null}
+    </div>
+  );
+  return (
+    <>
+      {intro}
+      {filter === 'went' ? <WentEvents username={username} /> : <MissedEvents />}
+    </>
+  );
+}
+
+/** Eventos em que a pessoa disse "Eu vou" e escolheu não mostrar na aba Eventos. */
+function WentEvents({ username }: { username: string }) {
   const [page, setPage] = useState<AttendedEventsPage | undefined>();
   const columns = useProfileColumns();
   const [error, setError] = useState<ApiError | undefined>();
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | undefined>();
-  const [infoOpen, setInfoOpen] = useState(false);
 
   async function load(offset: number) {
     setLoading(true);
@@ -105,28 +144,8 @@ export function AttendedEvents({ username }: { username: string }) {
 
   if (error && !page) return <ErrorState message={error.message} onRetry={() => void load(0)} />;
   if (!page) return <Loading shape="tiles" />;
-  // A explicação fica atrás de um ícone de informação, aberta só quando a pessoa toca nele.
-  const intro = (
-    <div className="attinfo">
-      <button type="button" className="attinfo__btn" onClick={() => setInfoOpen((v) => !v)} aria-expanded={infoOpen} aria-controls="attinfo-texto" aria-label={t('Sobre esta aba')}>
-        <InfoIcon />
-      </button>
-      {infoOpen ? (
-        <p className="attinfo__text" id="attinfo-texto" role="note">
-          {t('Só você vê esta aba. Aqui ficam os eventos em que você disse Eu vou sem mostrar no perfil.')}{' '}
-          {t('Segure um evento para tirar ou mostrar no perfil.')}
-        </p>
-      ) : null}
-    </div>
-  );
   if (page.items.length === 0) {
-    return (
-      <>
-        {intro}
-        <EmptyState title={t('Nenhum evento aqui')}>{t('Ao tocar em Eu vou, escolha Só para mim para o evento ficar nesta aba.')}</EmptyState>
-        <MissedEvents />
-      </>
-    );
+    return <EmptyState title={t('Nenhum evento aqui')}>{t('Ao tocar em Eu vou, escolha Só para mim para o evento ficar nesta aba.')}</EmptyState>;
   }
 
   const tiles = page.items.map((event) => (
@@ -134,7 +153,6 @@ export function AttendedEvents({ username }: { username: string }) {
   ));
   return (
     <>
-      {intro}
       {error ? <ErrorState message={error.message} onRetry={() => void load(page.items.length)} /> : null}
       <div className="pgrid" style={columns === 2 ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }} aria-label={t('Eventos que participou')}>
         {splitColumns(tiles, columns).map((column, index) => (
@@ -150,19 +168,17 @@ export function AttendedEvents({ username }: { username: string }) {
           </Button>
         </div>
       ) : null}
-      <MissedEvents />
     </>
   );
 }
 
-/** Eventos em que você disse "Não fui" (só você vê): segure para voltar para "Eu fui". */
+/** Filtro "Não fui" (só você vê): eventos em que você disse "Não fui". Segure para voltar para "Eu fui". */
 function MissedEvents() {
   const missed = useAsync(() => api.myMissedEvents(), []);
   const columns = useProfileColumns();
   const [busyId, setBusyId] = useState<string | undefined>();
   const [error, setError] = useState<ApiError | undefined>();
   const items = missed.data?.items ?? [];
-  if (items.length === 0) return null;
 
   async function went(event: AttendedEvent) {
     setBusyId(event.id);
@@ -177,13 +193,15 @@ function MissedEvents() {
     }
   }
 
+  if (missed.error && !missed.data) return <ErrorState message={missed.error.message} onRetry={missed.reload} />;
+  if (!missed.data) return <Loading shape="tiles" />;
+  if (items.length === 0) return <EmptyState title={t('Nenhum evento aqui')}>{t('Eventos em que você disser Não fui aparecem aqui.')}</EmptyState>;
+
   const tiles = items.map((event) => (
     <GoingTile key={event.id} event={event} past action={{ label: t('Eu fui'), aria: t('Marcar que foi em {title}', { title: event.title }), busy: busyId === event.id, run: () => void went(event) }} />
   ));
   return (
-    <section className="vpast" aria-label={t('Não fui')}>
-      <h2 className="vpast__title">{t('Não fui')}</h2>
-      <p className="muted">{t('Só você vê. Segure um evento para mudar para Eu fui.')}</p>
+    <section aria-label={t('Não fui')}>
       {error ? <Notice tone="error">{error.message}</Notice> : null}
       <div className="pgrid" style={columns === 2 ? undefined : { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
         {splitColumns(tiles, columns).map((column, index) => (

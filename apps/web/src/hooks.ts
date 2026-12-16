@@ -3,6 +3,7 @@ import { toApiError } from './lib/errors.ts';
 import type { ApiError } from './lib/errors.ts';
 import { setBaseTitle } from './lib/tab-badge.ts';
 import { shareEqual } from './lib/stable.ts';
+import { readCache, writeCache } from './lib/screen-cache.ts';
 
 export interface AsyncState<T> {
   data: T | undefined;
@@ -51,6 +52,81 @@ export function useAsync<T>(load: () => Promise<T>, deps: readonly unknown[], in
 
   const reload = useCallback(() => setTick((value) => value + 1), []);
   return { data, error, loading, reload, setData };
+}
+
+/**
+ * Como `useAsync`, mas guarda o resultado no cache do aparelho (lib/screen-cache.ts): ao voltar para a tela,
+ * o que estava nela aparece na hora e a busca nova corre em segundo plano. Enquanto ela não chega, a tela
+ * continua com o dado antigo (sem `loading` e sem erro); quando chega, troca de uma vez.
+ */
+export function useCachedAsync<T>(key: string, load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> {
+  const [data, setDataState] = useState<T | undefined>(() => readCache<T>(key));
+  const [error, setError] = useState<ApiError | undefined>(undefined);
+  const [loading, setLoading] = useState(data === undefined);
+  const [tick, setTick] = useState(0);
+  const loadRef = useRef(load);
+  loadRef.current = load;
+  const hasData = useRef(data !== undefined);
+  hasData.current = data !== undefined;
+  const keyRef = useRef(key);
+  keyRef.current = key;
+
+  useEffect(() => {
+    let cancelled = false;
+    // Com algo na tela, atualiza em silêncio: nada de carregando, e uma falha não apaga o que já está ali.
+    const quiet = hasData.current;
+    if (!quiet) {
+      setLoading(true);
+      setError(undefined);
+    }
+    loadRef.current().then(
+      (result) => {
+        if (cancelled) return;
+        writeCache(keyRef.current, result);
+        setDataState(result);
+        setError(undefined);
+        setLoading(false);
+      },
+      (failure: unknown) => {
+        if (cancelled) return;
+        if (!quiet) setError(toApiError(failure));
+        setLoading(false);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, ...deps, tick]);
+
+  const reload = useCallback(() => setTick((value) => value + 1), []);
+  const setData = useCallback((next: T) => {
+    writeCache(keyRef.current, next);
+    setDataState(next);
+  }, []);
+  return { data, error, loading, reload, setData };
+}
+
+/**
+ * Chama `refresh` quando o app volta a ficar visível depois de pelo menos `awayMs` fora (ex.: a pessoa saiu
+ * do app e voltou). A tela não some: quem recarrega mantém o que está mostrando até os dados novos chegarem.
+ */
+export function useRefreshOnReturn(refresh: () => void, awayMs = 30_000): void {
+  const ref = useRef(refresh);
+  ref.current = refresh;
+  useEffect(() => {
+    let hiddenAt: number | undefined;
+    const onChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+        return;
+      }
+      if (hiddenAt !== undefined && Date.now() - hiddenAt >= awayMs) ref.current();
+      hiddenAt = undefined;
+    };
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, [awayMs]);
 }
 
 /** Título da aba do navegador. `undefined`: não mexe (parte de outra tela, que já põe o próprio título). */

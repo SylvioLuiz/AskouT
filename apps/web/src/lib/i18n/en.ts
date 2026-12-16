@@ -1428,6 +1428,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Você disse que não foi.": "You said you didn't go.",
   "Eu fui": "I went",
   "Marcar que foi em {title}": "Mark that you went to {title}",
+  "Filtrar eventos": "Filter events",
+  "Eventos em que você disser Não fui aparecem aqui.": "Events you mark as I didn't go show up here.",
   "Só você vê. Segure um evento para mudar para Eu fui.": "Only you can see this. Hold an event to change it to I went.",
   "Tirou fotos? Coloque no álbum para os amigos que foram verem.": "Took photos? Add them to the album so friends who went can see.",
   "Tirou fotos? Guarde no álbum do evento de lembrança.": "Took photos? Keep them in the event album as a memory.",

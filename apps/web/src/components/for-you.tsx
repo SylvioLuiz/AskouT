@@ -14,6 +14,7 @@ import { kindLabel, safeImage } from '../lib/explore.ts';
 import type { RecommendationItem, RecommendationSource } from '../lib/types.ts';
 import { Link } from '../router.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
+import { readCache, writeCache } from '../lib/screen-cache.ts';
 
 const hour = (iso: string) => new Date(iso).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
 
@@ -175,8 +176,9 @@ function PostReco({ item }: { item: RecommendationItem }) {
 /** Bloco no meio da Home: o que seus amigos mais próximos foram ou curtiram e o que combina com o que te prende. */
 export function ForYou({ reloadKey }: { reloadKey?: string }) {
   const me = useUser().profile.userId;
-  const [items, setItems] = useState<RecommendationItem[]>([]);
-  const [control, setControl] = useState(false);
+  // Volta na hora com o que estava (cache do aparelho); a busca nova troca o bloco quando chega.
+  const [items, setItems] = useState<RecommendationItem[]>(() => readCache<{ items: RecommendationItem[] }>('home.forYou')?.items ?? []);
+  const [control, setControl] = useState(() => readCache<{ control: boolean }>('home.forYou')?.control ?? false);
   useEffect(() => {
     let cancelled = false;
     // Espera a posição um instante (ela é pedida ao entrar na Home); sem permissão ou sinal, segue sem ela.
@@ -185,10 +187,11 @@ export function ForYou({ reloadKey }: { reloadKey?: string }) {
         if (!cancelled) {
           setItems(r.items);
           setControl(r.group === 'control');
+          writeCache('home.forYou', { items: r.items, control: r.group === 'control' });
         }
       },
       () => {
-        if (!cancelled) setItems([]);
+        // Falhou: fica o que já estava na tela.
       },
     );
     return () => {

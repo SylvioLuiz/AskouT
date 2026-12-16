@@ -3896,6 +3896,8 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .tag--origin-public { background: var(--surface); color: var(--ok-ink); }
 .ptile__remove { width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--danger); font-size: 0.8125rem; cursor: pointer; }
 .attinfo { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: -4px 0 12px; }
+.attinfo__bar { display: flex; align-items: center; gap: 4px; }
+.attinfo__filter { -webkit-appearance: none; appearance: none; height: 32px; padding: 0 30px 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--ink); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
 .attinfo__btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .attinfo__btn[aria-expanded='true'] { color: var(--brand-text); background: var(--surface); }
 .attinfo__btn svg { width: 20px; height: 20px; }
@@ -4510,6 +4512,11 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .vabout__text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .vabout__h { margin: 8px 0 0; font-size: 17px; }
 .vabout__addr { margin: 0; color: var(--muted); }
+.vabout .mapsbtn.vabout__map { display: block; width: 100%; padding: 0; border: 0; border-radius: calc(var(--radius-panel) - 4px); background: none; cursor: pointer; }
+.vabout .mapsbtn.vabout__map:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.minimap.vabout__canvas { height: 180px; margin: 0; }
+.vabout__canvas .evpin { cursor: inherit; }
+@media (min-width: 1100px) { .minimap.vabout__canvas { height: 240px; } }
 .vhours { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; background: var(--surface); border-radius: var(--radius-control); }
 .vhours__row { display: flex; justify-content: space-between; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
 .vhours__row:last-child { border-bottom: 0; }

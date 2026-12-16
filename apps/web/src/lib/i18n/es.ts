@@ -1466,6 +1466,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Você disse que não foi.": "Dijiste que no fuiste.",
   "Eu fui": "Yo fui",
   "Marcar que foi em {title}": "Marcar que fuiste a {title}",
+  "Filtrar eventos": "Filtrar eventos",
+  "Eventos em que você disser Não fui aparecem aqui.": "Los eventos en los que digas No fui aparecen aquí.",
   "Só você vê. Segure um evento para mudar para Eu fui.": "Solo tú lo ves. Mantén presionado un evento para cambiarlo a Yo fui.",
   "Tirou fotos? Coloque no álbum para os amigos que foram verem.": "¿Sacaste fotos? Súbelas al álbum para que las vean los amigos que fueron.",
   "Tirou fotos? Guarde no álbum do evento de lembrança.": "¿Sacaste fotos? Guárdalas en el álbum del evento como recuerdo.",
