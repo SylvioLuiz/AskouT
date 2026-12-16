@@ -93,6 +93,7 @@ export class PrismaAccountRepository implements AccountRepository {
       venueClaims: claims.map((c) => ({ id: c.id, venueId: c.venueId, status: c.status, note: c.note, createdAt: iso(c.createdAt), reviewedAt: iso(c.reviewedAt) })),
       boosts: boosts.map((b) => ({ id: b.id, venueId: b.venueId, target: b.target, days: b.days, amountCents: b.amountCents, status: b.status, createdAt: iso(b.createdAt), paidAt: iso(b.paidAt), startsAt: iso(b.startsAt), endsAt: iso(b.endsAt) })),
       notifications: notifications.map((n) => ({ type: n.type, readAt: iso(n.readAt), createdAt: iso(n.createdAt) })),
+      searchesForRecommendations: (await this.prisma.searchSignal.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } })).map((x) => ({ query: x.query, tasteIds: x.tasteIds, genres: x.genres, venueId: x.venueId, createdAt: iso(x.createdAt) })),
       usageForRecommendations: dwell.map((d) => ({ targetType: d.targetType, targetId: d.targetId, ms: d.ms, source: d.source, clicked: d.clicked, shared: d.shared, createdAt: iso(d.createdAt) })),
     };
   }

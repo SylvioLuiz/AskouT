@@ -890,7 +890,7 @@ export class PostService {
    * Início por relevância: as `FEED_RANK_WINDOW` entradas mais novas ganham uma nota (novidade, afinidade com o autor,
    * gosto, engajamento, o que a pessoa declarou) e vêm em ordem de nota; o que for mais antigo continua por data.
    */
-  private async rankEntries<E extends { key: string; id: string; at: number; place?: boolean; row?: PostWithImages; by?: string }>(viewerId: string, merged: readonly E[], followedVenues: ReadonlySet<string>, personalize: boolean): Promise<E[]> {
+  private async rankEntries<E extends { key: string; id: string; at: number; place?: boolean; row?: PostWithImages; by?: string }>(viewerId: string, merged: readonly E[], followedVenues: ReadonlySet<string>, personalize: boolean, position?: { lat: number; lng: number }): Promise<E[]> {
     const head = merged.slice(0, FEED_RANK_WINDOW);
     if (head.length <= 1) return [...merged];
     const rows = new Map<string, PostWithImages>();
@@ -907,16 +907,22 @@ export class PostService {
     const comments = new Map((await this.deps.posts.commentCounts(postIds)).map((c) => [c.postId, c.count]));
     const events = new Map<string, Awaited<ReturnType<PlaceRepository['findEvent']>>>();
     await Promise.all(head.filter((e) => e.place).map(async (e) => void events.set(e.id, await this.deps.places.findEvent(e.id))));
+    const venuePos = new Map<string, { lat: number; lng: number }>();
+    const postVenueIds = [...new Set([...rows.values()].flatMap((r) => (r.post.venueId ? [r.post.venueId] : [])))];
+    await Promise.all(postVenueIds.map(async (id) => {
+      const v = await this.deps.places.findVenue(id);
+      if (v) venuePos.set(id, { lat: v.lat, lng: v.lng });
+    }));
     const candidates: FeedCandidate[] = head.map((e) => {
       if (e.place) {
         const f = events.get(e.id);
-        return { key: e.key, at: e.at, authorId: null, venueId: f?.event.venueId ?? null, byId: e.by ?? null, features: { tags: f?.event.tags ?? [], kind: f?.event.kind ?? null, venueId: f?.event.venueId ?? null, authorId: null, category: f?.venue.category ? fold(f.venue.category) : null, text: f?.event.title }, likes: 0, comments: 0, postId: null, category: f?.venue.category ?? null, venueFollowed: f ? followedVenues.has(f.event.venueId) : false };
+        return { key: e.key, at: e.at, authorId: null, venueId: f?.event.venueId ?? null, byId: e.by ?? null, features: { tags: f?.event.tags ?? [], kind: f?.event.kind ?? null, venueId: f?.event.venueId ?? null, authorId: null, category: f?.venue.category ? fold(f.venue.category) : null, text: f?.event.title }, likes: 0, comments: 0, postId: null, category: f?.venue.category ?? null, venueFollowed: f ? followedVenues.has(f.event.venueId) : false, startsAt: f ? f.event.startsAt.getTime() : null, eventId: e.id, venuePos: f ? { lat: f.venue.lat, lng: f.venue.lng } : null };
       }
       const p = rows.get(e.id)?.post;
       const venueId = p?.venueId ?? null;
-      return { key: e.key, at: e.at, authorId: p?.authorId ?? null, venueId, byId: e.by ?? null, features: { tags: hashtagsOf(p?.caption ?? null), kind: p?.eventTitle ? p.eventKind : null, venueId, authorId: p?.authorId ?? null, category: null, text: p?.eventTitle ?? undefined }, likes: likes.get(e.id) ?? 0, comments: comments.get(e.id) ?? 0, postId: e.id, category: null, venueFollowed: venueId !== null && followedVenues.has(venueId) };
+      return { key: e.key, at: e.at, authorId: p?.authorId ?? null, venueId, byId: e.by ?? null, features: { tags: hashtagsOf(p?.caption ?? null), kind: p?.eventTitle ? p.eventKind : null, venueId, authorId: p?.authorId ?? null, category: null, text: p?.eventTitle ?? undefined }, likes: likes.get(e.id) ?? 0, comments: comments.get(e.id) ?? 0, postId: e.id, category: null, venueFollowed: venueId !== null && followedVenues.has(venueId), startsAt: p?.eventStartsAt ? p.eventStartsAt.getTime() : null, eventId: null, venuePos: venueId ? (venuePos.get(venueId) ?? null) : null };
     });
-    const ranked = await rankFeed(this.deps, viewerId, candidates, { personalize, now: quantizeNow(this.deps.clock.now()) });
+    const ranked = await rankFeed(this.deps, viewerId, candidates, { personalize, now: quantizeNow(this.deps.clock.now()), ...(position ? { position } : {}) });
     const byKey = new Map(head.map((e) => [e.key, e] as const));
     return [...ranked.flatMap((c) => (byKey.has(c.key) ? [byKey.get(c.key)!] : [])), ...merged.slice(FEED_RANK_WINDOW)];
   }
@@ -926,7 +932,7 @@ export class PostService {
    * Eventos de pessoas repostados por você ou por quem você segue entram também, na data do repost, com quem repostou.
    * Cada post aparece uma vez só, na entrada mais recente (o post em si ou o repost mais novo).
    */
-  async feed(viewerId: string, query: { limit?: unknown; offset?: unknown; before?: unknown } = {}, options: { placeEvents?: boolean; rank?: boolean; personalize?: boolean } = {}): Promise<HomeFeedPage> {
+  async feed(viewerId: string, query: { limit?: unknown; offset?: unknown; before?: unknown } = {}, options: { placeEvents?: boolean; rank?: boolean; personalize?: boolean; position?: { lat: number; lng: number } } = {}): Promise<HomeFeedPage> {
     const page = parsePage(query);
     // `before`: a régua de datas pula para o que foi publicado antes deste instante; `offset` conta a partir daí.
     let before: Date | undefined;
@@ -957,7 +963,7 @@ export class PostService {
     const seen = new Set<string>();
     const merged = entries.filter((e) => (seen.has(e.key) ? false : (seen.add(e.key), true)));
     const hasMore = rows.length >= want || reposts.length >= want || placeReposts.length >= want || merged.length > page.offset + page.limit;
-    const ordered = options.rank ? await this.rankEntries(viewerId, merged, new Set(venueIds), options.personalize !== false) : merged;
+    const ordered = options.rank ? await this.rankEntries(viewerId, merged, new Set(venueIds), options.personalize !== false, options.position) : merged;
     const slice = ordered.slice(page.offset, page.offset + page.limit);
 
     // Repostados ainda não carregados: o post precisa existir, ser um evento, não estar arquivado nem escondido por quem vê.

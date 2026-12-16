@@ -10,6 +10,7 @@ import type { CoreDeps } from './ports.ts';
 import type { DirectActivityRow, DwellRecord, EventKind, PostRecord, PublicProfile } from './types.ts';
 import { toPublicProfile } from './types.ts';
 import { MUSIC_GENRES } from './tastes.ts';
+import { buildTasteProfile, profileFit } from './taste-profile.ts';
 import { validationError } from './errors.ts';
 import { loadTastes, tasteIdsOfEvent } from './tastes.ts';
 import type { TasteOption } from './tastes.ts';
@@ -48,7 +49,7 @@ export const RECO_FRIEND_TASTE_FACTOR = 0.6;
 export const RECO_TASTE_FRIENDS = 10;
 export const RECO_MAX_FRIENDS = 30;
 export const RECO_MAX_PER_SOURCE = 2;
-export const RECO_WEIGHTS = { social: 0.55, taste: 0.35, fresh: 0.1, declared: 0.25, popular: 0.05 } as const;
+export const RECO_WEIGHTS = { social: 0.55, taste: 0.35, fresh: 0.1, declared: 0.25, popular: 0.05, profile: 0.5 } as const;
 /** Gosto declarado: peso de cada sinal que a própria pessoa informou (soma limitada a 1). */
 export const DECLARED_TASTE = 0.5;
 export const DECLARED_GENRE = 0.3;
@@ -187,12 +188,12 @@ export function hashtagsOf(caption: string | null): string[] {
   return [...new Set(found.map((t) => normalizeTag(t)).filter(Boolean))];
 }
 
-export function finalScore(social: number, taste: number, fresh: number, personalize: boolean, declared = 0, popular = 0): number {
+export function finalScore(social: number, taste: number, fresh: number, personalize: boolean, declared = 0, popular = 0, profile = 0): number {
   const w = RECO_WEIGHTS;
   const s = Math.min(1, social);
   const base = personalize ? w.social * s + w.taste * taste + w.fresh * fresh : (w.social + w.taste) * s + w.fresh * fresh;
   // O que a pessoa declarou (gostos, locais que segue) e a popularidade somam por cima; o teto continua 1.
-  return Math.min(1, base + w.declared * declared + w.popular * popular);
+  return Math.min(1, base + w.declared * declared + w.popular * popular + w.profile * profile);
 }
 
 /**
@@ -276,6 +277,8 @@ interface Candidate {
   /** Combinação com o que a própria pessoa declarou (0 a 1) e os motivos em texto. */
   declared: number;
   declaredWhy: string[];
+  /** Combinação com o perfil de gosto (0 a 1): local confirmado, pesquisado, tipo e gênero. */
+  fit: number;
   /** Popularidade (0 a 1) pelas confirmações. */
   pop: number;
 }
@@ -355,6 +358,8 @@ export class RecommendationService {
     const myGenres = me?.musicGenres ?? [];
     const followedVenues = new Set(await places.listFollowedVenueIds(viewerId));
     const wishedVenues = new Set((await this.deps.discovery.listWishes(viewerId, 100)).map((w) => w.venueId));
+    // Perfil de gosto: o que ela declarou + o que pesquisa + onde confirmou e fez check-in. Sem personalizar, só o declarado.
+    const profile = await buildTasteProfile(this.deps, viewerId, now, { behavior: personalize });
     const tasteLabel = new Map(catalog.map((o) => [o.id, o.label] as const));
     const genreLabel = new Map(MUSIC_GENRES.map((g) => [g.id, g.label] as const));
     const applyDeclared = (c: Candidate) => {
@@ -364,12 +369,18 @@ export class RecommendationService {
       const hitGenre = myGenres.length > 0 ? genreHits(myGenres, f.text ?? '', f.tags)[0] : undefined;
       const follow = f.venueId !== null && followedVenues.has(f.venueId);
       const wish = f.venueId !== null && wishedVenues.has(f.venueId);
+      const typeIds = ids;
+      const genreIds = genreHits(Object.keys(GENRE_WORDS), f.text ?? '', f.tags);
+      const fit = profileFit(profile, { venueId: f.venueId, typeIds, genreIds });
+      c.fit = fit.score;
       c.declared = declaredScore({ taste: hitTaste !== undefined, genre: hitGenre !== undefined, follow, wish });
       c.declaredWhy = [
         ...(wish ? ['Está na sua lista Quero ir'] : []),
         ...(follow ? ['De um local que você segue'] : []),
         ...(hitGenre ? [`Tem a ver com ${genreLabel.get(hitGenre) ?? hitGenre}`] : []),
         ...(hitTaste ? [`Do seu gosto: ${tasteLabel.get(hitTaste) ?? hitTaste}`] : []),
+        ...(fit.venue >= 0.4 && !follow && !wish ? ['Você costuma ir a este local'] : []),
+        ...(fit.genre >= 0.4 && !hitGenre ? [`Tem a ver com ${genreLabel.get(genreIds[0] ?? '') ?? 'o que você procura'}`] : []),
       ];
     };
 
@@ -451,7 +462,7 @@ export class RecommendationService {
       const key = `${type}:${id}`;
       let c = cands.get(key);
       if (!c) {
-        c = { type, id, features, social: 0, going: new Set(), engaged: new Set(), freshness, declared: 0, declaredWhy: [], pop: 0 };
+        c = { type, id, features, social: 0, going: new Set(), engaged: new Set(), freshness, declared: 0, declaredWhy: [], fit: 0, pop: 0 };
         cands.set(key, c);
       }
       return c;
@@ -562,8 +573,8 @@ export class RecommendationService {
       if (c.type === 'EVENT' && (sharedEvents.has(c.id) || (impressions.get(c.id) ?? 0) >= RECO_MAX_IMPRESSIONS || (await eventRoom.isGoing({ source: 'PLACE', id: c.id }, viewerId)))) continue;
       if (c.type === 'POST' && (await eventRoom.isGoing({ source: 'USER', id: c.id }, viewerId))) continue;
       const sim = personalize ? tasteSimilarity(taste, c.features) : 0;
-      const row = { c, sim, score: finalScore(c.social, sim, c.freshness, personalize, c.declared, c.pop) };
-      if (c.social === 0 && sim === 0 && (c.near ?? 0) < RECO_NEAR_MIN && c.declared === 0 && c.pop === 0) {
+      const row = { c, sim, score: finalScore(c.social, sim, c.freshness, personalize, c.declared, c.pop, c.fit) };
+      if (c.social === 0 && sim === 0 && (c.near ?? 0) < RECO_NEAR_MIN && c.declared === 0 && c.fit === 0 && c.pop === 0) {
         if (c.type === 'EVENT') reserve.push(row);
         continue;
       }

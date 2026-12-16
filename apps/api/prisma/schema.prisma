@@ -184,6 +184,7 @@ model User {
   boosts        Boost[]
   venueOffers   VenueOffer[]
   dwells        ContentDwell[]
+  searchSignals SearchSignal[]
   consentEvents ConsentEvent[]
   cloakroomTickets CloakroomTicket[]
 
@@ -2750,4 +2751,24 @@ model VenueVisit {
   @@id([venueId, userId, day])
   @@index([venueId, at])
   @@index([userId])
+}
+
+/// O que a pessoa pesquisou no Explorar, já traduzido em gostos (tipo de local e gênero musical). Dado de comportamento:
+/// tem prazo, entra na exportação e a pessoa pode apagar. Só o texto normalizado e o que ele significa, nada de posição.
+model SearchSignal {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  /// Texto da busca, sem acento e em minúsculas (até 80 caracteres).
+  query     String
+  /// Ids dos gostos cadastrados que a busca casa (ex.: BAR, NIGHT).
+  tasteIds  String[]
+  /// Ids de gêneros musicais que a busca cita (ex.: ROCK).
+  genres    String[]
+  /// Local do AskouT quando a busca é o nome dele. Sem chave estrangeira: o local pode sumir.
+  venueId   String?  @db.Uuid
+  createdAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
 }

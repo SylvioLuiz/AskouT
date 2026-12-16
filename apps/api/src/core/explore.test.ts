@@ -310,15 +310,15 @@ test('"Veja mais": só eventos que não acabaram, sem limite de data, os mais pe
   assert.equal(seen.located, true);
   const ids = seen.events.map((e) => e.id);
   assert.ok(!ids.includes('past'));
-  // perto (faixa 0) por data, depois o longe (a ~22 km: faixa 1)
-  assert.deepEqual(ids, ['e1', 'e2', 'year', 'now', 'e3']);
-  // sem posição: pela data de início
+  // perto (faixa 0) pela nota do evento (data próxima pesa), depois o que está nas faixas mais longe; o que ainda vai começar vem antes do que já começou
+  assert.deepEqual(ids, ['e1', 'e2', 'year', 'e3', 'now']);
+  // sem posição: pela nota do evento (data próxima, gostos, rotação)
   const nopos = await w.core.explore.discover(ana!, {});
   assert.equal(nopos.located, false);
-  assert.deepEqual(nopos.events.map((e) => e.id), ['now', 'e1', 'e3', 'e2', 'year']);
+  assert.deepEqual(nopos.events.map((e) => e.id), ['e3', 'e1', 'e2', 'now', 'year']);
   // a contagem recomeça de hoje: os eventos dos locais seguidos também entram
   await w.core.venues.follow(ana!, 'v-near');
-  assert.deepEqual((await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng })).events.map((e) => e.id), ['e1', 'e2', 'year', 'now', 'e3']);
+  assert.deepEqual((await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng })).events.map((e) => e.id), ['e1', 'e2', 'year', 'e3', 'now']);
 });
 
 test('"Veja mais" com sort=recent: do publicado mais recente ao mais antigo, com a data de publicação', async () => {
@@ -378,8 +378,9 @@ test('"Veja mais" traz todos os eventos (não corta em 15 por página) e evento 
   const p3 = await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, offset: 30 });
   assert.equal(p3.events.length, 10);
   assert.equal(p3.hasMore, false);
-  assert.equal(p1.events[0]!.imageUrl, '/venues/cv/cover?v=1');
-  assert.equal(p1.events[1]!.imageUrl, 'https://x.test/a.jpg');
+  const all = [...p1.events, ...(await w.core.explore.discover(ana!, { lat: HERE.lat, lng: HERE.lng, offset: 15 })).events, ...p3.events];
+  assert.equal(all.find((e) => e.id === 'x0')!.imageUrl, '/venues/cv/cover?v=1');
+  assert.equal(all.find((e) => e.id === 'x1')!.imageUrl, 'https://x.test/a.jpg');
 });
 
 test('"Para você" de locais: com capa antes, e perto sem capa antes de longe com capa', async () => {

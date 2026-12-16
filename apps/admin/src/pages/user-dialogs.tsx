@@ -3,7 +3,7 @@ import { ApiError, api, avatarSrc } from '../api.ts';
 import { useAsync, useDebounced, useMeId } from '../hooks.ts';
 import type { ReactNode } from 'react';
 import { CLAIM_LABEL, LOGIN_METHOD_LABEL, STATUS_LABEL, formatBirthDate, formatCents, formatDate, formatDateTime, plural } from '../labels.ts';
-import type { PersonRef, UserActivityItem, UserDetail as UserDetailData, UserRow, UserStats as UserStatsData } from '../types.ts';
+import type { PersonRef, TasteProfile, UserActivityItem, UserDetail as UserDetailData, UserRow, UserStats as UserStatsData } from '../types.ts';
 import { Badge, Modal } from '../ui.tsx';
 import type { ActionSpec } from '../ui.tsx';
 import { DateInput, LinkedList, Mono, PersonLink, RecordLink, RecordModal, RecordView, TextArea, TextInput, YesNo, useRecordEditor } from '../record.tsx';
@@ -578,6 +578,64 @@ function StatGroup({ title, children }: { title: string; children: ReactNode }) 
   );
 }
 
+const pct = (n: number) => `${Math.round(n * 100)}%`;
+
+function TasteBars({ rows, empty }: { rows: { id: string; label: string; score: number; note: string }[]; empty: string }) {
+  if (rows.length === 0) return <p className="muted small">{empty}</p>;
+  return (
+    <ul className="tastebars">
+      {rows.map((r) => (
+        <li key={r.id}>
+          <span className="tastebars__label">{r.label}</span>
+          <span className="tastebars__bar" role="img" aria-label={`${r.label}: ${pct(r.score)}`}>
+            <span style={{ width: pct(r.score) }} />
+          </span>
+          <span className="tastebars__note muted small">{r.note}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+const sources = (x: { declared?: boolean; searches: number; going: number; checkins?: number; confirmed?: number; follows?: boolean; wish?: boolean }) =>
+  [
+    x.declared ? 'cadastro' : '',
+    x.follows ? 'segue' : '',
+    x.wish ? 'quer ir' : '',
+    x.searches > 0 ? `${x.searches} ${plural(x.searches, 'busca', 'buscas')}` : '',
+    (x.going ?? 0) > 0 ? `${x.going} ${plural(x.going, 'presença', 'presenças')}` : '',
+    (x.confirmed ?? 0) > 0 ? `${x.confirmed} ${plural(x.confirmed ?? 0, 'confirmação', 'confirmações')}` : '',
+    (x.checkins ?? 0) > 0 ? `${x.checkins} ${plural(x.checkins ?? 0, 'check-in', 'check-ins')}` : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+/** O que sabemos do gosto da pessoa: tipo de local, gênero musical e locais. É o que pesa nos eventos do feed dela. */
+export function TasteProfilePanel({ userId }: { userId: string }) {
+  const state = useAsync(() => api.userTasteProfile(userId), [userId]);
+  if (state.loading && !state.data) return <p className="muted small">Carregando gostos…</p>;
+  if (state.error) return <p className="notice notice--bad" role="alert">{state.error}</p>;
+  const p: TasteProfile | undefined = state.data ?? undefined;
+  if (!p) return null;
+  return (
+    <div className="stats">
+      <p className="muted small">Junta o que a pessoa escolheu no cadastro, o que pesquisa, os locais que segue e onde confirmou presença ou fez check-in ({p.searches} {plural(p.searches, 'busca', 'buscas')} nos últimos 90 dias). Quanto maior a barra, mais pesa nos eventos do feed dela.</p>
+      <section className="stats__group">
+        <h3 className="stats__title">Tipos de local</h3>
+        <TasteBars empty="Nenhum tipo ainda." rows={p.venueTypes.slice(0, 8).map((x) => ({ id: x.id, label: x.label, score: x.score, note: sources(x) }))} />
+      </section>
+      <section className="stats__group">
+        <h3 className="stats__title">Gêneros musicais</h3>
+        <TasteBars empty="Nenhum gênero ainda." rows={p.genres.slice(0, 8).map((x) => ({ id: x.id, label: x.label, score: x.score, note: sources(x) }))} />
+      </section>
+      <section className="stats__group">
+        <h3 className="stats__title">Locais</h3>
+        <TasteBars empty="Nenhum local ainda." rows={p.venues.slice(0, 10).map((x) => ({ id: x.id, label: x.name || x.id, score: x.score, note: sources({ ...x, going: 0 }) }))} />
+      </section>
+    </div>
+  );
+}
+
 /** Retrato da pessoa para quem gerencia: uso, vínculos, eventos, NOW, mensagens (só quantas), moderação e compras. */
 export function UserStatsPanel({ userId }: { userId: string }) {
   const state = useAsync(() => api.userStats(userId), [userId]);
@@ -659,6 +717,8 @@ export function UserActivityDialog({ user, onClose }: { user: UserRow; onClose: 
   return (
     <Modal title={`Atividade de @${user.username}`} onClose={onClose} wide>
       <UserStatsPanel userId={user.id} />
+      <h3 className="stats__title">Gostos</h3>
+      <TasteProfilePanel userId={user.id} />
       <h3 className="stats__title">Linha do tempo</h3>
       <ActivityList userId={user.id} />
       <div className="modal__actions">
