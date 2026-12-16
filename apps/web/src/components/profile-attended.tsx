@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { Button, EmptyState, ErrorState, Loading, Notice } from './ui.tsx';
 import { api } from '../client.ts';
-import { useAsync } from '../hooks.ts';
+import { replayFirst, useAsync } from '../hooks.ts';
+import type { CachedFirst } from '../hooks.ts';
 import { formatWhen } from '../lib/chat.ts';
 import { toApiError } from '../lib/errors.ts';
 import type { ApiError } from '../lib/errors.ts';
@@ -111,22 +112,28 @@ function WentEvents({ username }: { username: string }) {
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | undefined>();
 
-  async function load(offset: number) {
-    setLoading(true);
-    setError(undefined);
+  /** `cached`: a lista já está na tela vinda do cache; a busca corre por trás, sem carregando e sem erro. */
+  async function load(offset: number, cached?: CachedFirst) {
+    if (!cached) {
+      setLoading(true);
+      setError(undefined);
+    }
     try {
       const next = await api.attendedEvents(username, { limit: PAGE, offset });
+      cached?.stop();
       setPage((current) => (offset === 0 || !current ? next : { ...next, items: [...current.items, ...next.items] }));
     } catch (failure) {
-      setError(toApiError(failure));
+      if (!cached) setError(toApiError(failure));
     } finally {
       setLoading(false);
     }
   }
 
-  useEffect(() => {
-    setPage(undefined);
-    void load(0);
+  useLayoutEffect(() => {
+    // Já aberta antes neste aparelho: aparece na hora com o cache e troca quando a busca nova chega.
+    const cached = replayFirst(() => api.attendedEvents(username, { limit: PAGE, offset: 0 }), setPage);
+    if (!cached) setPage(undefined);
+    void load(0, cached);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
 

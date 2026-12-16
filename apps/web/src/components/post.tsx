@@ -24,6 +24,8 @@ import { timeAgo } from '../lib/format.ts';
 import type { ExploreEvent, HomeFeedItem, HomeFeedPage, PlaceEventFeedItem, PostImage, PostView, PostsPage } from '../lib/types.ts';
 import { mergeByDate, publishedTime } from '../lib/feed-merge.ts';
 import { readCache, refreshFirstPage, writeCache } from '../lib/screen-cache.ts';
+import { replayFirst } from '../hooks.ts';
+import type { CachedFirst } from '../hooks.ts';
 import { Link, navigate } from '../router.tsx';
 import { PostMediaViewer } from './post-media-viewer.tsx';
 import { DateRail } from './date-rail.tsx';
@@ -814,24 +816,36 @@ export function PostGrid({ username, kind, quiet, onCount }: { username: string;
   const [items, setItems] = useState<PostView[]>([]);
   const [error, setError] = useState<ApiError | undefined>();
   const [loading, setLoading] = useState(false);
-  async function more(offset: number) {
-    setLoading(true);
-    setError(undefined);
+  /** `cached`: a grade já está na tela vinda do cache; a busca corre por trás, sem carregando e sem erro. */
+  async function more(offset: number, cached?: CachedFirst) {
+    if (!cached) {
+      setLoading(true);
+      setError(undefined);
+    }
     try {
       const next = await api.userPosts(username, { limit: 18, offset }, kind);
+      cached?.stop();
       setPage(next);
       if (next.total !== null) onCount?.(next.total);
       setItems((current) => (offset === 0 ? next.items : [...current, ...next.items]));
     } catch (failure) {
-      setError(toApiError(failure));
+      if (!cached) setError(toApiError(failure));
     } finally {
       setLoading(false);
     }
   }
-  useEffect(() => {
-    setPage(undefined);
-    setItems([]);
-    void more(0);
+  useLayoutEffect(() => {
+    // Já aberta antes neste aparelho: aparece na hora com o cache e troca quando a busca nova chega.
+    const cached = replayFirst(() => api.userPosts(username, { limit: 18, offset: 0 }, kind), (next) => {
+      setPage(next);
+      if (next.total !== null) onCount?.(next.total);
+      setItems(next.items);
+    });
+    if (!cached) {
+      setPage(undefined);
+      setItems([]);
+    }
+    void more(0, cached);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username, kind]);
   if (error && items.length === 0) return <ErrorState message={error.message} onRetry={() => void more(0)} />;

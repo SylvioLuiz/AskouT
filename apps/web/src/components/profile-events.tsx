@@ -1,4 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
+import { replayFirst } from '../hooks.ts';
+import type { CachedFirst } from '../hooks.ts';
 import type { ReactNode } from 'react';
 import { Button, Confirm, EmptyState, ErrorState, Loading } from './ui.tsx';
 import { api } from '../client.ts';
@@ -111,34 +113,49 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
   const [eventPosts, setEventPosts] = useState<PostView[]>([]);
   const [going, setGoing] = useState<AttendedEvent[]>([]);
 
-  async function load(offset: number) {
-    setLoading(true);
-    setError(undefined);
+  /** As três listas da aba de uma vez (a primeira página). */
+  const firstPage = () =>
+    Promise.all([
+      api.profileEvents(username, { limit: PAGE, offset: 0 }),
+      api.userPosts(username, { limit: 30, offset: 0 }, 'event').then((p) => p.items),
+      // Eventos em que a pessoa disse "Eu vou" e escolheu mostrar no perfil.
+      api.shownGoingEvents(username, { limit: GOING_MAX, offset: 0 }).then((p) => p.items),
+    ] as const);
+  function showFirst([next, mine, shown]: Awaited<ReturnType<typeof firstPage>>) {
+    setEventPosts(mine);
+    setGoing(shown);
+    setPage(next);
+    onCount?.(next.total + mine.length + shown.length);
+  }
+
+  /** `cached`: a aba já está na tela vinda do cache; a busca corre por trás, sem carregando e sem erro. */
+  async function load(offset: number, cached?: CachedFirst) {
+    if (!cached) {
+      setLoading(true);
+      setError(undefined);
+    }
     try {
-      const next = await api.profileEvents(username, { limit: PAGE, offset });
-      let mine = eventPosts;
-      let shown = going;
       if (offset === 0) {
-        [mine, shown] = await Promise.all([
-          api.userPosts(username, { limit: 30, offset: 0 }, 'event').then((p) => p.items),
-          // Eventos em que a pessoa disse "Eu vou" e escolheu mostrar no perfil.
-          api.shownGoingEvents(username, { limit: GOING_MAX, offset: 0 }).then((p) => p.items),
-        ]);
-        setEventPosts(mine);
-        setGoing(shown);
+        const first = await firstPage();
+        cached?.stop();
+        showFirst(first);
+        return;
       }
-      setPage((current) => (offset === 0 || !current ? next : { ...next, items: [...current.items, ...next.items] }));
-      onCount?.(next.total + mine.length + shown.length);
+      const next = await api.profileEvents(username, { limit: PAGE, offset });
+      setPage((current) => (!current ? next : { ...next, items: [...current.items, ...next.items] }));
+      onCount?.(next.total + eventPosts.length + going.length);
     } catch (failure) {
-      setError(toApiError(failure));
+      if (!cached) setError(toApiError(failure));
     } finally {
       setLoading(false);
     }
   }
 
-  useEffect(() => {
-    setPage(undefined);
-    void load(0);
+  useLayoutEffect(() => {
+    // Já aberta antes neste aparelho: aparece na hora com o cache e troca quando a busca nova chega.
+    const cached = replayFirst(firstPage, showFirst);
+    if (!cached) setPage(undefined);
+    void load(0, cached);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
 
