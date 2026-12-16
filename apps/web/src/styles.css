@@ -8371,6 +8371,8 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .chatpeek__who { display: block; font-size: 0.75rem; font-weight: 700; color: var(--brand-text); }
 .chatpeek__empty { text-align: center; }
 .chatpeek__actions { width: min(100%, 420px); display: grid; gap: 8px; }
+.chatpeek__actions .btn .icon, .chatpeek__actions .btn svg { width: 18px; height: 18px; flex: none; margin-right: 6px; vertical-align: -4px; }
+.chatpeek__problem { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--danger, #c0392b); font-size: 0.875rem; text-align: center; }
 .convrow--press { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 
 /* Perfil: ao rolar, nome compacto e abas presos no topo (como no Instagram). */

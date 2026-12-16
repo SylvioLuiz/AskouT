@@ -231,7 +231,7 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
             <ul className="list convlist">
               {shown.map((c) => (
                 <li key={c.id} className="convitem">
-                  <PeekLink item={c} to={`/conversas/${c.id}`} className={`convrow${c.unread > 0 ? ' convrow--unread' : ''}${c.id === activeId ? ' convrow--active' : ''}`} aria-current={c.id === activeId ? 'page' : undefined}>
+                  <PeekLink item={c} onPrefsChanged={() => list.reload()} to={`/conversas/${c.id}`} className={`convrow${c.unread > 0 ? ' convrow--unread' : ''}${c.id === activeId ? ' convrow--active' : ''}`} aria-current={c.id === activeId ? 'page' : undefined}>
                     {c.venue?.role === 'CUSTOMER' ? <GroupAvatar name={c.venue.name} size={48} imageUrl={safeImage(c.venue.logoUrl)} /> : c.other ? <Avatar profile={c.other} size={48} /> : <GroupAvatar name={c.name ?? t('Grupo')} size={48} imageUrl={c.imageUrl} />}
                     <span className="convrow__body">
                       <span className="convrow__top">
@@ -2131,7 +2131,7 @@ function AttachMenu({ disabled, onFile, onGallery }: { disabled?: boolean; onFil
 }
 
 /** Linha da lista de conversas: tocar abre; segurar mostra a prévia (sem marcar como lida), como no WhatsApp. */
-function PeekLink({ item, to, className, children, ...rest }: { item: ConversationItem; to: string; className: string; children: ReactNode; 'aria-current'?: 'page' | undefined }) {
+function PeekLink({ item, to, className, children, onPrefsChanged, ...rest }: { item: ConversationItem; to: string; className: string; children: ReactNode; onPrefsChanged?: () => void; 'aria-current'?: 'page' | undefined }) {
   const [peek, setPeek] = useState(false);
   const press = useLongPress(() => setPeek(true), true);
   return (
@@ -2139,7 +2139,7 @@ function PeekLink({ item, to, className, children, ...rest }: { item: Conversati
       <Link {...press} {...rest} to={to} className={`${className} convrow--press`}>
         {children}
       </Link>
-      {peek ? <ChatPeek item={item} onClose={() => setPeek(false)} /> : null}
+      {peek ? <ChatPeek item={item} onClose={() => setPeek(false)} onPrefsChanged={onPrefsChanged} /> : null}
     </>
   );
 }
