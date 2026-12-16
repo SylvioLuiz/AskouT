@@ -127,7 +127,7 @@ test('posts do bar: só o dono publica, aparecem na página e no feed de quem se
   await rejectsWith(w.core.posts.createForVenue(dono, 'v2', { images: [JPEG()] }), 'NOT_FOUND');
   await rejectsWith(w.core.posts.createForVenue(dono, 'v1', { images: [{ placePhotoRef: 'places/x/photos/y' }] }), 'VALIDATION');
   const post = await w.core.posts.createForVenue(dono, 'v1', { caption: 'Hoje tem samba', images: [JPEG()], tagUserIds: [ana], event: { title: 'x' } });
-  assert.deepEqual(post.venue, { id: 'v1', name: 'Bar do Zé', logoUrl: null });
+  assert.deepEqual(post.venue, { id: 'v1', name: 'Bar do Zé', logoUrl: null, following: false });
   assert.equal(post.placeName, 'Bar do Zé');
   assert.equal(post.tags.length, 0);
   assert.equal(post.event, null);

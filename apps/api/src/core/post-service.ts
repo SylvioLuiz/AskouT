@@ -121,6 +121,8 @@ export interface PostVenueView {
   name: string;
   /** https ou caminho da logo enviada. */
   logoUrl: string | null;
+  /** Quem vê já segue o local (botão "Seguir" ao lado do nome no feed). Só vem nos posts. */
+  following?: boolean;
 }
 
 export interface PostView {
@@ -1314,7 +1316,7 @@ export class PostService {
     const taggedById = new Map(tagged.map((a) => [a.userId, toPublicProfile(a)]));
     const byId = new Map(authors.map((a) => [a.userId, toPublicProfile(a)]));
     const venueIds = [...new Set(rows.flatMap((r) => (r.post.venueId ? [r.post.venueId] : [])))];
-    const venues = new Map((await Promise.all(venueIds.map((id) => this.deps.places.findVenue(id)))).flatMap((v) => (v ? [[v.id, { id: v.id, name: v.name, logoUrl: v.logoUrl ?? null }] as const] : [])));
+    const venues = new Map((await Promise.all(venueIds.map(async (id) => { const v = await this.deps.places.findVenue(id); return v ? { v, following: await this.deps.places.isFollowingVenue(viewerId, v.id) } : undefined; }))).flatMap((x) => (x ? [[x.v.id, { id: x.v.id, name: x.v.name, logoUrl: x.v.logoUrl ?? null, following: x.following }] as const] : [])));
     // Post de pessoa com "rolê" digitado: se o nome é de um único local do AskouT, o nome leva à página dele.
     const typedNames = [...new Set(rows.flatMap((r) => (!r.post.venueId && !r.post.placeVenueId && r.post.placeName ? [r.post.placeName.trim().toLowerCase()] : [])))];
     const placeVenues = new Map<string, string>();

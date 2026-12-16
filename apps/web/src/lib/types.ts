@@ -1285,8 +1285,8 @@ export interface PostImage {
 export interface PostView {
   id: string;
   author: PublicProfile;
-  /** Post de um estabelecimento: mostra o local no lugar do autor. */
-  venue?: { id: string; name: string; logoUrl: string | null } | null;
+  /** Post de um estabelecimento: mostra o local no lugar do autor. following: quem vê já segue o local (servidor antigo: sem o campo). */
+  venue?: { id: string; name: string; logoUrl: string | null; following?: boolean } | null;
   caption: string | null;
   placeName: string | null;
   /** Página do local, quando o nome do rolê é de um local do AskouT. */
