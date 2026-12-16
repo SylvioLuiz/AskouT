@@ -4,7 +4,7 @@ import { DEFAULT_TIME_ZONE } from './availability-service.ts';
 import type { CoreDeps, RouteResult } from './ports.ts';
 import { distanceMeters, midpoint } from './geo.ts';
 import { ArrivalTracker, estimateArrival, formatArrivalDistance, type ArrivalEstimate } from './arrival.ts';
-import type { FlashHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, PublicProfile } from './types.ts';
+import type { FlashHiddenRecord, FlashInviteRecord, FlashListRecord, FlashPositionRecord, FlashSessionRecord, PublicProfile } from './types.ts';
 import { toPublicProfile } from './types.ts';
 import type { SuggestionCard } from './types.ts';
 import { parseSuggestion } from './conversation-service.ts';
@@ -55,6 +55,25 @@ const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
+
+/** Listas de transmissão do NOW: limites por pessoa e por lista. */
+export const FLASH_LISTS_MAX = 20;
+export const FLASH_LIST_MEMBERS_MAX = 200;
+export const FLASH_LIST_NAME_MAX = 40;
+/** Mensagem do aviso para a lista. */
+export const FLASH_LIST_MESSAGE_MAX = 140;
+/** Intervalo mínimo entre dois avisos para a mesma lista. */
+export const FLASH_LIST_COOLDOWN_MINUTES = 30;
+
+export interface FlashListView {
+  id: string;
+  name: string;
+  /** Só amigos atuais: quem deixou de ser amigo some da lista na resposta (e não recebe aviso). */
+  members: PublicProfile[];
+  lastSentAt: string | null;
+  /** Até quando não dá para mandar outro aviso para a lista (null: já pode). */
+  cooldownUntil: string | null;
+}
 
 export interface FlashStatusView {
   active: boolean;
@@ -249,6 +268,24 @@ function optionalFix(input: { lat?: unknown; lng?: unknown; accuracyM?: unknown 
   return { lat, lng, accuracyM: accuracy };
 }
 
+function parseListName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : '';
+  if (name === '' || Array.from(name).length > FLASH_LIST_NAME_MAX || CONTROL_CHARS_RE.test(name)) {
+    throw validationError('Dê um nome à lista', { name: `Use de 1 a ${FLASH_LIST_NAME_MAX} caracteres` });
+  }
+  return name;
+}
+
+function parseListMessage(value: unknown): string | null {
+  if (value === undefined || value === null) return null;
+  const problem = { message: `Use no máximo ${FLASH_LIST_MESSAGE_MAX} caracteres` };
+  if (typeof value !== 'string') throw validationError('Mensagem inválida', problem);
+  const message = value.trim();
+  if (message === '') return null;
+  if (Array.from(message).length > FLASH_LIST_MESSAGE_MAX || CONTROL_CHARS_RE.test(message)) throw validationError('Confira a mensagem', problem);
+  return message;
+}
+
 function parseCoordinate(value: unknown, field: 'lat' | 'lng', limit: number): number {
   if (typeof value !== 'number' || !Number.isFinite(value) || value < -limit || value > limit) {
     throw validationError('Localização inválida', { [field]: 'Localização inválida' });
@@ -386,6 +423,110 @@ export class FlashService {
     }
     if (asked.length === 0 && targets.some((id) => !friends.has(id))) throw forbidden('Só dá para perguntar a amigos');
     return { asked, skipped };
+  }
+
+  /** Listas de transmissão da pessoa (só ela vê). */
+  async listLists(actorId: string): Promise<FlashListView[]> {
+    const lists = await this.deps.flash.listLists(actorId);
+    return this.listViews(actorId, lists);
+  }
+
+  /** Cria uma lista de transmissão com nome e amigos: `{name, userIds}`. */
+  async createList(actorId: string, input: { name?: unknown; userIds?: unknown }): Promise<FlashListView> {
+    const { flash, clock, ids } = this.deps;
+    const name = parseListName(input.name);
+    const memberIds = await this.parseListMembers(actorId, input.userIds);
+    if ((await flash.listLists(actorId)).length >= FLASH_LISTS_MAX) throw conflict(`Você pode ter até ${FLASH_LISTS_MAX} listas`);
+    const now = clock.now();
+    const list: FlashListRecord = { id: ids.next(), ownerId: actorId, name, memberIds, createdAt: now, updatedAt: now, lastSentAt: null };
+    await flash.saveList(list);
+    return (await this.listViews(actorId, [list]))[0]!;
+  }
+
+  /** Troca o nome e/ou os amigos da lista: `{name?, userIds?}`. */
+  async updateList(actorId: string, listId: string, input: { name?: unknown; userIds?: unknown }): Promise<FlashListView> {
+    const { flash, clock } = this.deps;
+    const list = await this.ownList(actorId, listId);
+    const next: FlashListRecord = { ...list, updatedAt: clock.now() };
+    if (input.name !== undefined) next.name = parseListName(input.name);
+    if (input.userIds !== undefined) next.memberIds = await this.parseListMembers(actorId, input.userIds);
+    await flash.saveList(next);
+    return (await this.listViews(actorId, [next]))[0]!;
+  }
+
+  async deleteList(actorId: string, listId: string): Promise<{ deleted: boolean }> {
+    await this.ownList(actorId, listId);
+    return { deleted: await this.deps.flash.deleteList(listId) };
+  }
+
+  /**
+   * Avisa a lista que a pessoa está disponível, com uma mensagem opcional: `{message?}`. É um aviso extra, separado do
+   * que vai para todos os amigos quando ela liga o NOW. Precisa do NOW ligado. Só recebe quem ainda é amigo e consegue
+   * ver o NOW dela. Uma vez a cada 30 minutos por lista.
+   */
+  async sendToList(actorId: string, listId: string, input: { message?: unknown }): Promise<{ sent: number; skipped: number; cooldownUntil: string }> {
+    const { flash, follows, users, clock, notifier } = this.deps;
+    const message = parseListMessage(input.message);
+    const list = await this.ownList(actorId, listId);
+    const now = clock.now();
+    await this.requireActive(actorId, now);
+    const cooldown = FLASH_LIST_COOLDOWN_MINUTES * 60_000;
+    if (list.lastSentAt && now.getTime() - list.lastSentAt.getTime() < cooldown) {
+      throw conflict(`Você já avisou essa lista há pouco. Dá para mandar de novo daqui a ${Math.ceil((cooldown - (now.getTime() - list.lastSentAt.getTime())) / 60_000)} min`);
+    }
+    const friends = new Set(await follows.listFriendIds(actorId));
+    const rows = await flash.listHidden(actorId);
+    const cannotSee = new Set([...unseenBy(actorId, rows), ...rows.filter((r) => r.ownerId === actorId && r.hideMine).map((r) => r.otherId), ...rows.filter((r) => r.otherId === actorId && r.hideTheirs).map((r) => r.ownerId)]);
+    const targets = list.memberIds.filter((id) => id !== actorId && friends.has(id) && !cannotSee.has(id));
+    if (targets.length === 0) throw conflict('Ninguém dessa lista pode receber o aviso agora');
+    const who = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Um amigo';
+    for (let i = 0; i < targets.length; i += FRIENDS_ON_BATCH) {
+      await Promise.all(
+        targets.slice(i, i + FRIENDS_ON_BATCH).map((id) =>
+          notifier.notify({ userId: id, type: 'FLASH_INVITE', title: `${who} está disponível agora`, body: message ?? 'Tá livre agora. Bora sair?', url: '/now', dedupeKey: `flash-list:${actorId}`, actorId }),
+        ),
+      );
+    }
+    await flash.saveList({ ...list, lastSentAt: now });
+    return { sent: targets.length, skipped: list.memberIds.length - targets.length, cooldownUntil: new Date(now.getTime() + cooldown).toISOString() };
+  }
+
+  private async ownList(actorId: string, listId: string): Promise<FlashListRecord> {
+    const list = await this.deps.flash.getList(listId);
+    if (!list || list.ownerId !== actorId) throw notFound('Lista não encontrada');
+    return list;
+  }
+
+  private async parseListMembers(actorId: string, raw: unknown): Promise<string[]> {
+    if (!Array.isArray(raw) || raw.length === 0 || raw.length > FLASH_LIST_MEMBERS_MAX || raw.some((id) => typeof id !== 'string')) {
+      throw validationError('Escolha os amigos', { userIds: `Escolha de 1 a ${FLASH_LIST_MEMBERS_MAX} amigos` });
+    }
+    const ids = [...new Set(raw as string[])].filter((id) => id !== actorId);
+    const friends = new Set(await this.deps.follows.listFriendIds(actorId));
+    if (ids.length === 0 || ids.some((id) => !friends.has(id))) throw forbidden('Só dá para colocar amigos na lista');
+    return ids;
+  }
+
+  private async listViews(actorId: string, lists: FlashListRecord[]): Promise<FlashListView[]> {
+    if (lists.length === 0) return [];
+    const now = this.deps.clock.now().getTime();
+    const friends = new Set(await this.deps.follows.listFriendIds(actorId));
+    const allIds = [...new Set(lists.flatMap((l) => l.memberIds))].filter((id) => friends.has(id));
+    const profiles = new Map((await this.deps.users.findProfilesByIds(allIds)).map((p) => [p.userId, p] as const));
+    const cooldown = FLASH_LIST_COOLDOWN_MINUTES * 60_000;
+    return lists.map((l) => {
+      const until = l.lastSentAt ? l.lastSentAt.getTime() + cooldown : 0;
+      return {
+        id: l.id,
+        name: l.name,
+        members: l.memberIds.flatMap((id) => {
+          const p = profiles.get(id);
+          return p ? [toPublicProfile(p)] : [];
+        }),
+        lastSentAt: l.lastSentAt?.toISOString() ?? null,
+        cooldownUntil: until > now ? new Date(until).toISOString() : null,
+      };
+    });
   }
 
   /**

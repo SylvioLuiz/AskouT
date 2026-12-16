@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { conflict } from '../../core/errors.ts';
 import type { FlashRepository } from '../../core/ports.ts';
-import type { FlashHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, SuggestionCard } from '../../core/types.ts';
+import type { FlashHiddenRecord, FlashInviteRecord, FlashListRecord, FlashPositionRecord, FlashSessionRecord, SuggestionCard } from '../../core/types.ts';
 import { isUuid, onlyUuids } from './helpers.ts';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -342,6 +342,26 @@ export class PrismaFlashRepository implements FlashRepository {
     if (!isUuid(inviteId)) return [];
     const rows = await this.prisma.flashPosition.findMany({ where: { inviteId } });
     return (rows as PositionRow[]).map(toPosition);
+  }
+
+  async listLists(ownerId: string): Promise<FlashListRecord[]> {
+    if (!isUuid(ownerId)) return [];
+    return (await this.prisma.flashList.findMany({ where: { ownerId }, orderBy: { createdAt: 'asc' } })) as FlashListRecord[];
+  }
+
+  async getList(id: string): Promise<FlashListRecord | undefined> {
+    if (!isUuid(id)) return undefined;
+    return ((await this.prisma.flashList.findUnique({ where: { id } })) as FlashListRecord | null) ?? undefined;
+  }
+
+  async saveList(list: FlashListRecord): Promise<void> {
+    const data = { name: list.name, memberIds: onlyUuids(list.memberIds), updatedAt: list.updatedAt, lastSentAt: list.lastSentAt };
+    await this.prisma.flashList.upsert({ where: { id: list.id }, create: { id: list.id, ownerId: list.ownerId, createdAt: list.createdAt, ...data }, update: data });
+  }
+
+  async deleteList(id: string): Promise<boolean> {
+    if (!isUuid(id)) return false;
+    return (await this.prisma.flashList.deleteMany({ where: { id } })).count > 0;
   }
 
   async recordAsk(askerId: string, targetId: string, at: Date): Promise<void> {

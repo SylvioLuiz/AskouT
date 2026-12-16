@@ -820,6 +820,22 @@ export function defineRepositoryContract(
         assert.deepEqual(await h.flash.listHidden(ana), [{ ownerId: bia, otherId: ana, hideTheirs: false, hideMine: true }]);
       });
 
+      it('listas de transmissão: cria, troca, lista só as da dona e apaga', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const caio = await newUser('caio');
+        const list = { id: randomUUID(), ownerId: ana, name: 'Rolê', memberIds: [bia, caio], createdAt: at(0), updatedAt: at(0), lastSentAt: null };
+        await h.flash.saveList(list);
+        assert.deepEqual(await h.flash.getList(list.id), list);
+        assert.deepEqual(await h.flash.listLists(bia), []);
+        const changed = { ...list, name: 'Trampo', memberIds: [caio], updatedAt: at(60), lastSentAt: at(60) };
+        await h.flash.saveList(changed);
+        assert.deepEqual(await h.flash.listLists(ana), [changed]);
+        assert.equal(await h.flash.deleteList(list.id), true);
+        assert.equal(await h.flash.deleteList(list.id), false);
+        assert.equal(await h.flash.getList(list.id), undefined);
+      });
+
       it('sessão: cria, acha só a ativa, expira e encerra', async () => {
         const ana = await newUser('ana');
         const bia = await newUser('bia');

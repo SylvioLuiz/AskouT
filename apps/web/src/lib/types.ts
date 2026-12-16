@@ -288,6 +288,16 @@ export interface StoryVisibility {
   hideMine: boolean;
 }
 
+/** Lista de transmissão do NOW: amigos que recebem um aviso extra, com mensagem, de que você está disponível. */
+export interface FlashBroadcastList {
+  id: string;
+  name: string;
+  members: PublicProfile[];
+  lastSentAt: string | null;
+  /** Até quando não dá para avisar a lista de novo (null: já pode). */
+  cooldownUntil: string | null;
+}
+
 export interface FlashVisibility {
   /** Eu não vejo o Flash dela. */
   hideTheirs: boolean;

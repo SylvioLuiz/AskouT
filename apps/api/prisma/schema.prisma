@@ -235,6 +235,7 @@ model User {
   flashHiddenFrom     FlashHidden[]   @relation("FlashHiddenOther")
   flashAsksSent       FlashAsk[]      @relation("FlashAskFrom")
   flashAsksReceived   FlashAsk[]      @relation("FlashAskTo")
+  flashLists          FlashList[]
   storyHides          StoryHidden[]   @relation("StoryHiddenOwner")
   storyHiddenFrom     StoryHidden[]   @relation("StoryHiddenOther")
   notifications Notification[]
@@ -769,6 +770,22 @@ model FlashAsk {
 
   @@id([askerId, targetId])
   @@index([targetId])
+}
+
+// Lista de transmissão do NOW: amigos escolhidos pela dona para receber um aviso extra, com mensagem, de que ela está
+// disponível. Só a dona vê a lista; quem recebe não sabe o nome nem quem mais está nela.
+model FlashList {
+  id         String    @id @default(uuid()) @db.Uuid
+  ownerId    String    @db.Uuid
+  name       String
+  memberIds  String[]  @db.Uuid
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @default(now())
+  lastSentAt DateTime?
+
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
 }
 
 // Ocultação de stories entre duas pessoas, do ponto de vista de `ownerId`: não ver os stories dela e/ou não deixar ela ver os meus.

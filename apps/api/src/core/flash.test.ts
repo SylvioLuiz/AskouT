@@ -807,3 +807,49 @@ test('hora do encontro: um propõe, o outro é avisado e aceita; estica o encont
   await w.core.flash.proposeMeetAt(ana, inviteId, { at: null });
   assert.equal((await w.core.flash.getMatch(bia, inviteId)).meetAt, null);
 });
+
+test('lista de transmissão: só amigos, só a dona mexe, e o aviso extra leva a mensagem para quem pode ver o NOW', async () => {
+  const w = makeWorld();
+  const { ana, bia, caio, duda, edu } = await w.signUpMany('ana', 'bia', 'caio', 'duda', 'edu');
+  await befriend(w, ana!, bia!);
+  await befriend(w, ana!, duda!);
+  await befriend(w, ana!, edu!);
+
+  await rejectsWith(w.core.flash.createList(ana!, { name: '', userIds: [bia!] }), 'VALIDATION');
+  await rejectsWith(w.core.flash.createList(ana!, { name: 'Rolê', userIds: [] }), 'VALIDATION');
+  await rejectsWith(w.core.flash.createList(ana!, { name: 'Rolê', userIds: [caio!] }), 'FORBIDDEN');
+
+  const list = await w.core.flash.createList(ana!, { name: '  Rolê de sexta ', userIds: [bia!, duda!, edu!, bia!] });
+  assert.equal(list.name, 'Rolê de sexta');
+  assert.deepEqual(list.members.map((m) => m.username).sort(), ['bia', 'duda', 'edu']);
+  assert.equal(list.cooldownUntil, null);
+  await rejectsWith(w.core.flash.updateList(bia!, list.id, { name: 'minha' }), 'NOT_FOUND');
+  assert.deepEqual(await w.core.flash.listLists(bia!), []);
+
+  await rejectsWith(w.core.flash.sendToList(ana!, list.id, { message: 'oi' }), 'FORBIDDEN');
+  await w.core.flash.turnOn(ana!, { hours: 1 });
+  // Duda não vê o NOW da Ana: não recebe o aviso da lista.
+  await w.core.flash.setVisibility(ana!, duda!, { hideMine: true });
+  await rejectsWith(w.core.flash.sendToList(ana!, list.id, { message: 'x'.repeat(141) }), 'VALIDATION');
+
+  const sent = await w.core.flash.sendToList(ana!, list.id, { message: '  Quem topa um chopp na Augusta?  ' });
+  assert.equal(sent.sent, 2);
+  assert.equal(sent.skipped, 1);
+  const biaNotes = (await w.core.notifications.list(bia!)).items;
+  assert.ok(biaNotes.some((n) => n.title === 'ana ligou o NOW'), 'o aviso normal do NOW continua');
+  assert.ok(biaNotes.some((n) => n.title === 'ana está disponível agora' && n.body === 'Quem topa um chopp na Augusta?' && n.url === '/now'), 'e chega o aviso extra da lista');
+  assert.ok(!(await w.core.notifications.list(duda!)).items.some((n) => n.title === 'ana está disponível agora'));
+  assert.ok(!(await w.core.notifications.list(caio!)).items.some((n) => n.title === 'ana está disponível agora'));
+
+  await rejectsWith(w.core.flash.sendToList(ana!, list.id, {}), 'CONFLICT');
+  assert.ok((await w.core.flash.listLists(ana!))[0]!.cooldownUntil);
+  w.clock.tick(31 * 60 * 1000);
+  assert.equal((await w.core.flash.sendToList(ana!, list.id, {})).sent, 2);
+  assert.ok((await w.core.notifications.list(edu!)).items.some((n) => n.title === 'ana está disponível agora' && n.body === 'Tá livre agora. Bora sair?'));
+
+  const renamed = await w.core.flash.updateList(ana!, list.id, { name: 'Trampo', userIds: [edu!] });
+  assert.equal(renamed.name, 'Trampo');
+  assert.deepEqual(renamed.members.map((m) => m.username), ['edu']);
+  assert.deepEqual(await w.core.flash.deleteList(ana!, list.id), { deleted: true });
+  assert.deepEqual(await w.core.flash.listLists(ana!), []);
+});
