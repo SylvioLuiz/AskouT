@@ -9210,3 +9210,6 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .venuetile__text strong { font-size: 0.9375rem; }
 .venuetile__text span { color: var(--ink-2); font-size: 0.8125rem; line-height: 1.3; }
 .venueinsights__period { margin: 12px 0 4px; }
+.vmenu-edit { display: flex; flex-direction: column; gap: 12px; }
+.vmenu-edit .chips { margin-bottom: 2px; }
+.vmenu-edit__pick { display: flex; align-items: center; justify-content: center; min-height: 96px; border: 1.5px dashed var(--line); border-radius: var(--radius-panel, 16px); background: var(--surface); color: var(--brand-text); font: inherit; font-weight: 700; cursor: pointer; }
