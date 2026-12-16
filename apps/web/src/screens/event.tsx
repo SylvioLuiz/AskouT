@@ -1074,9 +1074,12 @@ export function EventScreen({ eventId }: { eventId: string }) {
                     ) : null}
                     {e.venue.address ? <p className="evinfo__sub">{e.venue.address}</p> : null}
                     {e.distanceM !== null && !visitor ? <p className="evinfo__sub">{t('a {distance} de você', { distance: formatDistance(e.distanceM) })}</p> : null}
-                    <OpenInMaps className="evinfo__more" lat={e.venue.lat} lng={e.venue.lng} label={e.venue.name} address={e.venue.address}>
-                      {t('Abrir no mapa')}
-                    </OpenInMaps>
+                    {e.venue.lat === null || e.venue.lng === null ? (
+                      // Sem coordenadas não há mapa embaixo: o botão segue para abrir pelo endereço.
+                      <OpenInMaps className="evinfo__more" lat={e.venue.lat} lng={e.venue.lng} label={e.venue.name} address={e.venue.address}>
+                        {t('Abrir no mapa')}
+                      </OpenInMaps>
+                    ) : null}
                     {e.venue.id && !visitor ? <VenueDetailsLink venueId={e.venue.id} venueName={e.venue.name ?? ''} /> : null}
                     {e.venue.id && !visitor && !dateTbd && e.startsAt && e.endsAt && isLiveNow(e.startsAt, e.endsAt) ? (
                       <div className="evinfo__checkin"><CheckinButton variant="secondary" /></div>

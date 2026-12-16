@@ -152,34 +152,31 @@ export function VenueDetailsInfo({ details }: { details: VenueDetails | null | u
 /** No evento: abre a ficha e o cardápio do local numa folha. */
 export function VenueDetailsLink({ venueId, venueName }: { venueId: string; venueName: string }) {
   const [open, setOpen] = useState(false);
+  // Só mostra o botão quando o local tem o que mostrar: descrição, ficha (acessibilidade, público, estrutura) ou cardápio.
+  const info = useAsync(async () => {
+    const [profile, menu] = await Promise.all([api.venueProfile(venueId), api.venueMenu(venueId).catch(() => ({ menu: null }))]);
+    return { profile, hasMenu: menu.menu !== null };
+  }, [venueId]);
+  const v = info.data?.profile;
+  if (!v || (!v.description && isEmptyDetails(v.details) && !info.data?.hasMenu)) return null;
   return (
     <>
       <button type="button" className="linkbtn" onClick={() => setOpen(true)}>
         {t('Ver detalhes do local')}
       </button>
-      {open ? <VenueDetailsSheet venueId={venueId} venueName={venueName} onClose={() => setOpen(false)} /> : null}
-    </>
-  );
-}
-
-function VenueDetailsSheet({ venueId, venueName, onClose }: { venueId: string; venueName: string; onClose: () => void }) {
-  const page = useAsync(() => api.venueProfile(venueId), [venueId]);
-  const v = page.data;
-  return (
-    <Sheet title={venueName} onClose={onClose}>
-      {page.loading && !v ? <Loading shape="lines" rows={3} /> : null}
-      {page.error ? <ErrorState message={page.error.message} onRetry={page.reload} /> : null}
-      {v ? (
-        <div className="vdetails-sheet">
-          {v.description ? <p>{v.description}</p> : null}
-          {isEmptyDetails(v.details) ? <p className="muted">{t('O local ainda não preencheu a ficha de acessibilidade, público e estrutura.')}</p> : <VenueDetailsInfo details={v.details} />}
-          <VenueMenuInfo venueId={venueId} canManage={false} />
-          <Link to={`/bares/${encodeURIComponent(venueId)}`} className="btn btn--secondary btn--full">
-            {t('Abrir a página do local')}
-          </Link>
-        </div>
+      {open ? (
+        <Sheet title={venueName} onClose={() => setOpen(false)}>
+          <div className="vdetails-sheet">
+            {v.description ? <p>{v.description}</p> : null}
+            {isEmptyDetails(v.details) ? null : <VenueDetailsInfo details={v.details} />}
+            {info.data?.hasMenu ? <VenueMenuInfo venueId={venueId} canManage={false} /> : null}
+            <Link to={`/bares/${encodeURIComponent(venueId)}`} className="btn btn--secondary btn--full">
+              {t('Abrir a página do local')}
+            </Link>
+          </div>
+        </Sheet>
       ) : null}
-    </Sheet>
+    </>
   );
 }
 
