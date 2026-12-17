@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import { Avatar, Button, EmptyState, GroupAvatar, Loading, Notice, PageHead } from '../components/ui.tsx';
-import { CheckIcon } from '../components/icons.tsx';
+import { CheckIcon, ShareIcon } from '../components/icons.tsx';
 import { conversationTitle } from '../lib/chat.ts';
 import { prepareImage } from '../lib/chat-media.ts';
 import { documentType, fileProblem, formatFileSize } from '../lib/chat-file.ts';
@@ -122,7 +122,7 @@ export function ShareInScreen() {
     return (
       <>
         <PageHead title={t('Enviar para…')} back="/conversas" />
-        <EmptyState title={t('Nada para enviar')}>{t('Em outro app, toque em Compartilhar e escolha o AskouT para mandar fotos, vídeos, PDFs ou links para seus amigos.')}</EmptyState>
+        <EmptyState title={t('Nada para enviar')} icon={<ShareIcon />}>{t('Em outro app, toque em Compartilhar e escolha o AskouT para mandar fotos, vídeos, PDFs ou links para seus amigos.')}</EmptyState>
       </>
     );
   }
