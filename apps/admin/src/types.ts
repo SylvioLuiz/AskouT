@@ -112,6 +112,8 @@ export interface AutoPushRow {
   status: AutoPushStatus;
   deliveries: { platform: 'IOS' | 'ANDROID' | 'WEB'; device: string | null; tokenTail: string; result: 'SENT' | 'GONE' | 'FAILED' }[];
   createdAt: string;
+  /** Texto de conversa: cifrado, a gestão não vê (título e texto vêm vazios). */
+  encrypted?: boolean;
 }
 
 export interface AutoPushFilter {

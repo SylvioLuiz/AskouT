@@ -19,6 +19,8 @@ const RESULT = { SENT: { label: 'Entregue', tone: 'ok' }, GONE: { label: 'App de
 
 const typeLabel = (t: string) => NOTIFICATION_TYPE_LABEL[t] ?? t;
 
+const ENCRYPTED_HINT = 'O texto das conversas é privado: fica criptografado e não aparece na gestão.';
+
 /** Aparelhos em uma linha: "iPhone ✓, Samsung SM-S918B ✗". */
 function DevicesInline({ row }: { row: AutoPushRow }) {
   if (row.deliveries.length === 0) return <span className="muted">—</span>;
@@ -42,8 +44,17 @@ function AutoPushDetail({ row, onClose, onPerson }: { row: AutoPushRow; onClose:
         <Badge tone={s.tone}>{s.label}</Badge> {typeLabel(row.type)} · {formatDateTime(row.createdAt)}
       </p>
       <p className="muted small">{s.hint}</p>
-      <h3>{row.title}</h3>
-      <p>{row.body}</p>
+      {row.encrypted ? (
+        <>
+          <h3>🔒 Mensagem de conversa</h3>
+          <p className="muted">{ENCRYPTED_HINT}</p>
+        </>
+      ) : (
+        <>
+          <h3>{row.title}</h3>
+          <p>{row.body}</p>
+        </>
+      )}
       <p className="muted small">
         Abre {row.url} · para {row.user ? <PersonLink id={row.user.id} username={row.user.username} /> : 'conta apagada'}
         {row.user ? (
@@ -109,7 +120,7 @@ export function AutoPushesPage() {
   const filtered = q !== '' || Object.values(filter).some((v) => v !== undefined && v !== '');
   return (
     <>
-      <PageHead title="Notificações automáticas" hint="O que o próprio sistema mandou (mensagens, convites, lembretes, curtidas…): para quem, a situação do envio e quais aparelhos receberam. Fica guardado por 90 dias.">
+      <PageHead title="Notificações automáticas" hint="O que o próprio sistema mandou (mensagens, convites, lembretes, curtidas…): para quem, a situação do envio e quais aparelhos receberam. O texto das conversas fica criptografado e não aparece aqui. Fica guardado por 90 dias.">
         <SearchBox value={text} onChange={(v) => { setText(v); setOffset(0); }} placeholder="Buscar texto ou @pessoa…" label="Buscar notificação" />
       </PageHead>
       <div className="audit-filters">
@@ -159,8 +170,14 @@ export function AutoPushesPage() {
                     <td>{r.user ? <PersonLink id={r.user.id} username={r.user.username} /> : <span className="muted">conta apagada</span>}</td>
                     <td>{typeLabel(r.type)}</td>
                     <td>
-                      <strong>{r.title}</strong>
-                      <div className="muted small clip">{r.body}</div>
+                      {r.encrypted ? (
+                        <span className="muted" title={ENCRYPTED_HINT}>🔒 Mensagem criptografada</span>
+                      ) : (
+                        <>
+                          <strong>{r.title}</strong>
+                          <div className="muted small clip">{r.body}</div>
+                        </>
+                      )}
                     </td>
                     <td>
                       <span title={STATUS[r.status].hint}>

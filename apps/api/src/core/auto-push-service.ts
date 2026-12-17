@@ -1,5 +1,6 @@
 import { forbidden, validationError } from './errors.ts';
-import { AUTO_PUSH_STATUSES } from './ports.ts';
+import { AUTO_PUSH_SEALED_PREFIX, AUTO_PUSH_STATUSES } from './ports.ts';
+import { isChatAutoPush, isSealedAutoPush, sealAutoPushText } from './notification-service.ts';
 import type { AutoPushDelivery, AutoPushFilter, AutoPushStatus, CoreDeps } from './ports.ts';
 import type { Actor } from './types.ts';
 
@@ -18,6 +19,8 @@ export interface AutoPushView {
   status: AutoPushStatus;
   deliveries: AutoPushDelivery[];
   createdAt: string;
+  /** Texto de conversa: fica cifrado no banco e a gestão não vê (título e texto vêm vazios). */
+  encrypted: boolean;
 }
 
 export interface AutoPushPage {
@@ -39,7 +42,10 @@ export interface AutoPushQuery {
   to?: unknown;
 }
 
-type Deps = Pick<CoreDeps, 'autoPushes' | 'users' | 'clock'>;
+type Deps = Pick<CoreDeps, 'autoPushes' | 'users' | 'clock' | 'secretBox'>;
+
+/** Quantos registros antigos cifra por rodada da limpeza. */
+const SEAL_BATCH = 500;
 
 /**
  * Notificações automáticas: o que o próprio sistema mandou (mensagem, convite, lembrete, curtida…), para quem, a
@@ -67,7 +73,11 @@ export class AutoPushService {
     const profiles = ids.length > 0 ? await this.deps.users.findProfilesByIds(ids) : [];
     const people = new Map(profiles.map((p) => [p.userId, { id: p.userId, username: p.username, displayName: p.displayName }]));
     return {
-      items: page.map((r) => ({ id: r.id, user: people.get(r.userId) ?? null, type: r.type, title: r.title, body: r.body, url: r.url, status: r.status, deliveries: r.deliveries, createdAt: r.createdAt.toISOString() })),
+      items: page.map((r) => {
+        // Conversa é privada: nem o texto cifrado sai daqui (também os antigos, ainda não cifrados).
+        const encrypted = isChatAutoPush(r.type) || isSealedAutoPush(r.title) || isSealedAutoPush(r.body);
+        return { id: r.id, user: people.get(r.userId) ?? null, type: r.type, title: encrypted ? '' : r.title, body: encrypted ? '' : r.body, url: r.url, status: r.status, deliveries: r.deliveries, createdAt: r.createdAt.toISOString(), encrypted };
+      }),
       limit,
       offset,
       hasMore: rows.length > limit,
@@ -80,6 +90,22 @@ export class AutoPushService {
     const repo = this.deps.autoPushes;
     if (!repo) return 0;
     return repo.purgeBefore(new Date(this.deps.clock.now().getTime() - AUTO_PUSH_RETENTION_DAYS * 86_400_000));
+  }
+
+  /**
+   * Cifra o texto de conversa dos registros guardados antes da cifra (ou que escaparam dela). Chamado na partida e pela
+   * limpeza periódica, em lotes. Devolve quantos cifrou.
+   */
+  async sealOld(): Promise<number> {
+    const repo = this.deps.autoPushes;
+    if (!repo) return 0;
+    let total = 0;
+    for (;;) {
+      const rows = await repo.listUnsealed(['MESSAGE'], AUTO_PUSH_SEALED_PREFIX, SEAL_BATCH);
+      for (const r of rows) await repo.setText(r.id, sealAutoPushText(r.title, this.deps.secretBox), sealAutoPushText(r.body, this.deps.secretBox));
+      total += rows.length;
+      if (rows.length < SEAL_BATCH) return total;
+    }
   }
 
   /** `undefined`: o filtro não acha ninguém (ex.: @ que não existe). */

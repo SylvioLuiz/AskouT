@@ -5006,7 +5006,7 @@ export class InMemoryAutoPushRepository implements AutoPushRepository {
     return this.rows
       .filter((r) => (!f.userId || r.userId === f.userId) && (!f.type || r.type === f.type) && (!f.status || r.status === f.status))
       .filter((r) => (!f.from || r.createdAt >= f.from) && (!f.to || r.createdAt < f.to))
-      .filter((r) => !text || r.title.toLowerCase().includes(text) || r.body.toLowerCase().includes(text))
+      .filter((r) => !text || (!r.title.startsWith('enc:') && r.title.toLowerCase().includes(text)) || (!r.body.startsWith('enc:') && r.body.toLowerCase().includes(text)))
       .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? 1 : -1));
   }
 
@@ -5022,6 +5022,19 @@ export class InMemoryAutoPushRepository implements AutoPushRepository {
     const before = this.rows.length;
     for (let i = this.rows.length - 1; i >= 0; i--) if (this.rows[i]!.createdAt < at) this.rows.splice(i, 1);
     return before - this.rows.length;
+  }
+
+  async listUnsealed(types: string[], prefix: string, limit: number): Promise<AutoPushRecord[]> {
+    return this.rows
+      .filter((r) => types.includes(r.type) && (!r.title.startsWith(prefix) || !r.body.startsWith(prefix)))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .slice(0, limit)
+      .map((r) => ({ ...r, deliveries: r.deliveries.map((d) => ({ ...d })) }));
+  }
+
+  async setText(id: string, title: string, body: string): Promise<void> {
+    const row = this.rows.find((r) => r.id === id);
+    if (row) Object.assign(row, { title, body });
   }
 }
 
