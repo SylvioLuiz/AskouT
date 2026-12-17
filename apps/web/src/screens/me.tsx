@@ -1268,7 +1268,7 @@ export function BlockedScreen() {
       {message ? <Notice tone={message.tone}>{message.text}</Notice> : null}
       {blocked.loading && !blocked.data ? <Loading /> : null}
       {blocked.error ? <ErrorState message={blocked.error.message} onRetry={blocked.reload} /> : null}
-      {blocked.data && blocked.data.length === 0 ? <EmptyState title={t('Você não bloqueou ninguém')}>{t('Quem você bloquear aparece aqui, e dá para desbloquear quando quiser.')}</EmptyState> : null}
+      {blocked.data && blocked.data.length === 0 ? <EmptyState title={t('Você não bloqueou ninguém')} icon={<BlockIcon />}>{t('Quem você bloquear aparece aqui, e dá para desbloquear quando quiser.')}</EmptyState> : null}
       {blocked.data && blocked.data.length > 0 ? (
         <ul className="list">
           {blocked.data.map((profile) => (

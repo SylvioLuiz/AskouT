@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Button, EmptyState, ErrorState, Loading, Notice, PageHead } from '../components/ui.tsx';
+import { TagIcon } from '../components/icons.tsx';
 import { api } from '../client.ts';
 import { useTitle } from '../hooks.ts';
 import { formatWhen } from '../lib/chat.ts';
@@ -94,7 +95,7 @@ export function TaggedPostsScreen() {
       {error && !items ? <ErrorState message={error} onRetry={() => void load(0)} /> : null}
       {!items && !error ? <Loading /> : null}
       {items && shown.length === 0 ? (
-        <EmptyState title={filter === 'HIDDEN' ? t('Nada oculto') : filter === 'SHOWN' ? t('Nada no perfil') : t('Nenhuma publicação marcada')}>
+        <EmptyState icon={<TagIcon />} title={filter === 'HIDDEN' ? t('Nada oculto') : filter === 'SHOWN' ? t('Nada no perfil') : t('Nenhuma publicação marcada')}>
           {filter === 'HIDDEN' ? t('O que você ocultar do perfil fica aqui, para mostrar de volta quando quiser.') : t('Quando você aceitar uma marcação, ela aparece aqui.')}
         </EmptyState>
       ) : null}

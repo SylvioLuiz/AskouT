@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { EmptyState, ErrorState, Loading, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
+import { AlertIcon } from '../components/icons.tsx';
 import { useTitle } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
 import { intlLocale, t } from '../lib/i18n/index.ts';
@@ -38,10 +39,10 @@ export function MyReportsScreen() {
   return (
     <>
       <PageHead title={t('Suas denúncias')} back="/configuracao" />
-      <p className="muted">{t('O que você denunciou e o que a equipe do AskouT decidiu.')}</p>
+      {items && items.length > 0 ? <p className="muted">{t('O que você denunciou e o que a equipe do AskouT decidiu.')}</p> : null}
       {error && !items ? <ErrorState message={error} onRetry={() => void load()} /> : null}
       {!items && !error ? <Loading /> : null}
-      {items && items.length === 0 ? <EmptyState title={t('Nenhuma denúncia')}>{t('Quando você denunciar algo, acompanhe aqui a análise da equipe.')}</EmptyState> : null}
+      {items && items.length === 0 ? <EmptyState title={t('Nenhuma denúncia')} icon={<AlertIcon />}>{t('Quando você denunciar algo, acompanhe aqui a análise da equipe.')}</EmptyState> : null}
       {items && items.length > 0 ? (
         <ul className="myreports">
           {items.map((r) => (

@@ -168,7 +168,11 @@ jobs:
           echo "WHATSNEW=$RUNNER_TEMP/whatsnew" >> "$GITHUB_ENV"
 
       - name: Criar a versão no Google Play
+        id: play
         if: inputs.track != 'nenhuma'
+        # Tenta mandar direto para a revisão. Se o Play recusar ("Changes cannot be sent for review automatically",
+        # ex.: com publicação gerenciada ligada ou alterações pendentes no Console), o passo seguinte envia de novo sem revisão.
+        continue-on-error: true
         uses: r0adkll/upload-google-play@v1
         with:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
@@ -176,21 +180,43 @@ jobs:
           releaseFiles: ${{ env.AAB }}
           mappingFile: ${{ env.MAPPING }}
           releaseName: ${{ env.RELEASE_NAME }}
-          track: ${{ inputs.track }}
+          tracks: ${{ inputs.track }}
           status: ${{ inputs.status }}
           whatsNewDirectory: ${{ env.WHATSNEW }}
+
+      - name: Criar a versão no Google Play (sem enviar para revisão)
+        id: play_manual
+        if: inputs.track != 'nenhuma' && steps.play.outcome == 'failure'
+        # Mesma versão, mas o Play só guarda as alterações: falta clicar em "Enviar para revisão" no Play Console.
+        uses: r0adkll/upload-google-play@v1
+        with:
+          serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          packageName: br.com.askout
+          releaseFiles: ${{ env.AAB }}
+          mappingFile: ${{ env.MAPPING }}
+          releaseName: ${{ env.RELEASE_NAME }}
+          tracks: ${{ inputs.track }}
+          status: ${{ inputs.status }}
+          whatsNewDirectory: ${{ env.WHATSNEW }}
+          changesNotSentForReview: true
 
       - name: Resumo do envio
         if: inputs.track != 'nenhuma'
         env:
           TRACK: ${{ inputs.track }}
           STATUS: ${{ inputs.status }}
-        run: echo "### Versão $RELEASE_NAME criada no Google Play (faixa $TRACK, situação $STATUS), com o mapping do R8." >> "$GITHUB_STEP_SUMMARY"
+          MANUAL: ${{ steps.play_manual.outcome == 'success' }}
+        run: |
+          echo "### Versão $RELEASE_NAME criada no Google Play (faixa $TRACK, situação $STATUS), com o mapping do R8." >> "$GITHUB_STEP_SUMMARY"
+          if [ "$MANUAL" = "true" ]; then
+            echo "::warning::O Google Play não aceitou mandar direto para a revisão. Abra o Play Console → Visão geral da publicação → Enviar alterações para revisão."
+            echo "**Falta enviar para revisão:** Play Console → Visão geral da publicação → Enviar alterações para revisão." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Atualizar a versão mais recente do Android no painel
         # Só em produção já lançada (completed): o app passa a pedir para quem estiver numa versão anterior atualizar.
         # Precisa do segredo APP_RELEASE_SECRET (o mesmo valor de APP_RELEASE_SECRET da API no Render); sem ele, só avisa.
-        if: inputs.track == 'production' && inputs.status == 'completed'
+        if: inputs.track == 'production' && inputs.status == 'completed' && steps.play_manual.outcome != 'success'
         env:
           SECRET: ${{ secrets.APP_RELEASE_SECRET }}
           VERSION: ${{ env.VERSION_NAME }}
