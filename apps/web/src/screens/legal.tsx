@@ -1,11 +1,20 @@
 import { ChevronLeftIcon } from '../components/icons.tsx';
 import { useTitle } from '../hooks.ts';
-import { buildLegal, LEGAL_REVIEWED, LEGAL_UPDATED, privacyEmail } from '../lib/legal-text.ts';
+import { buildLegal, childSafetyEmail, LEGAL_REVIEWED, LEGAL_UPDATED, privacyEmail } from '../lib/legal-text.ts';
 import { Link, navigate, goBack as routerGoBack } from '../router.tsx';
 
-/** Data da versão dos padrões de segurança infantil (mudar a cada alteração). */
-const CSAE_UPDATED = '9 de novembro de 2026';
 import { getLocale, t } from '../lib/i18n/index.ts';
+import { COMPANY } from '../lib/legal-text-shared.ts';
+
+/** Data da versão dos padrões de segurança infantil, por idioma (mudar a cada alteração). */
+const CSAE_UPDATED: Record<'pt-BR' | 'en' | 'es', string> = {
+  'pt-BR': '17 de dezembro de 2026',
+  en: 'December 17, 2026',
+  es: '17 de diciembre de 2026',
+};
+
+/** Pacote do app Android no Google Play (o mesmo do `appId` do Capacitor). */
+const PLAY_PACKAGE = 'br.com.askout';
 
 function goBack() {
   routerGoBack('/');
@@ -154,7 +163,10 @@ export const CSAE_PATH = '/padroes-de-seguranca-infantil';
  * Abre sem login: o que é proibido, como denunciar, o que a equipe faz e o contato de segurança infantil.
  */
 export function CsaeStandardsScreen() {
-  const email = (import.meta.env.VITE_SUPPORT_EMAIL as string | undefined) || 'suporte@askout.com.br';
+  const email = childSafetyEmail(
+    import.meta.env.VITE_CHILD_SAFETY_EMAIL as string | undefined,
+    import.meta.env.VITE_SUPPORT_EMAIL as string | undefined,
+  );
   useTitle(t('Padrões contra abuso e exploração sexual infantil'));
   return (
     <div className="legal">
@@ -166,8 +178,21 @@ export function CsaeStandardsScreen() {
       </header>
       <main className="legal__body">
         <h1>{t('Padrões contra abuso e exploração sexual infantil')}</h1>
-        <p className="legal__meta">{t('Atualizada em {data}', { data: CSAE_UPDATED })}</p>
+        <p className="legal__meta">{t('Atualizada em {data}', { data: CSAE_UPDATED[getLocale()] })}</p>
         <p>{t('O AskouT tem tolerância zero com o abuso e a exploração sexual de crianças e adolescentes (CSAE). Estes padrões valem para todo o conteúdo e toda a conduta no app e no site, inclusive em mensagens privadas.')}</p>
+        <section className="legal__section">
+          <h2>{t('A quem se aplicam')}</h2>
+          <p>
+            {t('Estes padrões valem para o app AskouT no Google Play ({pacote}), na App Store e no site askout.com.br. O AskouT é publicado pela {empresa}, CNPJ {cnpj}.', {
+              pacote: PLAY_PACKAGE,
+              empresa: COMPANY.name,
+              cnpj: COMPANY.cnpj,
+            })}{' '}
+            <a href={`https://play.google.com/store/apps/details?id=${PLAY_PACKAGE}`} target="_blank" rel="noopener">
+              {t('Ver o AskouT no Google Play')}
+            </a>
+          </p>
+        </section>
         <section className="legal__section">
           <h2>{t('Só para maiores de 18 anos')}</h2>
           <p>{t('O AskouT é só para pessoas com 18 anos ou mais. O cadastro pede a data de nascimento e não aceita quem tem menos que isso. Se soubermos que uma conta é de alguém abaixo dessa idade, ela é encerrada.')}</p>
@@ -207,6 +232,12 @@ export function CsaeStandardsScreen() {
           <h2>{t('Contato de segurança infantil')}</h2>
           <p>
             {t('Para assuntos de segurança infantil, inclusive pedidos de autoridades, escreva para')} <a href={`mailto:${email}`}>{email}</a>.
+          </p>
+          <p>
+            {t('Responsável: {nome}, {empresa}. Essa pessoa responde pelas práticas do AskouT de prevenção ao abuso e à exploração sexual infantil e pelo cumprimento destes padrões.', {
+              nome: COMPANY.dpo,
+              empresa: COMPANY.name,
+            })}
           </p>
         </section>
         <p className="legal__switch">
