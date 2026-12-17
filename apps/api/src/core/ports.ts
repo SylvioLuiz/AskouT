@@ -1361,6 +1361,9 @@ export interface AutoPushDelivery {
  * com o aviso ligado (ou o envio não está configurado); MUTED: ela silenciou esse tipo (fica só no sino).
  */
 export type AutoPushStatus = 'SENT' | 'PARTIAL' | 'FAILED' | 'NO_DEVICE' | 'MUTED';
+/** Prefixo do texto cifrado no registro das notificações automáticas (texto de conversa). */
+export const AUTO_PUSH_SEALED_PREFIX = 'enc:';
+
 export const AUTO_PUSH_STATUSES: readonly AutoPushStatus[] = ['SENT', 'PARTIAL', 'FAILED', 'NO_DEVICE', 'MUTED'];
 
 /** Registro de uma notificação que o próprio sistema mandou (não a da gestão): para quem, o quê e em quais aparelhos. */
@@ -1378,7 +1381,7 @@ export interface AutoPushRecord {
 
 export interface AutoPushFilter {
   userId?: string;
-  /** Trecho do título ou do texto (sem diferenciar maiúsculas). */
+  /** Trecho do título ou do texto (sem diferenciar maiúsculas). Não procura no texto cifrado (prefixo `enc:`). */
   text?: string;
   type?: string;
   status?: AutoPushStatus;
@@ -1393,6 +1396,9 @@ export interface AutoPushRepository {
   count(filter: AutoPushFilter): Promise<number>;
   /** Apaga os registros anteriores à data. Devolve quantos saíram. */
   purgeBefore(at: Date): Promise<number>;
+  /** Registros dos tipos dados com título ou texto ainda aberto (sem o prefixo de cifrado). Para cifrar os antigos. */
+  listUnsealed(types: string[], prefix: string, limit: number): Promise<AutoPushRecord[]>;
+  setText(id: string, title: string, body: string): Promise<void>;
 }
 
 export interface PushMessage {

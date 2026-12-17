@@ -5,7 +5,7 @@ import { CORE } from './tokens.ts';
 
 const EVERY_MS = 6 * 60 * 60_000;
 
-/** Apaga o registro das notificações automáticas que passou do prazo de guarda (ver AUTO_PUSH_RETENTION_DAYS). */
+/** Apaga o registro das notificações automáticas que passou do prazo de guarda (ver AUTO_PUSH_RETENTION_DAYS) e cifra o texto de conversa que ficou aberto. */
 @Injectable()
 export class AutoPushPurge implements OnApplicationBootstrap, OnApplicationShutdown {
   private readonly core: Core;
@@ -19,6 +19,8 @@ export class AutoPushPurge implements OnApplicationBootstrap, OnApplicationShutd
   onApplicationBootstrap(): void {
     this.timer = setInterval(() => void this.run(), EVERY_MS);
     this.timer.unref();
+    // Cifra já o texto de conversa que ficou aberto de antes.
+    void this.run();
   }
 
   onApplicationShutdown(): void {
@@ -29,6 +31,8 @@ export class AutoPushPurge implements OnApplicationBootstrap, OnApplicationShutd
     try {
       const removed = await this.core.autoPushes.purgeOld();
       if (removed > 0) this.log.log(`Registros de notificações automáticas apagados: ${removed}`);
+      const sealed = await this.core.autoPushes.sealOld();
+      if (sealed > 0) this.log.log(`Registros de notificações automáticas com texto de conversa cifrado: ${sealed}`);
     } catch (error) {
       this.log.error(`Falha ao apagar registros de notificações automáticas: ${error instanceof Error ? error.message : String(error)}`);
     }

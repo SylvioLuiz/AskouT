@@ -55,6 +55,38 @@ test('notificações automáticas: limpeza apaga o que passou de 90 dias', async
   assert.equal((await w.core.autoPushes.list(admin(ana), {})).total, 0);
 });
 
+test('notificações automáticas: texto de conversa fica cifrado no banco e não aparece na gestão', async () => {
+  const { w, ana, bia } = await setup();
+  await w.core.follows.follow(ana, bia);
+  await w.core.follows.follow(bia, ana);
+  const dm = await w.core.conversations.open(ana, bia);
+  await w.core.conversations.send(ana, dm.id, { body: 'segredo da conversa' });
+  await w.core.flushNotifications();
+  const stored = w.autoPushes.rows.find((r) => r.type === 'MESSAGE')!;
+  assert.ok(stored.body.startsWith('enc:') && stored.title.startsWith('enc:'));
+  assert.ok(!stored.body.includes('segredo'));
+  assert.equal(w.secretBox.open(stored.body.slice(4)), 'segredo da conversa', 'cifrado com a chave do servidor');
+  const row = (await w.core.autoPushes.list(admin(ana), { type: 'MESSAGE' })).items[0]!;
+  assert.deepEqual([row.encrypted, row.title, row.body], [true, '', '']);
+  assert.equal((await w.core.autoPushes.list(admin(ana), { q: 'segredo' })).total, 0, 'a busca não acha texto cifrado');
+  assert.equal((await w.core.autoPushes.list(admin(ana), { q: 'enc' })).total, 0);
+  const other = (await w.core.autoPushes.list(admin(ana), {})).items.find((r) => r.type !== 'MESSAGE')!;
+  assert.equal(other.encrypted, false);
+  assert.notEqual(other.body, '');
+});
+
+test('notificações automáticas: registros antigos de conversa, com texto aberto, são cifrados pela limpeza', async () => {
+  const { w, ana, bia } = await setup();
+  await w.autoPushes.add({ id: 'a1', userId: bia, type: 'MESSAGE', title: 'ana', body: 'texto antigo', url: '/conversas/x', status: 'SENT', deliveries: [], createdAt: w.clock.now() });
+  await w.autoPushes.add({ id: 'a2', userId: bia, type: 'FOLLOW_NEW', title: 'Novo seguidor', body: 'ana começou a seguir você', url: '/perfil/ana', status: 'SENT', deliveries: [], createdAt: w.clock.now() });
+  assert.equal((await w.core.autoPushes.list(admin(ana), { type: 'MESSAGE' })).items[0]!.body, '', 'nem antes de cifrar aparece');
+  assert.equal(await w.core.autoPushes.sealOld(), 1);
+  const [a1, a2] = [w.autoPushes.rows.find((r) => r.id === 'a1')!, w.autoPushes.rows.find((r) => r.id === 'a2')!];
+  assert.equal(w.secretBox.open(a1.body.slice(4)), 'texto antigo');
+  assert.equal(a2.body, 'ana começou a seguir você');
+  assert.equal(await w.core.autoPushes.sealOld(), 0, 'não cifra de novo');
+});
+
 test('logins: Pessoas mostra o último login, quantos e o aparelho', async () => {
   const { w, ana, bia } = await setup();
   await w.core.logins.record({ userId: bia, method: 'PASSWORD', surface: 'APP', ip: '1.2.3.4', userAgent: 'Mozilla/5.0 (Linux; Android 14; SM-S918B Build/UP1A; wv) AppleWebKit/537.36 Chrome/120 Mobile Safari/537.36' });

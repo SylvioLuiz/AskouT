@@ -1,5 +1,5 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
-import { AUTO_PUSH_STATUSES } from '../../core/ports.ts';
+import { AUTO_PUSH_SEALED_PREFIX, AUTO_PUSH_STATUSES } from '../../core/ports.ts';
 import type { AutoPushDelivery, AutoPushFilter, AutoPushRecord, AutoPushRepository, AutoPushStatus } from '../../core/ports.ts';
 import type { NotificationType } from '../../core/types.ts';
 import { LOGIN_METHODS } from '../../core/login-log.ts';
@@ -16,6 +16,17 @@ function deliveriesOf(raw: Prisma.JsonValue): AutoPushDelivery[] {
     return [{ platform, device: typeof o.device === 'string' ? o.device : null, tokenTail: typeof o.tokenTail === 'string' ? o.tokenTail : '', result }];
   });
 }
+
+const SEALED = AUTO_PUSH_SEALED_PREFIX;
+
+type AutoPushRow = Awaited<ReturnType<PrismaClient['autoPush']['findMany']>>[number];
+
+const toRecord = (r: AutoPushRow): AutoPushRecord => ({
+  ...r,
+  type: r.type as NotificationType,
+  status: ((AUTO_PUSH_STATUSES as readonly string[]).includes(r.status) ? r.status : 'FAILED') as AutoPushStatus,
+  deliveries: deliveriesOf(r.deliveries),
+});
 
 export class PrismaAutoPushRepository implements AutoPushRepository {
   private readonly prisma: PrismaClient;
@@ -35,7 +46,14 @@ export class PrismaAutoPushRepository implements AutoPushRepository {
       ...(filter.type ? { type: filter.type } : {}),
       ...(filter.status ? { status: filter.status } : {}),
       ...(filter.from || filter.to ? { createdAt: { ...(filter.from ? { gte: filter.from } : {}), ...(filter.to ? { lt: filter.to } : {}) } } : {}),
-      ...(filter.text ? { OR: [{ title: { contains: filter.text, mode: 'insensitive' as const } }, { body: { contains: filter.text, mode: 'insensitive' as const } }] } : {}),
+      ...(filter.text
+        ? {
+            OR: [
+              { AND: [{ title: { contains: filter.text, mode: 'insensitive' as const } }, { NOT: { title: { startsWith: SEALED } } }] },
+              { AND: [{ body: { contains: filter.text, mode: 'insensitive' as const } }, { NOT: { body: { startsWith: SEALED } } }] },
+            ],
+          }
+        : {}),
     };
   }
 
@@ -43,12 +61,22 @@ export class PrismaAutoPushRepository implements AutoPushRepository {
     const where = this.where(filter);
     if (!where) return [];
     const rows = await this.prisma.autoPush.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: offset, take: limit });
-    return rows.map((r) => ({
-      ...r,
-      type: r.type as NotificationType,
-      status: ((AUTO_PUSH_STATUSES as readonly string[]).includes(r.status) ? r.status : 'FAILED') as AutoPushStatus,
-      deliveries: deliveriesOf(r.deliveries),
-    }));
+    return rows.map(toRecord);
+  }
+
+  async listUnsealed(types: string[], prefix: string, limit: number): Promise<AutoPushRecord[]> {
+    if (types.length === 0) return [];
+    const rows = await this.prisma.autoPush.findMany({
+      where: { type: { in: types }, OR: [{ NOT: { title: { startsWith: prefix } } }, { NOT: { body: { startsWith: prefix } } }] },
+      orderBy: { createdAt: 'asc' },
+      take: limit,
+    });
+    return rows.map(toRecord);
+  }
+
+  async setText(id: string, title: string, body: string): Promise<void> {
+    if (!isUuid(id)) return;
+    await this.prisma.autoPush.updateMany({ where: { id }, data: { title, body } });
   }
 
   async count(filter: AutoPushFilter): Promise<number> {

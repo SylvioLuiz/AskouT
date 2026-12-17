@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { conflict, unauthorized, validationError } from './errors.ts';
+import { AUTO_PUSH_SEALED_PREFIX } from './ports.ts';
 import { isNotificationCategory, notificationFilter, OVERVIEW_FILTER } from './notification-categories.ts';
-import type { AutoPushDelivery, AutoPushPlatform, AutoPushRepository, AutoPushStatus, Clock, ConversationRepository, IdGenerator, LiveActivityTokens, MeetupRepository, Notifier, NotificationRepository, PostRepository, PushLive, PushReplyTokens, PushResult, PushSender, PushSubscriptionRepository, SchedulingRepository, UserRepository } from './ports.ts';
+import type { AutoPushDelivery, AutoPushPlatform, AutoPushRepository, AutoPushStatus, Clock, ConversationRepository, IdGenerator, LiveActivityTokens, MeetupRepository, Notifier, NotificationRepository, PostRepository, PushLive, PushReplyTokens, PushResult, PushSender, PushSubscriptionRepository, SchedulingRepository, SecretBox, UserRepository } from './ports.ts';
 import type { NotificationMuteSettings, NotificationRecord, NotificationType, PushSubscriptionRecord } from './types.ts';
 import { DEFAULT_SOUNDS, isNotificationSound, SOUND_GROUPS, soundGroup } from './notification-sounds.ts';
 import type { NotificationSound, NotificationSoundSettings, SoundGroup } from './notification-sounds.ts';
@@ -91,6 +92,19 @@ interface NotifierDeps {
   liveActivityTokens?: LiveActivityTokens;
   /** Registro das notificações automáticas para a gestão. Opcional: sem ele, nada é registrado. */
   autoPushes?: AutoPushRepository;
+  /** Cifra o texto das conversas no registro da gestão. Sem ele, o texto da conversa nem é guardado. */
+  secretBox?: SecretBox;
+}
+
+/** Avisos que levam o texto de uma conversa (privado): no registro da gestão ficam cifrados e a tela não mostra. */
+export const isChatAutoPush = (type: string): boolean => type === 'MESSAGE';
+
+export const isSealedAutoPush = (text: string): boolean => text.startsWith(AUTO_PUSH_SEALED_PREFIX);
+
+/** Cifra título e texto de um aviso de conversa. Sem a chave, guarda vazio (nunca o texto aberto). */
+export function sealAutoPushText(text: string, secretBox: SecretBox | undefined): string {
+  if (isSealedAutoPush(text)) return text;
+  return AUTO_PUSH_SEALED_PREFIX + (secretBox ? secretBox.seal(text) : '');
 }
 
 /** iPhone, Android ou navegador, pelo endereço da inscrição. */
@@ -377,8 +391,9 @@ export class StoredNotifier implements Notifier {
         id: randomUUID(),
         userId: input.userId,
         type: input.type,
-        title: input.title.slice(0, 200),
-        body: input.body.slice(0, 500),
+        ...(isChatAutoPush(input.type)
+          ? { title: sealAutoPushText(input.title.slice(0, 200), this.deps.secretBox), body: sealAutoPushText(input.body.slice(0, 500), this.deps.secretBox) }
+          : { title: input.title.slice(0, 200), body: input.body.slice(0, 500) }),
         url: input.url.slice(0, 300),
         status: status ?? (deliveries === null ? 'NO_DEVICE' : autoPushStatusOf(deliveries)),
         deliveries: deliveries ?? [],
