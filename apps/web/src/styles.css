@@ -4622,7 +4622,7 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
   inset: 0;
   border-radius: 50%;
   padding: 1.5px;
-  background: conic-gradient(from 0deg, transparent 0deg, transparent 14deg, color-mix(in srgb, black 72%, transparent) 30deg, color-mix(in srgb, black 72%, transparent) 62deg, transparent 78deg, transparent 194deg, color-mix(in srgb, black 72%, transparent) 210deg, color-mix(in srgb, black 72%, transparent) 242deg, transparent 258deg, transparent 360deg);
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 14deg, color-mix(in srgb, black 38%, transparent) 30deg, color-mix(in srgb, black 38%, transparent) 62deg, transparent 78deg, transparent 194deg, color-mix(in srgb, black 38%, transparent) 210deg, color-mix(in srgb, black 38%, transparent) 242deg, transparent 258deg, transparent 360deg);
   -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
   -webkit-mask-composite: xor;
   mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
