@@ -24,7 +24,8 @@
 # App ainda em rascunho na loja (nunca publicado): rode com Situação = draft.
 #
 # versionCode: cada envio à loja precisa de um número maior que o anterior. Sem preencher, usa o número desta
-# execução + 1 (sempre cresce). versionName é o que aparece para as pessoas na loja (ex.: 1.0.1).
+# execução + 1 (sempre cresce). versionName é o que aparece para as pessoas na loja (ex.: 1.0.1); sem preencher,
+# usa a mesma versão do iPhone (MARKETING_VERSION do project.pbxproj).
 name: Android → AAB para o Google Play
 
 on:
@@ -35,9 +36,9 @@ on:
         required: false
         default: ''
       versionName:
-        description: 'versionName (o que aparece na loja, ex.: 1.0.1)'
+        description: 'versionName (o que aparece na loja, ex.: 1.0.1). Vazio = a mesma versão do iOS (MARKETING_VERSION).'
         required: false
-        default: '1.0'
+        default: ''
       track:
         description: 'Faixa do Google Play onde criar a versão'
         type: choice
@@ -130,7 +131,9 @@ jobs:
           INPUT_NAME: ${{ inputs.versionName }}
         run: |
           code="${INPUT_CODE:-$(( GITHUB_RUN_NUMBER + 1 ))}"
-          name="${INPUT_NAME:-1.0}"
+          # Sem versionName, usa a mesma versão do iPhone (MARKETING_VERSION do project.pbxproj), que o build do iOS sobe sozinho.
+          name="${INPUT_NAME:-$(grep -m1 -oE 'MARKETING_VERSION = [^;]+' ../ios/App/App.xcodeproj/project.pbxproj | cut -d' ' -f3)}"
+          [ -n "$name" ] || { echo "::error::Não achei a MARKETING_VERSION do iOS; preencha versionName"; exit 1; }
           case "$code" in (*[!0-9]*|'') echo "::error::versionCode precisa ser um número inteiro"; exit 1;; esac
           echo "versionCode=$code versionName=$name"
           chmod +x gradlew
@@ -148,6 +151,7 @@ jobs:
           echo "AAB=$RUNNER_TEMP/aab/askout-$name-$code.aab" >> "$GITHUB_ENV"
           echo "MAPPING=$RUNNER_TEMP/aab/mapping-$name-$code.txt" >> "$GITHUB_ENV"
           echo "RELEASE_NAME=$name ($code)" >> "$GITHUB_ENV"
+          echo "VERSION_NAME=$name" >> "$GITHUB_ENV"
           size=$(du -h "$aab" | cut -f1)
           {
             echo "### AAB pronto: askout-$name-$code.aab ($size, versionCode $code, versionName $name)"
@@ -189,7 +193,7 @@ jobs:
         if: inputs.track == 'production' && inputs.status == 'completed'
         env:
           SECRET: ${{ secrets.APP_RELEASE_SECRET }}
-          VERSION: ${{ inputs.versionName }}
+          VERSION: ${{ env.VERSION_NAME }}
         run: |
           if [ -z "$SECRET" ]; then echo "::warning::Sem o segredo APP_RELEASE_SECRET: atualize a versão do Android à mão em Gestão > Versão do app."; exit 0; fi
           body=$(VERSION="$VERSION" python3 -c 'import json,os; print(json.dumps({"platform":"android","version":os.environ["VERSION"]}))')
