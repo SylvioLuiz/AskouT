@@ -4601,6 +4601,20 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
   -webkit-backdrop-filter: blur(2.5px) saturate(2.1) brightness(1.12) contrast(1.12);
   box-shadow: inset 0 0 14px -3px color-mix(in srgb, white 55%, transparent), inset 0 -10px 16px -8px color-mix(in srgb, black 24%, transparent), 0 6px 18px color-mix(in srgb, black 22%, transparent);
 }
+.vhero__logo--initials, .vlogo--initials { position: relative; }
+/* Borda fina de vidro: clara onde a luz bate (alto à esquerda, e um pouco embaixo à direita) e escura nas outras partes. */
+.vhero__logo--initials::before, .vlogo--initials::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1.5px;
+  background: conic-gradient(from 0deg, color-mix(in srgb, black 38%, transparent) 0deg, color-mix(in srgb, white 20%, transparent) 40deg, color-mix(in srgb, white 90%, transparent) 130deg, color-mix(in srgb, white 30%, transparent) 190deg, color-mix(in srgb, black 42%, transparent) 245deg, color-mix(in srgb, white 70%, transparent) 305deg, color-mix(in srgb, white 90%, transparent) 335deg, color-mix(in srgb, black 38%, transparent) 360deg);
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+  pointer-events: none;
+}
 .vhero__logo--initials, .vlogo--initials { text-shadow: 0 1px 2px color-mix(in srgb, black 35%, transparent); }
 /* Chromium (Android e web): o fundo atrás do vidro é de fato distorcido. No iPhone o WebKit não aceita filtro SVG aqui e fica o vidro com realces. */
 @supports not (-webkit-touch-callout: none) {
