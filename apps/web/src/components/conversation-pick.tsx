@@ -1,4 +1,4 @@
-import { Avatar, GroupAvatar } from './ui.tsx';
+import { Avatar, GroupAvatar, EmptyState } from './ui.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import { toggleId } from '../lib/meetup.ts';
@@ -8,7 +8,7 @@ import { t } from '../lib/i18n/index.ts';
 export function ConversationPick({ selected, onChange, label }: { selected: string[]; onChange: (ids: string[]) => void; label: string }) {
   const chats = useAsync(() => api.conversations(), []);
   const sendable = (chats.data?.items ?? []).filter((c) => c.canSend);
-  if (chats.data && sendable.length === 0) return <p className="muted">{t('Você ainda não tem conversas para enviar.')}</p>;
+  if (chats.data && sendable.length === 0) return <EmptyState compact title={t('Você ainda não tem conversas para enviar.')} />;
   return (
     <ul className="sharelist" aria-label={label}>
       {sendable.map((c) => {

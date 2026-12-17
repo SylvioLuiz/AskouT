@@ -89,7 +89,7 @@ export function ClaimSheet({ onClose, onSent, fixed }: { onClose: () => void; on
           {debounced.length < 2 ? <p className="muted">{t('Digite pelo menos 2 letras. Só aparecem locais já cadastrados no AskouT.')}</p> : null}
           {found.loading ? <Loading shape="lines" /> : null}
           {found.error ? <ErrorState message={found.error.message} onRetry={found.reload} /> : null}
-          {found.data && debounced.length >= 2 && found.data.length === 0 ? <p className="muted">{t('Nenhum local com esse nome.')}</p> : null}
+          {found.data && debounced.length >= 2 && found.data.length === 0 ? <EmptyState compact title={t('Nenhum local com esse nome.')} /> : null}
           {found.data && found.data.length > 0 ? (
             <ul className="venuelist">
               {found.data.map((v) => (

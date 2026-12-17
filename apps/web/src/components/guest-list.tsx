@@ -8,7 +8,7 @@ import { t } from '../lib/i18n/index.ts';
 import { isoToLocalInput } from '../lib/post-draft.ts';
 import type { GuestListOwnerView, GuestListView } from '../lib/types.ts';
 import { Sheet } from './agenda.tsx';
-import { Avatar, Button, Confirm, Field, Notice } from './ui.tsx';
+import { Avatar, Button, Confirm, Field, Notice, EmptyState } from './ui.tsx';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -171,7 +171,7 @@ function GuestListManager({ eventId, view, onChanged, onClose }: { eventId: stri
             <p className="evguest__totals">
               {t('{names} nomes · {people} pessoas esperadas · {inside} já entraram', { names: owner.count, people: owner.people, inside: owner.checkedInPeople })}
             </p>
-            {owner.entries.length === 0 ? <p className="muted">{t('Ninguém colocou o nome ainda.')}</p> : null}
+            {owner.entries.length === 0 ? <EmptyState compact title={t('Ninguém colocou o nome ainda.')} /> : null}
             <ul className="evguest__list">
               {owner.entries.map((entry) => (
                 <li key={entry.user.userId} className="evguest__row">

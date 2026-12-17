@@ -57,7 +57,7 @@ function PublicPreview({ venue, now }: { venue: VenueProfile; now: Date }) {
         </div>
         <h2 className="section__title">{t('Próximos eventos')}</h2>
         {venue.upcomingEvents.length === 0 ? (
-          <p className="muted">{t('Nenhum evento marcado. Quando o local divulgar eventos, eles aparecem aqui.')}</p>
+          <EmptyState compact title={t('Nenhum evento marcado. Quando o local divulgar eventos, eles aparecem aqui.')} />
         ) : (
           <ul className="vagenda" aria-label={t('Próximos eventos')}>
             {venue.upcomingEvents.map((e) => (
@@ -157,7 +157,7 @@ export function VenueAdminHomeScreen({ venueId }: { venueId: string }) {
             <span className="muted">{formatWhen(next.startsAt, next.endsAt, now)}</span>
           </p>
         ) : (
-          <p className="muted">{t('Nenhum evento marcado. Crie o primeiro em Novo evento.')}</p>
+          <EmptyState compact title={t('Nenhum evento marcado. Crie o primeiro em Novo evento.')} />
         )}
       </section>
         </>

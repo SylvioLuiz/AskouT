@@ -9,7 +9,7 @@ import { HERE_ID, VISITOR_CITIES, VISITOR_CITY_EVENT, readVisitorCity, rememberL
 import type { VisitorCity } from '../lib/visitor-city.ts';
 import { t } from '../lib/i18n/index.ts';
 import { Sheet } from './agenda.tsx';
-import { BoltIcon, ChevronDownIcon, HomeIcon, LocationIcon, SearchIcon, UserIcon } from './icons.tsx';
+import { BoltIcon, CalendarIcon, ChevronDownIcon, HomeIcon, LocationIcon, SearchIcon, UserIcon } from './icons.tsx';
 import { Button, EmptyState, ErrorState, Loading, Notice } from './ui.tsx';
 import { EventCard } from '../screens/explore.tsx';
 import { EndGlow } from './end-glow.tsx';
@@ -165,15 +165,12 @@ const DAY_MS = 86_400_000;
 /** Home sem conta: eventos dos locais perto da cidade escolhida. Sem pessoas, sem posts, sem busca (busca é no Explorar, com conta). */
 export function VisitorHomeScreen() {
   useTitle(t('Home'));
-  return (
-    <VisitorCityGate>
-      <VisitorEvents />
-    </VisitorCityGate>
-  );
+  // Sem cidade escolhida, já mostra os eventos públicos de São Paulo; o topo tem Cidade e Entrar para trocar.
+  return <VisitorEvents />;
 }
 
 function VisitorEvents() {
-  const city = useVisitorCity()!;
+  const city = useVisitorCity() ?? VISITOR_CITIES[0]!;
   const [offset, setOffset] = useState(0);
   const [items, setItems] = useState<import('../lib/types.ts').ExploreEvent[]>([]);
   const loaded = useAsync(async () => {
@@ -192,7 +189,7 @@ function VisitorEvents() {
     <section className="section enter" aria-labelledby="visitante-titulo">
       <div className="section__head">
         <h2 id="visitante-titulo" className="section__title">
-          {t('Locais perto de {city}', { city: city.id === HERE_ID ? t('você') : city.name })}
+          {t('Eventos perto de {city}', { city: city.id === HERE_ID ? t('você') : city.name })}
         </h2>
         <button type="button" className="linkbtn" onClick={openCityPicker}>
           {t('Trocar cidade')}
@@ -201,7 +198,7 @@ function VisitorEvents() {
       {loaded.error && offset === 0 ? <ErrorState message={loaded.error.message} onRetry={loaded.reload} /> : null}
       {loaded.loading && items.length === 0 ? <Loading shape="tiles" /> : null}
       {!loaded.loading && !loaded.error && items.length === 0 ? (
-        <EmptyState title={t('Nenhum local por aqui ainda')}>{t('Tente outra cidade ou entre para buscar no Explorar.')}</EmptyState>
+        <EmptyState title={t('Nenhum evento por aqui ainda')} icon={<CalendarIcon />}>{t('Tente outra cidade ou entre para buscar no Explorar.')}</EmptyState>
       ) : null}
       {items.length > 0 ? (
         // Celular: um por linha, no cartão grande da Home logada. Computador: dois por linha, capa à esquerda.

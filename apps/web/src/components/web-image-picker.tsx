@@ -6,7 +6,7 @@ import { toApiError } from '../lib/errors.ts';
 import { getLocale, t } from '../lib/i18n/index.ts';
 import type { WebImageItem } from '../lib/types.ts';
 import { SearchIcon } from './icons.tsx';
-import { Button } from './ui.tsx';
+import { Button, EmptyState } from './ui.tsx';
 
 let webImagesEnabled: Promise<boolean> | undefined;
 
@@ -116,7 +116,7 @@ export function WebImageSheet({ onPick, onClose }: { onPick: (file: File) => voi
         </p>
       ) : null}
       {!searched ? <p className="muted">{t('Digite o que procura para ver fotos livres para usar de capa.')}</p> : null}
-      {searched && !loading && !error && items.length === 0 ? <p className="muted">{t('Nenhuma foto encontrada. Tente outra palavra (em inglês costuma ter mais).')}</p> : null}
+      {searched && !loading && !error && items.length === 0 ? <EmptyState compact title={t('Nenhuma foto encontrada. Tente outra palavra (em inglês costuma ter mais).')} /> : null}
       {loading && items.length === 0 ? (
         <p className="gifpicker__loading muted" role="status">
           <span className="gifpicker__spinner" aria-hidden="true" />

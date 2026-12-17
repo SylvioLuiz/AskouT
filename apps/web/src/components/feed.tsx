@@ -10,7 +10,7 @@ import { PhotoPrivacy } from './photo-privacy.tsx';
 import { EmojiSheet } from './emoji-sheet.tsx';
 import { ReasonSheet } from './post-actions.tsx';
 import { VenueLogo } from './venue-logo.tsx';
-import { Avatar, Button, Confirm, ErrorState, Field, Loading, Notice } from './ui.tsx';
+import { Avatar, Button, Confirm, ErrorState, Field, Loading, Notice, EmptyState } from './ui.tsx';
 import { api } from '../client.ts';
 import type { FeedWhere } from '../lib/api.ts';
 import { useAuthContext } from '../auth.tsx';
@@ -557,7 +557,7 @@ function PendingSheet({ where, targetId, onClose, onApproved, onCountChange }: {
       {error ? <ErrorState message={error} /> : null}
       {message ? <Notice tone="error">{message}</Notice> : null}
       {!items && !error ? <Loading shape="feed" /> : null}
-      {items && items.length === 0 ? <p className="muted">{t('Nada esperando aprovação.')}</p> : null}
+      {items && items.length === 0 ? <EmptyState compact title={t('Nada esperando aprovação.')} /> : null}
       <div className="feed__list feed__list--pending">
         {(items ?? []).map((post) => (
           <FeedPostCard key={post.id} post={post} onChange={() => undefined} onGone={() => undefined} onComments={() => undefined} onApprove={() => void decide(post, true)} onReject={() => void decide(post, false)} />

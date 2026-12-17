@@ -7,7 +7,7 @@ import type { FlashBroadcastList } from '../lib/types.ts';
 import { Sheet } from './agenda.tsx';
 import { CheckIcon, ChevronRightIcon, EditIcon, PlusIcon } from './icons.tsx';
 import { NowFace } from './now-invite.tsx';
-import { Button, Confirm, ErrorState, Field, Loading, Notice } from './ui.tsx';
+import { Button, Confirm, ErrorState, Field, Loading, Notice, EmptyState } from './ui.tsx';
 
 /** Limites iguais aos da API. */
 export const FLASH_LIST_NAME_MAX = 40;
@@ -68,7 +68,7 @@ export function NowListsSheet({ active, onClose, onFeedback }: { active: boolean
       <p className="muted">{t('Avise só um grupo de amigos que você está disponível, com uma mensagem. É um aviso extra, além do que vai para todos quando você liga o NOW. Só você vê as listas.')}</p>
       {lists.loading && !lists.data ? <Loading /> : null}
       {lists.error && !lists.data ? <ErrorState message={lists.error.message} onRetry={lists.reload} /> : null}
-      {lists.data && items.length === 0 ? <p className="muted">{t('Você ainda não tem listas. Crie uma, por exemplo "Rolê de sexta" ou "Galera do trampo".')}</p> : null}
+      {lists.data && items.length === 0 ? <EmptyState compact title={t('Você ainda não tem listas. Crie uma, por exemplo "Rolê de sexta" ou "Galera do trampo".')} /> : null}
       {items.length > 0 ? (
         <ul className="nowlists" role="radiogroup" aria-label={t('Escolha a lista')}>
           {items.map((l) => (
@@ -196,7 +196,7 @@ function ListEditor({ list, onBack, onSaved }: { list?: FlashBroadcastList; onBa
       <Field label={t('Buscar amigo')} hideLabel placeholder={t('Buscar amigo')} value={query} onChange={setQuery} autoComplete="off" />
       {friends.loading && !friends.data ? <Loading /> : null}
       {friends.error && !friends.data ? <ErrorState message={friends.error.message} onRetry={friends.reload} /> : null}
-      {friends.data && all.length === 0 ? <p className="muted">{t('Você ainda não tem amigos no AskouT.')}</p> : null}
+      {friends.data && all.length === 0 ? <EmptyState compact title={t('Você ainda não tem amigos no AskouT.')} /> : null}
       <ul className="nowpick">
         {shown.map((p) => (
           <li key={p.userId}>

@@ -248,7 +248,7 @@ function LikersSheet({ albumId, photoId, onClose }: { albumId: string; photoId: 
     <Sheet title={t('Curtidas')} onClose={onClose}>
       {likers.loading && !likers.data ? <Loading shape="rows" /> : null}
       {likers.error ? <ErrorState message={likers.error.message} onRetry={likers.reload} /> : null}
-      {likers.data && likers.data.items.length === 0 ? <p className="muted">{t('Ninguém curtiu ainda.')}</p> : null}
+      {likers.data && likers.data.items.length === 0 ? <EmptyState compact title={t('Ninguém curtiu ainda.')} /> : null}
       <ul className="albumpeoplelist">
         {(likers.data?.items ?? []).map((p) => (
           <li key={p.userId}>
@@ -278,7 +278,7 @@ function PeoplePicker({ album, photo, meId, onPick, onClose }: { album: AlbumDet
   return (
     <Sheet title={t('Quem está aqui?')} onClose={onClose}>
       <Field label={t('Buscar quem foi')} value={query} onChange={setQuery} placeholder={t('Nome ou @usuário')} />
-      {people.length === 0 ? <p className="muted">{t('Ninguém com esse nome entre quem foi.')}</p> : null}
+      {people.length === 0 ? <EmptyState compact title={t('Ninguém com esse nome entre quem foi.')} /> : null}
       <ul className="albumpeoplelist">
         {people.map((m) => (
           <li key={m.userId}>

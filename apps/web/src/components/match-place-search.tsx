@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../client.ts';
-import { Button, Notice } from './ui.tsx';
+import { Button, Notice, EmptyState } from './ui.tsx';
 import { formatDistance, placeFit, type Point } from '../lib/flash.ts';
 import { t } from '../lib/i18n/index.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -201,7 +201,7 @@ export function MatchPlaceSearch({ center, otherName, busy, startOpen = false, t
     <>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {loading ? <p className="muted">{t('Buscando…')}</p> : null}
-      {!loading && !error && results && results.length === 0 ? <p className="muted">{t('Nada encontrado com esse nome por aqui.')}</p> : null}
+      {!loading && !error && results && results.length === 0 ? <EmptyState compact title={t('Nada encontrado com esse nome por aqui.')} /> : null}
       {results && results.length > 0 ? items(results) : null}
       {nearList}
       <PlaceSearchMore data={data} google={google} busy={loading} onGoogle={() => setGoogleFor(q.trim())} prompt={inline || me !== undefined} />

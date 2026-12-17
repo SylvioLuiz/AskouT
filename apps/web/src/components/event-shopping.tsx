@@ -10,7 +10,7 @@ import { openDocument } from '../lib/save-file.ts';
 import type { EventExpense, EventShoppingView, ShoppingItem } from '../lib/types.ts';
 import { Sheet } from './agenda.tsx';
 import { CheckIcon, DocIcon, EditIcon, ListIcon, PlusIcon, TrashIcon } from './icons.tsx';
-import { Avatar, Button, Confirm, Notice } from './ui.tsx';
+import { Avatar, Button, Confirm, Notice, EmptyState } from './ui.tsx';
 
 type Tab = 'list' | 'split';
 
@@ -363,7 +363,7 @@ function SplitTab({ eventId, view, busy, run, onProblem }: { eventId: string; vi
       {split && split.totalCents > 0 ? (
         <>
           <h3 className="evshop__subtitle">{t('Quem paga quem')}</h3>
-          {split.transfers.length === 0 ? <p className="muted">{t('Ninguém deve nada.')}</p> : null}
+          {split.transfers.length === 0 ? <EmptyState compact title={t('Ninguém deve nada.')} /> : null}
           <ul className="evshop__transfers">
             {split.transfers.map((tr) => (
               <li key={`${tr.from.userId}-${tr.to.userId}`}>

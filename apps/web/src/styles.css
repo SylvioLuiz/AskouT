@@ -9346,3 +9346,9 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .carousel__slide .sugcard__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .carousel__slide .sugcard__actions > :first-child { grid-column: 1 / -1; justify-self: stretch; text-align: center; }
 .carousel__slide .sugcard__actions > .btn--quiet { justify-content: center; }
+
+/* Estado vazio dentro de folhas, cartões e buscas: menor, mas no mesmo formato. */
+.empty--compact { gap: 6px; padding: 20px 12px; }
+.empty--compact .empty__icon { width: 44px; height: 44px; margin-bottom: 2px; }
+.empty--compact .empty__icon svg { width: 20px; height: 20px; }
+.empty--compact .empty__title { font-family: inherit; font-size: 0.9375rem; font-weight: 600; color: var(--ink-2); }

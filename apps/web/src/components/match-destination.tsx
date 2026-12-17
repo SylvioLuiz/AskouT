@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Button, Loading, Notice } from './ui.tsx';
+import { Button, Loading, Notice, EmptyState } from './ui.tsx';
 import { formatDistance, formatTravel } from '../lib/flash.ts';
 import { PlaceCarousel, type MorePlaces } from './suggestions.tsx';
 import { OpenInMaps } from './open-in-maps.tsx';
@@ -66,7 +66,7 @@ export function MatchPlaces({ bothShared, loading, error, suggestions, places, o
           {radius}
           {loading && !suggestions ? <Loading shape="carousel" label={t('Buscando locais')} /> : null}
           {error ? <Notice tone="error">{error}</Notice> : null}
-          {suggestions && suggestions.reason === null && places.length === 0 ? <p className="muted">{t('Nenhum evento ou local encontrado por perto agora.')}</p> : null}
+          {suggestions && suggestions.reason === null && places.length === 0 ? <EmptyState compact title={t('Nenhum evento ou local encontrado por perto agora.')} /> : null}
           <PlaceCarousel
             items={places}
             otherName={otherName}

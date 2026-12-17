@@ -913,7 +913,7 @@ function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f
       <Field label={t('Buscar amigo')} hideLabel placeholder={t('Buscar amigo')} value={query} onChange={setQuery} autoComplete="off" />
       {friends.loading && !friends.data ? <Loading /> : null}
       {friends.error && !friends.data ? <ErrorState message={friends.error.message} onRetry={friends.reload} /> : null}
-      {friends.data && friends.data.length === 0 ? <p className="muted">{t('Você ainda não tem amigos no AskouT.')}</p> : null}
+      {friends.data && friends.data.length === 0 ? <EmptyState compact title={t('Você ainda não tem amigos no AskouT.')} /> : null}
       <ul className="nowpick">
         {list.map((p) => (
           <li key={p.userId}>

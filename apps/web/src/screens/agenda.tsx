@@ -7,7 +7,7 @@ import { busyColorsOnDay, busyOnDay, connectionColor, syncButtonLabel } from '..
 import type { BusyBlock, CalendarConnection } from '../lib/calendar-sync.ts';
 import { CalendarIcon, ChevronRightIcon, ClockIcon, HelpIcon, LockIcon, RefreshIcon } from '../components/icons.tsx';
 import { AutoFab } from '../components/auto-fab.tsx';
-import { Button, Confirm, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
+import { Button, Confirm, ErrorState, Field, Loading, Notice, PageHead, EmptyState } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
 import {
@@ -454,7 +454,7 @@ export function AgendaScreen() {
         {slots.error ? <ErrorState message={slots.error.message} onRetry={slots.reload} /> : null}
 
         {slots.data && ofDay.length === 0 && busyToday.length === 0 ? (
-          <p className="muted">{t('Nenhum horário marcado neste dia.')}</p>
+          <EmptyState compact title={t('Nenhum horário marcado neste dia.')} />
         ) : null}
         {ofDay.length > 0 ? <SlotList slots={ofDay} day={selected} onRemove={(slot) => setRemoving(slot)} /> : null}
         {busyToday.length > 0 ? <BusyList blocks={busyToday} day={selected} colorOf={colorOf} /> : null}

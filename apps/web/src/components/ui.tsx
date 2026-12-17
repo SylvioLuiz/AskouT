@@ -208,9 +208,9 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'error' | 
 }
 
 /** Estado vazio/não encontrado: ícone num círculo, título e texto centralizados. `icon` troca a lupa padrão. */
-export function EmptyState({ title, children, action, icon }: { title: string; children?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
+export function EmptyState({ title, children, action, icon, compact = false }: { title: string; children?: ReactNode; action?: ReactNode; icon?: ReactNode; compact?: boolean }) {
   return (
-    <div className="empty">
+    <div className={compact ? 'empty empty--compact' : 'empty'}>
       <span className="empty__icon" aria-hidden="true">{icon ?? <SearchIcon />}</span>
       <h2 className="empty__title">{title}</h2>
       {children ? <p className="empty__text">{children}</p> : null}
