@@ -15,6 +15,18 @@ export function privacyEmail(configured: string | undefined): string {
   return v && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v) ? v : 'privacidade@askout.com.br';
 }
 
+/**
+ * E-mail do contato de segurança infantil. Precisa ser o MESMO informado no Play Console
+ * (Conteúdo do app > Padrões de segurança infantil). Troque por `VITE_CHILD_SAFETY_EMAIL` se o Play Console usar outro.
+ */
+export function childSafetyEmail(configured: string | undefined, support: string | undefined): string {
+  for (const raw of [configured, support]) {
+    const v = raw?.trim();
+    if (v && /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v)) return v;
+  }
+  return 'suporte@askout.com.br';
+}
+
 export function buildPrivacy(email: string): LegalDoc {
   return {
     title: 'Política de Privacidade',

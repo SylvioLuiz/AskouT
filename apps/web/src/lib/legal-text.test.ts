@@ -1,12 +1,20 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { buildLegal, buildPrivacy, buildTerms, LEGAL_REVIEWED, privacyEmail } from './legal-text.ts';
+import { buildLegal, buildPrivacy, buildTerms, childSafetyEmail, LEGAL_REVIEWED, privacyEmail } from './legal-text.ts';
 
 describe('textos legais', () => {
   it('e-mail de contato: usa o configurado se for válido, senão o padrão', () => {
     assert.equal(privacyEmail(undefined), 'privacidade@askout.com.br');
     assert.equal(privacyEmail('  lgpd@empresa.com.br '), 'lgpd@empresa.com.br');
     assert.equal(privacyEmail('isto não é e-mail'), 'privacidade@askout.com.br');
+  });
+
+  it('contato de segurança infantil (Google Play): próprio > suporte > padrão, sempre com domínio válido', () => {
+    assert.equal(childSafetyEmail(undefined, undefined), 'suporte@askout.com.br');
+    assert.equal(childSafetyEmail(undefined, ' ajuda@askout.com.br '), 'ajuda@askout.com.br');
+    assert.equal(childSafetyEmail('seguranca@askout.com.br', 'ajuda@askout.com.br'), 'seguranca@askout.com.br');
+    assert.equal(childSafetyEmail('fulano@askout', undefined), 'suporte@askout.com.br');
+    assert.equal(childSafetyEmail('', 'sem arroba'), 'suporte@askout.com.br');
   });
 
   it('todo bloco tem título e conteúdo, sem textos repetidos (a tela usa o texto como chave)', () => {

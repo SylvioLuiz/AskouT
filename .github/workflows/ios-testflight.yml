@@ -8,12 +8,18 @@
 #   Se o segredo estiver vazio, ou ele não tiver um certificado de assinatura válido, o build para com erro.
 #   O Archive é assinado só com esse certificado (assinatura manual, perfil criado pela API); o Xcode não cria certificado.
 # Não envia para revisão da loja: o build só aparece no TestFlight.
+# Versão: se a MARKETING_VERSION do projeto já estiver fechada na Apple (enviada para revisão ou aprovada), o build
+# sobe sozinho para a próxima (ex.: 1.0.17 → 1.0.18) e, depois do envio, grava essa troca na própria branch.
 name: iOS → TestFlight
 
 on:
   workflow_dispatch:
   push:
     branches: [main]
+
+# Para gravar na branch a MARKETING_VERSION que subiu sozinha (passo "Gravar a versão nova na branch").
+permissions:
+  contents: write
 
 concurrency:
   group: ios-testflight
@@ -44,12 +50,13 @@ jobs:
           printf '%s' "$ASC_KEY_P8" > "$RUNNER_TEMP/asc/AuthKey.p8"
           echo "ASC_KEY_PATH=$RUNNER_TEMP/asc/AuthKey.p8" >> "$GITHUB_ENV"
 
-      - name: Conferir se a versão ainda aceita builds
-        # Falha em segundos se a MARKETING_VERSION já foi enviada para revisão ou aprovada (a Apple fecha a versão),
-        # em vez de só no envio, no fim. Se a Apple não responder, só avisa e segue.
+      - name: Conferir se a versão ainda aceita builds (e subir sozinho se não aceitar)
+        # Se a MARKETING_VERSION já foi enviada para revisão ou aprovada (a Apple fecha a versão), sobe para a próxima
+        # (ex.: 1.0.17 → 1.0.18) em todos os alvos, app e extensões. Se a Apple não responder, só avisa e segue.
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          AUTO_BUMP: '1'
         run: node .github/scripts/ios-check-version.mjs
 
       - name: Escolher o Xcode mais novo
@@ -208,6 +215,31 @@ jobs:
             -authenticationKeyID "${{ secrets.ASC_KEY_ID }}" \
             -authenticationKeyIssuerID "${{ secrets.ASC_ISSUER_ID }}"
           echo "Build $BUILD_NUMBER enviado. Aparece no TestFlight em 10 a 30 minutos." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Gravar a versão nova na branch
+        # Só quando a versão subiu sozinha e o envio deu certo. Grava só a MARKETING_VERSION: a assinatura manual
+        # acima também mexe no project.pbxproj, mas isso é só do CI e não vai para o repositório.
+        if: success() && env.VERSION_BUMPED != ''
+        env:
+          PBXPROJ: apps/mobile/ios/App/App.xcodeproj/project.pbxproj
+        run: |
+          set -euo pipefail
+          git checkout -- "$PBXPROJ" apps/mobile/ios/App/App/App.entitlements
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for i in 1 2 3; do
+            git pull --rebase --quiet origin "$GITHUB_REF_NAME"
+            sed -i.bak -E "s/MARKETING_VERSION = [^;]+;/MARKETING_VERSION = $VERSION_BUMPED;/" "$PBXPROJ" && rm -f "$PBXPROJ.bak"
+            if git diff --quiet -- "$PBXPROJ"; then echo "A branch já está com a versão $VERSION_BUMPED."; exit 0; fi
+            git commit --quiet -m "chore(ios): sobe MARKETING_VERSION para $VERSION_BUMPED [skip ci]" -- "$PBXPROJ"
+            if git push --quiet origin "HEAD:$GITHUB_REF_NAME"; then
+              echo "### Versão $VERSION_BUMPED gravada na branch $GITHUB_REF_NAME" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            git reset --quiet --hard "HEAD~1"
+            sleep 5
+          done
+          echo "::warning::O build $VERSION_BUMPED foi enviado, mas não consegui gravar a versão na branch $GITHUB_REF_NAME (proteção de branch?). Suba MARKETING_VERSION para $VERSION_BUMPED à mão no project.pbxproj."
 
       - name: Limpar builds antigas do TestFlight (a cada 10 builds)
         # Quando o número da build é múltiplo de 10, expira todas menos as 10 mais novas.
