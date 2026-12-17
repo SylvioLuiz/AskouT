@@ -31,6 +31,11 @@ export function nextPatch(v) {
   return p.join('.');
 }
 
+/** Troca a MARKETING_VERSION de todos os alvos (app e extensões) pela versão nova. */
+export function bumpVersion(pbxproj, version) {
+  return pbxproj.replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${version};`);
+}
+
 /** versions: [{ version, state }]. Devolve null se a versão serve, ou o motivo e a sugestão se não serve. */
 export function check(current, versions) {
   const closed = versions.filter((v) => !OPEN.has(v.state));
@@ -86,6 +91,17 @@ async function main() {
 
   console.log(`Versão no projeto: ${current}. Na Apple: ${versions.map((v) => `${v.version} (${v.state})`).join(', ') || 'nenhuma'}.`);
   const problem = check(current, versions);
+  if (problem && env.AUTO_BUMP === '1') {
+    // Sobe sozinho: troca a MARKETING_VERSION de todos os alvos (app e extensões) no project.pbxproj deste build.
+    // O fluxo grava essa troca de volta na branch só depois que o envio à Apple der certo.
+    const { appendFileSync, writeFileSync } = await import('node:fs');
+    writeFileSync(PBXPROJ, bumpVersion(readFileSync(PBXPROJ, 'utf8'), problem.suggestion));
+    const msg = `${problem.reason} Este build sobe sozinho para ${problem.suggestion} (app e extensões).`;
+    console.log(`::notice::${msg}`);
+    if (env.GITHUB_ENV) appendFileSync(env.GITHUB_ENV, `VERSION_BUMPED=${problem.suggestion}\n`);
+    if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `### Versão subiu para ${problem.suggestion}\n${msg}\n`);
+    return;
+  }
   if (problem) {
     const msg = `${problem.reason} Suba MARKETING_VERSION para ${problem.suggestion} em todos os alvos do project.pbxproj (app e extensões).`;
     console.log(`::error::${msg}`);
