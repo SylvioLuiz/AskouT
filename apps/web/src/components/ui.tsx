@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ButtonHTMLAttributes, HTMLInputTypeAttribute, MouseEvent, ReactNode } from 'react';
 import { initials, tintIndex } from '../lib/avatar.ts';
 import type { PublicProfile } from '../lib/types.ts';
-import { BoltIcon, ChevronLeftIcon } from './icons.tsx';
+import { BoltIcon, ChevronLeftIcon, SearchIcon } from './icons.tsx';
 import { useFlashOn } from './flash-presence.tsx';
 import { useOnline } from './online-presence.tsx';
 import { HoldButton } from './hold-button.tsx';
@@ -207,9 +207,11 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'error' | 
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** Estado vazio/não encontrado: ícone num círculo, título e texto centralizados. `icon` troca a lupa padrão. */
+export function EmptyState({ title, children, action, icon }: { title: string; children?: ReactNode; action?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="empty">
+      <span className="empty__icon" aria-hidden="true">{icon ?? <SearchIcon />}</span>
       <h2 className="empty__title">{title}</h2>
       {children ? <p className="empty__text">{children}</p> : null}
       {action}

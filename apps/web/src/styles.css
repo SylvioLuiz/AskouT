@@ -735,13 +735,28 @@ button.menulist__item[aria-busy='true']::before {
 .empty {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 28px 0;
-  max-width: 46ch;
+  align-items: center;
+  gap: 8px;
+  margin: 0 auto;
+  padding: 40px 16px;
+  max-width: 40ch;
+  text-align: center;
 }
 
+.empty__icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--brand-soft);
+  color: var(--brand-text);
+}
+.empty__icon svg { width: 28px; height: 28px; }
+
 .empty__title {
+  margin: 0;
   font-family: var(--font-display);
   font-size: 1.0625rem;
   font-weight: 700;
@@ -749,8 +764,12 @@ button.menulist__item[aria-busy='true']::before {
 }
 
 .empty__text {
-  color: var(--ink-2);
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9375rem;
 }
+
+.empty > .btn, .empty > a.btn { margin-top: 8px; }
 
 .loading {
   padding: 20px 0;

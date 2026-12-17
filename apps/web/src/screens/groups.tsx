@@ -9,6 +9,7 @@ import { toApiError } from '../lib/errors.ts';
 import { peopleLabel } from '../lib/meetup.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { UsersIcon } from '../components/icons.tsx';
 
 /**
  * Grupos de amigos: os convites que você recebeu (aceitar ou recusar), os grupos de que faz parte e o botão
@@ -96,9 +97,9 @@ export function GroupsScreen() {
         </>
       ) : null}
 
-      <h2 className="results__h groupscreen__h">{t('Seus grupos')}</h2>
+      {items.length > 0 ? <h2 className="results__h groupscreen__h">{t('Seus grupos')}</h2> : null}
       {items.length === 0 ? (
-        <EmptyState title={t('Nenhum grupo ainda')}>
+        <EmptyState title={t('Nenhum grupo ainda')} icon={<UsersIcon />}>
           {t('Crie um grupo com seus amigos: cada um recebe um convite e entra quando aceitar. Dentro do grupo você cria eventos que já chegam para todo mundo.')}
         </EmptyState>
       ) : (

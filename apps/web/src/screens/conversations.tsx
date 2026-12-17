@@ -310,10 +310,11 @@ export function MessageRequestsScreen() {
   return (
     <div className="convscreen">
       <PageHead title={t('Solicitações de mensagem')} back="/conversas" />
-      <p className="muted convrequests__help">{t('Mensagens de quem você não segue. A pessoa só fica sabendo que você viu se você aceitar.')}</p>
       {items.length === 0 ? (
-        <EmptyState title={t('Nenhuma solicitação')}>{t('Quando alguém que você não segue mandar mensagem, ela aparece aqui.')}</EmptyState>
+        <EmptyState title={t('Nenhuma solicitação')} icon={<ChatIcon />}>{t('Mensagens de quem você não segue. A pessoa só fica sabendo que você viu se você aceitar.')}</EmptyState>
       ) : (
+        <>
+        <p className="muted convrequests__help">{t('Mensagens de quem você não segue. A pessoa só fica sabendo que você viu se você aceitar.')}</p>
         <ul className="list convlist">
           {items.map((c) => (
             <li key={c.id} className="convitem">
@@ -335,6 +336,7 @@ export function MessageRequestsScreen() {
             </li>
           ))}
         </ul>
+        </>
       )}
     </div>
   );
