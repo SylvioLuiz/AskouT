@@ -1,3 +1,4 @@
+import { Stepper } from './stepper.tsx';
 import { useEffect, useState } from 'react';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
@@ -162,7 +163,7 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
               ))}
             </div>
           ) : null}
-          <Field label={byBag ? t('Quantidade de sacos') : t('Quantidade de itens')} value={items} onChange={setItems} type="number" inputMode="numeric" min="1" max="10" />
+          <Stepper label={byBag ? t('Quantidade de sacos') : t('Quantidade de itens')} value={itemCount} min={1} max={10} onChange={(n) => setItems(String(n))} disabled={busy} />
           <Button type="submit" full loading={busy} disabled={description.trim() === ''}>
             {t('Pedir ticket')}
           </Button>

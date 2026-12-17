@@ -9224,3 +9224,44 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .vmenu-edit { display: flex; flex-direction: column; gap: 12px; }
 .vmenu-edit .chips { margin-bottom: 2px; }
 .vmenu-edit__pick { display: flex; align-items: center; justify-content: center; min-height: 96px; border: 1.5px dashed var(--line); border-radius: var(--radius-panel, 16px); background: var(--surface); color: var(--brand-text); font: inherit; font-weight: 700; cursor: pointer; }
+
+/* Contador (− n +) para quantidades pequenas. */
+.stepfield { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; }
+.stepfield__text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.stepfield__label { font-weight: 600; }
+.stepfield__hint { color: var(--ink-2); font-size: 0.8125rem; }
+.stepper { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 3px; border: 1.5px solid var(--control-border, var(--line)); border-radius: 999px; background: var(--surface); }
+.stepper__btn { display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: var(--brand-soft); color: var(--brand-text); cursor: pointer; }
+.stepper__btn svg { width: 18px; height: 18px; }
+.stepper__btn:disabled { opacity: 0.35; cursor: default; }
+.stepper__value { min-width: 28px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+
+/* Segurar para confirmar: o fundo enche da esquerda para a direita enquanto o dedo fica no botão. */
+.holdbtn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 20px; overflow: hidden; border: 0; border-radius: 12px; background: var(--danger-soft); color: var(--danger); font: inherit; font-weight: 700; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: manipulation; -webkit-touch-callout: none; }
+.holdbtn--small { min-height: 44px; padding: 0 16px; font-size: 0.9375rem; }
+.holdbtn:disabled { opacity: 0.6; cursor: default; }
+.holdbtn__fill { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left center; background: color-mix(in srgb, var(--danger) 28%, transparent); transition: transform 180ms ease-out; }
+.holdbtn--holding .holdbtn__fill { transform: scaleX(1); transition: transform var(--hold-ms, 1200ms) linear; }
+.holdbtn__label { position: relative; }
+@media (prefers-reduced-motion: reduce) { .holdbtn--holding .holdbtn__fill { transition: none; transform: scaleX(1); opacity: 0.6; } }
+
+/* Reação em chips (publicações do evento): emoji + contagem; a sua fica rosa. */
+.reactchips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.reactchip { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border: 1px solid var(--line-strong, var(--line)); border-radius: 999px; background: var(--surface); color: var(--ink); font: inherit; font-size: 0.9375rem; font-weight: 600; cursor: pointer; }
+.reactchip[aria-pressed='true'] { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-text); }
+.reactchip__n { font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+.reactchip--add { width: 36px; padding: 0; justify-content: center; color: var(--ink-2); }
+.reactchip--add svg { width: 16px; height: 16px; }
+.feedpost__stats:has(.reactchips) { align-items: center; }
+
+/* Flutuante com menu (Meus locais: Local e Organização). */
+.dial { position: fixed; right: 16px; bottom: calc(98px + var(--sa-bottom)); z-index: 16; display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.dial__scrim { position: fixed; inset: 0; z-index: 15; background: rgb(0 0 0 / 0.28); animation: tagspot-in 160ms ease-out; }
+.dial__menu { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.dial__item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0; border: 0; background: none; font: inherit; cursor: pointer; animation: tagspot-in 160ms ease-out; }
+.dial__label { padding: 7px 12px; border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 0.9375rem; font-weight: 600; box-shadow: 0 2px 8px rgb(0 0 0 / 0.14); }
+.dial__icon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--surface); color: var(--brand-text); box-shadow: 0 2px 8px rgb(0 0 0 / 0.16); }
+.dial__icon svg { width: 22px; height: 22px; }
+.dial__main { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 18px var(--shadow-brand); cursor: pointer; transition: transform 180ms ease; }
+.dial__main svg { width: 26px; height: 26px; }
+.dial--open .dial__main { transform: rotate(45deg); }

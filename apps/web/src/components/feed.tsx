@@ -177,6 +177,31 @@ function ReactButton({ reactions, onReact, small }: { reactions: FeedReactions; 
   );
 }
 
+/** Reações em chips, como no design system: cada emoji com a contagem; tocar troca a sua reação por aquela (ou tira). */
+function ReactionChips({ reactions, onReact }: { reactions: FeedReactions; onReact: (emoji: string | null) => void }) {
+  const [all, setAll] = useState(false);
+  const counts = [...reactions.counts].sort((a, b) => b.count - a.count);
+  if (counts.length === 0) return null;
+  return (
+    <div className="reactchips" role="group" aria-label={t('Reações')}>
+      {counts.map(({ emoji, count }) => {
+        const on = reactions.mine === emoji;
+        return (
+          <button key={emoji} type="button" className="reactchip" aria-pressed={on} aria-label={on ? t('Tirar a reação {emoji} ({count})', { emoji, count }) : t('Reagir com {emoji} ({count})', { emoji, count })} onClick={() => onReact(on ? null : emoji)}>
+            <span aria-hidden="true">{emoji}</span>
+            <span className="reactchip__n">{count}</span>
+          </button>
+        );
+      })}
+      <button type="button" className="reactchip reactchip--add" aria-label={t('Adicionar reação')} onClick={() => setAll(true)}>
+        <PlusIcon />
+      </button>
+      {all ? <EmojiSheet selected={reactions.mine ?? undefined} onPick={(emoji) => { setAll(false); onReact(reactions.mine === emoji ? null : emoji); }} onClose={() => setAll(false)} /> : null}
+    </div>
+  );
+}
+
+/** Nos comentários fica o resumo compacto (emojis + total). */
 function ReactionSummary({ reactions }: { reactions: FeedReactions }) {
   const { total, top } = reactionSummary(reactions);
   if (total === 0) return null;
@@ -277,7 +302,7 @@ function FeedPostCard({ post, onChange, onGone, onComments, onApprove, onReject,
         <>
           {post.reactions.counts.length > 0 || post.commentCount > 0 ? (
             <div className="feedpost__stats">
-              <ReactionSummary reactions={post.reactions} />
+              <ReactionChips reactions={post.reactions} onReact={(emoji) => void react(emoji)} />
               {post.commentCount > 0 ? (
                 <button type="button" className="linkbtn feedpost__ccount" onClick={onComments}>
                   {commentCountLabel(post.commentCount)}

@@ -8,6 +8,7 @@ import type { PublicProfile } from '../lib/types.ts';
 import { BoltIcon, ChevronLeftIcon } from './icons.tsx';
 import { useFlashOn } from './flash-presence.tsx';
 import { useOnline } from './online-presence.tsx';
+import { HoldButton } from './hold-button.tsx';
 import { Link } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 
@@ -565,14 +566,20 @@ export function PageHead({ title, back, subtitle, titleTo, action }: { title: st
 }
 
 /** Pergunta de confirmação na própria tela, sem janela do navegador. */
-export function Confirm({ question, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger }: { question: string; confirmLabel: string; /** Texto do botão de desistir (padrão "Cancelar"). */ cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean }) {
+export function Confirm({ question, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger, hold = danger }: { question: string; confirmLabel: string; /** Texto do botão de desistir (padrão "Cancelar"). */ cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean; /** Segurar para confirmar (padrão nas ações de perigo, que não têm volta). */ hold?: boolean }) {
   return (
     <div className="confirm" role="group" aria-label={question}>
       <p className="confirm__question">{question}</p>
       <div className="confirm__actions">
-        <Button variant={danger ? 'danger' : 'primary'} small onClick={onConfirm} loading={busy}>
-          {confirmLabel}
-        </Button>
+        {hold ? (
+          <HoldButton small busy={busy} onConfirm={onConfirm}>
+            {t('Segure para {action}', { action: confirmLabel.toLowerCase() })}
+          </HoldButton>
+        ) : (
+          <Button variant={danger ? 'danger' : 'primary'} small onClick={onConfirm} loading={busy}>
+            {confirmLabel}
+          </Button>
+        )}
         <Button variant="quiet" small onClick={onCancel} disabled={busy}>
           {cancelLabel ?? t('Cancelar')}
         </Button>
