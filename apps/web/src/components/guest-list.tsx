@@ -1,3 +1,4 @@
+import { Stepper } from './stepper.tsx';
 import { useEffect, useState } from 'react';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -7,7 +8,7 @@ import { t } from '../lib/i18n/index.ts';
 import { isoToLocalInput } from '../lib/post-draft.ts';
 import type { GuestListOwnerView, GuestListView } from '../lib/types.ts';
 import { Sheet } from './agenda.tsx';
-import { Avatar, Button, Confirm, Field, Notice } from './ui.tsx';
+import { Avatar, Button, Confirm, Field, Notice, EmptyState } from './ui.tsx';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -78,14 +79,7 @@ export function GuestListCard({ eventId, ended }: { eventId: string; ended: bool
         <p className="muted">{ended ? t('Este evento já terminou.') : view.spotsLeft === 0 ? t('A lista está cheia.') : t('A lista já fechou.')}</p>
       ) : null}
       {action && max > 0 ? (
-        <div className="evguest__companions">
-          <label htmlFor="guest-companions">{t('Acompanhantes')}</label>
-          <select id="guest-companions" value={companions} onChange={(e) => setCompanions(Number(e.target.value))} disabled={busy}>
-            {Array.from({ length: max + 1 }, (_, n) => (
-              <option key={n} value={n}>{n}</option>
-            ))}
-          </select>
-        </div>
+        <Stepper label={t('Acompanhantes')} hint={t('Até {max}', { max })} value={companions} min={0} max={max} onChange={setCompanions} disabled={busy} />
       ) : null}
       {action ? (
         <Button full loading={busy} onClick={() => void run(() => api.joinGuestList(eventId, max > 0 ? companions : 0))}>
@@ -166,7 +160,8 @@ function GuestListManager({ eventId, view, onChanged, onClose }: { eventId: stri
     <Sheet title={t('Lista VIP')} onClose={onClose}>
       <div className="evguest__manage">
         <Field label={t('Limite de nomes')} type="number" inputMode="numeric" value={form.limit} onChange={(limit) => setForm({ ...form, limit })} error={errors['limit']} hint={t('Em branco: sem limite.')} />
-        <Field label={t('Acompanhantes por pessoa')} type="number" inputMode="numeric" value={form.maxCompanions} onChange={(maxCompanions) => setForm({ ...form, maxCompanions })} error={errors['maxCompanions']} hint={t('De 0 a {max}.', { max: GUEST_LIST_COMPANIONS_MAX })} />
+        <Stepper label={t('Acompanhantes por pessoa')} hint={t('De 0 a {max}.', { max: GUEST_LIST_COMPANIONS_MAX })} value={Math.min(GUEST_LIST_COMPANIONS_MAX, Math.max(0, Number(form.maxCompanions) || 0))} min={0} max={GUEST_LIST_COMPANIONS_MAX} onChange={(n) => setForm({ ...form, maxCompanions: String(n) })} disabled={busy} />
+        {errors['maxCompanions'] ? <Notice tone="error">{errors['maxCompanions']}</Notice> : null}
         <Field label={t('Fecha em')} type="datetime-local" value={form.closesAt} onChange={(closesAt) => setForm({ ...form, closesAt })} error={errors['closesAt']} hint={t('Em branco: até o fim do evento.')} />
         <Button full loading={busy} onClick={() => void save()}>{view.enabled ? t('Salvar ajustes') : t('Ligar a lista')}</Button>
         {problem ? <Notice tone="error">{problem}</Notice> : null}
@@ -176,7 +171,7 @@ function GuestListManager({ eventId, view, onChanged, onClose }: { eventId: stri
             <p className="evguest__totals">
               {t('{names} nomes · {people} pessoas esperadas · {inside} já entraram', { names: owner.count, people: owner.people, inside: owner.checkedInPeople })}
             </p>
-            {owner.entries.length === 0 ? <p className="muted">{t('Ninguém colocou o nome ainda.')}</p> : null}
+            {owner.entries.length === 0 ? <EmptyState compact title={t('Ninguém colocou o nome ainda.')} /> : null}
             <ul className="evguest__list">
               {owner.entries.map((entry) => (
                 <li key={entry.user.userId} className="evguest__row">

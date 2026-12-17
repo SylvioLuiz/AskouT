@@ -11,6 +11,7 @@ import { MEETUP_ACTION_LABEL, MEETUP_NAME_MAX, goingLabel, statusLabel, toggleId
 import type { MeetupView } from '../lib/types.ts';
 import { Link, navigate } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { SearchIcon } from './icons.tsx';
 /** Capa do evento do encontro: imagem https ou degradê pelo tipo. */
 export function MeetupCover({ meetup }: { meetup: MeetupView }) {
   const [failed, setFailed] = useState(false);
@@ -120,7 +121,13 @@ export function FriendPicker({ picked, onToggle, exclude = [] }: { picked: strin
   }
   return (
     <>
-      {available.length > 6 ? <Field label={t('Buscar amigo')} value={filter} onChange={setFilter} /> : null}
+      {available.length > 3 ? (
+        <label className="friendpick__search">
+          <SearchIcon />
+          <span className="visually-hidden">{t('Buscar amigo')}</span>
+          <input type="search" value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={t('Buscar amigo')} autoComplete="off" enterKeyHint="search" />
+        </label>
+      ) : null}
       <ul className="friendpick" aria-label={t('Amigos')}>
         {visible.map((f) => {
           const on = picked.includes(f.userId);

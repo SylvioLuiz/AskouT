@@ -5,9 +5,10 @@ import { createPortal } from 'react-dom';
 import type { ButtonHTMLAttributes, HTMLInputTypeAttribute, MouseEvent, ReactNode } from 'react';
 import { initials, tintIndex } from '../lib/avatar.ts';
 import type { PublicProfile } from '../lib/types.ts';
-import { BoltIcon, ChevronLeftIcon } from './icons.tsx';
+import { BoltIcon, ChevronLeftIcon, SearchIcon } from './icons.tsx';
 import { useFlashOn } from './flash-presence.tsx';
 import { useOnline } from './online-presence.tsx';
+import { HoldButton } from './hold-button.tsx';
 import { Link } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 
@@ -206,9 +207,11 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'error' | 
   );
 }
 
-export function EmptyState({ title, children, action }: { title: string; children?: ReactNode; action?: ReactNode }) {
+/** Estado vazio/não encontrado: ícone num círculo, título e texto centralizados. `icon` troca a lupa padrão. */
+export function EmptyState({ title, children, action, icon, compact = false }: { title: string; children?: ReactNode; action?: ReactNode; icon?: ReactNode; compact?: boolean }) {
   return (
-    <div className="empty">
+    <div className={compact ? 'empty empty--compact' : 'empty'}>
+      <span className="empty__icon" aria-hidden="true">{icon ?? <SearchIcon />}</span>
       <h2 className="empty__title">{title}</h2>
       {children ? <p className="empty__text">{children}</p> : null}
       {action}
@@ -565,14 +568,20 @@ export function PageHead({ title, back, subtitle, titleTo, action }: { title: st
 }
 
 /** Pergunta de confirmação na própria tela, sem janela do navegador. */
-export function Confirm({ question, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger }: { question: string; confirmLabel: string; /** Texto do botão de desistir (padrão "Cancelar"). */ cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean }) {
+export function Confirm({ question, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger, hold = danger }: { question: string; confirmLabel: string; /** Texto do botão de desistir (padrão "Cancelar"). */ cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean; /** Segurar para confirmar (padrão nas ações de perigo, que não têm volta). */ hold?: boolean }) {
   return (
     <div className="confirm" role="group" aria-label={question}>
       <p className="confirm__question">{question}</p>
       <div className="confirm__actions">
-        <Button variant={danger ? 'danger' : 'primary'} small onClick={onConfirm} loading={busy}>
-          {confirmLabel}
-        </Button>
+        {hold ? (
+          <HoldButton small busy={busy} onConfirm={onConfirm}>
+            {t('Segure para {action}', { action: confirmLabel.toLowerCase() })}
+          </HoldButton>
+        ) : (
+          <Button variant={danger ? 'danger' : 'primary'} small onClick={onConfirm} loading={busy}>
+            {confirmLabel}
+          </Button>
+        )}
         <Button variant="quiet" small onClick={onCancel} disabled={busy}>
           {cancelLabel ?? t('Cancelar')}
         </Button>

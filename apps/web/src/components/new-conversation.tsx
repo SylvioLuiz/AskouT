@@ -43,8 +43,8 @@ export function NewConversationSheet({ onClose, group: groupOnly = false }: { on
     <Sheet title={groupOnly ? t('Novo grupo') : t('Nova conversa')} onClose={onClose}>
       <p className="muted meetsheet__intro">
         {groupOnly
-          ? t('Escolha os amigos para convidar. Cada um recebe um convite e entra no grupo quando aceitar.')
-          : t('Escolha um amigo para conversar. Com mais de um, cria um grupo: cada pessoa recebe um convite e entra quando aceitar.')}
+          ? t('Escolha quem convidar para o grupo.')
+          : t('Com mais de um amigo, vira um grupo.')}
       </p>
       <FriendPicker picked={picked} onToggle={(userId) => setPicked((cur) => toggleId(cur, userId))} />
       {picked.length > 0 || groupOnly ? (

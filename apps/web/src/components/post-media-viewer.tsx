@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Sheet } from './agenda.tsx';
 import { HeartIcon, MoreIcon, TagIcon, UserIcon } from './icons.tsx';
 import { PhotoViewer } from './photo-viewer.tsx';
-import { Avatar, Button, Field, Loading } from './ui.tsx';
+import { Avatar, Button, Field, Loading, EmptyState } from './ui.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -268,7 +268,7 @@ function PeoplePicker({ post, imageId, onPick, onClose }: { post: PostView; imag
     <Sheet title={t('Quem está aqui?')} onClose={onClose}>
       <Field label={t('Buscar amigos')} value={query} onChange={setQuery} placeholder={t('Nome ou @usuário')} />
       {friends.loading && !friends.data ? <Loading shape="rows" /> : null}
-      {friends.data && people.length === 0 ? <p className="muted">{t('Ninguém com esse nome entre os seus amigos.')}</p> : null}
+      {friends.data && people.length === 0 ? <EmptyState compact title={t('Ninguém com esse nome entre os seus amigos.')} /> : null}
       <ul className="albumpeoplelist">
         {people.map((m) => (
           <li key={m.userId}>

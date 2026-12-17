@@ -2,7 +2,7 @@ import { EventEntryRow, EventLateJoinRow } from '../components/event-entry.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Sheet } from '../components/agenda.tsx';
-import { CalendarIcon, CarouselIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, ShareIcon, UsersIcon, XIcon } from '../components/icons.tsx';
+import { ArchiveIcon, CalendarIcon, CarouselIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, ShareIcon, UsersIcon, XIcon } from '../components/icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from '../components/event-compose.tsx';
 import { PeoplePickSheet } from '../components/people-pick-sheet.tsx';
 import { ComposeTagger } from '../components/compose-tagger.tsx';
@@ -81,7 +81,7 @@ function LinkEventSheet({ onPick, onCreate, onClose }: { onPick: (event: LinkedE
       <p className="muted">{t('Eventos em que você confirmou presença ou que criou. Para outro evento, abra a página dele e toque em Publicar sobre o evento.')}</p>
       {going.loading && !going.data ? <Loading shape="rows" rows={3} /> : null}
       {going.error ? <ErrorState message={going.error.message} onRetry={going.reload} /> : null}
-      {going.data && items.length === 0 ? <p className="muted">{t('Nenhum evento por aqui ainda. Crie um acima, confirme presença em um evento ou vincule um local.')}</p> : null}
+      {going.data && items.length === 0 ? <EmptyState compact title={t('Nenhum evento por aqui ainda. Crie um acima, confirme presença em um evento ou vincule um local.')} /> : null}
       <ul className="placepick">
         {items.map((e) => (
           <li key={e.id}>
@@ -110,7 +110,7 @@ function PlacePhotoGrid({ picked, onPick }: { picked: string | undefined; onPick
       {result.loading && !result.data ? <Loading shape="grid" rows={6} /> : null}
       {result.error ? <ErrorState message={result.error.message} onRetry={result.reload} /> : null}
       {result.data && !result.data.placesAvailable ? <Notice>{t('A busca de locais com foto ainda não está ligada neste ambiente.')}</Notice> : null}
-      {result.data && result.data.placesAvailable && places.length === 0 ? <p className="muted">{t('Nenhum local com foto para essa busca.')}</p> : null}
+      {result.data && result.data.placesAvailable && places.length === 0 ? <EmptyState compact title={t('Nenhum local com foto para essa busca.')} /> : null}
       <ul className="placegrid" aria-label={t('Fotos de locais')}>
         {places.map((p) => (
           <li key={p.key}>
@@ -1111,8 +1111,13 @@ export function ArchivedScreen() {
   return (
     <>
       <PageHead title={t('Arquivados')} back="/perfil" />
-      <p className="muted">{t('Posts que você arquivou ficam fora do feed e do seu perfil. Só você vê.')}</p>
-      <PostList load={(offset) => api.archivedPosts({ limit: 12, offset })} emptyTitle={t('Nada arquivado')} emptyHint={t('Use o menu ⋯ de um post seu e escolha Arquivar.')} />
+      <PostList
+        load={(offset) => api.archivedPosts({ limit: 12, offset })}
+        intro={<p className="muted">{t('Posts que você arquivou ficam fora do feed e do seu perfil. Só você vê.')}</p>}
+        emptyTitle={t('Nada arquivado')}
+        emptyIcon={<ArchiveIcon />}
+        emptyHint={t('Use o menu ⋯ de um post seu e escolha Arquivar. Só você vê o que está aqui.')}
+      />
     </>
   );
 }

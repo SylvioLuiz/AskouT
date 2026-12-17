@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import type { MouseEvent } from 'react';
 import { Sheet } from './agenda.tsx';
 import { ChevronLeftIcon, ChevronRightIcon, SearchIcon, XIcon } from './icons.tsx';
-import { Avatar, Loading } from './ui.tsx';
+import { Avatar, Loading, EmptyState } from './ui.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import type { DraftImage } from '../lib/post-draft.ts';
@@ -165,7 +165,7 @@ function TagSearchSheet({ friends, loading, full, onPick, onClose }: { friends: 
       </label>
       {loading ? <Loading shape="rows" /> : null}
       {full ? <p className="muted">{t('Você pode marcar até {n} pessoas.', { n: POST_TAGS_MAX })}</p> : null}
-      {!loading && friends && people.length === 0 ? <p className="muted">{t('Ninguém com esse nome entre os seus amigos.')}</p> : null}
+      {!loading && friends && people.length === 0 ? <EmptyState compact title={t('Ninguém com esse nome entre os seus amigos.')} /> : null}
       {!full ? (
         <ul className="albumpeoplelist">
           {people.map((m) => (

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Sheet } from './agenda.tsx';
 import { PeopleSearch } from './people-search.tsx';
-import { Avatar, Button, Confirm, ErrorState, Loading, Notice } from './ui.tsx';
+import { Avatar, Button, Confirm, ErrorState, Loading, Notice, EmptyState } from './ui.tsx';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
 import { FOLLOW_HINT, safeStorage, takeFirstFollowHint } from '../lib/hints.ts';
@@ -99,8 +99,8 @@ export function LikersSheet({ postId, onClose }: { postId: string; onClose: () =
       ) : null}
       {!loaded ? <Loading shape="rows" /> : null}
       {error ? <ErrorState message={error} onRetry={() => void load(0)} /> : null}
-      {loaded && !error && items.length === 0 ? <p className="muted likers__empty">{t('Ninguém curtiu ainda.')}</p> : null}
-      {loaded && items.length > 0 && shown.length === 0 ? <p className="muted likers__empty">{t('Ninguém com esse nome.')}</p> : null}
+      {loaded && !error && items.length === 0 ? <EmptyState compact title={t('Ninguém curtiu ainda.')} /> : null}
+      {loaded && items.length > 0 && shown.length === 0 ? <EmptyState compact title={t('Ninguém com esse nome.')} /> : null}
       <ul className="likers" aria-label={t('Quem curtiu')}>
         {shown.map((person) => (
           <li key={person.userId} className="likers__row">

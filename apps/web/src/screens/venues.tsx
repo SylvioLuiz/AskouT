@@ -1,3 +1,4 @@
+import { SpeedDial } from '../components/speed-dial.tsx';
 import { useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
@@ -7,7 +8,7 @@ import { EventKindPicker } from '../components/event-kind-picker.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
 import { PlaceSearchMore } from '../components/place-search-more.tsx';
 import { Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
-import { ChartIcon, ChevronRightIcon, EditIcon, GlobeIcon, PlusIcon, QrIcon, SearchIcon } from '../components/icons.tsx';
+import { ChartIcon, ChevronRightIcon, EditIcon, GlobeIcon, LocationIcon, PartyIcon, PlusIcon, QrIcon, SearchIcon } from '../components/icons.tsx';
 import { api } from '../client.ts';
 import { useAsync, useDebounced, useTitle } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -88,7 +89,7 @@ export function ClaimSheet({ onClose, onSent, fixed }: { onClose: () => void; on
           {debounced.length < 2 ? <p className="muted">{t('Digite pelo menos 2 letras. Só aparecem locais já cadastrados no AskouT.')}</p> : null}
           {found.loading ? <Loading shape="lines" /> : null}
           {found.error ? <ErrorState message={found.error.message} onRetry={found.reload} /> : null}
-          {found.data && debounced.length >= 2 && found.data.length === 0 ? <p className="muted">{t('Nenhum local com esse nome.')}</p> : null}
+          {found.data && debounced.length >= 2 && found.data.length === 0 ? <EmptyState compact title={t('Nenhum local com esse nome.')} /> : null}
           {found.data && found.data.length > 0 ? (
             <ul className="venuelist">
               {found.data.map((v) => (
@@ -592,7 +593,7 @@ export function VenuesScreen() {
             </section>
           ) : null}
           {mine.data.venues.length === 0 && mine.data.managed.length === 0 && mine.data.invites.length === 0 && mine.data.claims.length === 0 ? (
-            <EmptyState title={t('Você ainda não administra nenhum local')}>{t('Toque em Criar local para trazer o seu local (bar, balada ou casa) do Google, do AskouT ou do zero. O pedido é analisado por um administrador.')}</EmptyState>
+            <EmptyState title={t('Você ainda não administra nenhum local')}>{t('Toque no + e em Local para trazer o seu local (bar, balada ou casa) do Google, do AskouT ou do zero. O pedido é analisado por um administrador.')}</EmptyState>
           ) : mine.data.venues.length + mine.data.managed.length === 0 ? null : (
             <ul className="venuelist" aria-label={t('Locais que você administra')}>
               {[...mine.data.venues, ...mine.data.managed].map((v) => (
@@ -624,10 +625,13 @@ export function VenuesScreen() {
         </>
       ) : null}
       {mine.data ? (
-        <button type="button" className="fab" onClick={() => setCreating('choose')}>
-          <PlusIcon />
-          {t('Criar local')}
-        </button>
+        <SpeedDial
+          label={t('Criar')}
+          actions={[
+            { key: 'org', label: t('Organização'), icon: <PartyIcon />, onClick: () => setCreatingOrg(true) },
+            { key: 'local', label: t('Local'), icon: <LocationIcon />, onClick: () => setCreating('choose') },
+          ]}
+        />
       ) : null}
       {creating === 'choose' ? (
         <CreateVenueChooser

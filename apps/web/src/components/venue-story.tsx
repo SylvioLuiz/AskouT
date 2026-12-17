@@ -4,7 +4,7 @@ import { Sheet } from './agenda.tsx';
 import { SoundToggle } from './sound-toggle.tsx';
 import { ChevronRightIcon, EventKindIcon, TrashIcon, XIcon, MoreIcon } from './icons.tsx';
 import { ReasonSheet } from './post-actions.tsx';
-import { Button, Confirm, ErrorState, Loading, Notice } from './ui.tsx';
+import { Button, Confirm, ErrorState, Loading, Notice, EmptyState } from './ui.tsx';
 import { VenueLogo } from './venue-logo.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
@@ -380,7 +380,7 @@ export function VenueStorySheet({ venueId, onClose }: { venueId: string; onClose
           ))}
         </ul>
       ) : data ? (
-        <p className="muted">{t('Nenhum flash no ar.')}</p>
+        <EmptyState compact title={t('Nenhum flash no ar.')} />
       ) : null}
       <div className="storysheet__actions">
         <Button loading={busy} disabled={data?.suspended === true} onClick={() => fileRef.current?.click()}>

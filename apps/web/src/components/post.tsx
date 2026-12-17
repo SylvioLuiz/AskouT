@@ -614,7 +614,7 @@ const PERSISTED_FEED_ITEMS = 18;
  * busca nova corre por trás e só troca a lista quando chega (sem tela de carregamento). Uma falha nessa hora não
  * aparece: a lista antiga continua.
  */
-export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateRail, enter, poster = true, extras: extraFeed, cacheKey }: { load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean; extras?: FeedExtras; cacheKey?: string }) {
+export function PostList({ load, emptyTitle, emptyHint, emptyIcon, intro, reloadKey, inject, dateRail, enter, poster = true, extras: extraFeed, cacheKey }: { load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; emptyIcon?: ReactNode; intro?: ReactNode; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean; extras?: FeedExtras; cacheKey?: string }) {
   const [cached] = useState(() => (cacheKey ? readCache<CachedPostList>(cacheKey) : undefined));
   const [page, setPage] = useState<{ hasMore: boolean } | undefined>(cached ? { hasMore: cached.hasMore } : undefined);
   const [items, setItems] = useState<HomeFeedItem[]>(cached?.items ?? []);
@@ -762,7 +762,7 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
     return (
       <div ref={top}>
         {banner}
-        <EmptyState title={jump ? t('Nada publicado até aqui') : emptyTitle}>{jump ? null : emptyHint}</EmptyState>
+        <EmptyState title={jump ? t('Nada publicado até aqui') : emptyTitle} icon={jump ? undefined : emptyIcon}>{jump ? null : emptyHint}</EmptyState>
         {injected.map((i) => (<Fragment key={i.after}>{i.node}</Fragment>))}
         {rail}
       </div>
@@ -770,6 +770,7 @@ export function PostList({ load, emptyTitle, emptyHint, reloadKey, inject, dateR
   }
   return (
     <div className="postlist" ref={top}>
+      {intro}
       {banner}
       {merged.items.map((entry, index) => {
         return (

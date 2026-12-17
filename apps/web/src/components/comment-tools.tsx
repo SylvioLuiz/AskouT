@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { EmptyState } from './ui.tsx';
 import { Sheet } from './agenda.tsx';
 import { api } from '../client.ts';
 import { useDebounced } from '../hooks.ts';
@@ -67,7 +68,7 @@ export function GifPicker({ onPick, onClose }: { onPick: (gif: CommentGif) => vo
     <Sheet title={t('Escolher um GIF')} onClose={onClose}>
       <input className="gifpicker__search" type="search" value={q} onChange={(event) => setQ(event.target.value)} maxLength={50} placeholder={t('Buscar GIFs')} aria-label={t('Buscar GIFs')} autoComplete="off" />
       {error ? <p className="muted" role="alert">{error}</p> : null}
-      {!loading && !error && items.length === 0 ? <p className="muted">{t('Nenhum GIF encontrado.')}</p> : null}
+      {!loading && !error && items.length === 0 ? <EmptyState compact title={t('Nenhum GIF encontrado.')} /> : null}
       {loading && items.length === 0 ? (
         <p className="gifpicker__loading muted" role="status">
           <span className="gifpicker__spinner" aria-hidden="true" />

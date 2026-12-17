@@ -4,7 +4,7 @@ import { SoundToggle } from './sound-toggle.tsx';
 import { StoryOverlayLayer, useKeyboardInset, useMediaBox } from './story-overlays.tsx';
 import { ChevronRightIcon, EventKindIcon, HeartIcon, LocationIcon, MoreIcon, SendIcon, TrashIcon, XIcon } from './icons.tsx';
 import { ReasonSheet } from './post-actions.tsx';
-import { Avatar, Confirm } from './ui.tsx';
+import { Avatar, Confirm, EmptyState } from './ui.tsx';
 import { Sheet } from './agenda.tsx';
 import { StoryCaption } from './story-gallery.tsx';
 import { api } from '../client.ts';
@@ -546,7 +546,7 @@ function StoryViewersSheet({ storyId, onClose }: { storyId: string; onClose: () 
     <Sheet title={t('Quem viu')} onClose={onClose}>
       {!state ? <p className="muted">{t('Carregando…')}</p> : null}
       {state && 'error' in state ? <p className="muted">{state.error}</p> : null}
-      {state && 'items' in state && state.items.length === 0 ? <p className="muted">{t('Ninguém viu ainda.')}</p> : null}
+      {state && 'items' in state && state.items.length === 0 ? <EmptyState compact title={t('Ninguém viu ainda.')} /> : null}
       {state && 'items' in state ? (
         <ul className="viewerslist">
           {state.items.map((v) => (

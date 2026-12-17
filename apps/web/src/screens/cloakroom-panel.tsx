@@ -6,6 +6,7 @@ import { toApiError } from '../lib/errors.ts';
 import { parseLimitInput, parsePriceInput, staffPaymentLabel, ticketStatusLabel } from '../lib/cloakroom.ts';
 import type { CloakroomPanel, CloakroomPriceMode, CloakroomStaffTicket } from '../lib/cloakroom.ts';
 import { t } from '../lib/i18n/index.ts';
+import { XIcon } from '../components/icons.tsx';
 
 type BagRow = { name: string; price: string };
 const DEFAULT_BAGS: BagRow[] = [{ name: 'P', price: '' }, { name: 'M', price: '' }, { name: 'G', price: '' }];
@@ -101,7 +102,7 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
   return (
     <>
       <PageHead title={t('Chapelaria')} subtitle={panel.event.title} back={`/bares/${encodeURIComponent(venueId)}/eventos`} />
-      <section className="cloak" aria-label={t('Configuração')}>
+      <section className="cloak cloak--panel" aria-label={t('Configuração')}>
         <div className="cloak__modes" role="group" aria-label={t('Como cobrar')}>
           {MODES.map((m) => (
             <button key={m.mode} type="button" className="chip chip--small" aria-pressed={priceMode === m.mode} onClick={() => setMode(m.mode)}>
@@ -115,9 +116,9 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
               <div key={i} className="cloak__bag">
                 <Field label={t('Tamanho')} value={b.name} onChange={(v) => editBag(i, { name: v })} maxLength={20} />
                 <Field label={t('Preço (R$)')} value={b.price} onChange={(v) => editBag(i, { price: v })} inputMode="text" />
-                <Button small variant="quiet" disabled={bagRows.length <= 1} onClick={() => setBags(bagRows.filter((_, j) => j !== i))}>
-                  {t('Remover')}
-                </Button>
+                <button type="button" className="iconbtn cloak__remove" aria-label={t('Remover tamanho {name}', { name: b.name || String(i + 1) })} disabled={bagRows.length <= 1} onClick={() => setBags(bagRows.filter((_, j) => j !== i))}>
+                  <XIcon />
+                </button>
               </div>
             ))}
             {bagRows.length < 5 ? (
@@ -139,13 +140,15 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
         <Field label={t('Limite de itens')} value={limit ?? (setting.capacity === null ? '' : String(setting.capacity))} onChange={setLimit} inputMode="numeric" hint={t('Deixe em branco para sem limite.')} />
         <Field label={t('Aviso para o público')} value={note ?? setting.note ?? ''} onChange={setNote} maxLength={200} multiline />
         {setting.payInAppAvailable ? (
-          <label className="cloak__check">
-            <input type="checkbox" checked={payInApp ?? setting.payInApp ?? false} onChange={(e) => setPayInApp(e.target.checked)} />
+          <div className="cloak__check">
             <span>
-              {t('Aceitar pagamento pelo app')}
+              <span id="cloak-payinapp">{t('Aceitar pagamento pelo app')}</span>
               <small className="muted">{t('Opcional: a pessoa pode pagar o ticket antes, por Pix ou cartão. Quem não pagar continua pagando na porta.')}</small>
             </span>
-          </label>
+            <button type="button" role="switch" className="switch" aria-labelledby="cloak-payinapp" aria-checked={payInApp ?? setting.payInApp ?? false} onClick={() => setPayInApp(!(payInApp ?? setting.payInApp ?? false))}>
+              <span className="switch__thumb" />
+            </button>
+          </div>
         ) : (
           <p className="muted cloak__hint">{t('Pagamento pelo app: em breve.')}</p>
         )}
@@ -163,12 +166,12 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
 
       {setting.enabled ? (
         <>
-          <section className="cloak" aria-label={t('Números')}>
+          <section className="cloak cloak--panel" aria-label={t('Números')}>
             <p>{t('{stored} guardados · {waiting} aguardando entrega · {returned} retirados', { stored: panel.stats.stored, waiting: panel.stats.waiting, returned: panel.stats.returned })}</p>
             <p className="muted">{panel.stats.capacity === null ? t('{n} itens em uso', { n: panel.stats.itemsInUse }) : t('{n} de {max} itens em uso', { n: panel.stats.itemsInUse, max: panel.stats.capacity })}</p>
           </section>
 
-          <section className="cloak" aria-label={t('Atendimento')}>
+          <section className="cloak cloak--panel" aria-label={t('Atendimento')}>
             <Field label={t('Código do ticket')} value={code} onChange={setCode} maxLength={16} autoComplete="off" />
             <div className="cloak__actions">
               <Button small variant="secondary" disabled={busy || code.trim() === ''} onClick={() => step('lookup')}>
@@ -189,7 +192,7 @@ export function CloakroomPanelScreen({ venueId, eventId }: { venueId: string; ev
             ) : null}
           </section>
 
-          <ul className="cloak__list" aria-label={t('Tickets')}>
+          <ul className="cloak__list cloak__list--panel" aria-label={t('Tickets')}>
             {panel.tickets.length === 0 ? <li className="muted">{t('Nenhum ticket ainda.')}</li> : null}
             {panel.tickets.map((ticket) => (
               <li key={ticket.id} className={`cloak__ticket cloak__ticket--${ticket.status.toLowerCase()}`}>

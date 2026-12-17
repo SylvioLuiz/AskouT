@@ -571,7 +571,7 @@ export function VenueTipsTab({ venueId }: { venueId: string }) {
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       {tips.loading && !tips.data ? <Loading shape="lines" rows={3} /> : null}
-      {tips.data && tips.data.items.length === 0 ? <p className="muted">{t('Ninguém deixou dica ainda. Seja a primeira pessoa.')}</p> : null}
+      {tips.data && tips.data.items.length === 0 ? <EmptyState compact title={t('Ninguém deixou dica ainda. Seja a primeira pessoa.')} /> : null}
       <ul className="vtips__list">
         {(tips.data?.items ?? []).map((tip) => (
           <li key={tip.id} className="vtip">
@@ -1125,7 +1125,7 @@ export function WhoWasThereSection({ eventId }: { eventId: string }) {
           </Button>
         </>
       ) : v.people.length === 0 ? (
-        <p className="muted">{t('Ninguém mais que estava lá ligou a opção ainda.')}</p>
+        <EmptyState compact title={t('Ninguém mais que estava lá ligou a opção ainda.')} />
       ) : (
         <ul className="whowas__list">
           {v.people.map((p) => (
