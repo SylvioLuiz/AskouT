@@ -9341,3 +9341,8 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .friendpick__search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; color: var(--ink); font: inherit; font-size: 1rem; }
 .friendpick__search:focus-within { border-color: var(--brand-text); }
 .meetsheet__intro { margin: 0 0 12px; }
+
+/* Carrossel de lugares (NOW/encontro): a ação principal ocupa a linha toda; Rota e Mapa dividem a de baixo. */
+.carousel__slide .sugcard__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.carousel__slide .sugcard__actions > :first-child { grid-column: 1 / -1; justify-self: stretch; text-align: center; }
+.carousel__slide .sugcard__actions > .btn--quiet { justify-content: center; }
