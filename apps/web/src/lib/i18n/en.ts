@@ -515,6 +515,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Escolha pelo menos uma foto.": "Choose at least one photo.",
   "Escolha quando o evento começa.": "Choose when the event starts.",
   "Escolha seu nome de usuário no AskouT. Sua conta {provider} entra com ele.": "Choose your AskouT username. Your {provider} account signs in with it.",
+  "Escolha quem convidar para o grupo.": "Choose who to invite to the group.",
+  "Com mais de um amigo, vira um grupo.": "With more than one friend, it becomes a group.",
   "Escolha um amigo para conversar. Com mais de um, cria um grupo.": "Choose a friend to chat with. With more than one, a group is created.",
   "Escolha um arquivo de imagem": "Choose an image file",
   "Escolha um ou mais. Vamos sugerir rolês do seu jeito. Dá para mudar depois, nas configurações.": "Choose one or more. We'll suggest outings your way. You can change this later in settings.",

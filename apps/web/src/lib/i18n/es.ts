@@ -466,6 +466,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Escolha pelo menos uma foto.": "Elige al menos una foto.",
   "Escolha quando o evento começa.": "Elige cuándo empieza el evento.",
   "Escolha seu nome de usuário no AskouT. Sua conta {provider} entra com ele.": "Elige tu nombre de usuario en AskouT. Tu cuenta de {provider} entra con él.",
+  "Escolha quem convidar para o grupo.": "Elige a quién invitar al grupo.",
+  "Com mais de um amigo, vira um grupo.": "Con más de un amigo, se vuelve un grupo.",
   "Escolha um amigo para conversar. Com mais de um, cria um grupo.": "Elige un amigo para conversar. Con más de uno, se crea un grupo.",
   "Escolha um arquivo de imagem": "Elige un archivo de imagen",
   "Escolha um ou mais. Vamos sugerir rolês do seu jeito. Dá para mudar depois, nas configurações.": "Elige uno o más. Te sugeriremos planes a tu estilo. Puedes cambiarlo después en la configuración.",
