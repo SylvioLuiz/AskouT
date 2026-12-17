@@ -6742,7 +6742,7 @@ div.optrow__main { cursor: default; }
 .cloak__ticket--returned, .cloak__ticket--canceled { opacity: 0.65; }
 .cloak__code { font-family: ui-monospace, monospace; font-size: 1.15rem; font-weight: 700; letter-spacing: 0.08em; }
 .cloak__status { font-size: 0.85rem; font-weight: 600; }
-.cloak__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.cloak__actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .cloak__found { margin: 0; }
 .cloak__status { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .cloak__paid { font-size: 0.75rem; font-weight: 600; color: var(--muted); }
@@ -6752,8 +6752,11 @@ div.optrow__main { cursor: default; }
 .cloak__hint { margin: 0; font-size: 0.85rem; }
 .cloak__sizes { display: flex; flex-wrap: wrap; gap: 8px; }
 .cloak__modes { display: flex; flex-wrap: wrap; gap: 8px; }
-.cloak__bag { display: grid; grid-template-columns: 1fr 120px auto; gap: 8px; align-items: end; }
-.cloak__check { display: flex; gap: 10px; align-items: flex-start; }
+.cloak__bag { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 104px) 44px; gap: 10px; align-items: end; }
+.cloak__bag .field { min-width: 0; }
+.cloak__remove { width: 44px; height: 44px; margin-bottom: 2px; }
+.cloak__remove:disabled { opacity: 0.35; cursor: default; }
+.cloak__check { display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 12px 0 0; border-top: 1px solid var(--line); }
 .cloak__check span { display: flex; flex-direction: column; gap: 2px; }
 
 .coverpics { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
@@ -9302,3 +9305,13 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .dial__main { display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 18px var(--shadow-brand); cursor: pointer; transition: transform 180ms ease; }
 .dial__main svg { width: 26px; height: 26px; }
 .dial--open .dial__main { transform: rotate(45deg); }
+
+/* Chapelaria: respiro entre campos e botões */
+.cloak--panel { gap: 16px; padding: 16px; margin-bottom: 14px; background: var(--surface); border-radius: var(--radius-panel, 16px); }
+.cloak--panel p { margin: 0; }
+.cloak--panel .cloak__ticket { background: var(--bg); }
+.cloak__list--panel { margin-bottom: 14px; }
+.cloak__form { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+.cloak__form .stepfield { margin-bottom: 4px; }
+.cloak__form .cloak__hint { margin-top: -6px; }
+.cloak__sizes, .cloak__modes { gap: 8px; }
