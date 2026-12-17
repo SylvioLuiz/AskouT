@@ -2639,6 +2639,7 @@ export const EN: Readonly<Record<string, string>> = {
   "O que você fez no AskouT. Só você vê.": "What you did on AskouT. Only you can see it.",
   "Ontem": "Yesterday",
   "Posts": "Posts",
+  "Publicações do local": "Posts, tips and photos of the place",
   "Quando você curtir, comentar, postar, seguir alguém ou confirmar presença num evento, aparece aqui.": "When you like, comment, post, follow someone or say you're going to an event, it shows up here.",
   "Registro de atividades": "Activity log",
   "Você comentou no seu post": "You commented on your post",

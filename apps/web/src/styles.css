@@ -4570,7 +4570,7 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .vhero__back { position: absolute; top: 10px; left: 10px; z-index: 2; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 22px; background: rgba(0,0,0,.35); color: #fff; cursor: pointer; }
 .vhero__body { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 56px 20px 14px; text-align: center; }
 .vhero__logo { width: 104px; height: 104px; border-radius: 50%; object-fit: cover; background: #fff; border: 3px solid #fff; box-shadow: 0 4px 18px rgba(0,0,0,.35); }
-.vhero__logo--initials { display: grid; place-items: center; font-size: 34px; font-weight: 700; color: var(--brand-text); }
+.vhero__logo--initials { border: 0; background: radial-gradient(120% 90% at 28% 12%, color-mix(in srgb, white 46%, transparent) 0%, color-mix(in srgb, white 10%, transparent) 38%, transparent 60%), linear-gradient(160deg, color-mix(in srgb, white 20%, transparent), color-mix(in srgb, white 6%, transparent) 55%, color-mix(in srgb, black 10%, transparent)); backdrop-filter: blur(2.5px) saturate(2.1) brightness(1.12) contrast(1.12); -webkit-backdrop-filter: blur(2.5px) saturate(2.1) brightness(1.12) contrast(1.12); box-shadow: inset 0 0 14px -3px color-mix(in srgb, white 55%, transparent), inset 0 -10px 16px -8px color-mix(in srgb, black 24%, transparent), 0 6px 18px color-mix(in srgb, black 22%, transparent); color: white; display: grid; place-items: center; font-size: 34px; font-weight: 700; color: var(--brand-text); }
 .vhero__name { margin: 4px 0 0; font-size: 18px; line-height: 1.15; text-shadow: 0 1px 8px rgba(0,0,0,.5); overflow-wrap: anywhere; }
 .vhero__place { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 15px; text-shadow: 0 1px 6px rgba(0,0,0,.5); }
 .vhero__place span { overflow-wrap: anywhere; }
@@ -4595,6 +4595,43 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
   justify-content: center;
   font-weight: 700;
   color: var(--text-2, #555);
+  /* Sem logo: círculo de vidro nítido (realce de luz no alto, borda de luz suave e fundo levemente refratado). */
+  background: radial-gradient(120% 90% at 28% 12%, color-mix(in srgb, white 46%, transparent) 0%, color-mix(in srgb, white 10%, transparent) 38%, transparent 60%), linear-gradient(160deg, color-mix(in srgb, white 20%, transparent), color-mix(in srgb, white 6%, transparent) 55%, color-mix(in srgb, black 10%, transparent));
+  backdrop-filter: blur(2.5px) saturate(2.1) brightness(1.12) contrast(1.12);
+  -webkit-backdrop-filter: blur(2.5px) saturate(2.1) brightness(1.12) contrast(1.12);
+  box-shadow: inset 0 0 14px -3px color-mix(in srgb, white 55%, transparent), inset 0 -10px 16px -8px color-mix(in srgb, black 24%, transparent), 0 6px 18px color-mix(in srgb, black 22%, transparent);
+}
+.vhero__logo--initials, .vlogo--initials { position: relative; }
+/* Borda fina de vidro: clara onde a luz bate (alto à esquerda, e um pouco embaixo à direita) e escura nas outras partes. */
+.vhero__logo--initials::before, .vlogo--initials::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1.5px;
+  background: conic-gradient(from 0deg, color-mix(in srgb, black 38%, transparent) 0deg, color-mix(in srgb, white 20%, transparent) 40deg, color-mix(in srgb, white 90%, transparent) 130deg, color-mix(in srgb, white 30%, transparent) 190deg, color-mix(in srgb, black 42%, transparent) 245deg, color-mix(in srgb, white 70%, transparent) 305deg, color-mix(in srgb, white 90%, transparent) 335deg, color-mix(in srgb, black 38%, transparent) 360deg);
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+  pointer-events: none;
+}
+/* Segunda borda, na diagonal oposta à luz: sombra dura (alto à direita e embaixo à esquerda), com a mesma espessura da borda clara. */
+.vhero__logo--initials::after, .vlogo--initials::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  padding: 1.5px;
+  background: conic-gradient(from 0deg, transparent 0deg, transparent 14deg, color-mix(in srgb, black 38%, transparent) 30deg, color-mix(in srgb, black 38%, transparent) 62deg, transparent 78deg, transparent 194deg, color-mix(in srgb, black 38%, transparent) 210deg, color-mix(in srgb, black 38%, transparent) 242deg, transparent 258deg, transparent 360deg);
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(black 0 0) content-box exclude, linear-gradient(black 0 0);
+  pointer-events: none;
+}
+.vhero__logo--initials, .vlogo--initials { text-shadow: 0 1px 2px color-mix(in srgb, black 35%, transparent); }
+/* Chromium (Android e web): o fundo atrás do vidro é de fato distorcido. No iPhone o WebKit não aceita filtro SVG aqui e fica o vidro com realces. */
+@supports not (-webkit-touch-callout: none) {
+  .vhero__logo--initials, .vlogo--initials { backdrop-filter: url(#askout-glass) blur(1.5px) saturate(2.1) brightness(1.12) contrast(1.12); }
 }
 .placerow__cover {
   flex: none;

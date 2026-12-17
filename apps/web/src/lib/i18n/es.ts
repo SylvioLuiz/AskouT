@@ -1524,6 +1524,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Postar no evento": "Publicar en el evento",
   "Postar no meu perfil": "Publicar en mi perfil",
   "Posts": "Publicaciones",
+  "Publicações do local": "Publicaciones, consejos y fotos del lugar",
   "Posts com fotos aparecem aqui.": "Las publicaciones con fotos aparecen aquí.",
   "Posts do evento": "Publicaciones del evento",
   "Posts de quem você segue": "Publicaciones de quienes sigues",
