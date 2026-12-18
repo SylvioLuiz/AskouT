@@ -339,6 +339,16 @@ export function EventScreen({ eventId }: { eventId: string }) {
   }
   /** Fotos escolhidas pelo "Adicionar fotos", esperando a pessoa dizer quem vê. */
   const [albumUpload, setAlbumUpload] = useState<{ files: File[]; album: AlbumDetail } | undefined>();
+  // Capa nova: pergunta se a foto vai também para o álbum (só quando o álbum já está aberto).
+  const [coverForAlbum, setCoverForAlbum] = useState<File | undefined>();
+  async function offerCoverToAlbum(file: File) {
+    if (!e) return;
+    try {
+      if ((await api.eventAlbum(e.id)).state === 'OPEN') setCoverForAlbum(file);
+    } catch {
+      // sem álbum agora: não pergunta
+    }
+  }
   async function uploadToAlbum(files: File[]) {
     if (!e || files.length === 0) return;
     showTab('album');
@@ -1194,12 +1204,33 @@ export function EventScreen({ eventId }: { eventId: string }) {
           post={editing}
           eventOnly
           onClose={() => setEditing(undefined)}
-          onSaved={() => {
+          onSaved={(_post, newCover) => {
             setEditing(undefined);
             setCoverFailed(false);
             loaded.reload();
+            if (newCover) void offerCoverToAlbum(newCover);
           }}
         />
+      ) : null}
+      {coverForAlbum ? (
+        <Sheet title={t('Colocar a capa no álbum?')} onClose={() => setCoverForAlbum(undefined)}>
+          <p>{t('A nova capa também pode ficar no álbum do evento, junto com as fotos de quem foi.')}</p>
+          <div className="stack">
+            <Button
+              full
+              onClick={() => {
+                const file = coverForAlbum;
+                setCoverForAlbum(undefined);
+                void uploadToAlbum([file]);
+              }}
+            >
+              {t('Colocar no álbum')}
+            </Button>
+            <Button full variant="secondary" onClick={() => setCoverForAlbum(undefined)}>
+              {t('Agora não')}
+            </Button>
+          </div>
+        </Sheet>
       ) : null}
       {storyNeedsGoing && e ? (
         <Sheet title={t('Só quem vai pode postar')} onClose={() => setStoryNeedsGoing(false)}>

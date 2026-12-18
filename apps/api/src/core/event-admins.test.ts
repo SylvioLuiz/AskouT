@@ -97,3 +97,13 @@ test('o dono tira o admin (e o admin pode sair sozinho); sem o papel, não convi
   assert.deepEqual((await w.core.posts.removeEventAdmin(caio, post.id, caio)).admins, []);
   await rejectsWith(w.core.posts.removeEventAdmin(ana, post.id, caio), 'NOT_FOUND');
 });
+
+test('capa trocada por outro admin fica com o nome de quem enviou, não do dono', async () => {
+  const { w, ana, bia, post } = await setup();
+  await w.core.posts.addEventAdmin(ana, post.id, bia);
+  const JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAf/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AL+AD//Z';
+  const byBia = await w.core.posts.setCover(bia, post.id, JPEG);
+  assert.equal(byBia.images[0]!.uploadedBy?.username, 'bia');
+  const byAna = await w.core.posts.setCover(ana, post.id, JPEG);
+  assert.equal(byAna.images[0]!.uploadedBy, undefined, 'o dono trocou: a capa é dele');
+});

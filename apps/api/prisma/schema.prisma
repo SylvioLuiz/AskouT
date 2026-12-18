@@ -1305,6 +1305,8 @@ model PostImage {
   /// Quando o item é um vídeo: `mime`/`data` guardam a imagem de capa (assim toda tela que mostra foto continua valendo) e o vídeo fica aqui.
   videoMime        String?
   videoData        Bytes?
+  /// Quem enviou a foto, quando não foi o autor do post (ex.: outro organizador trocou a capa do evento). Nulo: o autor.
+  uploadedById     String?  @db.Uuid
 
   post Post @relation(fields: [postId], references: [id], onDelete: Cascade)
 

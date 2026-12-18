@@ -672,6 +672,8 @@ export interface PostImageRecord {
   /** Vídeo do item (a capa fica em `mime`/`data`). */
   videoMime?: string | null;
   videoData?: Uint8Array | null;
+  /** Quem enviou, quando não foi o autor do post. */
+  uploadedById?: string | null;
 }
 
 /** Imagem sem os bytes (a lista não carrega as fotos, só o endereço delas). */
@@ -683,6 +685,8 @@ export interface PostImageMeta {
   placePhotoAuthor: string | null;
   /** Tem vídeo anexado (o tipo; os bytes não vêm nas listas). */
   videoMime?: string | null;
+  /** Quem enviou, quando não foi o autor do post. */
+  uploadedById?: string | null;
 }
 
 export interface PostWithImages {

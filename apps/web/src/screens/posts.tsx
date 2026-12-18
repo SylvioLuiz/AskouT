@@ -2,10 +2,10 @@ import { EventEntryRow, EventLateJoinRow } from '../components/event-entry.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { Sheet } from '../components/agenda.tsx';
-import { ArchiveIcon, CalendarIcon, CarouselIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, ShareIcon, UsersIcon, XIcon } from '../components/icons.tsx';
+import { ArchiveIcon, CameraIcon, CalendarIcon, CarouselIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, ShareIcon, UsersIcon, XIcon } from '../components/icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from '../components/event-compose.tsx';
 import { PeoplePickSheet } from '../components/people-pick-sheet.tsx';
-import { ComposeTagger } from '../components/compose-tagger.tsx';
+import { ComposeTagger, taggedProfile } from '../components/compose-tagger.tsx';
 import type { DraftTagSpot } from '../components/compose-tagger.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { CropEditor } from '../components/crop.tsx';
@@ -133,6 +133,8 @@ export function CreatePostScreen() {
   const prefill = useSearch();
   const startAsEvent = prefill.get('votacao') !== null || prefill.get('tipo') === 'evento';
   const fileRef = useRef<HTMLInputElement>(null);
+  // Android só oferece a câmera quando o campo pede captura; a galeria fica no outro campo.
+  const cameraRef = useRef<HTMLInputElement>(null);
   // Evento e post abrem direto na tela única. No post, foto é opcional: texto, fotos e o evento ou rolê ficam na mesma tela;
   // a tela de fotos só abre para editar (ordem, recorte, foto de um rolê).
   const [step, setStep] = useState<Step>('details');
@@ -230,7 +232,7 @@ export function CreatePostScreen() {
   const place = effectivePlace(items, linked);
   const placePhoto = items.find((i): i is Extract<DraftImage, { kind: 'PLACE' }> => i.kind === 'PLACE');
   const placeFromPhoto = placePhoto !== undefined;
-  const tagged = (friends.data ?? []).filter((f) => tags.includes(f.userId));
+  const tagged = tags.flatMap((id) => { const p = (friends.data ?? []).find((f) => f.userId === id) ?? taggedProfile(id); return p ? [p] : []; });
 
   async function addFiles(event: ChangeEvent<HTMLInputElement>) {
     // Tipo corrigido pela extensão (alguns aparelhos entregam o vídeo sem tipo).
@@ -415,7 +417,12 @@ export function CreatePostScreen() {
   }
 
 
-  const fileInput = <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="visually-hidden" aria-label={t('Escolher fotos ou vídeo')} id="fotos-post" onChange={addFiles} />;
+  const fileInput = (
+    <>
+      <input ref={fileRef} type="file" accept="image/*,video/*" multiple className="visually-hidden" aria-label={t('Escolher fotos ou vídeo')} id="fotos-post" onChange={addFiles} />
+      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="visually-hidden" aria-label={t('Tirar foto')} tabIndex={-1} onChange={addFiles} />
+    </>
+  );
 
   const captionLength = Array.from(caption).length;
   const cover = items[0];
@@ -616,6 +623,9 @@ export function CreatePostScreen() {
             <div className="evcover__actions">
               <Button small variant="secondary" loading={reading} onClick={() => fileRef.current?.click()}>
                 <PhotoIcon /> {t('Galeria')}
+              </Button>
+              <Button small variant="secondary" disabled={reading} onClick={() => cameraRef.current?.click()}>
+                <CameraIcon /> {t('Câmera')}
               </Button>
               <Button small variant="secondary" onClick={() => setSheet('placePhoto')}>
                 <LocationIcon /> {t('Foto de um local')}
@@ -869,6 +879,9 @@ export function CreatePostScreen() {
             <Button small variant="secondary" loading={reading} disabled={busy || room <= 0} onClick={() => fileRef.current?.click()}>
               <PhotoIcon /> {items.length > 0 ? t('Adicionar mais') : t('Fotos ou vídeo')}
             </Button>
+            <Button small variant="secondary" disabled={busy || reading || room <= 0} onClick={() => cameraRef.current?.click()}>
+              <CameraIcon /> {t('Câmera')}
+            </Button>
             <Button small variant="quiet" disabled={busy} onClick={() => { setSource('place'); setStep('photos'); }}>
               <LocationIcon /> {t('Foto de um local')}
             </Button>
@@ -985,6 +998,7 @@ export function CreatePostScreen() {
         ) : null}
         {tagging ? (
           <ComposeTagger
+            strangers={kind === 'POST'}
             items={items}
             tags={tags}
             spots={tagSpots}
@@ -1053,9 +1067,14 @@ export function CreatePostScreen() {
             </span>
             <p className="compose__emptytitle">{reading ? t('Preparando as fotos…') : kind === 'EVENT' ? t('Capa do evento') : t('Fotos e vídeos do rolê')}</p>
             <p className="compose__emptyhint">{kind === 'EVENT' ? t('A primeira foto é a capa. Até {max} itens, com no máximo 1 vídeo.', { max: POST_IMAGES_MAX }) : t('Até {max} itens, com no máximo 1 vídeo.', { max: POST_IMAGES_MAX })}</p>
-            <Button small loading={reading} onClick={() => fileRef.current?.click()}>
-              {t('Escolher da galeria')}
-            </Button>
+            <div className="compose__emptyactions">
+              <Button small loading={reading} onClick={() => fileRef.current?.click()}>
+                <PhotoIcon /> {t('Escolher da galeria')}
+              </Button>
+              <Button small variant="secondary" disabled={reading} onClick={() => cameraRef.current?.click()}>
+                <CameraIcon /> {t('Câmera')}
+              </Button>
+            </div>
           </div>
         ) : (
           <div className="compose__empty">
@@ -1149,7 +1168,7 @@ export function PostScreen({ postId }: { postId: string }) {
   return (
     <>
       <PageHead title={heading} back={`/u/${encodeURIComponent(post.data.author.username)}`} />
-      <PostCard poster eventInTitle post={post.data} openComments={search.get('comentarios') === '1'} onGone={(_id, why) => navigate(why === 'hidden' ? '/' : '/perfil')} />
+      <PostCard poster eventInTitle post={post.data} openComments={search.get('comentarios') === '1'} openLikes={search.get('curtidas') === '1'} onGone={(_id, why) => navigate(why === 'hidden' ? '/' : '/perfil')} />
     </>
   );
 }

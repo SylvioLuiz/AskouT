@@ -162,6 +162,10 @@ test('marcação: perfil público pode ser marcado por quem não é amigo (pende
   assert.equal((await w.core.posts.get(bia, auto.id)).myTag, 'ACCEPTED');
   assert.equal((await w.core.posts.pendingTags(bia)).items.length, 0);
   await rejectsWith(w.core.posts.setTagSettings(bia, { autoTags: 'sim' }), 'VALIDATION');
+  // Marcação automática vale só entre amigos: Caio liga, mas a Ana não é amiga dele, então continua pedindo aprovação.
+  await w.core.posts.setTagSettings(caio, { autoTags: true });
+  const stranger = await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], tagUserIds: [caio] });
+  assert.equal((await w.core.posts.get(caio, stranger.id)).myTag, 'PENDING');
 });
 
 test('evento: aceitar a marcação confirma presença, como aceitar o convite', async () => {

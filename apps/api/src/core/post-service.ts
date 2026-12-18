@@ -71,6 +71,8 @@ export interface PostImageView {
   /** Só em foto do lugar: referência para montar o endereço assinado. */
   photoRef: string | null;
   photoAuthor: string | null;
+  /** Quem enviou a foto, quando não foi o autor do post (ex.: outro organizador trocou a capa). */
+  uploadedBy?: PublicProfile | null;
 }
 
 /** Evento ao qual um post comum está vinculado: o nome leva à página do evento. */
@@ -341,7 +343,7 @@ export class PostService {
       // Marcar alguém no evento já é convidar: aparece como convidado e abre o evento (mesmo privado).
       if (event) await posts.addInvites(postId, tagIds, actorId, clock.now());
       // Quem ligou as marcações automáticas já entra aceito (no evento, com presença, como quem aceitou o convite).
-      const auto = await posts.autoTagUsers(tagIds);
+      const auto = await this.autoTagFriends(actorId, tagIds);
       for (const userId of auto) await this.acceptTag(postId, userId, event !== null && event !== undefined);
       await this.notifyTagged(actorId, postId, event?.title ?? null, tagIds, auto);
     }
@@ -409,7 +411,7 @@ export class PostService {
     await this.deps.posts.like(post.id, viewerId, this.deps.clock.now());
     if (post.authorId !== viewerId) {
       const me = await this.deps.users.findProfileById(viewerId);
-      await this.deps.notifier.notify({ userId: post.authorId, type: 'POST_LIKE', title: `${me?.username ?? 'Alguém'} curtiu seu post`, body: post.caption ? post.caption.slice(0, 80) : 'Toque para ver', url: `/posts/${post.id}`, dedupeKey: `post-like:${post.id}:${viewerId}`, actorId: viewerId });
+      await this.deps.notifier.notify({ userId: post.authorId, type: 'POST_LIKE', title: `${me?.username ?? 'Alguém'} curtiu seu post`, body: post.caption ? post.caption.slice(0, 80) : 'Toque para ver', url: `/posts/${post.id}?curtidas=1`, dedupeKey: `post-like:${post.id}:${viewerId}`, actorId: viewerId });
     }
     const stats = (await this.deps.posts.likeStats([post.id], viewerId))[0];
     return { liked: true, likeCount: stats?.count ?? 0 };
@@ -830,7 +832,8 @@ export class PostService {
     if (!(await canManageEvent(this.deps, actorId, post))) throw forbidden('Só quem organiza o evento troca a capa');
     if (post.eventTitle === null) throw notFound('Evento não encontrado');
     const decoded = decodeImageDataUrl(dataUrl, POST_IMAGE_MAX_BYTES, '100 KB');
-    await this.deps.posts.setCover(post.id, this.deps.ids.next(), decoded.mime, new Uint8Array(decoded.bytes));
+    // Outro organizador trocou a capa: a foto fica com o nome de quem enviou, não do dono do evento.
+    await this.deps.posts.setCover(post.id, this.deps.ids.next(), decoded.mime, new Uint8Array(decoded.bytes), actorId === post.authorId ? null : actorId);
     return this.get(actorId, post.id);
   }
 
@@ -1088,7 +1091,7 @@ export class PostService {
       const [userId] = await this.validTags(actorId, [input.userId]);
       if (!userId) throw validationError('Escolha quem marcar', { userId: 'Escolha uma pessoa' });
       await this.deps.posts.createTags(post.id, [userId], this.deps.clock.now());
-      const auto = await this.deps.posts.autoTagUsers([userId]);
+      const auto = await this.autoTagFriends(actorId, [userId]);
       if (auto.has(userId)) await this.acceptTag(post.id, userId, false);
       await this.notifyTagged(actorId, post.id, null, [userId], auto);
     }
@@ -1242,6 +1245,14 @@ export class PostService {
     return post.eventTitle ? canOpenByInvite(this.deps, viewerId, post.id) : false;
   }
 
+  /** Marcação automática vale só entre amigos: quem não é amigo sempre recebe a marcação para aprovar. */
+  private async autoTagFriends(actorId: string, userIds: string[]): Promise<Set<string>> {
+    const auto = await this.deps.posts.autoTagUsers(userIds);
+    if (auto.size === 0) return auto;
+    const friends = new Set(await this.deps.follows.listFriendIds(actorId));
+    return new Set([...auto].filter((id) => friends.has(id)));
+  }
+
   private async validTags(actorId: string, raw: unknown, field: 'tagUserIds' | 'inviteUserIds' = 'tagUserIds'): Promise<string[]> {
     if (raw === undefined || raw === null) return [];
     const tagging = field === 'tagUserIds';
@@ -1310,7 +1321,8 @@ export class PostService {
   }
 
   private async views(viewerId: string, rows: PostWithImages[]): Promise<PostView[]> {
-    const authors = await this.deps.users.findProfilesByIds([...new Set(rows.map((r) => r.post.authorId))]);
+    const uploaderIds = rows.flatMap((r) => r.images.flatMap((i) => (i.uploadedById && i.uploadedById !== r.post.authorId ? [i.uploadedById] : [])));
+    const authors = await this.deps.users.findProfilesByIds([...new Set([...rows.map((r) => r.post.authorId), ...uploaderIds])]);
     const tagRows = await this.deps.posts.tagsFor(rows.map((r) => r.post.id));
     const tagged = await this.deps.users.findProfilesByIds([...new Set(tagRows.map((t) => t.userId))]);
     const taggedById = new Map(tagged.map((a) => [a.userId, toPublicProfile(a)]));
@@ -1361,7 +1373,10 @@ export class PostService {
           }),
           images: [...images]
             .sort((a, b) => a.position - b.position)
-            .map((i): PostImageView => ({ id: i.id, kind: i.isUpload ? 'UPLOAD' : 'PLACE', photoRef: i.placePhotoRef, photoAuthor: i.placePhotoAuthor, video: Boolean(i.videoMime) })),
+            .map((i): PostImageView => {
+              const by = i.uploadedById && i.uploadedById !== post.authorId ? byId.get(i.uploadedById) : undefined;
+              return { id: i.id, kind: i.isUpload ? 'UPLOAD' : 'PLACE', photoRef: i.placePhotoRef, photoAuthor: i.placePhotoAuthor, video: Boolean(i.videoMime), ...(by ? { uploadedBy: by } : {}) };
+            }),
         },
       ];
     });

@@ -5,7 +5,7 @@ import { CommentGifView, CommentTools, ReplyBanner, ReplyButton } from './commen
 import { removeComment, replyPrefill, threadComments } from '../lib/comment-threads.ts';
 import { Carousel } from './post.tsx';
 import { PhotoViewer } from './photo-viewer.tsx';
-import { ArrowUpIcon, BellIcon, BellOffIcon, CommentIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TrashIcon, XIcon } from './icons.tsx';
+import { ArrowUpIcon, BellIcon, BellOffIcon, CameraIcon, CommentIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TrashIcon, XIcon } from './icons.tsx';
 import { PhotoPrivacy } from './photo-privacy.tsx';
 import { EmojiSheet } from './emoji-sheet.tsx';
 import { ReasonSheet } from './post-actions.tsx';
@@ -391,6 +391,7 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | undefined>();
   const fileRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
   const people = useMentionPeople(mentionQueryAt(body));
   const askPrivacy = settings.photosCanBePublic === true && kind === 'POST' && photos.length > 0;
   // Foto num evento: pergunta se vai também para o álbum do evento (sim por padrão).
@@ -463,11 +464,17 @@ function ComposeSheet({ where, targetId, settings, onClose, onCreated }: { where
           </ul>
         ) : null}
         {photos.length < FEED_IMAGES_MAX ? (
-          <Button variant="secondary" full loading={reading} onClick={() => fileRef.current?.click()}>
-            <PhotoIcon /> {photos.length === 0 ? t('Adicionar fotos') : t('Adicionar mais fotos')}
-          </Button>
+          <div className="feedcompose__media">
+            <Button variant="secondary" loading={reading} onClick={() => fileRef.current?.click()}>
+              <PhotoIcon /> {photos.length === 0 ? t('Adicionar fotos') : t('Adicionar mais fotos')}
+            </Button>
+            <Button variant="secondary" disabled={reading} onClick={() => cameraRef.current?.click()}>
+              <CameraIcon /> {t('Câmera')}
+            </Button>
+          </div>
         ) : null}
         <input ref={fileRef} type="file" accept="image/*" multiple hidden onChange={(e) => void pick(e)} aria-label={t('Escolher fotos do aparelho')} />
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => void pick(e)} aria-label={t('Tirar foto')} />
         {askPrivacy ? <PhotoPrivacy isPublic={isPublic} onChange={setIsPublic} /> : null}
         {askAlbum ? (
           <div className="photoprivacy">
