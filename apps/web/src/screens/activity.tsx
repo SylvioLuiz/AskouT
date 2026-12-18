@@ -238,6 +238,14 @@ export function ActivityScreen() {
     }
   }
 
+  /** Aviso de curtida: o post com a lista de quem curtiu aberta. Devolve false se o endereço não for de um post. */
+  function openLikes(url: string): boolean {
+    const path = url.split('?')[0] ?? '';
+    if (!/^\/posts\/[^/?#]+$/.test(path)) return false;
+    navigate(`${path}?curtidas=1`);
+    return true;
+  }
+
   async function open(item: { id: string; url: string; read: boolean; type: NotificationType; postId?: string | null }) {
     if (!item.read) {
       try {
@@ -257,6 +265,7 @@ export function ActivityScreen() {
       setTab('requests');
       return;
     }
+    if (item.type === 'POST_LIKE' && openLikes(item.url)) return;
     // Aviso de comentário abre o post já com os comentários à vista (avisos antigos vinham sem o `?comentarios=1`).
     if (item.type === 'POST_COMMENT' && /^\/posts\/[^/?#]+$/.test(item.url)) {
       navigate(`${item.url}?comentarios=1`);
@@ -326,7 +335,11 @@ export function ActivityScreen() {
       return;
     }
     if (selecting) toggleSelected(group.items.map((i) => i.id));
-    else if (group.items.length > 1) setOpenGroupKey(group.key);
+    // Curtidas no mesmo post: abre o post direto, com quem curtiu por cima (fechar a lista deixa o post à vista).
+    else if (group.items.length > 1 && group.items.every((i) => i.type === 'POST_LIKE' && i.url === group.items[0]!.url)) {
+      void readGroup(group).catch(() => undefined);
+      if (!openLikes(group.items[0]!.url)) setOpenGroupKey(group.key);
+    } else if (group.items.length > 1) setOpenGroupKey(group.key);
     else void open(group.items[0] as NotificationItem);
   }
 

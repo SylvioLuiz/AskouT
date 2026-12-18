@@ -393,7 +393,7 @@ export function CommentsSheet({ postId, onClose, onCountChange }: { postId: stri
 // ---------- Editar ----------
 
 /** `eventOnly`: aberto da página do evento; continua sendo evento (sem a troca para post comum). */
-export function EditPostSheet(props: { post: PostView; onClose: () => void; onSaved: (post: PostView) => void; eventOnly?: boolean }) {
+export function EditPostSheet(props: { post: PostView; onClose: () => void; onSaved: (post: PostView, newCover?: File) => void; eventOnly?: boolean }) {
   // Evento edita na mesma tela da criação (Quando / Onde / Tipo / Quem vê); o local é opcional.
   if (props.post.event) return <EditEventSheet post={props.post} onClose={props.onClose} onSaved={props.onSaved} />;
   return <EditPlainPostSheet {...props} />;

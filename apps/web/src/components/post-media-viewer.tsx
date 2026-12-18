@@ -49,6 +49,7 @@ export function PostMediaViewer({
   const [spot, setSpot] = useState<{ x: number; y: number } | undefined>();
   const [busy, setBusy] = useState(false);
   const image = post.images[index];
+  const credit = image?.uploadedBy ?? post.author;
   // Trocou de foto: sai do modo de marcar e esconde as marcações (igual ao álbum).
   useEffect(() => {
     setTagging(false);
@@ -109,9 +110,10 @@ export function PostMediaViewer({
   ) : (
     <div className="albumfoot">
       <div className="albumfoot__row">
-        <Link to={`/u/${encodeURIComponent(post.author.username)}`} className="albumfoot__author">
-          <Avatar profile={post.author} size={32} />
-          <span>{post.mine ? t('Você') : who(post.author)}</span>
+        {/* A foto foi enviada por outra pessoa (ex.: outro organizador trocou a capa): o crédito é de quem enviou. */}
+        <Link to={`/u/${encodeURIComponent(credit.username)}`} className="albumfoot__author">
+          <Avatar profile={credit} size={32} />
+          <span>{credit === post.author ? (post.mine ? t('Você') : who(credit)) : who(credit)}</span>
         </Link>
         <button type="button" className={`albumfoot__btn${post.likedByMe ? ' is-on' : ''}`} aria-pressed={post.likedByMe} aria-label={post.likedByMe ? t('Descurtir') : t('Curtir')} onClick={onLike}>
           <HeartIcon filled={post.likedByMe} />

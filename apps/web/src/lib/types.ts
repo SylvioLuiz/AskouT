@@ -1290,6 +1290,8 @@ export interface PostImage {
   /** Item de vídeo: `path` é a capa e `videoPath` o vídeo. */
   video?: boolean;
   videoPath?: string | null;
+  /** Quem enviou a foto, quando não foi o autor (ex.: outro organizador trocou a capa do evento). */
+  uploadedBy?: PublicProfile | null;
 }
 
 export interface PostView {

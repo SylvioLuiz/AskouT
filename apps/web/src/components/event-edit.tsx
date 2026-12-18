@@ -30,7 +30,7 @@ type SheetName = 'when' | 'kind' | 'audience' | 'place' | 'invite';
  * Editar um evento com a mesma cara da criação: capa no topo, nome grande, descrição e as linhas Quando / Onde / Tipo /
  * Quem vê, cada uma com sua folha. O local é opcional; a data pode continuar em votação.
  */
-export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onClose: () => void; onSaved: (post: PostView) => void }) {
+export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onClose: () => void; /** `newCover`: a foto que virou capa agora (para oferecer colocar no álbum). */ onSaved: (post: PostView, newCover?: File) => void }) {
   const event = post.event!;
   const [title, setTitle] = useState(event.title);
   const [caption, setCaption] = useState(post.caption ?? '');
@@ -148,7 +148,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
         },
         ...(invitees.length > 0 ? { inviteUserIds: invitees } : {}),
       });
-      onSaved(newCover ? await api.setPostCover(post.id, newCover.dataUrl) : updated);
+      onSaved(newCover ? await api.setPostCover(post.id, newCover.dataUrl) : updated, newCover?.file);
     } catch (failure) {
       setMessage(toApiError(failure).message);
       setBusy(false);

@@ -2762,7 +2762,7 @@ export class InMemoryPostRepository implements PostRepository {
     const images = [...this.images.values()]
       .filter((i) => i.postId === post.id)
       .sort((a, b) => a.position - b.position)
-      .map((i) => ({ id: i.id, position: i.position, isUpload: i.data !== null, placePhotoRef: i.placePhotoRef, placePhotoAuthor: i.placePhotoAuthor, videoMime: i.videoMime ?? null }));
+      .map((i) => ({ id: i.id, position: i.position, isUpload: i.data !== null, placePhotoRef: i.placePhotoRef, placePhotoAuthor: i.placePhotoAuthor, videoMime: i.videoMime ?? null, uploadedById: i.uploadedById ?? null }));
     return { post: { ...post }, images };
   }
 
@@ -2988,10 +2988,10 @@ export class InMemoryPostRepository implements PostRepository {
     return true;
   }
 
-  async setCover(postId: string, newId: string, mime: string, data: Uint8Array): Promise<void> {
+  async setCover(postId: string, newId: string, mime: string, data: Uint8Array, uploadedById: string | null = null): Promise<void> {
     const first = [...this.images.values()].filter((i) => i.postId === postId).sort((a, b) => a.position - b.position)[0];
     if (first) this.images.delete(first.id);
-    this.images.set(newId, { id: newId, postId, position: first?.position ?? 0, mime, data: new Uint8Array(data), placePhotoRef: null, placePhotoAuthor: null, videoMime: null, videoData: null });
+    this.images.set(newId, { id: newId, postId, position: first?.position ?? 0, mime, data: new Uint8Array(data), placePhotoRef: null, placePhotoAuthor: null, videoMime: null, videoData: null, uploadedById });
   }
 
   async hide(postId: string, userId: string): Promise<void> {

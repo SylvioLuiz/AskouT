@@ -204,10 +204,10 @@ function EventPostCard({ post, event, onShare }: { post: PostView; event: NonNul
   );
 }
 
-export function PostCard({ post: initial, onGone, asEvent, poster, track, openComments, eventInTitle }: { post: PostView; onGone?: (id: string, why: PostGone) => void; asEvent?: boolean; poster?: boolean; track?: DwellSource; /** Abre já com os comentários à vista (veio de um aviso de comentário). */ openComments?: boolean; /** O nome do evento já está no título da página: não repete a linha "Evento". */ eventInTitle?: boolean }) {
+export function PostCard({ post: initial, onGone, asEvent, poster, track, openComments, openLikes, eventInTitle }: { post: PostView; onGone?: (id: string, why: PostGone) => void; asEvent?: boolean; poster?: boolean; track?: DwellSource; /** Abre já com os comentários à vista (veio de um aviso de comentário). */ openComments?: boolean; /** Abre já com quem curtiu por cima (veio de um aviso de curtida). */ openLikes?: boolean; /** O nome do evento já está no título da página: não repete a linha "Evento". */ eventInTitle?: boolean }) {
   const dwellRef = useDwell<HTMLElement>('POST', initial.id, track ?? false);
   const [post, setPost] = useState(initial);
-  const [sheet, setSheet] = useState<'menu' | 'edit' | 'adjust' | 'report' | 'comments' | 'share' | 'likes' | undefined>(openComments ? 'comments' : undefined);
+  const [sheet, setSheet] = useState<'menu' | 'edit' | 'adjust' | 'report' | 'comments' | 'share' | 'likes' | undefined>(openComments ? 'comments' : openLikes ? 'likes' : undefined);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const [myTag, setMyTag] = useState(initial.myTag);

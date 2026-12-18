@@ -9352,3 +9352,6 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .empty--compact .empty__icon { width: 44px; height: 44px; margin-bottom: 2px; }
 .empty--compact .empty__icon svg { width: 20px; height: 20px; }
 .empty--compact .empty__title { font-family: inherit; font-size: 0.9375rem; font-weight: 600; color: var(--ink-2); }
+
+.compose__emptyactions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.feedcompose__media { display: grid; grid-template-columns: 1fr auto; gap: 8px; }

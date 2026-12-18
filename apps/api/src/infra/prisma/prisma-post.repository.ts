@@ -82,17 +82,17 @@ export class PrismaPostRepository implements PostRepository {
     placeVenueId?: string | null;
     linkedEventId?: string | null;
     originGroupId?: string | null;
-    images: { id: string; position: number; mime: string | null; placePhotoRef: string | null; placePhotoAuthor: string | null; videoMime: string | null }[];
+    images: { id: string; position: number; mime: string | null; placePhotoRef: string | null; placePhotoAuthor: string | null; videoMime: string | null; uploadedById?: string | null }[];
   }): PostWithImages {
     return {
       post: { id: row.id, authorId: row.authorId, caption: row.caption, placeName: row.placeName, placeAddress: row.placeAddress, eventTitle: row.eventTitle, eventStartsAt: row.eventStartsAt, eventEndsAt: row.eventEndsAt, eventKind: row.eventKind, eventPrivate: row.eventPrivate, eventExtras: storedEventExtraAnswers(row.eventExtras), eventPlaylistUrl: row.eventPlaylistUrl ?? null, eventTicketUrl: row.eventTicketUrl ?? null, eventEntryUntil: row.eventEntryUntil ?? null, eventLateJoin: row.eventLateJoin ?? false, eventPostponedAt: row.eventPostponedAt ?? null, eventPostponedFrom: row.eventPostponedFrom ?? null, archivedAt: row.archivedAt, editedAt: row.editedAt, createdAt: row.createdAt, venueId: row.venueId ?? null, placeVenueId: row.placeVenueId ?? null, linkedEventId: row.linkedEventId ?? null, originGroupId: row.originGroupId ?? null },
-      images: row.images.map((i) => ({ id: i.id, position: i.position, isUpload: i.mime !== null, placePhotoRef: i.placePhotoRef, placePhotoAuthor: i.placePhotoAuthor, videoMime: i.videoMime })),
+      images: row.images.map((i) => ({ id: i.id, position: i.position, isUpload: i.mime !== null, placePhotoRef: i.placePhotoRef, placePhotoAuthor: i.placePhotoAuthor, videoMime: i.videoMime, uploadedById: i.uploadedById ?? null })),
     };
   }
 
   // Não traz os bytes das fotos nem dos vídeos: só os campos de metadados.
   private static readonly include = {
-    images: { select: { id: true, position: true, mime: true, placePhotoRef: true, placePhotoAuthor: true, videoMime: true }, orderBy: { position: 'asc' as const } },
+    images: { select: { id: true, position: true, mime: true, placePhotoRef: true, placePhotoAuthor: true, videoMime: true, uploadedById: true }, orderBy: { position: 'asc' as const } },
   };
 
   async findById(id: string): Promise<PostWithImages | undefined> {
@@ -346,12 +346,13 @@ export class PrismaPostRepository implements PostRepository {
     return result.count > 0;
   }
 
-  async setCover(postId: string, newId: string, mime: string, data: Uint8Array): Promise<void> {
+  async setCover(postId: string, newId: string, mime: string, data: Uint8Array, uploadedById: string | null = null): Promise<void> {
     if (!isUuid(postId) || !isUuid(newId)) return;
     const first = await this.prisma.postImage.findFirst({ where: { postId }, orderBy: { position: 'asc' }, select: { id: true } });
     const bytes = Buffer.from(data);
-    if (first) await this.prisma.postImage.update({ where: { id: first.id }, data: { id: newId, mime, data: bytes, placePhotoRef: null, placePhotoAuthor: null, videoMime: null, videoData: null } });
-    else await this.prisma.postImage.create({ data: { id: newId, postId, position: 0, mime, data: bytes } });
+    const by = uploadedById && isUuid(uploadedById) ? uploadedById : null;
+    if (first) await this.prisma.postImage.update({ where: { id: first.id }, data: { id: newId, mime, data: bytes, placePhotoRef: null, placePhotoAuthor: null, videoMime: null, videoData: null, uploadedById: by } });
+    else await this.prisma.postImage.create({ data: { id: newId, postId, position: 0, mime, data: bytes, uploadedById: by } });
   }
 
   async hide(postId: string, userId: string): Promise<void> {
