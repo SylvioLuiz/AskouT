@@ -1262,6 +1262,8 @@ export interface NotificationRepository {
   hasUnread(userId: string, dedupeKey: string): Promise<boolean>;
   /** Apaga os avisos da pessoa com essa chave (o motivo deixou de existir, como um convite cancelado). Devolve quantos saíram. */
   deleteByKey(userId: string, dedupeKey: string): Promise<number>;
+  /** Muda o fim do NOW (`nowUntil`) nos avisos com uma dessas chaves criados a partir de `since`, de qualquer pessoa. Devolve quantos mudaram. */
+  setNowUntil(dedupeKeys: string[], since: Date, until: Date): Promise<number>;
   /**
    * Apaga, de todo mundo, os avisos que levam a uma dessas páginas (`/eventos/<id>`, também com `?aba=...` ou `/...`),
    * porque ela deixou de existir (evento excluído). Devolve quantos saíram.
@@ -1269,6 +1271,8 @@ export interface NotificationRepository {
   deleteByPaths(paths: string[]): Promise<number>;
   /** Marca como lidos (todos se `ids` for omitido). Devolve quantos mudaram. */
   markRead(userId: string, now: Date, ids?: string[]): Promise<number>;
+  /** Apaga avisos da própria pessoa (deslizar na lista). Ids de outra pessoa são ignorados. Devolve quantos saíram. */
+  deleteForUser(userId: string, ids: string[]): Promise<number>;
   /** O que a pessoa silenciou (tudo falso se nunca mexeu). */
   getMuteSettings(userId: string): Promise<NotificationMuteSettings>;
   setMuteSettings(userId: string, settings: NotificationMuteSettings, at: Date): Promise<void>;
@@ -1515,7 +1519,12 @@ export interface PushSender {
 
 /** Cria o aviso dentro do app e tenta o push. Nunca lança erro: falha de aviso não derruba a ação principal. */
 export interface Notifier {
-  notify(input: { userId: string; type: NotificationType; title: string; body: string; url: string; dedupeKey?: string; actorId?: string }): Promise<void>;
+  notify(input: { userId: string; type: NotificationType; title: string; body: string; url: string; dedupeKey?: string; actorId?: string; nowUntil?: Date }): Promise<void>;
+  /**
+   * Avisos "fulano ligou o NOW" desde `since`: o NOW dessa pessoa vai até `until` (estendeu ou desligou antes).
+   * A tela só junta esses avisos quando os períodos se cruzam. Opcional nos dublês de teste.
+   */
+  setNowUntil?(actorId: string, since: Date, until: Date): Promise<void>;
   /** Tira do sino os avisos com essa chave (o convite foi cancelado). Opcional nos dublês de teste. */
   withdraw?(userId: string, dedupeKey: string): Promise<void>;
   /** Tira do sino de todo mundo os avisos que levam a essas páginas (o evento foi excluído). Opcional nos dublês de teste. */

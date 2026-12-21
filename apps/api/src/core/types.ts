@@ -599,6 +599,8 @@ export interface NotificationRecord {
   dedupeKey: string | null;
   /** Quem causou o aviso (seguiu, curtiu, convidou...), para a tela mostrar a foto da pessoa. Avisos antigos não têm. */
   actorId?: string | null;
+  /** Só nos avisos "fulano ligou o NOW": até quando o NOW dessa pessoa ficou (ou fica) ligado. Junto com `createdAt`, é o período do NOW. */
+  nowUntil?: Date | null;
   readAt: Date | null;
   createdAt: Date;
 }

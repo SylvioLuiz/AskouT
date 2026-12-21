@@ -689,6 +689,23 @@ test('ligou o NOW de novo: o aviso antigo não lido não segura o push (iPhone s
   assert.equal((await w.core.notifications.list(bia!)).items.filter((n) => n.title === 'ana ligou o NOW').length, 1, 'no sino continua um só');
 });
 
+test('aviso "ligou o NOW" traz o período do NOW, que acompanha quando a pessoa estende ou desliga antes', async () => {
+  const w = makeWorld();
+  const { ana, bia } = await w.signUpMany('ana', 'bia');
+  await befriend(w, ana!, bia!);
+  const period = async () => (await w.core.notifications.list(bia!)).items.find((n) => n.title === 'ana ligou o NOW')?.nowPeriod;
+  const start = w.clock.now().getTime();
+  await w.core.flash.turnOn(ana!, { hours: 1 });
+  assert.deepEqual(await period(), { from: new Date(start).toISOString(), until: new Date(start + 60 * 60_000).toISOString() });
+  await w.core.flash.extend(ana!, { minutes: 30 });
+  assert.equal((await period())?.until, new Date(start + 90 * 60_000).toISOString(), 'estendeu: o período cresce');
+  w.clock.tick(20 * 60_000);
+  await w.core.flash.turnOff(ana!);
+  assert.equal((await period())?.until, new Date(start + 20 * 60_000).toISOString(), 'desligou antes: o período termina ali');
+  const other = (await w.core.notifications.list(ana!)).items;
+  assert.ok(other.every((n) => n.nowPeriod === null), 'outros avisos não têm período');
+});
+
 test('quem perguntou "está livre?" recebe só o aviso da pergunta, não dois', async () => {
   const w = makeWorld();
   const { ana, bia } = await w.signUpMany('ana', 'bia');

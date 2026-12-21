@@ -14,6 +14,9 @@ import { LocationIcon } from '../components/icons.tsx';
 import type { VenueProfile } from '../lib/types.ts';
 import { VenueEventSheet } from './venues.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
+
+const PANEL_VIEWS = ['manage', 'public'] as const;
 
 /** Raiz do modo estabelecimento: `/bares/:id/painel`, `/equipe`, `/eventos`, `/agenda`, `/impulsionar`. */
 export function venueAdminBase(venueId: string): string {
@@ -78,6 +81,8 @@ export function VenueAdminHomeScreen({ venueId }: { venueId: string }) {
   const [sheet, setSheet] = useState<'edit' | 'event' | 'post' | 'qr' | 'story' | undefined>();
   const [done, setDone] = useState<string | undefined>();
   const [view, setView] = useState<'manage' | 'public'>('manage');
+  // Deslizar o conteúdo para o lado troca entre Gerenciar e Como as pessoas veem.
+  const swipeViews = useSwipeTabs(PANEL_VIEWS, view, setView);
   const now = new Date();
 
   if (page.loading && !v) return (<><PageHeadSkeleton title={t('Painel')} subtitle /><Loading shape="panel" /></>);
@@ -96,6 +101,7 @@ export function VenueAdminHomeScreen({ venueId }: { venueId: string }) {
           {t('Como as pessoas veem')}
         </button>
       </div>
+      <div className="vadmin__panel" {...swipeViews}>
       {view === 'public' ? <PublicPreview venue={v} now={now} /> : null}
       {view === 'manage' ? (
         <>
@@ -162,6 +168,7 @@ export function VenueAdminHomeScreen({ venueId }: { venueId: string }) {
       </section>
         </>
       ) : null}
+      </div>
       {sheet === 'story' ? <VenueStorySheet venueId={v.id} onClose={() => setSheet(undefined)} /> : null}
       {sheet === 'qr' ? <CheckinQrSheet venueId={v.id} venueName={v.name} onClose={() => setSheet(undefined)} /> : null}
       {sheet === 'edit' ? (

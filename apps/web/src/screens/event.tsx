@@ -49,6 +49,9 @@ import { policyNote } from '../lib/feed.ts';
 import { Link, navigate, useSearch, goBack as routerGoBack } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
+
+const EVENT_TABS = ['info', 'feed', 'album'] as const;
 import { trackTicketClick } from '../components/sponsored-view.tsx';
 import { splitEventTitle } from '../lib/event-title.ts';
 import { LiveTag } from '../components/live-tag.tsx';
@@ -398,6 +401,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
     if (tab !== 'info') setSeen((v) => (v[tab] ? v : { ...v, [tab]: true }));
   }, [tab]);
   const tabsRef = useRef<HTMLDivElement>(null);
+  // Deslizar o conteúdo para o lado troca entre Informações, Publicações e Álbum.
+  const swipeTabs = useSwipeTabs(visitor ? (['info'] as const) : EVENT_TABS, tab, setTab);
   /** Do link no fim das informações: troca a aba e sobe até ela (a página não recarrega). */
   function showTab(next: 'feed' | 'album') {
     setTab(next);
@@ -1133,6 +1138,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           </div>
           )}
 
+          <div className="evtabs__panel" {...swipeTabs}>
           {!visitor && (tab === 'album' || seen.album) ? (
             <div hidden={tab !== 'album'}>
               <EventAlbumTab key={`${String(e.going)}-${albumKey}`} eventId={e.id} />
@@ -1268,6 +1274,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
               )}
             </section>
           )}
+          </div>
           </div>
           </div>
         </article>

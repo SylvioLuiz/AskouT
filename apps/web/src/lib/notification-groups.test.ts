@@ -69,3 +69,25 @@ test('verbos no plural', () => {
   assert.equal(pluralizeVerbPhrase('vai ao encontro'), 'vão ao encontro');
   assert.equal(pluralizeVerbPhrase('xyz algo'), null);
 });
+
+test('"ligou o NOW" só se junta com quem esteve com o NOW ligado ao mesmo tempo', () => {
+  const at = (h: number, m = 0) => new Date(Date.UTC(2026, 0, 1, h, m)).toISOString();
+  const on = (who: string, from: string, until: string | null) =>
+    n({ actor: who, type: 'FLASH_INVITE', title: `${who} ligou o NOW`, body: 'Tá livre agora. Bora sair?', url: '/now', createdAt: from, nowPeriod: until ? { from, until } : null });
+  const items = [
+    on('ana', at(22), at(23)), // cruza com a bia
+    on('bia', at(21), at(22, 30)),
+    on('caio', at(18), at(19)), // sozinho: ninguém ligado entre 18h e 19h
+    on('duda', at(12), at(14)), // cruza com o edu (encosta no fim)
+    on('edu', at(11), at(12)),
+    on('fabi', at(9), null), // aviso antigo, sem período
+    on('gabi', at(8, 30), at(10)),
+  ];
+  const groups = groupNotifications(items);
+  assert.deepEqual(
+    groups.map((g) => g.items.map((i) => i.actor?.username)),
+    [['ana', 'bia'], ['caio'], ['duda', 'edu'], ['fabi'], ['gabi']],
+  );
+  assert.equal(new Set(groups.map((g) => g.key)).size, groups.length, 'cada linha tem chave própria');
+  assert.equal(groupText(groups[0]!).title, 'ana e bia ligaram o NOW');
+});

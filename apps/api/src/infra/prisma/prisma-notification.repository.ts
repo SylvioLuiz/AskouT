@@ -13,12 +13,20 @@ interface Payload {
   url: string;
   dedupeKey: string | null;
   actorId?: string | null;
+  /** Fim do NOW, em ISO (só nos avisos "fulano ligou o NOW"). */
+  nowUntil?: string | null;
 }
 
 /** Cláusulas do filtro da tela (tipo e, às vezes, começo da chave do aviso) no formato do Prisma. */
 function filterWhere(filter: NotificationFilter | undefined): Prisma.NotificationWhereInput {
   if (!filter) return {};
   return { OR: filter.map((c) => (c.dedupePrefix === undefined ? { type: { in: c.types } } : { type: { in: c.types }, payload: { path: ['dedupeKey'], string_starts_with: c.dedupePrefix } })) };
+}
+
+function nowUntilOf(p: Payload): Date | null {
+  if (typeof p.nowUntil !== 'string') return null;
+  const d = new Date(p.nowUntil);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 export class PrismaNotificationRepository implements NotificationRepository {
@@ -29,7 +37,7 @@ export class PrismaNotificationRepository implements NotificationRepository {
   }
 
   async create(record: NotificationRecord): Promise<void> {
-    const payload: Payload = { title: record.title, body: record.body, url: record.url, dedupeKey: record.dedupeKey, actorId: record.actorId ?? null };
+    const payload: Payload = { title: record.title, body: record.body, url: record.url, dedupeKey: record.dedupeKey, actorId: record.actorId ?? null, ...(record.nowUntil ? { nowUntil: record.nowUntil.toISOString() } : {}) };
     await this.prisma.notification.create({ data: { id: record.id, userId: record.userId, type: record.type, payload: payload as unknown as Prisma.InputJsonObject, readAt: record.readAt, createdAt: record.createdAt } });
   }
 
@@ -39,7 +47,7 @@ export class PrismaNotificationRepository implements NotificationRepository {
     const rows = await this.prisma.notification.findMany({ where, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: limit });
     return rows.map((r) => {
       const p = r.payload as unknown as Payload;
-      return { id: r.id, userId: r.userId, type: r.type as NotificationType, title: p.title, body: p.body, url: p.url, dedupeKey: p.dedupeKey ?? null, actorId: typeof p.actorId === 'string' ? p.actorId : null, readAt: r.readAt, createdAt: r.createdAt };
+      return { id: r.id, userId: r.userId, type: r.type as NotificationType, title: p.title, body: p.body, url: p.url, dedupeKey: p.dedupeKey ?? null, actorId: typeof p.actorId === 'string' ? p.actorId : null, nowUntil: nowUntilOf(p), readAt: r.readAt, createdAt: r.createdAt };
     });
   }
 
@@ -58,6 +66,18 @@ export class PrismaNotificationRepository implements NotificationRepository {
     if (!isUuid(userId)) return 0;
     const result = await this.prisma.notification.deleteMany({ where: { userId, payload: { path: ['dedupeKey'], equals: dedupeKey } } });
     return result.count;
+  }
+
+  async setNowUntil(dedupeKeys: string[], since: Date, until: Date): Promise<number> {
+    if (dedupeKeys.length === 0) return 0;
+    const rows = await this.prisma.notification.findMany({
+      where: { type: 'FLASH_INVITE', createdAt: { gte: since }, OR: dedupeKeys.map((k) => ({ payload: { path: ['dedupeKey'], equals: k } })) },
+      select: { id: true, payload: true },
+    });
+    if (rows.length === 0) return 0;
+    const iso = until.toISOString();
+    await this.prisma.$transaction(rows.map((r) => this.prisma.notification.update({ where: { id: r.id }, data: { payload: { ...(r.payload as unknown as Payload), nowUntil: iso } as unknown as Prisma.InputJsonObject } })));
+    return rows.length;
   }
 
   async deleteByPaths(paths: string[]): Promise<number> {
@@ -117,6 +137,13 @@ export class PrismaNotificationRepository implements NotificationRepository {
     const valid = ids?.filter(isUuid);
     if (ids && valid && valid.length === 0) return 0;
     const result = await this.prisma.notification.updateMany({ where: { userId, readAt: null, ...(valid ? { id: { in: valid } } : {}) }, data: { readAt: now } });
+    return result.count;
+  }
+
+  async deleteForUser(userId: string, ids: string[]): Promise<number> {
+    const valid = ids.filter(isUuid);
+    if (!isUuid(userId) || valid.length === 0) return 0;
+    const result = await this.prisma.notification.deleteMany({ where: { userId, id: { in: valid } } });
     return result.count;
   }
 }

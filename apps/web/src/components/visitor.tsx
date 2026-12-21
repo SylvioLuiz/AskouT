@@ -8,6 +8,7 @@ import { requestPosition } from '../lib/position.ts';
 import { HERE_ID, VISITOR_CITIES, VISITOR_CITY_EVENT, readVisitorCity, rememberLoginReturn, saveVisitorCity } from '../lib/visitor-city.ts';
 import type { VisitorCity } from '../lib/visitor-city.ts';
 import { t } from '../lib/i18n/index.ts';
+import { TopbarBrand } from './topbar-title.tsx';
 import { Sheet } from './agenda.tsx';
 import { BoltIcon, CalendarIcon, ChevronDownIcon, HomeIcon, LocationIcon, SearchIcon, UserIcon } from './icons.tsx';
 import { Button, EmptyState, ErrorState, Loading, Notice } from './ui.tsx';
@@ -290,9 +291,7 @@ export function VisitorShell({ children }: { children: ReactNode }) {
         <CityButton />
       </aside>
       <header className="topbar" ref={topbarRef}>
-        <Link to="/" className="wordmark" aria-label={t('AskouT, ir para a Home')}>
-          {t('AskouT')}
-        </Link>
+        <TopbarBrand />
         <nav className="topbar__actions" aria-label={t('Visitante')}>
           <CityButton />
           <button type="button" className="btn btn--primary btn--small" onClick={() => goToLogin('/entrar')}>

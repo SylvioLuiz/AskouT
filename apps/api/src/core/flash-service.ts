@@ -440,9 +440,9 @@ export class FlashService {
       area,
     };
     await flash.createSession(session, now);
-    const askers = await this.notifyAskers(actorId, now);
+    const askers = await this.notifyAskers(actorId, now, session.expiresAt);
     const recentlyOn = previousStart !== undefined && now.getTime() - previousStart.getTime() < FRIENDS_ON_COOLDOWN_HOURS * HOUR_MS;
-    if (!recentlyOn) await this.notifyFriendsOn(actorId, askers);
+    if (!recentlyOn) await this.notifyFriendsOn(actorId, askers, session.expiresAt);
     return sessionView(session);
   }
 
@@ -451,7 +451,7 @@ export class FlashService {
    * recebe: fica de fora quem ela ocultou ("ela não vê o meu NOW") e quem ocultou o NOW dela. Quem perguntou
    * "está livre?" já recebeu o aviso próprio e não recebe outro.
    */
-  private async notifyFriendsOn(actorId: string, skip: Set<string>): Promise<void> {
+  private async notifyFriendsOn(actorId: string, skip: Set<string>, nowUntil: Date): Promise<void> {
     const { flash, follows, users, notifier } = this.deps;
     const rows = await flash.listHidden(actorId);
     const cannotSee = new Set([...rows.filter((r) => r.ownerId === actorId && r.hideMine).map((r) => r.otherId), ...rows.filter((r) => r.otherId === actorId && r.hideTheirs).map((r) => r.ownerId)]);
@@ -461,14 +461,14 @@ export class FlashService {
     for (let i = 0; i < targets.length; i += FRIENDS_ON_BATCH) {
       await Promise.all(
         targets.slice(i, i + FRIENDS_ON_BATCH).map((id) =>
-          notifier.notify({ userId: id, type: 'FLASH_INVITE', title: `${who} ligou o NOW`, body: 'Tá livre agora. Bora sair?', url: '/now', dedupeKey: `flash-on:${actorId}`, actorId }),
+          notifier.notify({ userId: id, type: 'FLASH_INVITE', title: `${who} ligou o NOW`, body: 'Tá livre agora. Bora sair?', url: '/now', dedupeKey: `flash-on:${actorId}`, actorId, nowUntil }),
         ),
       );
     }
   }
 
   /** Avisa quem perguntou "está livre?" nas últimas horas que a pessoa ligou o NOW, e limpa os pedidos. Devolve quem foi avisado. */
-  private async notifyAskers(actorId: string, now: Date): Promise<Set<string>> {
+  private async notifyAskers(actorId: string, now: Date, nowUntil: Date): Promise<Set<string>> {
     const { flash, follows, users, notifier } = this.deps;
     const askers = await flash.listAskersOf(actorId, new Date(now.getTime() - ASK_COOLDOWN_HOURS * HOUR_MS));
     await flash.clearAsksFor(actorId);
@@ -479,7 +479,7 @@ export class FlashService {
     const who = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Seu amigo';
     for (const askerId of askers) {
       if (!friends.has(askerId) || unseen.has(askerId)) continue;
-      await notifier.notify({ userId: askerId, type: 'FLASH_INVITE', title: `${who} ligou o NOW`, body: 'Você perguntou se estava livre. Bora?', url: '/now', dedupeKey: `flash-ask-on:${actorId}`, actorId });
+      await notifier.notify({ userId: askerId, type: 'FLASH_INVITE', title: `${who} ligou o NOW`, body: 'Você perguntou se estava livre. Bora?', url: '/now', dedupeKey: `flash-ask-on:${actorId}`, actorId, nowUntil });
       notified.add(askerId);
     }
     return notified;
@@ -640,6 +640,7 @@ export class FlashService {
     if (session.expiresAt.getTime() >= cap) throw conflict('Seu NOW já está no máximo de 3 horas');
     const expiresAt = new Date(Math.min(cap, session.expiresAt.getTime() + minutes * 60_000));
     if (!(await flash.extendSession(actorId, now, expiresAt))) throw forbidden('Ligue seu NOW primeiro');
+    await this.deps.notifier.setNowUntil?.(actorId, session.startsAt, expiresAt);
     return sessionView({ ...session, expiresAt });
   }
 
@@ -665,7 +666,10 @@ export class FlashService {
   async turnOff(actorId: string): Promise<{ ended: boolean }> {
     const { flash, clock } = this.deps;
     const now = clock.now();
+    const session = await flash.findActiveSession(actorId, now);
     const ended = await flash.endSession(actorId, now);
+    // Desligou antes da hora: o período do NOW nos avisos "ligou o NOW" termina agora.
+    if (ended && session) await this.deps.notifier.setNowUntil?.(actorId, session.startsAt, now);
     for (const invite of await flash.listOpenInvitesFor(actorId, now)) {
       if (invite.status !== 'PENDING') continue;
       const status = invite.fromUserId === actorId ? 'CANCELED' : 'DECLINED';

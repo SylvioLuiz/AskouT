@@ -67,6 +67,16 @@ export interface NotificationView {
   actor: NotificationActor | null;
   /** Post (ou evento) da marcação, para a tela mostrar Aceitar/Recusar no próprio aviso. Só em POST_TAG. */
   postId: string | null;
+  /**
+   * Só nos avisos "fulano ligou o NOW": de quando a quando o NOW da pessoa ficou ligado. A tela junta dois desses avisos
+   * só quando os períodos se cruzam. Nulo nos outros avisos e nos antigos.
+   */
+  nowPeriod: { from: string; until: string } | null;
+}
+
+/** Chaves dos avisos "fulano ligou o NOW" (para os amigos e para quem perguntou se estava livre). */
+export function nowOnKeys(actorId: string): string[] {
+  return [`flash-on:${actorId}`, `flash-ask-on:${actorId}`];
 }
 
 export interface NotificationActor {
@@ -77,7 +87,8 @@ export interface NotificationActor {
 
 export function toNotificationView(n: NotificationRecord, actor: NotificationActor | null = null): NotificationView {
   const postId = n.type === 'POST_TAG' && n.dedupeKey?.startsWith('post-tag:') ? n.dedupeKey.slice('post-tag:'.length) || null : null;
-  return { id: n.id, type: n.type, title: n.title, body: n.body, url: n.url, read: n.readAt !== null, createdAt: n.createdAt.toISOString(), actor, postId };
+  const nowPeriod = n.nowUntil ? { from: n.createdAt.toISOString(), until: n.nowUntil.toISOString() } : null;
+  return { id: n.id, type: n.type, title: n.title, body: n.body, url: n.url, read: n.readAt !== null, createdAt: n.createdAt.toISOString(), actor, postId, nowPeriod };
 }
 
 interface NotifierDeps {
@@ -162,7 +173,7 @@ export class StoredNotifier implements Notifier {
     this.deps = deps;
   }
 
-  async notify(input: { userId: string; type: NotificationType; title: string; body: string; url: string; dedupeKey?: string; actorId?: string }): Promise<void> {
+  async notify(input: { userId: string; type: NotificationType; title: string; body: string; url: string; dedupeKey?: string; actorId?: string; nowUntil?: Date }): Promise<void> {
     const { notifications, clock, ids } = this.deps;
     let muted = false;
     try {
@@ -184,6 +195,7 @@ export class StoredNotifier implements Notifier {
         url: input.url,
         dedupeKey: input.dedupeKey ?? null,
         actorId: input.actorId ?? null,
+        ...(input.nowUntil ? { nowUntil: input.nowUntil } : {}),
         readAt: null,
         createdAt: clock.now(),
       });
@@ -206,6 +218,15 @@ export class StoredNotifier implements Notifier {
       await this.deps.notifications.deleteByKey(userId, dedupeKey);
     } catch {
       // Sem o aviso apagado o convite continua cancelado; a tela trata a marcação que sumiu.
+    }
+  }
+
+  /** Novo fim do NOW nos avisos "fulano ligou o NOW" desde `since`. Falhas aqui nunca chegam a quem estendeu ou desligou. */
+  async setNowUntil(actorId: string, since: Date, until: Date): Promise<void> {
+    try {
+      await this.deps.notifications.setNowUntil(nowOnKeys(actorId), since, until);
+    } catch {
+      // Fica o fim antigo: no pior caso a tela junta (ou separa) esse aviso de um jeito um pouco diferente.
     }
   }
 
@@ -572,6 +593,16 @@ export class NotificationService {
       ids = [...new Set(id)];
     } else if (id !== undefined) ids = [id];
     await notifications.markRead(userId, clock.now(), ids);
+    return { unread: await notifications.unreadCount(userId, OVERVIEW_FILTER) };
+  }
+
+  /** Apaga avisos da própria pessoa (um ou os de um grupo, ao deslizar na lista). Devolve o novo total de não lidos. */
+  async remove(userId: string, ids: unknown): Promise<{ unread: number }> {
+    const { notifications } = this.deps;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MARK_READ_MAX || ids.some((x) => typeof x !== 'string' || x === '' || x.length > 100)) {
+      throw validationError('Dados inválidos', { ids: `Envie de 1 a ${MARK_READ_MAX} avisos` });
+    }
+    await notifications.deleteForUser(userId, [...new Set(ids as string[])]);
     return { unread: await notifications.unreadCount(userId, OVERVIEW_FILTER) };
   }
 

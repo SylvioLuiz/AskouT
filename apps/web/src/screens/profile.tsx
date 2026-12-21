@@ -32,7 +32,8 @@ import { Link, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { ProfileSkeleton } from '../components/skeletons.tsx';
 import { useMediaQuery } from '../lib/use-desktop.ts';
-import { swipeTarget } from '../lib/swipe-tabs.ts';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
+import { setTopbarTitle } from '../components/topbar-title.tsx';
 
 type Pending = 'unfollow' | undefined;
 
@@ -76,7 +77,9 @@ export function ProfileScreen({ username }: { username: string }) {
   const [tab, setTab] = useState<'events' | 'posts' | 'attended'>(initialTab === 'posts' ? 'posts' : initialTab === 'participou' ? 'attended' : 'events');
   // Cabeçalho do perfil saiu da tela (rolou para baixo): mostra o nome compacto junto das abas presas no topo.
   const headerRef = useRef<HTMLElement>(null);
-  const swipe = useRef<{ x: number; y: number } | undefined>(undefined);
+  // A aba "Participa" só existe no próprio perfil; fora dele o deslize para em Posts.
+  const isSelfProfile = data?.relationship.isSelf === true;
+  const swipeTabs = useSwipeTabs(isSelfProfile ? (['events', 'posts', 'attended'] as const) : (['events', 'posts'] as const), tab === 'attended' && !isSelfProfile ? 'events' : tab, setTab);
   const [stuck, setStuck] = useState(false);
   const loaded = data !== undefined;
   useEffect(() => {
@@ -88,6 +91,13 @@ export function ProfileScreen({ username }: { username: string }) {
     io.observe(el);
     return () => io.disconnect();
   }, [loaded, username]);
+  // Como no Instagram: ao rolar, o nome da pessoa toma o lugar da marca do app na barra do topo;
+  // ao voltar ao começo da página, a marca reaparece.
+  const stuckName = stuck && data ? data.profile.displayName || data.profile.username : undefined;
+  useEffect(() => {
+    setTopbarTitle(stuckName);
+  }, [stuckName]);
+  useEffect(() => () => setTopbarTitle(undefined), []);
   const [eventTotal, setEventTotal] = useState<number | undefined>();
   const [storyOpen, setStoryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -151,21 +161,6 @@ export function ProfileScreen({ username }: { username: string }) {
   // A aba "Participa" é só da dona do perfil.
   const showAttended = relationship.isSelf;
   const activeTab = tab === 'attended' && !showAttended ? 'events' : tab;
-  const tabOrder = showAttended ? (['events', 'posts', 'attended'] as const) : (['events', 'posts'] as const);
-  function onPanelTouchStart(event: React.TouchEvent) {
-    const touch = event.touches[0];
-    // Não rouba o gesto de carrosséis ou listas que rolam para o lado, nem o "voltar" da borda.
-    const inScroller = event.target instanceof Element && scrollsSideways(event.target, event.currentTarget);
-    swipe.current = event.touches.length === 1 && touch && touch.clientX > 24 && !inScroller ? { x: touch.clientX, y: touch.clientY } : undefined;
-  }
-  function onPanelTouchEnd(event: React.TouchEvent) {
-    const start = swipe.current;
-    const touch = event.changedTouches[0];
-    swipe.current = undefined;
-    if (!start || !touch) return;
-    const next = swipeTarget(tabOrder, activeTab, touch.clientX - start.x, touch.clientY - start.y);
-    if (next) setTab(next);
-  }
   const tabLabel = activeTab === 'events' ? 'aba-eventos' : activeTab === 'posts' ? 'aba-posts' : 'aba-participou';
   const note = relationNote(relationship);
   const base = `/u/${encodeURIComponent(profile.username)}`;
@@ -383,7 +378,7 @@ export function ProfileScreen({ username }: { username: string }) {
         </EmptyState>
       ) : (
         <>
-          {/* Como no Instagram: ao rolar, o nome (compacto) e as abas ficam presos no topo. */}
+          {/* Ao rolar, as abas ficam presas no topo. No celular o nome sobe para a barra do topo; no computador (sem essa barra) aparece aqui, compacto. */}
           <div className={`profile__sticky${stuck ? ' profile__sticky--on' : ''}`}>
           {stuck ? (
             <div className="profile__mini" aria-hidden="true">
@@ -408,7 +403,7 @@ export function ProfileScreen({ username }: { username: string }) {
             ) : null}
           </div>
           </div>
-          <div id="painel-perfil" role="tabpanel" aria-labelledby={tabLabel} onTouchStart={onPanelTouchStart} onTouchEnd={onPanelTouchEnd} onTouchCancel={() => { swipe.current = undefined; }}>
+          <div id="painel-perfil" role="tabpanel" aria-labelledby={tabLabel} {...swipeTabs}>
             {activeTab === 'events' ? (
               <PostedEvents key={refreshKey} username={profile.username} mine={relationship.isSelf} onCount={setEventTotal} />
             ) : activeTab === 'posts' ? (
@@ -584,13 +579,3 @@ export function ConnectionsScreen({ username, direction }: { username: string; d
   );
 }
 
-/** Diz se o toque começou dentro de algo que rola na horizontal (até o painel). */
-function scrollsSideways(target: Element, stop: Element): boolean {
-  for (let el: Element | null = target; el && el !== stop; el = el.parentElement) {
-    if (el.scrollWidth > el.clientWidth + 1) {
-      const overflowX = getComputedStyle(el).overflowX;
-      if (overflowX === 'auto' || overflowX === 'scroll') return true;
-    }
-  }
-  return false;
-}

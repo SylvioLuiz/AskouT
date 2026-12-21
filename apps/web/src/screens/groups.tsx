@@ -9,6 +9,7 @@ import { toApiError } from '../lib/errors.ts';
 import { peopleLabel } from '../lib/meetup.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { UsersIcon } from '../components/icons.tsx';
 
 /**
@@ -68,6 +69,13 @@ export function GroupsScreen() {
     <>
       {head}
       {create}
+      {/* Puxar para baixo, no topo, busca de novo os grupos e os convites. */}
+      <PullRefresh
+        onRefresh={async () => {
+          list.reload();
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }}
+      >
       {problem ? <p className="sugcard__problem" role="alert">{problem}</p> : null}
 
       {invites.length > 0 ? (
@@ -132,6 +140,7 @@ export function GroupsScreen() {
           ))}
         </ul>
       )}
+      </PullRefresh>
       {sheet}
     </>
   );
