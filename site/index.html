@@ -51,8 +51,9 @@
       <li><a href="#eventos"><small>03</small>Eventos</a></li>
       <li><a href="#explorar"><small>04</small>Explorar</a></li>
       <li><a href="#novidades"><small>05</small>Novidades</a></li>
-      <li><a href="#locais"><small>06</small>Para bares</a></li>
-      <li><a href="#baixar"><small>07</small>Baixar</a></li>
+      <li><a href="#selos"><small>06</small>Selos</a></li>
+      <li><a href="#locais"><small>07</small>Para bares</a></li>
+      <li><a href="#baixar"><small>08</small>Baixar</a></li>
     </ol>
     <p class="menu__foot">Menos tempo combinando. Mais tempo juntos.</p>
   </nav>
@@ -330,6 +331,38 @@
       <div class="news__dots" id="newsDots" aria-hidden="true"></div>
     </section>
 
+    <!-- Selos e check-in por QR -->
+    <section class="chapter" id="selos" data-c1="#ffc48a" data-c2="#a35cff">
+      <div class="chapter__bigword" data-drift="-1">SELOS</div>
+      <div class="chapter__grid">
+        <div class="chapter__copy reveal">
+          <p class="chapter__num"><span>✦</span> Selos</p>
+          <h2 class="display">Vá ao rolê.<br /><span class="grad">Ganhe selos.</span></h2>
+          <p class="lead">Faça check-in pelo QR code do lugar, organize eventos, chame a galera. Cada conquista vira um selo no seu perfil, e você escolhe quais mostrar.</p>
+          <p class="hint">Toque em <b>Ler QR</b> para fazer check-in e complete o <b>Explorador</b>. Toque num selo para ver como se ganha.</p>
+        </div>
+
+        <div class="demo demo--badges reveal" id="badgesDemo">
+          <div class="scan">
+            <div class="scan__view" id="scanView">
+              <svg class="scan__qr" viewBox="0 0 21 21" aria-hidden="true" shape-rendering="crispEdges"></svg>
+              <span class="scan__line"></span>
+              <span class="scan__corner"></span><span class="scan__corner"></span><span class="scan__corner"></span><span class="scan__corner"></span>
+              <p class="scan__place" id="scanPlace">Rooftop Aurora</p>
+            </div>
+            <div class="scan__side">
+              <p class="scan__label">Explorador</p>
+              <p class="scan__count"><b id="scanN">3</b>/5 lugares</p>
+              <div class="scan__bar"><span id="scanBar"></span></div>
+              <button class="btn btn--glow btn--small btn--block magnetic" id="scanBtn">Ler QR</button>
+            </div>
+          </div>
+          <ul class="badges" id="badges" aria-label="Selos do perfil"></ul>
+          <p class="demo__status" id="badgeStatus">Já tem 3 selos. Falta pouco para o Explorador.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="cardrev" data-c1="#ffc48a" data-c2="#ff4fb0" aria-hidden="true">
       <div class="cardrev__sticky">
         <div class="cardrev__frame" style="--g1:#ffc48a;--g2:#ff4fb0">
@@ -355,7 +388,7 @@
         <article class="card tilt reveal"><span class="card__n">A</span><h3>Reivindique seu local</h3><p>Assuma a página do seu bar, com fotos, horários e endereço certinhos.</p></article>
         <article class="card tilt reveal"><span class="card__n">B</span><h3>Eventos e agenda</h3><p>Publique a programação com link dos ingressos e veja quantas pessoas disseram “Eu vou”.</p></article>
         <article class="card tilt reveal"><span class="card__n">C</span><h3>Cardápio e ofertas</h3><p>Cardápio em texto, PDF ou fotos, e o happy hour do dia em destaque.</p></article>
-        <article class="card tilt reveal"><span class="card__n">D</span><h3>Check-in por QR</h3><p>A galera mostra o QR na porta e a entrada anda, sem lista de papel.</p></article>
+        <article class="card tilt reveal"><span class="card__n">D</span><h3>Check-in por QR</h3><p>Deixe o QR do seu local no balcão: quem chega lê pela câmera, faz check-in e soma no selo Explorador.</p></article>
         <article class="card tilt reveal"><span class="card__n">E</span><h3>Chapelaria no app</h3><p>Cobre por item, por pessoa ou por tamanho do saco. O ticket pode ser pago pelo app.</p></article>
         <article class="card card--hot tilt reveal"><span class="card__n">⚡</span><h3>Impulsione</h3><p>Coloque o evento na frente de mais gente perto de você.</p><p class="card__price">a partir de <b>R$ 14,90</b> / dia</p></article>
       </div>
