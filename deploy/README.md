@@ -57,3 +57,18 @@ Em cada projeto: **Custom domains → Set up a domain**; como o DNS já está no
 
 ## O que ainda falta depois disso
 Ver `GOLIVE.md`: fotos e vídeos ainda ficam dentro do banco (mover para o Cloudflare R2), limite de requisições, política de privacidade, chaves do Google/Apple, compilação do aplicativo nas lojas.
+
+## Redes sociais (Gestão > Redes sociais)
+
+A gestão conecta o Instagram e o LinkedIn do AskouT e publica as novidades nas duas redes (na hora ou agendado). Cada rede só aparece como "conectável" depois que o app dela estiver configurado na API:
+
+| Variável | Para quê |
+|---|---|
+| `PUBLIC_API_URL` | Endereço público da API (padrão `https://api.askout.com.br`). Os endereços de retorno do login e a imagem que o Instagram baixa saem dele. |
+| `INSTAGRAM_APP_ID` · `INSTAGRAM_APP_SECRET` | App da Meta com o produto **Instagram** → "API setup with Instagram login". Endereço de retorno: `<PUBLIC_API_URL>/social/instagram/callback`. |
+| `LINKEDIN_CLIENT_ID` · `LINKEDIN_CLIENT_SECRET` | App no LinkedIn Developers. Endereço de retorno: `<PUBLIC_API_URL>/social/linkedin/callback`. |
+| `LINKEDIN_POST_AS` | `organization` (padrão, publica como a Página; exige o produto "Community Management API") ou `person` (publica no perfil de quem conecta; produtos "Share on LinkedIn" + "Sign In with LinkedIn using OpenID Connect"). |
+| `LINKEDIN_ORGANIZATION_ID` | Opcional: número da Página, se quem conecta administra mais de uma. |
+| `LINKEDIN_API_VERSION` | Opcional: versão mensal da API (AAAAMM, padrão `202611`). O LinkedIn desliga cada versão depois de cerca de um ano. |
+
+A gestão precisa estar em `CORS_ORIGINS` (é para lá que o login da rede volta).
