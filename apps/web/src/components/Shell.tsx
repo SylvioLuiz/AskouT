@@ -21,6 +21,7 @@ import { StoryCreator } from './story-creator.tsx';
 import { NowInviteToast } from './now-invite.tsx';
 import { InAppNotices } from './in-app-notice.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { TopbarBrand } from './topbar-title.tsx';
 
 interface NavItem {
   to: string;
@@ -322,9 +323,7 @@ function MainShell({ children }: { children: ReactNode }) {
       </aside>
 
       <header className="topbar" ref={topbarRef}>
-        <Link to="/" className="wordmark" aria-label={t('AskouT, ir para a Home')}>
-          {t('AskouT')}
-        </Link>
+        <TopbarBrand />
         <nav className="topbar__actions" aria-label={t('Conta')}>
           <Link to="/atividades" className="iconbtn" aria-label={hasPending ? t('Notificações, há novidades') : t('Notificações')} aria-current={pathname === '/atividades' ? 'page' : undefined}>
             <BellIcon />

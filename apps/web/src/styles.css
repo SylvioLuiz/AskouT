@@ -8540,6 +8540,10 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .profile__mini strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .profile__mini .muted { font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes profile-mini-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+/* No celular o nome vai para a barra do topo (no lugar da marca), então a linha compacta some daqui. */
+@media (max-width: 899.98px) { .profile__mini { display: none; } }
+.topbar__title { display: block; min-width: 0; max-width: 100%; overflow: hidden; font-size: 1.375rem; text-overflow: ellipsis; white-space: nowrap; line-height: 44px; animation: profile-mini-in 160ms ease-out; }
+.topbar:has(.topbar__title) { gap: 12px; }
 
 /* Busca pelo nome e "Onde vocês vão se ver?" (chat e encontro). Só cores do tema: funciona no claro e no escuro. */
 .placestep { display: grid; gap: 8px; margin-bottom: 14px; }
