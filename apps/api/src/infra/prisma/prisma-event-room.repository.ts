@@ -94,6 +94,24 @@ export class PrismaEventRoomRepository implements EventRoomRepository {
     else await this.prisma.eventMissed.deleteMany({ where: key });
   }
 
+  async savePlacePosition(ref: EventRef, userId: string, position: { lat: number; lng: number }, at: Date): Promise<void> {
+    if (!isUuid(ref.id) || !isUuid(userId)) return;
+    const key = { source: ref.source, eventId: ref.id, userId };
+    const data = { lat: position.lat, lng: position.lng, updatedAt: at };
+    await this.prisma.eventPlacePosition.upsert({ where: { source_eventId_userId: key }, create: { ...key, ...data }, update: data });
+  }
+
+  async deletePlacePosition(ref: EventRef, userId: string): Promise<void> {
+    if (!isUuid(ref.id) || !isUuid(userId)) return;
+    await this.prisma.eventPlacePosition.deleteMany({ where: { source: ref.source, eventId: ref.id, userId } });
+  }
+
+  async listPlacePositions(ref: EventRef): Promise<{ userId: string; lat: number; lng: number; updatedAt: Date }[]> {
+    if (!isUuid(ref.id)) return [];
+    const rows = await this.prisma.eventPlacePosition.findMany({ where: { source: ref.source, eventId: ref.id }, orderBy: { updatedAt: 'asc' } });
+    return rows.map((r) => ({ userId: r.userId, lat: r.lat, lng: r.lng, updatedAt: r.updatedAt }));
+  }
+
   async isMissed(ref: EventRef, userId: string): Promise<boolean> {
     if (!isUuid(ref.id) || !isUuid(userId)) return false;
     return (await this.prisma.eventMissed.count({ where: { userId, source: ref.source, eventId: ref.id } })) > 0;

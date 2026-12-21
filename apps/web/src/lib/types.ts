@@ -2047,3 +2047,43 @@ export interface EventShoppingView {
   expenses: EventExpense[];
   split: SplitView | null;
 }
+
+/** Um lugar sugerido para o grupo do evento ("Lugares bons para todos"). */
+export interface EventPlaceItem {
+  key: string;
+  source: 'EVENT' | 'VENUE' | 'OSM' | 'GOOGLE';
+  title: string;
+  venueId?: string;
+  eventId?: string;
+  venueName: string;
+  category: string | null;
+  startsAt: string | null;
+  endsAt: string | null;
+  sample: boolean;
+  lat: number;
+  lng: number;
+  /** Nota do AskouT. */
+  rating: number | null;
+  ratingCount: number | null;
+  photoPath: string | null;
+  photoAuthor: string | null;
+  mapsUri: string | null;
+  tasteIds: string[];
+  /** Em metros, arredondadas a 100 m. `myDistanceM` nulo: você não compartilhou. */
+  myDistanceM: number | null;
+  avgDistanceM: number;
+  maxDistanceM: number;
+  reasons: string[];
+}
+
+export interface EventPlacesView {
+  shared: boolean;
+  participantCount: number;
+  sharedCount: number;
+  sharers: PublicProfile[];
+  reason: 'NEED_MORE' | null;
+  center: { lat: number; lng: number } | null;
+  radiusM: number;
+  placesAvailable: boolean;
+  items: EventPlaceItem[];
+}

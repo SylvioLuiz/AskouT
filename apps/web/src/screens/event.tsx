@@ -1013,6 +1013,17 @@ export function EventScreen({ eventId }: { eventId: string }) {
           {e.source === 'PLACE' && !visitor ? <GuestListCard eventId={e.id} ended={ended} /> : null}
           {/* Lista de compras e divisão: só em evento de pessoa, para quem está no grupo do evento. */}
           {e.source === 'USER' && !visitor ? <EventShoppingCard eventId={e.id} ended={ended} /> : null}
+          {/* Lugares bons para todos: sugestões que atendem a localização de quem vai (só quem participa, antes de acabar). */}
+          {e.source === 'USER' && !visitor && !ended && (e.going || e.isOwner) ? (
+            <Link to={`/eventos/${encodeURIComponent(e.id)}/lugares`} className="evplaces-entry">
+              <span className="evplaces-entry__icon" aria-hidden="true"><LocationIcon /></span>
+              <span className="evplaces-entry__text">
+                <strong>{t('Lugares bons para todos')}</strong>
+                <span className="muted">{t('Sugestões que ficam bem para a localização de quem vai, com filtro de vibe e tipo de rolê.')}</span>
+              </span>
+              <ChevronRightIcon />
+            </Link>
+          ) : null}
 
           {visitor ? null : (
           <div ref={tabsRef} className="segtabs segtabs--fill evtabs" role="tablist" aria-label={t('Seções do evento')}>

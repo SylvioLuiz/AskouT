@@ -2432,8 +2432,12 @@ export class FakePlaceSource implements PlaceSource {
   available = true;
   calls = 0;
 
-  async nearby(): Promise<{ available: boolean; places: ExternalPlace[] }> {
+  /** Os tipos pedidos na última busca por perto. */
+  lastKinds: readonly string[] | undefined;
+
+  async nearby(_center?: unknown, _radiusM?: number, _limit?: number, opts?: { kinds?: readonly string[] }): Promise<{ available: boolean; places: ExternalPlace[] }> {
     this.calls += 1;
+    this.lastKinds = opts?.kinds;
     return this.available ? { available: true, places: this.places.map((p) => ({ ...p })) } : { available: false, places: [] };
   }
 
@@ -3192,6 +3196,20 @@ export class InMemoryEventRoomRepository implements EventRoomRepository {
   }
 
   readonly missed = new Map<string, { ref: EventRef; userId: string; createdAt: Date }>();
+  readonly placePositions = new Map<string, { userId: string; lat: number; lng: number; updatedAt: Date }>();
+
+  async savePlacePosition(ref: EventRef, userId: string, position: { lat: number; lng: number }, at: Date): Promise<void> {
+    this.placePositions.set(`${InMemoryEventRoomRepository.key(ref)}|${userId}`, { userId, lat: position.lat, lng: position.lng, updatedAt: at });
+  }
+
+  async deletePlacePosition(ref: EventRef, userId: string): Promise<void> {
+    this.placePositions.delete(`${InMemoryEventRoomRepository.key(ref)}|${userId}`);
+  }
+
+  async listPlacePositions(ref: EventRef): Promise<{ userId: string; lat: number; lng: number; updatedAt: Date }[]> {
+    const prefix = `${InMemoryEventRoomRepository.key(ref)}|`;
+    return [...this.placePositions.entries()].filter(([k]) => k.startsWith(prefix)).map(([, v]) => ({ ...v })).sort((a, b) => a.updatedAt.getTime() - b.updatedAt.getTime());
+  }
 
   async setMissed(ref: EventRef, userId: string, missed: boolean, at: Date): Promise<void> {
     const key = `${InMemoryEventRoomRepository.key(ref)}|${userId}`;

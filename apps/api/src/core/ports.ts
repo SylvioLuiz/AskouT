@@ -1103,9 +1103,14 @@ export interface EventSearchQuery {
   prefilterCap?: number;
 }
 
+/** Tipos de lugar que a fonte externa sabe buscar (os mesmos ids dos gostos de origem). */
+export type PlaceKind = 'BAR' | 'NIGHT' | 'FOOD' | 'CAFE' | 'CULTURE' | 'GAMES' | 'OUTDOOR' | 'SPORT';
+export const PLACE_KINDS: readonly PlaceKind[] = ['BAR', 'NIGHT', 'FOOD', 'CAFE', 'CULTURE', 'GAMES', 'OUTDOOR', 'SPORT'];
+
 /** Fonte externa de lugares (OpenStreetMap). Nunca lança: se não conseguir, devolve `available: false`. */
 export interface PlaceSource {
-  nearby(center: { lat: number; lng: number }, radiusM: number, limit: number): Promise<{ available: boolean; places: ExternalPlace[] }>;
+  /** `kinds`: só estes tipos de lugar (ver `PlaceKind`); sem isso, bares, baladas, restaurantes e cafés. */
+  nearby(center: { lat: number; lng: number }, radiusM: number, limit: number, opts?: { kinds?: readonly PlaceKind[] }): Promise<{ available: boolean; places: ExternalPlace[] }>;
   /**
    * Qualquer lugar pelo nome ou endereço. `premium: true` pede a fonte paga (Google), que só é usada quando a pessoa
    * pede "buscar mais no Google"; sem isso, a busca usa só fontes gratuitas (OpenStreetMap).
@@ -1515,6 +1520,12 @@ export interface EventRoomRepository {
   /** "Não fui" (true) ou desfaz (false). */
   setMissed(ref: EventRef, userId: string, missed: boolean, at: Date): Promise<void>;
   isMissed(ref: EventRef, userId: string): Promise<boolean>;
+  /** "Lugares bons para todos": guarda (ou troca) a localização aproximada que a pessoa compartilhou com o evento. */
+  savePlacePosition(ref: EventRef, userId: string, position: { lat: number; lng: number }, at: Date): Promise<void>;
+  /** Para de compartilhar a localização com o evento. */
+  deletePlacePosition(ref: EventRef, userId: string): Promise<void>;
+  /** Localizações compartilhadas com o evento, da mais antiga à mais nova. */
+  listPlacePositions(ref: EventRef): Promise<{ userId: string; lat: number; lng: number; updatedAt: Date }[]>;
   /** Eventos que a pessoa disse que não foi, mais recentes primeiro. */
   listMissed(userId: string, limit: number): Promise<{ ref: EventRef; createdAt: Date }[]>;
   isGoing(ref: EventRef, userId: string): Promise<boolean>;
