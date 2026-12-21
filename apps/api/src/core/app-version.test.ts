@@ -11,6 +11,17 @@ describe('versão do app', () => {
     assert.equal(compareVersions('2.0', '1.9.9'), 1);
   });
 
+  it('com o mesmo nome, compara o build do Google Play', () => {
+    assert.equal(compareVersions('1.0.18 (155)', '1.0.18 (157)'), -1);
+    assert.equal(compareVersions('1.0.18 (161)', '1.0.18 (157)'), 1);
+    assert.equal(compareVersions('1.0.18(157)', '1.0.18 (157)'), 0);
+    assert.equal(compareVersions('1.0.17 (999)', '1.0.18 (1)'), -1);
+    assert.equal(compareVersions('1.0.18 (157)', '1.0.18'), 1);
+    assert.deepEqual(parseAppVersionInput({ android: { latest: ' 1.0.18(157) ', minimum: '1.0.18 (150)' } }).android, { latest: '1.0.18 (157)', minimum: '1.0.18 (150)' });
+    assert.throws(() => parseAppVersionInput({ android: { latest: '1.0.18 (157)', minimum: '1.0.18 (160)' } }));
+    assert.throws(() => parseAppVersionInput({ android: { latest: '1.0.18 (abc)' } }));
+  });
+
   it('confere o formato e a mínima abaixo da mais recente, por loja', () => {
     assert.deepEqual(parseAppVersionInput({ ios: { latest: ' 1.0.14 ', minimum: '' }, android: { latest: '1.0.3', minimum: '1.0.1' } }), {
       ios: { latest: '1.0.14', minimum: null },

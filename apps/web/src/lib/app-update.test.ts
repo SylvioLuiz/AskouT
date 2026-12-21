@@ -26,6 +26,20 @@ describe('aviso de atualização', () => {
     assert.equal(updateNeeded({ platform: 'android', version: '1.0.3' }, cfg), null);
   });
 
+  it('Android: com o mesmo nome, quem tem um build mais antigo vê o aviso', () => {
+    const play: AppVersionConfig = { ios: { latest: null, minimum: null }, android: { latest: '1.0.18 (157)', minimum: null } };
+    const old = updateNeeded({ platform: 'android', version: '1.0.18', build: '155' }, play);
+    assert.equal(old?.kind, 'optional');
+    assert.equal(old?.installed, '1.0.18 (155)');
+    assert.equal(updateNeeded({ platform: 'android', version: '1.0.18', build: '157' }, play), null);
+    assert.equal(updateNeeded({ platform: 'android', version: '1.0.18', build: '161' }, play), null);
+    assert.equal(updateNeeded({ platform: 'android', version: '1.0.17', build: '200' }, play)?.kind, 'optional');
+    // Sem o build instalado, compara só o nome.
+    assert.equal(updateNeeded({ platform: 'android', version: '1.0.18' }, play), null);
+    // Mais recente sem build: o build instalado não faz diferença.
+    assert.equal(updateNeeded({ platform: 'android', version: '1.0.3', build: '10' }, cfg), null);
+  });
+
   it('sem configuração, no navegador ou com versão estranha, não avisa', () => {
     const empty: AppVersionConfig = { ios: { latest: null, minimum: null }, android: { latest: null, minimum: null } };
     assert.equal(updateNeeded({ platform: 'ios', version: '0.1' }, empty), null);

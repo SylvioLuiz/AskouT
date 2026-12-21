@@ -151,7 +151,6 @@ jobs:
           echo "AAB=$RUNNER_TEMP/aab/askout-$name-$code.aab" >> "$GITHUB_ENV"
           echo "MAPPING=$RUNNER_TEMP/aab/mapping-$name-$code.txt" >> "$GITHUB_ENV"
           echo "RELEASE_NAME=$name ($code)" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=$name" >> "$GITHUB_ENV"
           size=$(du -h "$aab" | cut -f1)
           {
             echo "### AAB pronto: askout-$name-$code.aab ($size, versionCode $code, versionName $name)"
@@ -219,7 +218,8 @@ jobs:
         if: inputs.track == 'production' && inputs.status == 'completed' && steps.play_manual.outcome != 'success'
         env:
           SECRET: ${{ secrets.APP_RELEASE_SECRET }}
-          VERSION: ${{ env.VERSION_NAME }}
+          # Nome e build, como o Play mostra: "1.0.18 (157)". Quem tem a mesma versão com um build menor também vê o aviso.
+          VERSION: ${{ env.RELEASE_NAME }}
         run: |
           if [ -z "$SECRET" ]; then echo "::warning::Sem o segredo APP_RELEASE_SECRET: atualize a versão do Android à mão em Gestão > Versão do app."; exit 0; fi
           body=$(VERSION="$VERSION" python3 -c 'import json,os; print(json.dumps({"platform":"android","version":os.environ["VERSION"]}))')
