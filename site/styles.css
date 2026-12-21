@@ -170,6 +170,8 @@ body.menu-open .menu__list a { transform: none; opacity: 1; }
 .menu__list li:nth-child(6) a { transition-delay: 0s, .25s, .25s; }
 .menu__list li:nth-child(7) a { transition-delay: 0s, .3s, .3s; }
 .menu__list a:hover { color: #fff; -webkit-text-stroke-color: #fff; }
+.menu__list a[aria-current="true"] { color: #fff; -webkit-text-stroke-color: #fff; }
+.menu__list a[aria-current="true"] small { color: var(--pink); }
 .menu__list small { font: 700 13px var(--body); -webkit-text-stroke: 0; color: var(--pink); letter-spacing: .2em; }
 .menu__foot { margin-top: 36px; color: var(--muted); }
 
@@ -674,6 +676,40 @@ body.is-ready .intro__word span:nth-child(6) { transition-delay: 1.58s; }
 @keyframes fade { from { opacity: 0; } }
 @keyframes zoomIn { from { transform: scale(.85); opacity: 0; } }
 
+/* ---------- Selos e check-in ---------- */
+.scan { display: grid; grid-template-columns: 150px 1fr; gap: 20px; align-items: center; }
+.scan__view { position: relative; aspect-ratio: 1; border-radius: 22px; background: #fff; padding: 18px; overflow: hidden; }
+.scan__qr { width: 100%; height: 100%; display: block; fill: #150b2a; transition: opacity .3s; }
+.scan__line { position: absolute; left: 8px; right: 8px; top: 12%; height: 3px; border-radius: 3px; background: var(--pink); box-shadow: 0 0 16px 3px var(--pink); animation: scanline 2.2s ease-in-out infinite alternate; }
+@keyframes scanline { to { top: 86%; } }
+.scan__corner { position: absolute; width: 22px; height: 22px; border: 3px solid var(--violet); }
+.scan__corner:nth-of-type(2) { top: 6px; left: 6px; border-width: 3px 0 0 3px; border-radius: 8px 0 0 0; }
+.scan__corner:nth-of-type(3) { top: 6px; right: 6px; border-width: 3px 3px 0 0; border-radius: 0 8px 0 0; }
+.scan__corner:nth-of-type(4) { bottom: 6px; left: 6px; border-width: 0 0 3px 3px; border-radius: 0 0 0 8px; }
+.scan__corner:nth-of-type(5) { bottom: 6px; right: 6px; border-width: 0 3px 3px 0; border-radius: 0 0 8px 0; }
+.scan__place { position: absolute; left: 0; right: 0; bottom: 0; padding: 22px 8px 8px; text-align: center; font-size: 12px; font-weight: 700; color: #fff; background: linear-gradient(transparent, rgba(21, 11, 42, .9)); opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .3s var(--ease); }
+.scan.is-hit .scan__place { opacity: 1; transform: none; }
+.scan.is-hit .scan__line { animation-play-state: paused; background: #3ddc97; box-shadow: 0 0 16px 3px #3ddc97; }
+.scan__label { font-size: 12px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; color: var(--muted); }
+.scan__count { margin: 4px 0 10px; color: var(--muted); }
+.scan__count b { font-family: var(--display); font-size: 34px; color: var(--ink); margin-right: 2px; }
+.scan__bar { height: 8px; border-radius: 999px; background: rgba(255, 255, 255, .1); overflow: hidden; margin-bottom: 16px; }
+.scan__bar span { display: block; height: 100%; width: 60%; border-radius: inherit; background: var(--grad); transition: width .7s var(--ease); }
+.badges { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 24px; }
+.badge-b {
+  width: 100%; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px 10px; border-radius: 18px;
+  border: 1px solid var(--line); background: rgba(255, 255, 255, .03); font-size: 11.5px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--muted);
+  transition: border-color .3s, background .3s, transform .3s var(--ease);
+}
+.badge-b i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 255, 255, .08); transition: background .4s, box-shadow .4s, transform .5s var(--ease); }
+.badge-b svg { width: 22px; height: 22px; fill: none; stroke: rgba(255, 255, 255, .5); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.badge-b.is-won { color: var(--ink); }
+.badge-b.is-won i { background: var(--grad); box-shadow: 0 6px 22px -6px rgba(255, 79, 176, .9); }
+.badge-b.is-won svg { stroke: #1a0b2e; }
+.badge-b.is-sel { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .08); }
+.badge-b.is-new i { animation: pop .7s var(--ease); }
+@keyframes pop { 40% { transform: scale(1.35) rotate(-8deg); } }
+
 /* ---------- Responsivo ---------- */
 @media (max-width: 900px) {
   /* Celular: trechos "presos" mais curtos, pra rolar fluido e chegar logo nas próximas dobras */
@@ -721,7 +757,14 @@ body.is-ready .intro__word span:nth-child(6) { transition-delay: 1.58s; }
   .menu { backdrop-filter: none; overscroll-behavior: contain; }
 }
 @media (max-width: 520px) {
-  .nav .btn { display: none; }
+  .scan { grid-template-columns: 116px 1fr; gap: 16px; }
+  .scan__view { padding: 12px; border-radius: 18px; }
+  .scan__count b { font-size: 28px; }
+  .badges { gap: 8px; }
+  .badge-b { font-size: 10.5px; padding: 10px 2px 8px; }
+  .badge-b i { width: 38px; height: 38px; }
+  .nav .btn { --h: 38px; padding: 0 16px; font-size: 13px; } /* Baixar sempre à mão no celular */
+  .nav__right { gap: 8px; }
   /* Loader: frase acima do número, sem sobrepor */
   .loader__line { bottom: calc(4vh + 64px); letter-spacing: .24em; }
   /* Títulos grandes cabem na largura do celular */
