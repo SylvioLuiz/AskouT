@@ -6,6 +6,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import type { ChangeEvent, PointerEvent, TouchEvent } from 'react';
 import { useHoldPreview } from '../components/hold-preview.ts';
+import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { CreateMeetupSheet } from '../components/meetup.tsx';
 import { StoryViewer } from '../components/event-story.tsx';
 import { StoryCreator } from '../components/story-creator.tsx';
@@ -503,10 +504,15 @@ export function EventScreen({ eventId }: { eventId: string }) {
   // Capa em vídeo: segurar a capa toca o vídeo; soltar volta para a foto.
   const coverVideo = e?.coverVideoPath ? api.assetUrl(e.coverVideoPath) : null;
   const [playingCover, setPlayingCover] = useState(false);
-  const holdCover = useHoldPreview(() => setPlayingCover(true), () => setPlayingCover(false));
-  // Segurar os botões da capa (voltar, ⋯) não toca o vídeo.
+  // Capa só com foto: segurar abre a foto em tela cheia (fica aberta depois de soltar; fecha no X, arrastando ou no voltar).
+  const [viewingCover, setViewingCover] = useState(false);
+  const holdCover = useHoldPreview(
+    () => (coverVideo ? setPlayingCover(true) : setViewingCover(true)),
+    () => setPlayingCover(false),
+  );
+  // Segurar os botões da capa (voltar, ⋯) e os links não toca o vídeo nem abre a foto.
   const onControl = (target: EventTarget) => target instanceof Element && target.closest('button, a') !== null;
-  const coverPress = coverVideo
+  const coverPress = coverVideo || cover
     ? {
         ...holdCover,
         onTouchStart: (event: TouchEvent<HTMLElement>) => {
@@ -558,7 +564,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
       {e && date && time && strip ? (
         <PullRefresh onRefresh={pullRefresh}>
         <article className="evpage">
-          <section {...coverPress} className={`evhero evhero--${e.kind.toLowerCase()} evtone evtone-${eventTone(e.id)}${coverVideo ? ' evhero--video' : ''}`} aria-label={t('Capa do evento')}>
+          <section {...coverPress} className={`evhero evhero--${e.kind.toLowerCase()} evtone evtone-${eventTone(e.id)}${coverVideo ? ' evhero--video' : ''}${cover ? ' evhero--hold' : ''}`} aria-label={t('Capa do evento')}>
             {/* Fundo desfocado da capa: só aparece no computador (no celular fica display: none). */}
             {cover ? <img className="evhero__backdrop" src={cover} alt="" aria-hidden="true" referrerPolicy="no-referrer" /> : null}
             {cover ? <img className="evhero__img" src={cover} alt="" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} /> : null}
@@ -612,6 +618,9 @@ export function EventScreen({ eventId }: { eventId: string }) {
               ) : null}
             </div>
           </section>
+          {viewingCover && cover ? (
+            <PhotoViewer images={[{ id: `cover-${e.id}`, kind: 'UPLOAD', path: cover, photoAuthor: null }]} start={0} onClose={() => setViewingCover(false)} />
+          ) : null}
 
           {/* No celular estes invólucros são transparentes (display: contents); no computador viram as colunas embaixo da capa:
               à esquerda quem organiza, grupo, abas e informações; à direita (presa ao rolar) números, presença, ações e quem vai. */}

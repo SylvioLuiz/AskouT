@@ -8120,7 +8120,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .poster__end { display: flex; align-items: center; gap: 8px; }
 
 /* Capa do evento em vídeo: segurar toca; o aviso fica no alto, entre voltar e o menu. */
-.evhero--video { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* Capa que reage a segurar (vídeo toca, foto abre em tela cheia): sem o menu do sistema nem seleção de texto. */
+.evhero--video,
+.evhero--hold { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .evhero__video { z-index: 0; background: #000; }
 .evhero__videohint { position: absolute; top: calc(18px + var(--sa-top)); left: 50%; transform: translateX(-50%); z-index: 2; padding: 6px 12px; border-radius: 999px; background: rgb(0 0 0 / 0.5); color: #fff; font-size: 0.75rem; font-weight: 600; white-space: nowrap; pointer-events: none; }
 
