@@ -3841,6 +3841,7 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .soundpicker { margin-top: 10px; }
 .soundpicker .chip { min-height: 40px; padding: 0 14px; }
 .newshead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.newshead:not(.newshead--select) { justify-content: flex-end; }
 .newslist { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; }
 .newsrow { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 0; background: none; border: 0; border-bottom: 1px solid var(--line, #d9dcec); text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .newsrow__dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: transparent; }
