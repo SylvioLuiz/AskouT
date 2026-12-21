@@ -3907,8 +3907,9 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .ptile__when { font-size: 0.75rem; opacity: 0.9; }
 .ptile__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .ptile__tags:empty { display: none; }
-/* Marcador de origem do evento no perfil: criou, convite ou público. */
+/* Marcador de origem do evento no perfil: criou, admin, convite ou público. */
 .tag--origin-created { background: var(--brand); color: var(--brand-ink); }
+.tag--origin-admin { background: var(--brand-soft); color: var(--brand-text); box-shadow: inset 0 0 0 1px var(--brand); }
 .tag--origin-invited { background: var(--surface); color: var(--brand-text); }
 .tag--origin-public { background: var(--surface); color: var(--ok-ink); }
 .ptile__remove { width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--danger); font-size: 0.8125rem; cursor: pointer; }
@@ -7196,18 +7197,32 @@ div.evrow__main { cursor: default; }
 .navlink--button { width: 100%; border: 0; background: transparent; font-family: inherit; font-size: inherit; text-align: left; cursor: pointer; }
 button.tabbar__create { border: 0; cursor: pointer; font: inherit; }
 .createpick { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.createpick__item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
-.createpick__item:hover { border-color: var(--brand); }
-.createpick__item:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
-.createpick__icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--brand-soft); color: var(--brand-text); }
-.createpick__icon svg { width: 22px; height: 22px; }
+.createpick__item, .createpick__tile { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.createpick__item:hover, .createpick__tile:hover, .createpick__chip:hover { border-color: var(--brand); }
+.createpick__item:focus-visible, .createpick__tile:focus-visible, .createpick__chip:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+.createpick__icon { position: relative; flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--brand-soft); color: var(--brand-text); }
+.createpick__icon svg { width: 20px; height: 20px; }
 .createpick__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.createpick__text .muted { font-size: 0.8125rem; line-height: 1.35; }
 .createpick__chev { flex: none; display: flex; color: var(--line-strong); }
-.createpick__section { margin: 20px 0 8px; font-size: 0.8125rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.createpick--compact .createpick__item { padding: 10px 14px; }
-.createpick--compact .createpick__icon { width: 36px; height: 36px; border-radius: 10px; }
-.createpick--compact .createpick__icon svg { width: 18px; height: 18px; }
-.createpick__note { margin: 10px 2px 0; font-size: 0.8125rem; }
+/* Bolinha de "ao vivo" no flash: há evento acontecendo agora. */
+.createpick__icon--live::after { content: ''; position: absolute; top: -2px; right: -2px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); border: 2px solid var(--surface); }
+/* Criar evento: o mais usado, embaixo. Destaque discreto: fundo rosado, borda rosa e ícone cheio. */
+.createpick__item--main { padding: 14px 16px; border: 1.5px solid var(--brand); border-radius: 18px; background: var(--brand-soft); }
+.createpick__item--main .createpick__icon { width: 48px; height: 48px; border-radius: 14px; background: var(--brand); color: var(--brand-ink); }
+.createpick__item--main .createpick__icon svg { width: 24px; height: 24px; }
+.createpick__item--main strong { font-size: 1.0625rem; letter-spacing: -0.01em; }
+.createpick__item--main .createpick__chev { color: var(--brand-text); }
+.createpick--tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+.createpick__tile { flex-direction: column; align-items: flex-start; gap: 10px; height: 100%; padding: 14px; border-radius: 18px; }
+/* Local e organização: coadjuvantes, no topo (longe do polegar). */
+.createpick__biz { margin: 6px 0 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.createpick__lead { margin: 0 0 10px; font-size: 0.8125rem; }
+.createpick__chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.createpick__chip { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: transparent; color: var(--ink); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.createpick__chipicon { display: flex; color: var(--muted); }
+.createpick__chipicon svg { width: 17px; height: 17px; }
+.createpick__note { margin: 10px 0 0; font-size: 0.75rem; }
 .compose__prep { margin: 8px 0 0; font-size: 0.875rem; }
 
 /* Criar story: tela cheia no estilo do Instagram (galeria em grade, mídia na tela inteira, texto por cima) */

@@ -164,3 +164,27 @@ test('aceitar o encontro põe a pessoa em "quem vai" na página do evento (e que
   assert.deepEqual((await going(ana)).sort(), ['ana', 'bia'], 'recusar não entra na lista');
   assert.equal((await w.core.eventPages.get(caio, 'e1')).going, false);
 });
+
+test('página do evento: quem criou o encontro vê o grupo dele e pode cancelar; cancelado, some', async () => {
+  const { w, users, ana } = await setup();
+  const [bia, caio] = [users['bia']!, users['caio']!];
+  const group = await w.core.meetups.create(ana, { eventId: 'e1', guestIds: [bia, caio], name: 'Turma' });
+  const page = await w.core.eventPages.get(ana, 'e1');
+  assert.deepEqual(page.group, { conversationId: group.conversationId, name: 'Turma' });
+  assert.deepEqual(page.myMeetup, { id: group.id, conversationId: group.conversationId });
+  assert.equal((await w.core.eventPages.get(bia, 'e1')).myMeetup, null, 'só quem organiza cancela');
+
+  await w.core.meetups.cancel(ana, group.id);
+  const after = await w.core.eventPages.get(ana, 'e1');
+  assert.equal(after.group, null);
+  assert.equal(after.myMeetup, null);
+
+  // Com uma pessoa só, o encontro vive na conversa 1 a 1: aparece do mesmo jeito.
+  const direct = await w.core.meetups.create(ana, { eventId: 'e1', guestIds: [bia] });
+  const withDirect = await w.core.eventPages.get(ana, 'e1');
+  assert.equal(withDirect.group?.conversationId, direct.conversationId);
+  assert.deepEqual(withDirect.myMeetup, { id: direct.id, conversationId: direct.conversationId });
+  assert.equal((await w.core.eventPages.get(bia, 'e1')).group, null, 'convidado que ainda não aceitou não vê');
+  await w.core.meetups.respond(bia, direct.id, 'accept');
+  assert.equal((await w.core.eventPages.get(bia, 'e1')).group?.conversationId, direct.conversationId);
+});

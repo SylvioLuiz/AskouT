@@ -18,11 +18,12 @@ const PAGE = 12;
 
 const ORIGIN: Record<EventOrigin, { label: string; hint: string }> = {
   CREATED: { label: 'Criado', hint: 'Evento criado por quem é dono deste perfil' },
+  ADMIN: { label: 'Admin', hint: 'Evento de outra pessoa em que quem é dono deste perfil é admin' },
   INVITED: { label: 'Convite', hint: 'Foi a convite: marcação, cartão numa conversa ou evento privado' },
   PUBLIC: { label: 'Público', hint: 'Evento aberto, sem convite' },
 };
 
-/** Marcador do cartão do perfil: evento que a pessoa criou, para o qual foi convidada ou público. */
+/** Marcador do cartão do perfil: evento que a pessoa criou, que administra, para o qual foi convidada ou público. */
 export function OriginTag({ origin }: { origin?: EventOrigin }) {
   if (!origin) return null;
   const info = ORIGIN[origin];

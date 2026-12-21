@@ -17,6 +17,7 @@ import { clearTrayFor } from '../lib/tray.ts';
 import { takePushOpened } from '../lib/push-opened.ts';
 import { Avatar } from './ui.tsx';
 import { CreateChooser } from './create-chooser.tsx';
+import { StoryCreator } from './story-creator.tsx';
 import { NowInviteToast } from './now-invite.tsx';
 import { InAppNotices } from './in-app-notice.tsx';
 import { t } from '../lib/i18n/index.ts';
@@ -186,6 +187,8 @@ function MainShell({ children }: { children: ReactNode }) {
   const [, setSeenTick] = useState(0);
   // O + pergunta antes: postagem ou evento.
   const [choosing, setChoosing] = useState(false);
+  /** Flash aberto pelo +, já no evento escolhido. */
+  const [flashEventId, setFlashEventId] = useState<string | undefined>();
   useEffect(() => {
     const onChange = () => {
       unreadNews.reload();
@@ -346,7 +349,18 @@ function MainShell({ children }: { children: ReactNode }) {
         <NavLink item={CHATS} pathname={pathname} badge={hasUnread} tour="chats" />
         <NavLink item={flashItem} pathname={pathname} badge={flashInvited} tour="now" />
       </nav>
-      {choosing ? <CreateChooser onClose={() => setChoosing(false)} /> : null}
+      {choosing ? <CreateChooser onClose={() => setChoosing(false)} onFlash={setFlashEventId} /> : null}
+      {flashEventId ? (
+        <StoryCreator
+          eventId={flashEventId}
+          onClose={() => setFlashEventId(undefined)}
+          onCreated={() => {
+            setFlashEventId(undefined);
+            // Abre o evento para ver o flash no ar junto com os dos outros.
+            navigate(`/eventos/${flashEventId}`);
+          }}
+        />
+      ) : null}
     </div>
   );
 }
