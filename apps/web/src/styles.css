@@ -5368,7 +5368,9 @@ select option:checked { color: var(--brand-ink); background-color: var(--brand);
 /* Aviso de Flash ativado: aparece por 3 segundos. */
 .flashtoast { position: fixed; left: 50%; top: 38%; z-index: 90; display: flex; flex-direction: column; align-items: center; gap: 6px; width: min(280px, calc(100vw - 48px)); padding: 22px 20px; border: 1.5px solid var(--brand); border-radius: var(--radius-panel); background: var(--surface); color: var(--ink); text-align: center; box-shadow: var(--shadow-brand), 0 16px 40px rgb(0 0 0 / 0.4); transform: translate(-50%, -50%); animation: flashtoastin 0.22s ease-out; }
 .flashtoast strong { font-size: 1.25rem; }
-.flashtoast > span:last-child { color: var(--ink-2); font-size: 1rem; }
+.flashtoast > span:not(.flashtoast__bolt) { color: var(--ink-2); font-size: 1rem; }
+.flashtoast__note { display: grid; gap: 8px; width: 100%; margin-top: 10px; }
+.flashtoast__note p { margin: 0 0 4px; color: var(--ink-2); font-size: 0.9375rem; }
 .flashtoast__bolt { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; background: var(--brand-grad, var(--brand)); color: var(--brand-ink); }
 .flashtoast__bolt svg { width: 28px; height: 28px; }
 @keyframes flashtoastin { from { opacity: 0; transform: translate(-50%, -46%); } to { opacity: 1; transform: translate(-50%, -50%); } }
