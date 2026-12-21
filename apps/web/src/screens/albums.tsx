@@ -5,7 +5,7 @@ import { cachedAlbumPhoto, loadAlbumPhoto, useAlbumPhoto } from '../components/a
 import { useOptionalUser } from '../auth.tsx';
 import { saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
-import { CheckCircleIcon, DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
+import { DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { SwipeToDelete } from '../components/swipe-delete.tsx';
@@ -780,64 +780,6 @@ async function downloadPhotos(album: AlbumDetail, photos: AlbumPhoto[]): Promise
   if (await saveImages(images)) showToast(photos.length === 1 ? t('Foto salva') : t('Fotos salvas'), 1400);
 }
 
-/** "Baixar": todas, só as dos outros (as suas você já tem) ou escolher quais. */
-function DownloadAll({ album, onPick }: { album: AlbumDetail; onPick: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>();
-  const others = album.photos.filter((p) => !p.mine);
-  async function run(list: AlbumPhoto[]) {
-    setOpen(false);
-    setBusy(true);
-    setError(undefined);
-    try {
-      await downloadPhotos(album, list);
-    } catch (failure) {
-      setError(failure instanceof Error && !('code' in failure) ? t('Não foi possível baixar as fotos.') : toApiError(failure).message);
-    }
-    setBusy(false);
-  }
-  return (
-    <>
-      <button type="button" className="albumdl" disabled={busy} aria-busy={busy || undefined} onClick={() => (album.photos.length === 1 ? void run(album.photos) : setOpen(true))}>
-        <DownloadIcon />
-        {busy ? t('Baixando…') : t('Baixar')}
-      </button>
-      {error ? <Notice tone="error">{error}</Notice> : null}
-      {open ? (
-        <Sheet title={t('Baixar fotos')} onClose={() => setOpen(false)}>
-          <ul className="menulist">
-            <li>
-              <button type="button" className="menulist__item" onClick={() => void run(album.photos)}>
-                <span>{t('Todas ({n})', { n: album.photos.length })}</span>
-              </button>
-            </li>
-            {others.length > 0 && others.length < album.photos.length ? (
-              <li>
-                <button type="button" className="menulist__item" onClick={() => void run(others)}>
-                  <span>{t('Só as fotos dos outros ({n})', { n: others.length })}</span>
-                </button>
-              </li>
-            ) : null}
-            <li>
-              <button
-                type="button"
-                className="menulist__item"
-                onClick={() => {
-                  setOpen(false);
-                  onPick();
-                }}
-              >
-                <span>{t('Escolher fotos')}</span>
-              </button>
-            </li>
-          </ul>
-        </Sheet>
-      ) : null}
-    </>
-  );
-}
-
 export function AlbumScreen({ albumId }: { albumId: string }) {
   return <AlbumContent albumId={albumId} />;
 }
@@ -941,13 +883,6 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         </div>
         <div className="albumbar__acts">
           {data.canSetLimit && data.eventId ? <AlbumLimitControl eventId={data.eventId} limit={data.limit ?? 'ANY'} onChanged={() => { setPatched({}); album.reload(); }} /> : null}
-          {data.photos.some((p) => p.mine) && !picking ? (
-            <button type="button" className="albumdl" onClick={() => setPicking(new Set())}>
-              <CheckCircleIcon />
-              {t('Selecionar')}
-            </button>
-          ) : null}
-          {data.photos.length > 0 ? <DownloadAll album={data} onPick={() => setPicking(new Set())} /> : null}
           {data.canAdd === false ? null : (
             <button type="button" className="albumadd" disabled={busy} aria-busy={busy || undefined} aria-label={busy ? t('Enviando fotos…') : t('Adicionar fotos')} title={t('Adicionar fotos')} onClick={() => fileRef.current?.click()}>
               <PlusIcon />
@@ -965,6 +900,11 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
             <Button small variant="quiet" onClick={() => setPicking(undefined)}>
               {t('Cancelar')}
             </Button>
+            {picking.size < data.photos.length ? (
+              <Button small variant="quiet" onClick={() => setPicking(new Set(data.photos.map((p) => p.id)))}>
+                {t('Todas')}
+              </Button>
+            ) : null}
             <Button
               small
               loading={downloading}
@@ -1018,7 +958,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
                 const next = new Set(picking);
                 if (next.has(photo.id)) next.delete(photo.id);
                 else next.add(photo.id);
-                setPicking(next);
+                // Desmarcou a última: sai da seleção (segurar uma foto começa de novo).
+                setPicking(next.size === 0 ? undefined : next);
               }}
             />
           ))}
