@@ -11,7 +11,7 @@ import { recentNowFix, rememberNowFix } from '../lib/now-fix.ts';
 import { ChatButton } from '../components/chat-button.tsx';
 import { InviteSheet } from '../components/invite.tsx';
 import { NowListsSheet } from '../components/now-lists.tsx';
-import { Avatar, Button, Confirm, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PageHeadSkeleton } from '../components/ui.tsx';
+import { Avatar, Button, Confirm, ConfirmDialog, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PageHeadSkeleton } from '../components/ui.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { api, apiBaseUrl, session } from '../client.ts';
 import { backgroundLocationBridge, backgroundProblem, locationPermissionBridge, ownArrivalStep, shouldSendFix, type BackgroundProblem } from '../lib/background-arrival.ts';
@@ -166,7 +166,8 @@ function FlashContent() {
   const [busy, setBusy] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>();
-  const [started, setStarted] = useState<string | undefined>();
+  // Aviso de "NOW ativado". `offerNote`: ligou sem recado, então o aviso pergunta se quer pôr um (e espera a resposta).
+  const [started, setStarted] = useState<{ text: string; offerNote: boolean } | undefined>();
   const [mapFriend, setMapFriend] = useState<string | undefined>();
   // Mapa da página: aberto (grande) ou encolhido. Sem escolha da pessoa, abre grande quando há amigo no mapa.
   const [mapExpanded, setMapExpanded] = useState<boolean | undefined>();
@@ -198,9 +199,9 @@ function FlashContent() {
     inviteStackRef.current?.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
   }, [pendingInvites, unfocused]);
 
-  // O aviso de "NOW ativado" some sozinho depois de 3 segundos.
+  // O aviso de "NOW ativado" some sozinho depois de 3 segundos (menos quando pergunta do recado).
   useEffect(() => {
-    if (!started) return undefined;
+    if (!started || started.offerNote) return undefined;
     const timer = window.setTimeout(() => setStarted(undefined), 3000);
     return () => window.clearTimeout(timer);
   }, [started]);
@@ -287,7 +288,7 @@ function FlashContent() {
       const next = await api.flashOn(minutes, note.trim(), await approxPosition());
       status.setData(next);
       const until = next.expiresAt ? new Date(next.expiresAt) : new Date(Date.now() + minutes * 60_000);
-      setStarted(t('{duration}, até {time}', { duration: formatFlashDuration(minutes), time: until.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) }));
+      setStarted({ text: t('{duration}, até {time}', { duration: formatFlashDuration(minutes), time: until.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) }), offerNote: !next.note });
       available.reload();
       announceFlashChange();
     } catch (failure) {
@@ -561,7 +562,26 @@ function FlashContent() {
             <BoltIcon filled />
           </span>
           <strong>{t('NOW ativado')}</strong>
-          <span>{started}</span>
+          <span>{started.text}</span>
+          {started.offerNote ? (
+            <div className="flashtoast__note">
+              <p>{t('Quer deixar um recado? Seus amigos veem no que você tá a fim.')}</p>
+              <Button
+                full
+                onClick={() => {
+                  setStarted(undefined);
+                  setNoteDraft('');
+                  setNoteError(undefined);
+                  setEditingNote(true);
+                }}
+              >
+                {t('Adicionar recado')}
+              </Button>
+              <Button full variant="quiet" onClick={() => setStarted(undefined)}>
+                {t('Agora não')}
+              </Button>
+            </div>
+          ) : null}
         </div>
       ) : null}
       <header className="nowhead">
@@ -709,7 +729,18 @@ function FlashContent() {
         </span>
         <ChevronRightIcon />
       </button>
-      {confirmOff ? <Confirm question={(invites.data?.matches.length ?? 0) > 0 ? t('Parar o NOW? Convites sem resposta serão cancelados. Seus encontros em andamento continuam, com a localização, até acabarem.') : t('Parar o NOW? Convites abertos serão cancelados.')} confirmLabel={t('Parar')} onConfirm={turnOff} onCancel={() => setConfirmOff(false)} busy={busy} danger /> : null}
+      {confirmOff ? (
+        <ConfirmDialog
+          title={t('Parar o NOW?')}
+          message={(invites.data?.matches.length ?? 0) > 0 ? t('Convites sem resposta serão cancelados. Seus encontros em andamento continuam, com a localização, até acabarem.') : t('Convites abertos serão cancelados.')}
+          confirmLabel={t('Parar o NOW')}
+          onConfirm={() => void turnOff()}
+          onCancel={() => setConfirmOff(false)}
+          busy={busy}
+          danger
+          error={feedback?.tone === 'error' ? feedback.text : undefined}
+        />
+      ) : null}
 
       <NowPageMap
         sectionRef={mapRef}
