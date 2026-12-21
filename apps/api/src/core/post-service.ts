@@ -909,7 +909,7 @@ export class PostService {
     const page = parsePage(query);
     const { posts } = this.deps;
     const [all, count] = await Promise.all([posts.listFor([view.profile.userId], [view.profile.userId], { limit: page.limit + 1, offset: page.offset }, only), posts.countFor(view.profile.userId, only)]);
-    // Aba Eventos: sem os eventos que a pessoa deixou só no Participou.
+    // Aba Eventos: sem os eventos que a pessoa deixou só no Participa.
     const hidden = only === 'EVENT' ? await this.eventsOnlyAttended(view.profile.userId) : new Set<string>();
     const rows = all.filter((r) => !hidden.has(r.post.id));
     const total = Math.max(0, count - hidden.size);
@@ -918,7 +918,7 @@ export class PostService {
     return { items: await this.views(viewerId, visible), total, ...page, hasMore };
   }
 
-  /** Eventos criados pela pessoa que ela tirou da aba Eventos (ficam só no Participou, que só ela vê). */
+  /** Eventos criados pela pessoa que ela tirou da aba Eventos (ficam só no Participa, que só ela vê). */
   private async eventsOnlyAttended(userId: string): Promise<Set<string>> {
     const rows = await this.deps.eventRoom.listGoingByUser(userId, 500);
     const out = new Set<string>();

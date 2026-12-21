@@ -871,7 +871,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 {e.going ? <p className="evgo__hint">{t('Mudou de ideia? Toque em “Você vai” para cancelar.')}</p> : null}
                 {e.going ? (
                   <p className="evgo__hint">
-                    {e.goingOnProfile ? t('Aparece na aba Eventos do seu perfil.') : t('Fica na aba Participou do seu perfil, que só você vê.')}{' '}
+                    {e.goingOnProfile ? t('Aparece na aba Eventos do seu perfil.') : t('Fica na aba Participa do seu perfil, que só você vê.')}{' '}
                     <button type="button" className="linkbtn" onClick={() => void switchProfile()} disabled={goBusy}>
                       {e.goingOnProfile ? t('Tirar do perfil') : t('Mostrar no perfil')}
                     </button>

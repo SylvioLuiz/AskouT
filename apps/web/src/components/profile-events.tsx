@@ -51,7 +51,7 @@ function Tile({ event, mine, onRemove, busy }: { event: PostedEvent; mine: boole
 function PostTile({ post, username, mine, onRemove, onHide, busy }: { post: PostView; username: string; mine: boolean; onRemove: () => void; onHide: () => void; busy: boolean }) {
   const [failed, setFailed] = useState(false);
   const [asking, setAsking] = useState(false);
-  // Segurar o cartão: deixar só no Participou (some da aba Eventos) ou apagar.
+  // Segurar o cartão: deixar só no Participa (some da aba Eventos) ou apagar.
   const menu = useTileMenu(mine);
   const first = post.images[0];
   const image = first?.path && !failed ? api.assetUrl(first.path) : null;
@@ -82,7 +82,7 @@ function PostTile({ post, username, mine, onRemove, onHide, busy }: { post: Post
             // Evento de outra pessoa em que marcaram você: não dá para apagá-lo; ocultar some do perfil (inclusive para você).
             ? [{ label: t('Ocultar do perfil'), busy, run: onHide }]
             : [
-                { label: t('Deixar só no Participou'), busy, run: onHide },
+                { label: t('Deixar só no Participa'), busy, run: onHide },
                 { label: t('Apagar evento'), busy, danger: true, run: () => setAsking(true) },
               ]}
           onClose={() => menu.setOpen(false)}
@@ -187,7 +187,7 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
     }
   }
 
-  /** Evento criado pela pessoa: sai da aba Eventos e fica só no Participou. */
+  /** Evento criado pela pessoa: sai da aba Eventos e fica só no Participa. */
   async function hidePost(post: PostView) {
     setBusyId(post.id);
     try {
@@ -247,7 +247,7 @@ export function PostedEvents({ username, mine, onCount, quietEmpty }: { username
   const entries: { at: string | null; node: ReactNode }[] = [
     ...eventPosts.map((post) => ({ at: post.event?.startsAt ?? null, node: <PostTile key={`p-${post.id}`} post={post} username={username} mine={mine} busy={busyId === post.id} onRemove={() => void removePost(post)} onHide={() => void hidePost(post)} /> })),
     ...page.items.map((event) => ({ at: event.startsAt, node: <Tile key={event.id} event={event} mine={mine} busy={busyId === event.id} onRemove={() => void remove(event)} /> })),
-    // Presenças mostradas no perfil, sem repetir o que já está postado. Tirar daqui leva o evento para a aba Participou.
+    // Presenças mostradas no perfil, sem repetir o que já está postado. Tirar daqui leva o evento para a aba Participa.
     ...going
       .filter((event) => !page.items.some((x) => x.id === event.id) && !eventPosts.some((x) => x.id === event.id))
       .map((event) => ({

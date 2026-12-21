@@ -530,7 +530,7 @@ export interface PostedEvent extends EventCard {
   origin?: EventOrigin;
 }
 
-/** Evento em que a pessoa confirmou presença (abas Eventos e Participou do perfil). */
+/** Evento em que a pessoa confirmou presença (abas Eventos e Participa do perfil). */
 export interface AttendedEvent extends EventCard {
   attendedAt: string;
   /** Evento privado criado por uma pessoa (só aparece para quem tem acesso a ele). */
@@ -1171,7 +1171,7 @@ export interface EventPage {
   storyUserIds: string[];
   /** Pode publicar story: confirmou presença (ou é dono) e o evento não acabou. */
   canStory: boolean;
-  /** Só quando confirmou: escolheu mostrar o evento na aba Eventos do perfil (senão fica na aba Participou, só sua). */
+  /** Só quando confirmou: escolheu mostrar o evento na aba Eventos do perfil (senão fica na aba Participa, só sua). */
   goingOnProfile?: boolean;
   /** Sua marcação no evento (nulo: não foi marcada). Recusada: você tirou a marcação e pode aceitar de novo. */
   myTag?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null;

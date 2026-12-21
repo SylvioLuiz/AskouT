@@ -66,7 +66,7 @@ export function GoingTile({ event, action, note, badge, past = false }: { event:
 
 type AttendedFilter = 'went' | 'missed';
 
-/** Aba "Participou" (só a dona do perfil vê). Um filtro no topo separa "Eu fui" (padrão: eventos em que ela disse "Eu vou" sem mostrar no perfil) de "Não fui". */
+/** Aba "Participa" (só a dona do perfil vê). Um filtro no topo separa "Eu fui" (padrão: eventos em que ela disse "Eu vou" sem mostrar no perfil) de "Não fui". */
 export function AttendedEvents({ username }: { username: string }) {
   const [filter, setFilter] = useState<AttendedFilter>('went');
   const [infoOpen, setInfoOpen] = useState(false);

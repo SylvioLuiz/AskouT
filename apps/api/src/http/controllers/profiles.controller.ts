@@ -102,7 +102,7 @@ export class ProfilesController {
     return this.core.eventPages.listShownGoing(actor.userId, username, { limit, offset });
   }
 
-  /** Aba "Participou": presenças que a pessoa não quis mostrar no perfil. Só ela mesma vê. */
+  /** Aba "Participa": presenças que a pessoa não quis mostrar no perfil. Só ela mesma vê. */
   @Get(':username/attended')
   attended(@CurrentActor() actor: Actor, @Param('username') username: string, @Query('limit') limit?: string, @Query('offset') offset?: string) {
     return this.core.eventPages.listAttended(actor.userId, username, { limit, offset });

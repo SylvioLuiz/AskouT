@@ -1490,7 +1490,7 @@ model EventAttendance {
   placeEventId String?  @db.Uuid
   postId       String?  @db.Uuid
   createdAt    DateTime @default(now())
-  /// A pessoa escolheu, no "Eu vou", mostrar este evento na aba Eventos do perfil. Falso: fica só na aba Participou, que só ela vê.
+  /// A pessoa escolheu, no "Eu vou", mostrar este evento na aba Eventos do perfil. Falso: fica só na aba Participa, que só ela vê.
   onProfile    Boolean  @default(false)
 
   user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)

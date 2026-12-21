@@ -27,7 +27,7 @@ export interface EventCardView {
   /** Evento privado criado por uma pessoa. */
   private?: boolean;
   /**
-   * Só nas abas Eventos e Participou do perfil: de onde o evento veio para a dona do perfil.
+   * Só nas abas Eventos e Participa do perfil: de onde o evento veio para a dona do perfil.
    * CREATED: ela criou; INVITED: foi convidada (marcada, recebeu o cartão numa conversa ou é evento privado); PUBLIC: evento aberto.
    */
   origin?: EventOrigin;

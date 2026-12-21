@@ -1523,7 +1523,7 @@ export interface Notifier {
 export interface EventRoomRepository {
   /** Confirma presença. Devolve false se já estava confirmada. */
   addGoing(ref: EventRef, userId: string, at: Date, onProfile?: boolean): Promise<boolean>;
-  /** Muda se a presença aparece na aba Eventos do perfil (true) ou só na aba Participou, que só a pessoa vê (false). Devolve false se ela não confirmou. */
+  /** Muda se a presença aparece na aba Eventos do perfil (true) ou só na aba Participa, que só a pessoa vê (false). Devolve false se ela não confirmou. */
   setGoingOnProfile(ref: EventRef, userId: string, onProfile: boolean): Promise<boolean>;
   /** A presença da pessoa aparece na aba Eventos do perfil? `undefined` se ela não confirmou. */
   goingOnProfile(ref: EventRef, userId: string): Promise<boolean | undefined>;
