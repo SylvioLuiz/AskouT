@@ -38,6 +38,7 @@ import type { EventKind, ExplorePlace } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { useCurrentPosition } from './explore.tsx';
 import { LinkPlaceSheet } from '../components/link-place-sheet.tsx';
+import { PlacePhotoGrid } from '../components/place-photo-grid.tsx';
 import { CreateEventSheet } from '../components/event-create-sheet.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { PostPageSkeleton } from '../components/skeletons.tsx';
@@ -45,22 +46,6 @@ import { PostPageSkeleton } from '../components/skeletons.tsx';
 let counter = 0;
 const nextKey = () => `i${(counter += 1)}`;
 
-/** Busca lugares perto de você. Com `withPhoto`, só os que têm foto do Google. */
-function usePlaceSearch(q: string, withPhoto: boolean) {
-  const term = useDebounced(q.trim(), 350);
-  const where = useCurrentPosition();
-  const position = where.status === 'ok' ? where.position : undefined;
-  const result = useAsync(
-    () => (term.length >= 2 && position ? api.explore({ q: term, lat: position.lat, lng: position.lng }) : Promise.resolve(null)),
-    [term, position?.lat, position?.lng],
-  );
-  const places = (result.data?.places ?? []).filter((p) => !withPhoto || p.photoPath);
-  return { term, where, result, places };
-}
-
-function LocationNotice({ status }: { status: string }) {
-  return status === 'denied' || status === 'unavailable' ? <Notice tone="error">{t('Para achar locais perto de você, permita a localização no navegador.')}</Notice> : null;
-}
 
 /** Eventos para vincular ao post: os que você confirmou presença ou criou, inclusive os que acabaram nos últimos 7 dias. */
 function LinkEventSheet({ onPick, onCreate, onClose }: { onPick: (event: LinkedEvent) => void; onCreate: () => void; onClose: () => void }) {
@@ -98,33 +83,6 @@ function LinkEventSheet({ onPick, onCreate, onClose }: { onPick: (event: LinkedE
   );
 }
 
-/** Etapa 1, aba "Foto de um lugar": grade com as fotos dos lugares perto de você. */
-function PlacePhotoGrid({ picked, onPick }: { picked: string | undefined; onPick: (place: ExplorePlace) => void }) {
-  const [q, setQ] = useState('');
-  const { term, where, result, places } = usePlaceSearch(q, true);
-  return (
-    <>
-      <Field label={t('Buscar local')} type="search" value={q} onChange={setQ} autoComplete="off" hint={t('Ex.: bar, balada, show')} />
-      <LocationNotice status={where.status} />
-      {term.length < 2 ? <p className="muted">{t('Digite o nome ou o tipo do local para ver as fotos.')}</p> : null}
-      {result.loading && !result.data ? <Loading shape="grid" rows={6} /> : null}
-      {result.error ? <ErrorState message={result.error.message} onRetry={result.reload} /> : null}
-      {result.data && !result.data.placesAvailable ? <Notice>{t('A busca de locais com foto ainda não está ligada neste ambiente.')}</Notice> : null}
-      {result.data && result.data.placesAvailable && places.length === 0 ? <EmptyState compact title={t('Nenhum local com foto para essa busca.')} /> : null}
-      <ul className="placegrid" aria-label={t('Fotos de locais')}>
-        {places.map((p) => (
-          <li key={p.key}>
-            <button type="button" className="placegrid__item" aria-pressed={picked === p.name} onClick={() => onPick(p)}>
-              <img src={api.assetUrl(p.photoPath as string)} alt="" referrerPolicy="no-referrer" />
-              <span className="placegrid__name">{p.name}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-      <p className="muted">{t('Fotos de locais são do Google, com o crédito de quem tirou.')}</p>
-    </>
-  );
-}
 
 type Step = 'photos' | 'details';
 type Source = 'photos' | 'place';

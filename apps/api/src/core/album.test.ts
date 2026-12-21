@@ -236,6 +236,11 @@ test('excluir álbum de evento: quem organiza apaga para todos; quem foi só tir
   const tab = await w.core.albums.forEvent(bia!, ev.id);
   assert.ok(tab.state === 'OPEN' && tab.album.id === mine.id, 'na página do evento o álbum continua');
 
+  // Ana (organiza) também pode tirar só da lista dela: o álbum continua para os outros.
+  assert.deepEqual(await w.core.albums.remove(ana!, mine.id, true), { removed: 'MINE' });
+  assert.deepEqual(await w.core.albums.list(ana!), []);
+  assert.equal((await w.core.albums.list(caio!)).length, 1, 'só saiu da lista da Ana');
+
   // Ana (organiza) apaga para todos: some da lista, a aba avisa e o job não recria.
   assert.deepEqual(await w.core.albums.remove(ana!, mine.id), { removed: 'ALL' });
   await w.core.albums.syncEvents();

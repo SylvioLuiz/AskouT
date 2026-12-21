@@ -9374,3 +9374,13 @@ body:has(.photoview) .sheet { z-index: 1001; }
 
 .compose__emptyactions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 .feedcompose__media { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+
+/* Confirmação em popup (ConfirmDialog): caixa no centro, acima de folhas (.sheet, 70) e do scrim de mensagens (90–96). */
+.confirmdialog { position: fixed; inset: 0; z-index: 110; display: grid; place-items: center; padding: 24px; background: rgb(0 0 0 / 0.5); animation: confirmdialog-fade 140ms ease-out; }
+.confirmdialog__box { display: grid; gap: 12px; width: min(340px, 100%); padding: 22px 20px 16px; border-radius: 22px; background: var(--surface); color: var(--ink); text-align: center; box-shadow: 0 16px 40px rgb(0 0 0 / 0.35); animation: confirmdialog-in 160ms cubic-bezier(0.34, 1.4, 0.64, 1); }
+.confirmdialog__title { font-size: 1.0625rem; }
+.confirmdialog__message { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.4; }
+.confirmdialog__actions { display: grid; gap: 8px; margin-top: 4px; }
+@keyframes confirmdialog-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes confirmdialog-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .confirmdialog, .confirmdialog__box { animation: none; } }

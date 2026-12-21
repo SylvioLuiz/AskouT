@@ -33,10 +33,10 @@ export class AlbumsController {
     return this.core.albums.markRecapOpened(actor.userId, id);
   }
 
-  /** Arrastar para a esquerda e "Excluir": apaga para todos (quem pode) ou tira da sua lista. */
+  /** Arrastar para a esquerda e "Excluir": apaga para todos (quem pode) ou tira da sua lista. `?so=mim`: só da sua lista, mesmo podendo apagar. */
   @Delete(':id')
-  remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
-    return this.core.albums.remove(actor.userId, id);
+  remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Query('so') only?: string) {
+    return this.core.albums.remove(actor.userId, id, only === 'mim');
   }
 
   @Get(':id')

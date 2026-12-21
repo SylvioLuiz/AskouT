@@ -509,6 +509,8 @@ export function createApi(deps: ApiDeps) {
     /** O dono tira um admin; o próprio admin também pode sair. */
     removeEventAdmin: (postId: string, userId: string) => request<{ admins: PublicProfile[] }>('DELETE', `/posts/${id(postId)}/admins/${id(userId)}`),
     setPostCover: (postId: string, image: string) => request<PostView>('PUT', `/posts/${id(postId)}/cover`, { body: { image } }),
+    /** Capa do evento com a foto de um local (do Google, com o crédito), como na criação. */
+    setPostPlaceCover: (postId: string, photoPath: string, photoAuthor: string | null) => request<PostView>('PUT', `/posts/${id(postId)}/cover`, { body: { photoPath, photoAuthor } }),
     adjustPostImage: (postId: string, imageId: string, image: string) => request<PostView>('PUT', `/posts/${id(postId)}/images/${id(imageId)}`, { body: { image } }),
     archivePost: (postId: string) => request<{ archived: true }>('POST', `/posts/${id(postId)}/archive`),
     unarchivePost: (postId: string) => request<{ archived: false }>('DELETE', `/posts/${id(postId)}/archive`),
@@ -1228,7 +1230,8 @@ export function createApi(deps: ApiDeps) {
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
     /** Apaga para todos (quem pode) ou tira da sua lista. */
-    deleteAlbum: (albumId: string) => request<{ removed: 'ALL' | 'MINE' }>('DELETE', `/albums/${id(albumId)}`),
+    /** `onlyMine`: tira só da sua lista, mesmo podendo apagar para todos. */
+    deleteAlbum: (albumId: string, onlyMine = false) => request<{ removed: 'ALL' | 'MINE' }>('DELETE', `/albums/${id(albumId)}${onlyMine ? '?so=mim' : ''}`),
     /** Home: rolês dos últimos dias em que você foi, com fotos para pôr ou curtir. */
     recentAlbums: () => request<{ items: AlbumRecap[] }>('GET', '/albums/recent'),
     /** Abriu o rolê pelo cartão "Seus últimos rolês" (com todos abertos, a seção aparece recolhida). */

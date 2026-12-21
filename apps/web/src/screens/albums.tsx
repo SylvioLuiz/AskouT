@@ -143,19 +143,19 @@ export function AlbumsScreen() {
   );
 }
 
-/** "Excluir álbum?": quem pode apaga para todos; os outros só tiram da própria lista. */
+/** "Excluir álbum?": quem pode escolhe entre apagar para todos ou só tirar da própria lista; os outros só tiram da lista. */
 function DeleteAlbumSheet({ album, onClose, onDone }: { album: AlbumSummary; onClose: () => void; onDone: (removed: 'ALL' | 'MINE') => void }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'ALL' | 'MINE' | undefined>();
   const [error, setError] = useState<string | undefined>();
   const forAll = album.canDelete !== false;
-  async function go() {
-    setBusy(true);
+  async function go(onlyMine: boolean) {
+    setBusy(onlyMine ? 'MINE' : 'ALL');
     setError(undefined);
     try {
-      onDone((await api.deleteAlbum(album.id)).removed);
+      onDone((await api.deleteAlbum(album.id, onlyMine)).removed);
     } catch (failure) {
       setError(toApiError(failure).message);
-      setBusy(false);
+      setBusy(undefined);
     }
   }
   const name = albumName(album);
@@ -164,16 +164,27 @@ function DeleteAlbumSheet({ album, onClose, onDone }: { album: AlbumSummary; onC
       <p className="muted">
         {forAll
           ? album.kind === 'FLASH'
-            ? t('O álbum e todas as fotos somem para vocês dois. Não dá para desfazer.')
-            : t('Você organiza o evento: o álbum e todas as fotos somem para todo mundo. Não dá para desfazer.')
+            ? t('Para todos: o álbum e todas as fotos somem para vocês dois. Não dá para desfazer. Só para você: ele sai da sua lista e continua para a outra pessoa.')
+            : t('Para todos: você organiza o evento, então o álbum e todas as fotos somem para todo mundo. Não dá para desfazer. Só para você: ele sai da sua lista e continua na página do evento.')
           : t('Ele sai só da sua lista. As fotos continuam na página do evento para quem foi.')}
       </p>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="albumdelete">
-        <Button full variant="danger" loading={busy} onClick={() => void go()}>
-          <TrashIcon /> {forAll ? t('Excluir álbum') : t('Remover da lista')}
-        </Button>
-        <Button full variant="quiet" disabled={busy} onClick={onClose}>
+        {forAll ? (
+          <>
+            <Button full variant="danger" loading={busy === 'ALL'} disabled={busy !== undefined} onClick={() => void go(false)}>
+              <TrashIcon /> {t('Excluir para todos')}
+            </Button>
+            <Button full variant="secondary" loading={busy === 'MINE'} disabled={busy !== undefined} onClick={() => void go(true)}>
+              {t('Excluir só para mim')}
+            </Button>
+          </>
+        ) : (
+          <Button full variant="danger" loading={busy === 'MINE'} disabled={busy !== undefined} onClick={() => void go(false)}>
+            <TrashIcon /> {t('Remover da lista')}
+          </Button>
+        )}
+        <Button full variant="quiet" disabled={busy !== undefined} onClick={onClose}>
           {t('Cancelar')}
         </Button>
       </div>
