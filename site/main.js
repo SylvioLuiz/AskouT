@@ -8,6 +8,8 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const finePointer = matchMedia("(pointer: fine)").matches;
+  // Celular/tablet: menos pixels e partículas na cena, para sobrar fôlego para a rolagem
+  const lite = !finePointer || innerWidth < 900;
   const avatar = (k) => `assets/avatares/${k}.jpg`;
 
   let W = innerWidth, H = innerHeight;
@@ -51,7 +53,7 @@
   function rand(a, b) { return a + Math.random() * (b - a); }
 
   function buildScene() {
-    DPR = Math.min(devicePixelRatio || 1, 2);
+    DPR = Math.min(devicePixelRatio || 1, lite ? 1.25 : 2);
     canvas.width = W * DPR;
     canvas.height = H * DPR;
 
@@ -65,11 +67,11 @@
     f.fillRect(0, 0, 256, 256);
 
     const fogTint = ["rgba(255,79,176,", "rgba(163,92,255,", "rgba(255,140,200,"];
-    fogs = Array.from({ length: 22 }, () => ({
+    fogs = Array.from({ length: lite ? 12 : 22 }, () => ({
       x: Math.random() * W, y: H * rand(0.72, 1.05), r: Math.max(W, H) * rand(0.18, 0.4),
       v: rand(-0.15, 0.15), a: rand(0.05, 0.12), tint: fogTint[(Math.random() * 3) | 0],
     }));
-    sparks = Array.from({ length: 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: rand(0.4, 1.6), v: rand(0.1, 0.45), t: Math.random() * 6 }));
+    sparks = Array.from({ length: lite ? 36 : 70 }, () => ({ x: Math.random() * W, y: Math.random() * H, r: rand(0.4, 1.6), v: rand(0.1, 0.45), t: Math.random() * 6 }));
     ready = true;
   }
 
@@ -182,12 +184,15 @@
   });
   let pos = {};
 
+  // Posições guardadas: medidas só ao carregar e quando o tamanho muda, nunca a cada quadro
   function measure() {
     const top = (el) => el.getBoundingClientRect().top + scrollY;
     pos = {
       intro: [top(intro), intro.offsetHeight],
       man: [top(manifesto), manifesto.offsetHeight],
       doc: document.documentElement.scrollHeight,
+      big: bigwords.map((b) => [top(b.parentElement), b.parentElement.offsetHeight]),
+      rev: cardrevs.map((c) => [top(c.el), c.el.offsetHeight]),
     };
   }
 
@@ -210,20 +215,28 @@
 
   /* ---------------- Laço principal ---------------- */
   const nav = $("#nav"), bar = $("#progress");
-  let lastWordOn = -1;
+  let lastWordOn = -1, lastY = -1, lastScene = 0;
 
   function onFrame(t) {
+    requestAnimationFrame(onFrame);
     // A página pode ter carregado sem tamanho (aba em segundo plano): refaz o layout quando ele aparece
-    if (innerWidth && (innerWidth !== W || innerHeight !== H) && !onResize.t) onResize();
+    if (!W && innerWidth && !onResize.t) onResize();
     const y = scrollY;
-    measure();
+    const [iT, iH] = pos.intro;
+    const inIntro = y < iT + iH && ready;
+    // Parado e fora da abertura: nada muda na tela, então não faz trabalho nenhum
+    if (y === lastY && !inIntro) return;
+    // No celular a cena da abertura anima a ~30 quadros por segundo quando a página está parada
+    if (y === lastY && lite && t - lastScene < 32) return;
+    const moved = y !== lastY;
+    lastY = y;
 
     bar.style.transform = `scaleX(${clamp(y / (pos.doc - H))})`;
     nav.classList.toggle("is-solid", y > pos.intro[1] - H * 1.1);
 
     // Intro
-    const [iT, iH] = pos.intro;
-    if (y < iT + iH && ready) {
+    if (inIntro) {
+      lastScene = t;
       drawScene(t);
       const p = reduced ? 1 : clamp((y - iT) / (iH - H));
       const z = clamp(p / 0.62);
@@ -241,6 +254,8 @@
       hero.classList.toggle("is-on", p > hOn);
     }
 
+    if (!moved) return;
+
     // Manifesto
     const [mT, mH] = pos.man;
     if (y > mT - H && y < mT + mH) {
@@ -253,18 +268,18 @@
     }
 
     // Palavras gigantes atrás dos capítulos
-    for (const b of bigwords) {
-      const r = b.parentElement.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > H) continue;
-      const k = (r.top + r.height / 2 - H / 2) / H;
+    bigwords.forEach((b, i) => {
+      const [top, h] = pos.big[i], rTop = top - y;
+      if (rTop + h < 0 || rTop > H) return;
+      const k = (rTop + h / 2 - H / 2) / H;
       b.style.transform = `translateX(${-15 + k * 25 * Number(b.dataset.drift)}vw)`;
-    }
+    });
 
     // Cartões de capítulo: o quadro cresce até a tela cheia
-    for (const c of cardrevs) {
-      const r = c.el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > H) continue;
-      const p = clamp(-r.top / (r.height - H));
+    cardrevs.forEach((c, i) => {
+      const [top, h] = pos.rev[i], rTop = top - y;
+      if (rTop + h < 0 || rTop > H) return;
+      const p = clamp(-rTop / (h - H));
       const e = ease(clamp(p / 0.55));
       const small = W < 900;
       c.frame.style.setProperty("--ins-y", `${(1 - e) * (small ? 26 : 30)}%`);
@@ -278,20 +293,23 @@
         el.style.transform = `translateY(${(1 - ease(k)) * 60}px)`;
       });
       c.frame.style.opacity = 1 - clamp((p - 0.88) / 0.12) * 0.6;
-    }
-
-    requestAnimationFrame(onFrame);
+    });
   }
 
   function onResize() {
     onResize.t = 0;
-    W = innerWidth; H = innerHeight;
-    if (!W || !H) return;
-    buildScene();
+    if (!innerWidth || !innerHeight) return;
+    // No celular a barra de endereço some e volta ao rolar e muda só a altura: não refaz a cena por isso
+    const widthChanged = innerWidth !== W;
+    if (widthChanged || !lite || !ready) { W = innerWidth; H = innerHeight; buildScene(); }
+    else H = innerHeight;
     measure();
+    lastY = -1;
   }
   addEventListener("resize", () => { clearTimeout(onResize.t); onResize.t = setTimeout(onResize, 120); });
-  addEventListener("load", measure);
+  addEventListener("load", () => { measure(); lastY = -1; });
+  // Fontes, imagens e demos mudam a altura da página: remede quando isso acontece
+  if ("ResizeObserver" in window) new ResizeObserver(() => { measure(); lastY = -1; }).observe(document.querySelector("main"));
   if (reduced) { intro.style.height = "100vh"; }
   if (W && H) buildScene();
   measure();
@@ -339,6 +357,30 @@
     }
   }, { rootMargin: "-45% 0px -45% 0px" });
   $$("[data-c1]").forEach((el) => themeObs.observe(el));
+
+  /* ---------------- Carrosséis do celular (Novidades e bares) ---------------- */
+  // No celular os cartões ficam lado a lado: a lista inteira aparece de uma vez e ganha pontinhos de posição
+  if (innerWidth < 900) {
+    const cards = $(".cards");
+    if (cards && !$(".cards__dots")) cards.after(Object.assign(document.createElement("div"), { className: "cards__dots" }));
+    [[$("#newsList"), $("#newsDots")], [cards, $(".cards__dots")]].forEach(([list, dots]) => {
+      if (!list || !dots) return;
+      const items = [...list.children];
+      items.forEach((it) => { it.classList.remove("reveal"); it.style.transitionDelay = ""; });
+      list.classList.add("reveal");
+      dots.innerHTML = items.map(() => "<i></i>").join("");
+      const marks = [...dots.children];
+      let raf = 0;
+      const update = () => {
+        raf = 0;
+        const step = items[1] ? items[1].offsetLeft - items[0].offsetLeft : 1;
+        const i = Math.round(list.scrollLeft / step);
+        marks.forEach((m, j) => m.classList.toggle("on", j === Math.min(i, marks.length - 1)));
+      };
+      list.addEventListener("scroll", () => { if (!raf) raf = requestAnimationFrame(update); }, { passive: true });
+      update();
+    });
+  }
 
   /* ---------------- Revelação ---------------- */
   const revObs = new IntersectionObserver((entries) => {
@@ -652,12 +694,12 @@
     if (!reduced) route.animate([{ strokeDashoffset: 0 }, { strokeDashoffset: -64 }], { duration: 1400, iterations: Infinity });
 
     const places = [
-      { x: 31, y: 37, type: "local", name: "Rooftop Aurora", area: "Pinheiros · rooftop", when: ["hoje", "fds"], ev: [["Sunset DJ set", "Hoje · 18h"], ["Aniversário da Bia", "Sáb · 21h"], ["Jazz no terraço", "Dom · 17h"]] },
+      { x: 31, y: 37, type: "local", name: "Rooftop Aurora", area: "Pinheiros · rooftop", when: ["agora", "hoje", "fds"], ev: [["Sunset DJ set", "Agora · até 22h"], ["Aniversário da Bia", "Sáb · 21h"], ["Jazz no terraço", "Dom · 17h"]] },
       { x: 62, y: 25, type: "local", name: "Bar do Zé", area: "Vila Madalena · boteco", when: ["hoje", "fds"], ev: [["Samba de roda", "Hoje · 20h"], ["Happy hour em dobro", "Sex · 18h"]] },
       { x: 48, y: 57, type: "local", name: "Galpão 22", area: "Barra Funda · casa de shows", when: ["fds"], ev: [["Festa Neon", "Sex · 23h"], ["Show: Banda Vapor", "Sáb · 22h"], ["Karaokê ao vivo", "Sáb · 19h"], ["Baile da madrugada", "Sáb · 1h"], ["Feijoada com roda", "Dom · 13h"]] },
       { x: 76, y: 63, type: "local", name: "Boteco da Esquina", area: "Perdizes · bar", when: [], ev: [["Quiz de bar", "Qua · 20h"]] },
       { x: 20, y: 70, type: "local", name: "Arena Lume", area: "Lapa · eventos", when: ["fds"], ev: [["Stand-up comedy", "Sex · 21h"], ["Festival de cerveja", "Sáb · 15h"]] },
-      { x: 76, y: 42, type: "ev", name: "Piquenique ao pôr do sol", area: "Parque das Luzes · ao ar livre", when: ["hoje"], ev: [["Piquenique ao pôr do sol", "Hoje · 16h"]] },
+      { x: 76, y: 42, type: "ev", name: "Piquenique ao pôr do sol", area: "Parque das Luzes · ao ar livre", when: ["agora", "hoje"], ev: [["Piquenique ao pôr do sol", "Agora · até 19h"]] },
       { x: 38, y: 86, type: "ev", name: "Feira na praça", area: "Praça do Coreto", when: ["fds"], ev: [["Feira gastronômica", "Dom · 11h"]] },
     ];
     const pins = places.map((pl, i) => {

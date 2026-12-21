@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>AskouT · Menos tempo combinando. Mais tempo juntos.</title>
-  <meta name="description" content="AskouT: descubra quem está livre agora, encontre a melhor data com os amigos, vote no rolê e ache os melhores bares e eventos da cidade." />
+  <meta name="description" content="AskouT: descubra quem está livre agora, chame a galera pro mesmo encontro, encontre a melhor data, vote no rolê, faça check-in por QR e ache os melhores bares e eventos da cidade." />
   <meta name="theme-color" content="#07051a" />
   <meta property="og:title" content="AskouT · Menos tempo combinando. Mais tempo juntos." />
   <meta property="og:description" content="Bares, eventos e amigos. Sem o grupo de 200 mensagens." />
@@ -49,8 +49,9 @@
       <li><a href="#agenda"><small>02</small>Agenda</a></li>
       <li><a href="#eventos"><small>03</small>Eventos</a></li>
       <li><a href="#explorar"><small>04</small>Explorar</a></li>
-      <li><a href="#locais"><small>05</small>Para bares</a></li>
-      <li><a href="#baixar"><small>06</small>Baixar</a></li>
+      <li><a href="#novidades"><small>05</small>Novidades</a></li>
+      <li><a href="#locais"><small>06</small>Para bares</a></li>
+      <li><a href="#baixar"><small>07</small>Baixar</a></li>
     </ol>
     <p class="menu__foot">Menos tempo combinando. Mais tempo juntos.</p>
   </nav>
@@ -124,11 +125,11 @@
         <div class="chapter__copy reveal">
           <p class="chapter__num"><span>01</span> NOW</p>
           <h2 class="display">Livre<br /><span class="grad">agora?</span></h2>
-          <p class="lead">Ative o NOW e veja quais amigos também estão livres neste momento. Um toque e o encontro está marcado.</p>
+          <p class="lead">Ative o NOW, deixe um recado (“bora um chopp?”) e veja quais amigos também estão livres neste momento. Um toque e o encontro está marcado.</p>
           <ul class="ticks">
-            <li><b>Só seus amigos</b> veem você</li>
+            <li><b>Só quem você escolhe</b> vê você: todos os amigos ou uma lista de transmissão</li>
+            <li><b>Encontro em grupo</b>: chame mais amigos pro mesmo rolê</li>
             <li><b>Tempo limitado</b>: some sozinho quando acaba</li>
-            <li><b>Você controla</b> a sua localização</li>
             <li><b>Chegada ao vivo</b>: acompanhe o amigo chegando nas notificações do celular, como o carro no Uber (só se ele liberar)</li>
           </ul>
         </div>
@@ -208,8 +209,10 @@
           <p class="lead">Sem data definida? Abra uma votação. Cada um escolhe o que pode, o evento mostra quem vai, e o grupo conversa ali mesmo, com fotos, posts e álbum do rolê depois.</p>
           <ul class="ticks">
             <li><b>Votação de datas</b> com resultado ao vivo</li>
-            <li><b>“Eu vou”</b> e lista de quem confirmou</li>
-            <li><b>Álbum</b> do evento para todo mundo</li>
+            <li><b>“Eu vou”</b>, lista de quem confirmou e grupo do encontro</li>
+            <li><b>Previsão do tempo</b>, mapa do local e link dos ingressos na página do evento</li>
+            <li><b>Check-in por QR</b> na entrada, direto pela câmera</li>
+            <li><b>Álbum</b> do rolê para todo mundo, com compartilhar na conversa ou fora do app</li>
           </ul>
         </div>
 
@@ -258,12 +261,14 @@
         <div class="chapter__copy reveal">
           <p class="chapter__num"><span>04</span> Explorar</p>
           <h2 class="display">A cidade<br /><span class="grad">acesa.</span></h2>
-          <p class="lead">Bares, rooftops, shows e festas no mapa. O pin mostra quantos eventos cada lugar tem, e o que rola fora dos locais aparece em outra cor. Toque e veja o que tem hoje.</p>
+          <p class="lead">Bares, rooftops, shows e festas no mapa. O pin mostra quantos eventos cada lugar tem, e o que rola fora dos locais aparece em outra cor. Filtre por onde, quando e categoria, ou só o que está aberto agora.</p>
           <div class="chips chips--left" id="mapFilters">
             <button class="chip is-on" data-f="all">Tudo</button>
+            <button class="chip" data-f="agora">Acontecendo agora</button>
             <button class="chip" data-f="hoje">Hoje</button>
             <button class="chip" data-f="fds">Fim de semana</button>
           </div>
+          <p class="hint">A busca acha “feira mistica” mesmo sem acento, e o feed aprende do que você gosta.</p>
         </div>
 
         <div class="demo demo--map reveal">
@@ -287,7 +292,11 @@
         <div class="chapter__copy reveal">
           <p class="chapter__num"><span>✦</span> Conversas</p>
           <h2 class="display">Do “bora?”<br /><span class="grad">ao “cheguei”.</span></h2>
-          <p class="lead">Converse com os amigos, mostre o rolê no Flash, do jeito dos stories, e receba sugestões de lugares perto de todo mundo. A conversa vira encontro sem sair do app.</p>
+          <p class="lead">Converse com os amigos, mostre o rolê no Flash, do jeito dos stories, e receba lugares bons para todo o grupo. A conversa vira encontro sem sair do app.</p>
+          <ul class="ticks">
+            <li><b>Fixe e arquive</b> conversas segurando na lista</li>
+            <li><b>Sem sinal?</b> A mensagem fica na fila e sai quando a internet volta</li>
+          </ul>
           <button class="btn btn--ghost btn--small magnetic" id="chatReplay">Repetir conversa</button>
         </div>
         <div class="demo demo--chat reveal">
@@ -299,12 +308,33 @@
       </div>
     </section>
 
+    <!-- 9. Novidades -->
+    <section class="news" id="novidades" data-c1="#5ac8ff" data-c2="#ff4fb0">
+      <div class="venues__head reveal">
+        <p class="chapter__num"><span>05</span> Novidades</p>
+        <h2 class="display">Chegou agora<br /><span class="grad">no AskouT.</span></h2>
+        <p class="lead">O app não para de ganhar coisa nova. Algumas das últimas:</p>
+      </div>
+      <div class="news__list" id="newsList">
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">🏅</span><h3>Selos no perfil</h3><p>Organizador, Explorador, Corujão, Fotógrafo do rolê e mais: o perfil mostra o que você faz no rolê.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">📸</span><h3>Seus últimos rolês</h3><p>A Home guarda os rolês recentes, e a aba Participa separa os eventos em que você foi e não foi.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">👆</span><h3>Gestos</h3><p>Deslize entre abas, toque duas vezes para curtir, puxe para atualizar e deslize as linhas.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">📍</span><h3>Lugares bons para todos</h3><p>O grupo do evento recebe sugestões de lugar que ficam bem para todo mundo.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">🖼️</span><h3>Capa com foto da web</h3><p>Busque uma foto para a capa do evento sem sair do app, além da sua galeria.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">🏷️</span><h3>Câmera e marcações</h3><p>Poste direto da câmera e marque pessoas na foto. Quem não é seu amigo aprova antes.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">⚡</span><h3>Abre na hora</h3><p>Todas as telas mostram o que já está no celular e se atualizam por trás.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">💬</span><h3>Prévia no WhatsApp</h3><p>O link do evento vira um cartaz com a capa quando você manda no WhatsApp.</p></article>
+        <article class="news__item reveal"><span class="news__icon" aria-hidden="true">🌎</span><h3>Em 3 idiomas</h3><p>Português, inglês e espanhol para levar a galera de fora junto.</p></article>
+      </div>
+      <div class="news__dots" id="newsDots" aria-hidden="true"></div>
+    </section>
+
     <section class="cardrev" data-c1="#ffc48a" data-c2="#ff4fb0" aria-hidden="true">
       <div class="cardrev__sticky">
         <div class="cardrev__frame" style="--g1:#ffc48a;--g2:#ff4fb0">
           <div class="cardrev__word">Bares</div>
           <div class="cardrev__text">
-            <p class="cardrev__num">Capítulo 05</p>
+            <p class="cardrev__num">Capítulo 06</p>
             <p class="cardrev__title">Bares</p>
             <p class="cardrev__tag">Seu lugar no centro do rolê.</p>
           </div>
@@ -312,23 +342,24 @@
       </div>
     </section>
 
-    <!-- 9. Para bares -->
+    <!-- 10. Para bares -->
     <section class="venues" id="locais" data-c1="#ffc48a" data-c2="#ff4fb0">
       <div class="venues__head reveal">
-        <p class="chapter__num"><span>05</span> Para bares e casas</p>
+        <p class="chapter__num"><span>06</span> Para bares e casas</p>
         <h2 class="display">Seu lugar no<br /><span class="grad">mapa do rolê.</span></h2>
-        <p class="lead">Reivindique seu local, publique eventos e ofertas e apareça para quem está decidindo onde ir agora.</p>
+        <p class="lead">Reivindique seu local, publique eventos, cardápio e ofertas, cuide da entrada e da chapelaria pelo celular e apareça para quem está decidindo onde ir agora.</p>
       </div>
       <div class="cards">
         <article class="card tilt reveal"><span class="card__n">A</span><h3>Reivindique seu local</h3><p>Assuma a página do seu bar, com fotos, horários e endereço certinhos.</p></article>
-        <article class="card tilt reveal"><span class="card__n">B</span><h3>Eventos e agenda</h3><p>Publique a programação e veja quantas pessoas disseram “Eu vou”.</p></article>
-        <article class="card tilt reveal"><span class="card__n">C</span><h3>Ofertas</h3><p>Happy hour, combo, open bar: mostre o que tem de bom hoje.</p></article>
-        <article class="card tilt reveal"><span class="card__n">D</span><h3>Check-in e guarda-volumes</h3><p>Entrada organizada e guarda-volumes pelo celular, sem fila de papel.</p></article>
+        <article class="card tilt reveal"><span class="card__n">B</span><h3>Eventos e agenda</h3><p>Publique a programação com link dos ingressos e veja quantas pessoas disseram “Eu vou”.</p></article>
+        <article class="card tilt reveal"><span class="card__n">C</span><h3>Cardápio e ofertas</h3><p>Cardápio em texto, PDF ou fotos, e o happy hour do dia em destaque.</p></article>
+        <article class="card tilt reveal"><span class="card__n">D</span><h3>Check-in por QR</h3><p>A galera mostra o QR na porta e a entrada anda, sem lista de papel.</p></article>
+        <article class="card tilt reveal"><span class="card__n">E</span><h3>Chapelaria no app</h3><p>Cobre por item, por pessoa ou por tamanho do saco. O ticket pode ser pago pelo app.</p></article>
         <article class="card card--hot tilt reveal"><span class="card__n">⚡</span><h3>Impulsione</h3><p>Coloque o evento na frente de mais gente perto de você.</p><p class="card__price">a partir de <b>R$ 14,90</b> / dia</p></article>
       </div>
     </section>
 
-    <!-- 10. Baixar -->
+    <!-- 11. Baixar -->
     <section class="outro" id="baixar" data-c1="#ff4fb0" data-c2="#5ac8ff">
       <div class="outro__ring" id="outroRing">
         <img class="ring__logo" src="assets/logo.png" alt="Logo do AskouT" />
