@@ -190,6 +190,12 @@ export class PostsController {
     return this.present(await this.core.posts.setPostponed(actor.userId, id, asBody(body).postponed, asBody(body).dateSet));
   }
 
+  /** Cancela ou desfaz o cancelamento do evento (só quem criou): `{cancelled: boolean}`. O evento não é excluído. */
+  @Put('posts/:id/cancelled')
+  async setCancelled(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.present(await this.core.posts.setCancelled(actor.userId, id, asBody(body).cancelled));
+  }
+
   /** Convida mais amigos para o próprio evento: `{userIds: string[]}`, sem marcar o evento como editado. Devolve só quem foi convidado agora. */
   @Post('posts/:id/invites')
   @HttpCode(200)

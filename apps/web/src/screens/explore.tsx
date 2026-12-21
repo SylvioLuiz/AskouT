@@ -167,6 +167,7 @@ function EventWhen({ event, now }: { event: ExploreEvent; now: Date }) {
     <p className="evcard__when">
       <span className="evcard__day">{w.day}</span>
       {w.time ? <span className="evcard__time">{w.time}</span> : null}
+      {event.cancelled ? <span className="vevent__cancelled">{t('Cancelado')}</span> : null}
     </p>
   );
 }

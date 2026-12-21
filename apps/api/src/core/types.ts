@@ -502,6 +502,8 @@ export interface PlaceEventRecord {
   postponedAt?: Date | null;
   /** Adiado com nova data: o início de antes. Nulo com `postponedAt`: nova data a definir (o início guardado é o antigo). */
   postponedFrom?: Date | null;
+  /** Cancelado: quando foi marcado. Nulo/ausente: não está cancelado. */
+  cancelledAt?: Date | null;
   isSample: boolean;
   /** Quando foi publicado no AskouT (ordem do feed da Home). Ausente em listas que não leem a data. */
   createdAt?: Date;
@@ -639,6 +641,8 @@ export interface PostRecord {
   eventPostponedAt?: Date | null;
   /** Adiado com nova data: o início de antes. Nulo com `eventPostponedAt`: nova data a definir (o início guardado é o antigo). */
   eventPostponedFrom?: Date | null;
+  /** Evento cancelado: quando foi marcado. Nulo/ausente: não está cancelado. */
+  eventCancelledAt?: Date | null;
   /** Arquivado: some do feed e do perfil, só a própria pessoa vê. */
   archivedAt: Date | null;
   editedAt: Date | null;

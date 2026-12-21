@@ -180,7 +180,7 @@ export function EventBubble({ event }: { event: EventCard }) {
           <VenueLink venueId={event.venueId} name={event.venueName} nested />
         </span>
       ) : null}
-      {event.going ? <span className="evbubble__going">{t('Você vai')}</span> : null}
+      {event.cancelled ? <span className="vevent__cancelled">{t('Cancelado')}</span> : event.going ? <span className="evbubble__going">{t('Você vai')}</span> : null}
       {event.sample ? <span className="tag tag--sample">{t('Exemplo de teste')}</span> : null}
       <span className="evbubble__cta">{t('Ver evento')}</span>
     </Link>

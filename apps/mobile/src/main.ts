@@ -44,9 +44,25 @@ if (Capacitor.isNativePlatform()) {
   if (Capacitor.getPlatform() === 'android') {
     installBackButton({
       addListener: (event, cb) => App.addListener(event, cb),
-      minimizeApp: () => App.minimizeApp(),
+      exitApp: () => App.exitApp(),
       goBack: () => window.history.back(),
       dispatch: () => window.dispatchEvent(new Event('askout:back', { cancelable: true })),
+      isHome: () => window.location.pathname === '/',
+      goHome: () => {
+        window.history.replaceState(null, '', '/');
+        window.dispatchEvent(new Event('popstate'));
+      },
+      hint: (text, ms) => {
+        // Mesma pílula do showToast do app web (.toast), acima da barra de abas da Home.
+        document.querySelectorAll('.toast--exit').forEach((el) => el.remove());
+        const el = document.createElement('div');
+        el.className = 'toast toast--exit';
+        el.setAttribute('role', 'status');
+        el.style.bottom = 'calc(84px + var(--sa-bottom, 0px))';
+        el.textContent = text;
+        document.body.appendChild(el);
+        window.setTimeout(() => el.remove(), ms);
+      },
     });
   }
   // Volta do login da agenda no navegador (br.com.askout://agenda?agendas=google): abre a Agenda com o aviso.

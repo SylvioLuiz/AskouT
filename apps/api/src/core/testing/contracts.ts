@@ -2314,6 +2314,15 @@ export function defineRepositoryContract(
         assert.equal(await h.notifications.markRead(ana, at(11)), 2);
         assert.equal(await h.notifications.unreadCount(ana), 0);
         assert.equal(await h.notifications.markRead(ana, at(12)), 0);
+        const e = (id: string, userId: string, url: string) => ({ ...n(id, userId, 13), type: 'EVENT_REMINDER' as const, url });
+        const ev = '00000000-0000-4000-8000-0000000000e1';
+        await h.notifications.create(e('00000000-0000-4000-8000-000000000011', ana, `/eventos/${ev}`));
+        await h.notifications.create(e('00000000-0000-4000-8000-000000000012', bia, `/eventos/${ev}?aba=album&foi=1`));
+        await h.notifications.create(e('00000000-0000-4000-8000-000000000013', bia, `/posts/${ev}?comentarios=1`));
+        await h.notifications.create(e('00000000-0000-4000-8000-000000000014', bia, `/eventos/${ev}0`));
+        assert.equal(await h.notifications.deleteByPaths([`/eventos/${ev}`, `/posts/${ev}`]), 3, 'apaga de todo mundo os avisos que levam ao evento');
+        assert.deepEqual((await h.notifications.listForUser(bia, 10)).map((x) => x.url).filter((u) => u.includes(ev)), [`/eventos/${ev}0`], 'outra página com o mesmo começo fica');
+        assert.equal(await h.notifications.deleteByPaths([]), 0);
       });
 
       it('inscrições de push: uma por endpoint, troca de dono, remoção por dono', async () => {

@@ -747,8 +747,24 @@ export function VenueEventSheet({ venueId, event, onClose, onSaved, custom }: { 
 export function VenueEventRow({ venueId, event, now, onEdit, onChanged }: { venueId: string; event: VenueEvent; now: Date; onEdit: () => void; onChanged: () => void }) {
   const [asking, setAsking] = useState(false);
   const [askPostpone, setAskPostpone] = useState(false);
+  const [askCancel, setAskCancel] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const cancelled = event.cancelled === true;
+
+  // Cancelar não apaga: o evento continua na lista e na página, marcado como cancelado, e quem vai recebe um aviso.
+  async function setCancelled(next: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api.setVenueEventCancelled(venueId, event.id, next);
+      setAskCancel(false);
+      onChanged();
+    } catch (failure) {
+      setError(toApiError(failure).message);
+    }
+    setBusy(false);
+  }
 
   async function togglePostponed(dateSet?: boolean) {
     setBusy(true);
@@ -781,7 +797,7 @@ export function VenueEventRow({ venueId, event, now, onEdit, onChanged }: { venu
         </Link>
         <span className="vevent__when">
           {event.postponed && !event.postponedFrom ? <s>{formatWhen(event.startsAt, event.endsAt, now)}</s> : formatWhen(event.startsAt, event.endsAt, now)}
-          {event.postponed ? <span className="vevent__postponed">{t('Adiado')}</span> : null}
+          {cancelled ? <span className="vevent__cancelled">{t('Cancelado')}</span> : event.postponed ? <span className="vevent__postponed">{t('Adiado')}</span> : null}
         </span>
         <span className="vevent__meta">
           {kindLabel(event.kind)} · {event.isFree ? t('Grátis') : t('Pago')} · {phaseLabel(event.phase)}
@@ -799,6 +815,8 @@ export function VenueEventRow({ venueId, event, now, onEdit, onChanged }: { venu
           }}
           onCancel={() => setAskPostpone(false)}
         />
+      ) : askCancel ? (
+        <Confirm question={t('Cancelar este evento? Ele continua no ar, marcado como cancelado, e quem vai recebe um aviso. Dá para desfazer depois.')} confirmLabel={t('Cancelar evento')} cancelLabel={t('Voltar')} danger hold={false} busy={busy} onConfirm={() => void setCancelled(true)} onCancel={() => setAskCancel(false)} />
       ) : asking ? (
         <Confirm question={t('Apagar este evento? Quem confirmou presença deixa de vê-lo.')} confirmLabel={t('Apagar')} danger busy={busy} onConfirm={remove} onCancel={() => setAsking(false)} />
       ) : (
@@ -806,12 +824,21 @@ export function VenueEventRow({ venueId, event, now, onEdit, onChanged }: { venu
           <Button small variant="secondary" onClick={onEdit}>
             {t('Editar')}
           </Button>
-          {event.phase === 'PAST' && !event.postponed ? null : (
+          {cancelled ? (
+            <Button small variant="secondary" loading={busy} onClick={() => void setCancelled(false)}>
+              {t('Desfazer cancelamento')}
+            </Button>
+          ) : event.phase === 'PAST' ? null : (
+            <Button small variant="secondary" onClick={() => setAskCancel(true)}>
+              {t('Cancelar evento')}
+            </Button>
+          )}
+          {cancelled || (event.phase === 'PAST' && !event.postponed) ? null : (
             <Button small variant="secondary" loading={busy} onClick={() => (event.postponed ? void togglePostponed() : setAskPostpone(true))}>
               {event.postponed ? t('Tirar adiado') : t('Adiar')}
             </Button>
           )}
-          {event.phase === 'PAST' ? null : (
+          {event.phase === 'PAST' || cancelled ? null : (
             <Link to={`/bares/${encodeURIComponent(venueId)}/eventos/${encodeURIComponent(event.id)}/chapelaria`} className="btn btn--secondary btn--small">
               {t('Chapelaria')}
             </Link>

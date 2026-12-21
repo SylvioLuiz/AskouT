@@ -489,17 +489,40 @@ describe('ponte da agenda do celular', () => {
   });
 });
 
-it('botão voltar do Android: volta uma tela, e na primeira manda o app para segundo plano', async () => {
+it('botão voltar do Android: volta uma tela, fora da Home sem tela atrás vai para a Home', async () => {
   const { installBackButton } = await import('./back-button.ts');
   let handler: ((e: { canGoBack: boolean }) => void) | undefined;
   const calls: string[] = [];
   let allow = true;
-  installBackButton({ addListener: (_e, cb) => { handler = cb; }, minimizeApp: () => calls.push('min'), goBack: () => calls.push('back'), dispatch: () => allow });
+  installBackButton({ addListener: (_e, cb) => { handler = cb; }, exitApp: () => calls.push('exit'), goBack: () => calls.push('back'), goHome: () => calls.push('home'), isHome: () => false, hint: () => calls.push('hint'), dispatch: () => allow });
   handler?.({ canGoBack: true });
   handler?.({ canGoBack: false });
   allow = false;
   handler?.({ canGoBack: true });
-  assert.deepEqual(calls, ['back', 'min']);
+  assert.deepEqual(calls, ['back', 'home']);
+});
+
+it('botão voltar do Android na Home: ignora o histórico, avisa no 1º toque e fecha no 2º logo em seguida', async () => {
+  const { installBackButton, EXIT_WINDOW_MS } = await import('./back-button.ts');
+  let handler: ((e: { canGoBack: boolean }) => void) | undefined;
+  const calls: string[] = [];
+  let t = 1000;
+  let home = true;
+  installBackButton({ addListener: (_e, cb) => { handler = cb; }, exitApp: () => calls.push('exit'), goBack: () => calls.push('back'), goHome: () => calls.push('home'), isHome: () => home, hint: () => calls.push('hint'), dispatch: () => true, now: () => t });
+  handler?.({ canGoBack: true });
+  t += EXIT_WINDOW_MS + 1;
+  handler?.({ canGoBack: true });
+  t += 500;
+  handler?.({ canGoBack: true });
+  assert.deepEqual(calls, ['hint', 'hint', 'exit']);
+  calls.length = 0;
+  // Avisou na Home, saiu e voltou: o toque seguinte avisa de novo em vez de fechar.
+  handler?.({ canGoBack: true });
+  home = false;
+  handler?.({ canGoBack: true });
+  home = true;
+  handler?.({ canGoBack: true });
+  assert.deepEqual(calls, ['hint', 'back', 'hint']);
 });
 
 it('localização: pede a permissão do aparelho quando ainda não tem', async () => {

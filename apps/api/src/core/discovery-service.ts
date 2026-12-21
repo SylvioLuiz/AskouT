@@ -507,7 +507,7 @@ export class DiscoveryService {
       if (item && !item.offer) item.offer = { id: offer.id, text: offer.text, endsAt: offer.endsAt.toISOString() };
     }
     for (const { event, venue } of live) {
-      if (event.isSample || event.postponedAt) continue;
+      if (event.isSample || event.postponedAt || event.cancelledAt) continue;
       const item = entry(venue);
       if (item && !item.event) item.event = { id: event.id, title: event.title, endsAt: event.endsAt.toISOString() };
     }
@@ -560,7 +560,7 @@ export class DiscoveryService {
       add({ venue, reason: 'WISH', weight: 3, event: null, openUntil: openUntil(venue.hours, now), offer: null, distanceM });
     }
     for (const { event, venue } of today) {
-      if (event.isSample || event.postponedAt) continue;
+      if (event.isSample || event.postponedAt || event.cancelledAt) continue;
       add({ venue, reason: 'EVENT', weight: 2, event: { id: event.id, title: event.title, startsAt: event.startsAt.toISOString() }, openUntil: null, offer: null, distanceM: Math.round(distanceMeters(center, venue)) });
     }
     for (const item of open) {
@@ -667,7 +667,7 @@ export class DiscoveryService {
       return c;
     };
     for (const { event, venue } of events) {
-      if (event.isSample || event.postponedAt) continue;
+      if (event.isSample || event.postponedAt || event.cancelledAt) continue;
       const c = take(venue);
       if (c && (!c.event || event.startsAt < c.event.startsAt)) c.event = { id: event.id, title: event.title, startsAt: event.startsAt, free: event.isFree, kind: event.kind };
     }

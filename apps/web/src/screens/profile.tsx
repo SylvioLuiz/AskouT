@@ -143,7 +143,7 @@ export function ProfileScreen({ username }: { username: string }) {
 
   const { profile, counts, relationship, canViewContent } = data;
   const action = profileAction(relationship);
-  // A aba "Participou" é só da dona do perfil.
+  // A aba "Participa" é só da dona do perfil.
   const showAttended = relationship.isSelf;
   const activeTab = tab === 'attended' && !showAttended ? 'events' : tab;
   const tabLabel = activeTab === 'events' ? 'aba-eventos' : activeTab === 'posts' ? 'aba-posts' : 'aba-participou';
@@ -373,7 +373,7 @@ export function ProfileScreen({ username }: { username: string }) {
             {showAttended ? (
               <button type="button" role="tab" id="aba-participou" aria-selected={activeTab === 'attended'} aria-controls="painel-perfil" className={`tabs__tab${activeTab === 'attended' ? ' tabs__tab--on' : ''}`} onClick={() => setTab('attended')}>
                 <span className="tabs__label" title={t('Só você vê')}>
-                  <LockIcon /> {t('Participou')}
+                  <LockIcon /> {t('Participa')}
                 </span>
               </button>
             ) : null}

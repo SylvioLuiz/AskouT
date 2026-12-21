@@ -155,6 +155,8 @@ export interface EventPageView {
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom: string | null;
+  /** Cancelado por quem organiza: a página continua no ar, marcada como cancelada, e não dá mais para confirmar presença. */
+  cancelled: boolean;
   isFree: boolean;
   /** Dado de exemplo para teste, nunca um evento real. */
   sample: boolean;
@@ -195,7 +197,7 @@ export interface EventPageView {
   storyUserIds: string[];
   /** O visitante pode publicar story: confirmou presença (ou é o dono) e o evento não acabou. */
   canStory: boolean;
-  /** Só quando o visitante confirmou: escolheu mostrar o evento na aba Eventos do perfil (senão fica na aba Participou, só dele). */
+  /** Só quando o visitante confirmou: escolheu mostrar o evento na aba Eventos do perfil (senão fica na aba Participa, só dele). */
   goingOnProfile: boolean;
   /** Marcação do visitante no evento de pessoa (nulo se não foi marcado). Recusada: ele tirou a marcação e pode aceitar de novo. */
   myTag: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null;
@@ -240,7 +242,7 @@ export interface GoingEventView {
   venueName: string | null;
 }
 
-/** Evento em que a pessoa confirmou presença ("Eu vou"), para as abas Eventos e Participou do perfil. */
+/** Evento em que a pessoa confirmou presença ("Eu vou"), para as abas Eventos e Participa do perfil. */
 export interface AttendedEventView extends EventCardView {
   /** Quando ela confirmou presença. */
   attendedAt: string;
@@ -253,7 +255,7 @@ export interface AttendedEventsPage {
   offset: number;
 }
 
-/** Quantas presenças as abas Eventos e Participou percorrem, no máximo. */
+/** Quantas presenças as abas Eventos e Participa percorrem, no máximo. */
 export const ATTENDED_SCAN_LIMIT = 500;
 
 /** Quantos eventos confirmados a agenda recebe, no máximo. */
@@ -526,6 +528,7 @@ export class EventPageService {
           ...(isDailyEvent(event.startsAt, event.endsAt) ? { session: sessionView(event.startsAt, event.endsAt, this.deps.clock.now()) } : {}),
           postponed: Boolean(event.postponedAt),
           postponedFrom: event.postponedAt && event.postponedFrom ? event.postponedFrom.toISOString() : null,
+          cancelled: Boolean(event.cancelledAt),
           isFree: event.isFree,
           sample: event.isSample || venue.isSample,
           cover: event.imageUrl ? { kind: 'URL', url: event.imageUrl } : venue.coverUrl ? { kind: 'URL', url: venue.coverUrl } : null,
@@ -563,6 +566,7 @@ export class EventPageService {
         endsAt: endsAt ? endsAt.toISOString() : null,
         postponed: Boolean(post.eventPostponedAt),
         postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null,
+        cancelled: Boolean(post.eventCancelledAt),
         isFree: false,
         sample: false,
         cover,
@@ -631,12 +635,12 @@ export class EventPageService {
   }
 
   /**
-   * Aba "Participou" do perfil: eventos em que a pessoa confirmou presença e escolheu não mostrar na aba Eventos.
+   * Aba "Participa" do perfil: eventos em que a pessoa confirmou presença e escolheu não mostrar na aba Eventos.
    * Só a própria pessoa vê esta aba. Eventos que ela mesma criou não entram (já aparecem na aba Eventos).
    */
   async listAttended(viewerId: string, username: unknown, query: { limit?: unknown; offset?: unknown } = {}): Promise<AttendedEventsPage> {
     const view = await this.profiles.getByUsername(viewerId, username);
-    if (!view.relationship.isSelf) throw forbidden('Só a própria pessoa vê os eventos da aba Participou');
+    if (!view.relationship.isSelf) throw forbidden('Só a própria pessoa vê os eventos da aba Participa');
     return this.goingPage(viewerId, viewerId, false, query);
   }
 
@@ -656,7 +660,7 @@ export class EventPageService {
     const isSelf = viewerId === ownerId;
     const going = (await this.deps.eventRoom.listGoingByUser(ownerId, ATTENDED_SCAN_LIMIT)).filter((r) => r.onProfile === onProfile);
     // Evento em que a pessoa foi marcada: aceita, ele já vem como post na aba Eventos (sem repetir); oculta, não aparece
-    // no perfil (nem no Participou). As marcações se mostram ou ocultam em Configurações > Publicações marcadas.
+    // no perfil (nem no Participa). As marcações se mostram ou ocultam em Configurações > Publicações marcadas.
     const tags = new Map((await this.deps.posts.tagsFor(going.filter((r) => r.ref.source === 'USER').map((r) => r.ref.id))).filter((t) => t.userId === ownerId).map((t) => [t.postId, t.status]));
     const rows = going.filter((r) => {
       const tag = r.ref.source === 'USER' ? tags.get(r.ref.id) : undefined;
@@ -667,7 +671,7 @@ export class EventPageService {
     const checked = await Promise.all(
       rows.map(async (row): Promise<AttendedEventView | undefined> => {
         const card = cards.get(row.ref.id);
-        // Evento da própria pessoa só entra no Participou (quando ela o tirou da aba Eventos); na aba Eventos ele já vem como post.
+        // Evento da própria pessoa só entra no Participa (quando ela o tirou da aba Eventos); na aba Eventos ele já vem como post.
         if (!card || (card.ownerId === ownerId && onProfile)) return undefined;
         if (card.ownerId && card.ownerId !== viewerId && hidden.has(card.ownerId)) return undefined;
         // O visitante só vê o evento se ele mesmo poderia abri-lo (evento privado: só com acesso a ele).
@@ -687,8 +691,8 @@ export class EventPageService {
   }
 
   /**
-   * Muda se a presença aparece na aba Eventos (true) ou só na aba Participou (false). Precisa ter confirmado presença.
-   * Quem criou o evento já conta como confirmado: false tira o evento dela da aba Eventos e deixa só no Participou.
+   * Muda se a presença aparece na aba Eventos (true) ou só na aba Participa (false). Precisa ter confirmado presença.
+   * Quem criou o evento já conta como confirmado: false tira o evento dela da aba Eventos e deixa só no Participa.
    */
   async setGoingOnProfile(viewerId: string, rawId: unknown, onProfile: unknown): Promise<EventPageView> {
     if (typeof onProfile !== 'boolean') throw validationError('Valor inválido', { onProfile: 'Use true ou false' });
@@ -713,7 +717,7 @@ export class EventPageService {
   }
 
   /**
-   * Tirar a presença da aba Eventos (só Participou) sem abrir o evento: vale mesmo que o convite tenha deixado de valer
+   * Tirar a presença da aba Eventos (só Participa) sem abrir o evento: vale mesmo que o convite tenha deixado de valer
    * (saiu da conversa, evento arquivado ou privado). A escolha é só da própria pessoa e mexe apenas na presença dela.
    */
   async hideGoingQuietly(viewerId: string, rawId: unknown): Promise<boolean> {
@@ -727,7 +731,7 @@ export class EventPageService {
   }
 
   /** "Eu vou". O dono já conta como confirmado: confirmar de novo não muda nada. */
-  /** `onProfile`: mostrar o evento na aba Eventos do perfil (true) ou só na aba Participou, que só a pessoa vê (false, o padrão). */
+  /** `onProfile`: mostrar o evento na aba Eventos do perfil (true) ou só na aba Participa, que só a pessoa vê (false, o padrão). */
   async go(viewerId: string, rawId: unknown, onProfile?: unknown): Promise<EventPageView> {
     if (onProfile !== undefined && typeof onProfile !== 'boolean') throw validationError('Valor inválido', { onProfile: 'Use true ou false' });
     const { ref, owner } = await this.resolve(viewerId, rawId);
@@ -737,6 +741,7 @@ export class EventPageService {
       // Depois que o evento termina não se confirma mais presença (a tela também esconde o botão).
       const endsAt = 'event' in found ? found.event.endsAt : found.post.eventEndsAt;
       if (endsAt && endsAt.getTime() <= this.deps.clock.now().getTime()) throw conflict('Esse evento já terminou');
+      if ('event' in found ? found.event.cancelledAt : found.post.eventCancelledAt) throw conflict('Esse evento foi cancelado');
       const added = await this.deps.eventRoom.addGoing(ref, viewerId, this.deps.clock.now(), onProfile === true);
       // Já tinha confirmado: só muda a escolha do perfil, se veio uma.
       if (!added && typeof onProfile === 'boolean') await this.deps.eventRoom.setGoingOnProfile(ref, viewerId, onProfile);

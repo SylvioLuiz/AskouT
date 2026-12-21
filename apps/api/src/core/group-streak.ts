@@ -28,9 +28,9 @@ export function weekIndex(at: Date): number {
   return Math.floor((day + 3) / 7);
 }
 
-/** Evento que conta como rolê do grupo: não arquivado, com data, e sem estar adiado para data a definir. */
+/** Evento que conta como rolê do grupo: não arquivado, não cancelado, com data, e sem estar adiado para data a definir. */
 function counts(post: PostRecord): post is PostRecord & { eventStartsAt: Date } {
-  if (post.archivedAt !== null || post.eventTitle === null || post.eventStartsAt === null) return false;
+  if (post.archivedAt !== null || post.eventTitle === null || post.eventStartsAt === null || post.eventCancelledAt) return false;
   return !(post.eventPostponedAt && !post.eventPostponedFrom);
 }
 

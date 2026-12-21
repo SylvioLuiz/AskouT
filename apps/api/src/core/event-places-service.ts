@@ -284,7 +284,7 @@ export class EventPlacesService {
     const seen = new Set<string>();
     const nameKey = (name: string) => name.trim().toLowerCase();
     for (const { event, venue } of events) {
-      if (event.postponedAt || seen.has(`venue:${venue.id}`)) continue;
+      if (event.postponedAt || event.cancelledAt || seen.has(`venue:${venue.id}`)) continue;
       seen.add(`venue:${venue.id}`);
       seen.add(nameKey(venue.name));
       candidates.push({

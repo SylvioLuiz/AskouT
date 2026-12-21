@@ -516,6 +516,8 @@ export interface EventCard {
   startsAt: string | null;
   endsAt: string | null;
   sample: boolean;
+  /** Cancelado por quem organiza (só vem quando está). */
+  cancelled?: boolean;
   /** Nos cartões da conversa: você já confirmou presença neste evento. */
   going?: boolean;
 }
@@ -528,7 +530,7 @@ export interface PostedEvent extends EventCard {
   origin?: EventOrigin;
 }
 
-/** Evento em que a pessoa confirmou presença (abas Eventos e Participou do perfil). */
+/** Evento em que a pessoa confirmou presença (abas Eventos e Participa do perfil). */
 export interface AttendedEvent extends EventCard {
   attendedAt: string;
   /** Evento privado criado por uma pessoa (só aparece para quem tem acesso a ele). */
@@ -847,6 +849,8 @@ export interface GoingEvent {
 
 export interface ExploreEvent {
   id: string;
+  /** Cancelado por quem organiza (só vem quando está). */
+  cancelled?: boolean;
   title: string;
   description: string | null;
   startsAt: string;
@@ -1136,6 +1140,8 @@ export interface EventPage {
   postponed?: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom?: string | null;
+  /** Cancelado por quem organiza: a página continua no ar e não dá mais para confirmar presença. */
+  cancelled?: boolean;
   /** Hora máxima para entrar (evento de pessoa). */
   entryUntil?: string | null;
   /** Depois que acaba ainda dá para entrar: quem organiza convida e quem foi marca Eu fui sem ter marcado Eu vou. */
@@ -1167,7 +1173,7 @@ export interface EventPage {
   storyUserIds: string[];
   /** Pode publicar story: confirmou presença (ou é dono) e o evento não acabou. */
   canStory: boolean;
-  /** Só quando confirmou: escolheu mostrar o evento na aba Eventos do perfil (senão fica na aba Participou, só sua). */
+  /** Só quando confirmou: escolheu mostrar o evento na aba Eventos do perfil (senão fica na aba Participa, só sua). */
   goingOnProfile?: boolean;
   /** Sua marcação no evento (nulo: não foi marcada). Recusada: você tirou a marcação e pode aceitar de novo. */
   myTag?: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null;
@@ -1308,7 +1314,7 @@ export interface PostView {
   placeAddress: string | null;
   /** Preenchido quando o post é um evento criado pela pessoa. */
   /** `startsAt`/`endsAt` nulos: a data ainda vai ser decidida numa votação. */
-  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; ticketUrl?: string | null; postponed?: boolean; postponedFrom?: string | null; entryUntil?: string | null; lateJoin?: boolean } | null;
+  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; ticketUrl?: string | null; postponed?: boolean; postponedFrom?: string | null; cancelled?: boolean; entryUntil?: string | null; lateJoin?: boolean } | null;
   /** Evento ao qual o post (foto, vídeo ou só texto) está vinculado; o nome leva à página do evento. */
   linkedEvent?: { id: string; source: 'PLACE' | 'USER'; title: string; startsAt: string | null } | null;
   createdAt: string;
@@ -1516,6 +1522,8 @@ export interface VenueEvent {
   postponed?: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom?: string | null;
+  /** Cancelado por quem administra o local. */
+  cancelled?: boolean;
   sample: boolean;
 }
 
