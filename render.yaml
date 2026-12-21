@@ -22,7 +22,7 @@ services:
       - key: CODE_SECRET
         generateValue: true
       - key: CORS_ORIGINS
-        value: https://askout.com.br,https://www.askout.com.br,https://gestao.askout.com.br,https://localhost,capacitor://localhost
+        value: https://askout.com.br,https://www.askout.com.br,https://gestao.askout.com.br,https://askout-site.onrender.com,https://localhost,capacitor://localhost
       - key: PUBLIC_WEB_URL
         value: https://askout.com.br
       - key: EMAIL_TRANSPORT
