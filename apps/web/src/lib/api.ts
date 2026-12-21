@@ -5,6 +5,7 @@ import { errorFromResponse, networkError } from './errors.ts';
 import type { ConfirmationAnswer, PollInput, PollSummary, PollView, VoteStatus } from './date-poll.ts';
 import type { BusyBlock, CalendarChoice, CalendarConnection, CalendarOverview } from './calendar-sync.ts';
 import type { DwellEntry } from './dwell.ts';
+import type { EventWeather } from './weather.ts';
 import type { BoostStatEntry } from './boost-stats.ts';
 import type { ActivityFilter, ActivityPage } from './activity-log.ts';
 import type { PastFlashPage } from './past-flashes.ts';
@@ -604,7 +605,13 @@ export function createApi(deps: ApiDeps) {
     flashInvite: (userId: string, approx = false, fix?: { lat: number; lng: number; accuracyM: number }, place?: SuggestionCard) =>
       request<FlashInvite>('POST', '/flash/invites', { body: { userId, approx, ...(fix ?? {}), ...(place ? { place } : {}) } }),
     flashRespond: (inviteId: string, action: 'accept' | 'decline', approx = false, fix?: { lat: number; lng: number; accuracyM: number }) =>
-      request<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null }>('POST', `/flash/invites/${id(inviteId)}/respond`, { body: action === 'accept' ? { action, approx, ...(fix ?? {}) } : { action } }),
+      request<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null; meetId?: string }>('POST', `/flash/invites/${id(inviteId)}/respond`, { body: action === 'accept' ? { action, approx, ...(fix ?? {}) } : { action } }),
+    /** Encontro em grupo: chama mais amigos para o encontro. */
+    flashMeetInvite: (meetId: string, userIds: string[]) => request<{ invited: string[]; skipped: string[]; awaitingApproval: boolean }>('POST', `/flash/matches/${id(meetId)}/invites`, { body: { userIds } }),
+    /** Encontro com aprovação: aprova (ou recusa) a entrada de quem foi chamado. */
+    flashMeetReview: (inviteId: string, approve: boolean) => request<{ status: 'WAITING' | 'SENT' | 'DECLINED' }>('POST', `/flash/meet-invites/${id(inviteId)}/review`, { body: { approve } }),
+    /** Quem começou o encontro liga ou desliga "Pedir aprovação para entrar". */
+    flashMeetApproval: (meetId: string, required: boolean) => request<{ requireApproval: boolean }>('PUT', `/flash/matches/${id(meetId)}/approval`, { body: { required } }),
     flashSetPrecision: (inviteId: string, approx: boolean) => request<{ approx: boolean }>('PUT', `/flash/matches/${id(inviteId)}/precision`, { body: { approx } }),
     /** Liberar (ou parar) a outra pessoa de acompanhar a sua chegada nas notificações do celular. */
     flashSetArrival: (inviteId: string, share: boolean) => request<{ share: boolean }>('PUT', `/flash/matches/${id(inviteId)}/arrival`, { body: { share } }),
@@ -762,6 +769,8 @@ export function createApi(deps: ApiDeps) {
     },
     eventPage: (eventId: string, position?: { lat: number; lng: number }) =>
       request<EventPage>('GET', `${visitor() ? '/public' : ''}/events/${id(eventId)}${position ? `?lat=${position.lat}&lng=${position.lng}` : ''}`, visitor() ? { auth: false } : {}),
+    /** Previsão do tempo para o dia e o lugar do evento (só quando a data já está no alcance da previsão). */
+    eventWeather: (eventId: string) => request<EventWeather>('GET', `/events/${id(eventId)}/weather`),
     /** Quem já foi convidado para o evento (marcado ou recebeu o cartão). O dono vê todos; os demais, quem eles convidaram. */
     eventInvites: (eventId: string) => request<{ invites: EventInvite[] }>('GET', `/events/${id(eventId)}/invites`),
     /** Cria o grupo do evento (só quem criou o evento) ou devolve o que já existe em que você está. */

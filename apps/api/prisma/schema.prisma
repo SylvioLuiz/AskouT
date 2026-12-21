@@ -722,6 +722,19 @@ model FlashInvite {
   meetAt            DateTime?
   meetAtBy          String?   @db.Uuid
   meetAtConfirmedAt DateTime?
+  // Encontro em grupo. meetId: este convite é para entrar no encontro que começou com o convite `meetId` (sem chave
+  // estrangeira: os dois somem juntos na faxina). Aceito, quem foi convidado faz parte do encontro.
+  meetId              String?   @db.Uuid
+  // Só no convite que começou o encontro: um dos dois saiu e o encontro seguiu com os outros.
+  fromLeft            Boolean   @default(false)
+  toLeft              Boolean   @default(false)
+  // Só no convite que começou o encontro: quem começou pediu aprovação de todos antes de alguém novo entrar.
+  requireApproval     Boolean   @default(false)
+  // Convite para entrar esperando a aprovação de quem já está no encontro; `approvedBy`: quem já aprovou.
+  awaitingApproval    Boolean   @default(false)
+  approvedBy          String[]  @default([]) @db.Uuid
+  // Só no convite que começou o encontro: conversa do grupo, criada quando entra a terceira pessoa.
+  groupConversationId String?   @db.Uuid
 
   from      User            @relation("FlashInviteFrom", fields: [fromUserId], references: [id], onDelete: Cascade)
   to        User            @relation("FlashInviteTo", fields: [toUserId], references: [id], onDelete: Cascade)
@@ -729,6 +742,7 @@ model FlashInvite {
 
   @@index([fromUserId, status])
   @@index([toUserId, status])
+  @@index([meetId, status])
 }
 
 // Última posição de cada pessoa num encontro. Sem histórico: o upsert substitui a anterior.

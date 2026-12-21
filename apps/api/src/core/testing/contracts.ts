@@ -872,6 +872,34 @@ export function defineRepositoryContract(
         assert.equal((await h.flash.lastSessionStart(ana))?.getTime(), at(10).getTime());
       });
 
+      it('encontro em grupo: convites para entrar por encontro, aprovação e saída de uma posição só', async () => {
+        const ana = await newUser('ana');
+        const bia = await newUser('bia');
+        const caio = await newUser('caio');
+        const root = { ...invite(ana, bia, { status: 'ACCEPTED', expiresS: 180 * MIN }) };
+        await h.flash.createInvite(root, at(0));
+        assert.deepEqual(await h.flash.listMeetInvites(root.id), []);
+        const join = { ...invite(ana, caio), meetId: root.id, awaitingApproval: true, approvedBy: [] as string[] };
+        await h.flash.createInvite(join, at(0));
+        const listed = await h.flash.listMeetInvites(root.id);
+        assert.equal(listed.length, 1);
+        assert.equal(listed[0]!.meetId, root.id);
+        assert.equal(listed[0]!.awaitingApproval, true);
+        await h.flash.saveInvite({ ...listed[0]!, approvedBy: [bia], awaitingApproval: false });
+        assert.deepEqual((await h.flash.getInvite(join.id))!.approvedBy, [bia]);
+        const saved = (await h.flash.getInvite(root.id))!;
+        await h.flash.saveInvite({ ...saved, fromLeft: true, requireApproval: true, groupConversationId: randomUUID() });
+        const again = (await h.flash.getInvite(root.id))!;
+        assert.equal(again.fromLeft, true);
+        assert.equal(again.requireApproval, true);
+        await h.flash.upsertPosition(pos(root.id, ana, 1, 1));
+        await h.flash.upsertPosition(pos(root.id, bia, 2, 2));
+        await h.flash.deletePosition(root.id, ana);
+        assert.deepEqual((await h.flash.listPositions(root.id)).map((p) => p.userId), [bia]);
+        await h.flash.saveInvite({ ...(await h.flash.getInvite(join.id))!, status: 'CANCELED', endedAt: at(1) });
+        assert.deepEqual(await h.flash.listMeetInvites(root.id), []);
+      });
+
       it('convite: cria, lê e atualiza; só um aberto por par, em qualquer sentido', async () => {
         const ana = await newUser('ana');
         const bia = await newUser('bia');

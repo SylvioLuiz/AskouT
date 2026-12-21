@@ -256,6 +256,22 @@ export interface FlashInviteRecord {
   toArrival?: boolean;
   /** Hora do encontro proposta por um dos dois (`by`). `confirmedAt`: o outro aceitou; sem aceite, vale do mesmo jeito. */
   meetAt?: { at: Date; by: string; confirmedAt: Date | null } | null;
+  /**
+   * Encontro em grupo. Num convite para entrar num encontro que já existe: o id do encontro (o convite que o começou).
+   * Aceito, a pessoa convidada (`toUserId`) passa a fazer parte dele. Nulo no convite que começa o encontro.
+   */
+  meetId?: string | null;
+  /** Só no convite que começou o encontro: quem convidou (`from`) ou quem aceitou (`to`) saiu, e o encontro seguiu com os outros. */
+  fromLeft?: boolean;
+  toLeft?: boolean;
+  /** Só no convite que começou o encontro: quem começou pediu que todos aprovem antes de alguém novo ser chamado. */
+  requireApproval?: boolean;
+  /** Convite para entrar esperando a aprovação de quem já está no encontro (a pessoa convidada ainda não vê). */
+  awaitingApproval?: boolean;
+  /** Quem do encontro já aprovou a entrada (além de quem chamou). */
+  approvedBy?: string[];
+  /** Só no convite que começou o encontro: conversa do grupo, criada quando entra a terceira pessoa. */
+  groupConversationId?: string | null;
 }
 
 /** Lugar escolhido no mapa do encontro Flash. */

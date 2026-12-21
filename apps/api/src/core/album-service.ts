@@ -172,11 +172,12 @@ function localParts(date: Date): { day: string; hour: number } {
  * Álbum do encontro do NOW: só nasce se quem encerra o encontro disser que quer (por padrão, não tem álbum). Começa na
  * hora em que o convite foi aceito, e os dois entram.
  */
-export async function openFlashAlbum(deps: CoreDeps, invite: FlashInviteRecord, startedAt: Date): Promise<string | null> {
+export async function openFlashAlbum(deps: CoreDeps, invite: FlashInviteRecord, startedAt: Date, memberIds?: readonly string[]): Promise<string | null> {
   const { albums, ids, clock } = deps;
   const album = await albums.ensure({ id: ids.next(), kind: 'FLASH', refId: invite.id, title: null, placeName: invite.destination?.name ?? null, startedAt, createdAt: clock.now() });
   if (album.deletedAt) return null;
-  await albums.addMembers(album.id, [invite.fromUserId, invite.toUserId], clock.now());
+  // No encontro em grupo, entra todo mundo que participou.
+  await albums.addMembers(album.id, memberIds && memberIds.length > 0 ? [...memberIds] : [invite.fromUserId, invite.toUserId], clock.now());
   return album.id;
 }
 

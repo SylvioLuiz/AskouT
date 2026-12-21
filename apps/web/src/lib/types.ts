@@ -334,6 +334,8 @@ export interface FlashInvite {
   conflicts?: FlashInviteConflict[];
   /** Lugar que quem convidou já sugeriu: vira sugestão na conversa quando o convite é aceito. */
   place?: SuggestionCard;
+  /** Encontro em grupo: o id do encontro e quem já está nele (sem você). Ausente no encontro de dois. */
+  meet?: { id: string; members: PublicProfile[] };
 }
 
 /** Ordem de "Livres agora": quem está mais perto ou com quem você mais interage. */
@@ -405,6 +407,33 @@ export interface FlashMatch {
   themArrival?: boolean;
   /** Hora do encontro ("consigo chegar às…"). `confirmed`: o outro topou; sem resposta, a hora vale do mesmo jeito. */
   meetAt?: { at: string; byMe: boolean; confirmed: boolean } | null;
+  /** Todos os outros do encontro, na ordem em que entraram (no encontro de dois, só `other`). Ausente em servidores antigos. */
+  members?: FlashMeetMember[];
+  /** Quem foi chamado para o encontro e ainda não respondeu (ou espera aprovação). */
+  pending?: FlashMeetPending[];
+  /** Você começou o encontro: decide se pede aprovação para entrar. */
+  startedByMe?: boolean;
+  /** Quem começou pediu que todos aprovem antes de alguém novo ser chamado. */
+  requireApproval?: boolean;
+  /** Ainda cabe mais gente (até 8, contando quem foi chamado). */
+  canInvite?: boolean;
+}
+
+export interface FlashMeetMember {
+  profile: PublicProfile;
+  position: FlashPosition | null;
+  approx: boolean;
+  arrival: boolean;
+}
+
+export interface FlashMeetPending {
+  inviteId: string;
+  profile: PublicProfile;
+  invitedByMe: boolean;
+  invitedByName: string;
+  expiresAt: string;
+  awaitingApproval: boolean;
+  needsMyApproval: boolean;
 }
 
 /** Rota de cada um até o lugar escolhido. `line` nulo: sem trajeto, o mapa desenha uma linha reta. */

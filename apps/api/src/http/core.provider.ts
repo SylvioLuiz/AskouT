@@ -55,6 +55,7 @@ import { FallbackPlaceSource } from '../infra/places/fallback-place-source.ts';
 import { OverpassPlaceSource } from '../infra/overpass/overpass-place-source.ts';
 import { OsrmRouteSource } from '../infra/routing/osrm-route-source.ts';
 import { GiphyGifSource } from '../infra/giphy/giphy-gif-source.ts';
+import { CachedWeatherSource, FallbackWeatherSource, OpenMeteoSource, WeatherKitSource } from '../infra/weather/weather-sources.ts';
 import { PexelsImageSource } from '../infra/pexels/pexels-image-source.ts';
 import { SandboxPaymentGateway, UnconfiguredPaymentGateway } from '../infra/payments/sandbox-payment-gateway.ts';
 import { StripePaymentGateway } from '../infra/payments/stripe-payment-gateway.ts';
@@ -97,6 +98,14 @@ function contentAlertMailer(config: AppConfig, prisma: PrismaClient) {
       for (const to of await recipients()) await sender.sendContentAlert({ to, what: a.what, author: a.author, text: a.text, terms: a.terms, blocked: a.blocked, link }).catch(() => undefined);
     },
   };
+}
+
+/** Previsão do tempo: WeatherKit (com o Open-Meteo de reserva quando ligado), ou só o Open-Meteo; guardada por 30 min por lugar. */
+function weatherDeps(config: AppConfig) {
+  const apple = config.weatherKit ? new WeatherKitSource({ config: config.weatherKit }) : undefined;
+  const meteo = config.openMeteo ? new OpenMeteoSource({ apiKey: config.openMeteo.apiKey }) : undefined;
+  const source = apple && meteo ? new FallbackWeatherSource(apple, meteo) : (apple ?? meteo);
+  return source ? { weather: new CachedWeatherSource(source) } : {};
 }
 
 /** Monta o núcleo com os adaptadores reais (Postgres via Prisma, scrypt, JWT, relógio e UUID do sistema). */
@@ -146,6 +155,7 @@ export const coreProvider = {
       placeSource: google ? new FallbackPlaceSource(google, new OverpassPlaceSource({ contact: config.osmContact })) : new OverpassPlaceSource({ contact: config.osmContact }),
       ...(google ? { googlePicker: google } : {}),
       ...(config.giphyApiKey ? { gifs: new GiphyGifSource({ apiKey: config.giphyApiKey }) } : {}),
+      ...weatherDeps(config),
       ...(config.pexelsApiKey ? { webImages: new PexelsImageSource({ apiKey: config.pexelsApiKey }) } : {}),
       routes: new OsrmRouteSource({ baseUrl: process.env['OSRM_URL']?.trim() || undefined }),
       pending: new PrismaPendingSignupRepository(prisma),

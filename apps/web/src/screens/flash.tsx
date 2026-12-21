@@ -1,7 +1,7 @@
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { BellIcon, BoltIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, HelpIcon, InfoIcon, LocationIcon, LockIcon, MapIcon, PlusIcon, RefreshIcon, RouteIcon, UserPlusIcon, UsersIcon, XIcon } from '../components/icons.tsx';
-import { InviteFocusCard, NowFace, useTick } from '../components/now-invite.tsx';
+import { InviteFocusCard, NowFace, joinNames, useTick } from '../components/now-invite.tsx';
 import type { NowPin } from '../components/now-map.tsx';
 import { useUser } from '../auth.tsx';
 import { Sheet } from '../components/agenda.tsx';
@@ -53,6 +53,7 @@ import { NowSkeleton } from '../components/skeletons.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { useRouteMode } from '../lib/route-mode.ts';
 import { MeetAtCard, meetClock, minutesUntil } from '../components/meet-at.tsx';
+import { MeetGroupCard, isGroupMatch, meetTitle } from '../components/meet-group.tsx';
 import { useOnline } from '../components/online-presence.tsx';
 import { showToast } from '../lib/toast.ts';
 
@@ -1274,7 +1275,9 @@ const HERO_PLACES = 3;
 /** Um encontro em andamento: vocês dois, as etapas, os lugares entre vocês (ou a rota até o lugar combinado) e a chegada. */
 function MeetupHero({ invite, view, after, following, sharing, compact, onEnded, onFeedback }: { invite: FlashInvite; view: FlashMatch | undefined; after: boolean; following: boolean; sharing: boolean; compact: boolean; onEnded: () => void; onFeedback: (f: Feedback) => void }) {
   const viewer = useUser();
-  const name = invite.other.username;
+  // Encontro em grupo: o nome é o de todos os outros ("Bia e Caio").
+  const groupMembers = invite.meet && invite.meet.members.length > 1 ? invite.meet.members : undefined;
+  const name = groupMembers ? joinNames(groupMembers.map((p) => p.username)) : invite.other.username;
   const online = useOnline(invite.other.userId);
   const background = useBackgroundArrival(view, onEnded, sharing);
   /** Confirmando: encerrar (o encontro aconteceu, com ou sem álbum) ou cancelar (não aconteceu, o amigo é avisado). */
@@ -1320,7 +1323,7 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
 
   const title = dest
     ? t('Você e {name} vão a {place}', { name, place: dest.name })
-    : after
+    : after || groupMembers
       ? t('Encontro com {name} em andamento', { name })
       : t('{name} aceitou sair com você', { name });
   const where = !view?.them
@@ -1351,7 +1354,7 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
       <div className="herocard__row">
         <span className="herocard__faces">
           <NowFace profile={viewer.profile} size={40} link />
-          <NowFace profile={invite.other} size={40} online link />
+          {groupMembers ? groupMembers.slice(0, 3).map((p) => <NowFace key={p.userId} profile={p} size={40} link />) : <NowFace profile={invite.other} size={40} online link />}
         </span>
         <Link to={`/now/encontro/${invite.id}`} className="herocard__who">
           <span className="herocard__text">
@@ -1462,7 +1465,13 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
       <BackgroundHint background={background} name={name} />
       {following && !ending ? <ShowArrivalButton inviteId={invite.id} other={invite.other} /> : null}
       {/* Dá para encerrar ou cancelar a qualquer hora, com o NOW ainda ligado ou já acabado. */}
-      {!ending ? (
+      {!ending && groupMembers ? (
+        <div className="herocard__ends">
+          <button type="button" className="nowmatches__end" onClick={() => setEnding('end')}>
+            {t('Sair do encontro')}
+          </button>
+        </div>
+      ) : !ending ? (
         <div className="herocard__ends">
           <button type="button" className="nowmatches__end" onClick={() => setEnding('end')} aria-label={t('Encerrar encontro com {name}', { name })}>
             {t('Encerrar encontro')}
@@ -1475,7 +1484,9 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
       {ending ? (
         <>
           {problem ? <Notice tone="error">{problem}</Notice> : null}
-          {ending === 'cancel' ? (
+          {groupMembers ? (
+            <LeaveGroupConfirm onLeave={(album) => void end(album)} onCancel={() => setEnding(false)} busy={busy} />
+          ) : ending === 'cancel' ? (
             <Confirm question={t('Cancelar o encontro com {name}? {name} recebe um aviso e a localização dos dois deixa de ser compartilhada.', { name })} confirmLabel={t('Cancelar encontro')} cancelLabel={t('Voltar')} onConfirm={() => void end(false, true)} onCancel={() => setEnding(false)} busy={busy} danger />
           ) : (
             <EndMeetupConfirm name={name} onEnd={(album) => void end(album)} onCancel={() => setEnding(false)} busy={busy} />
@@ -1520,6 +1531,28 @@ function EndMeetupConfirm({ name, onEnd, onCancel, busy }: { name: string; onEnd
           }}
         >
           {t('Encerrar e criar álbum')}
+        </Button>
+        <Button variant="quiet" small onClick={onCancel} disabled={busy}>
+          {t('Cancelar')}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Sair de um encontro em grupo: os outros continuam. Dá para criar o álbum com todo mundo que participou. */
+function LeaveGroupConfirm({ onLeave, onCancel, busy }: { onLeave: (album: boolean) => void; onCancel: () => void; busy: boolean }) {
+  const [picked, setPicked] = useState<boolean | undefined>();
+  return (
+    <div className="confirm endmeet" role="group" aria-label={t('Sair do encontro?')}>
+      <p className="confirm__question">{t('Sair do encontro? Sua localização deixa de ser compartilhada e os outros continuam.')}</p>
+      <p className="muted endmeet__ask">{t('Quer criar um álbum para as fotos deste encontro? Só quem participou vê.')}</p>
+      <div className="endmeet__actions">
+        <Button variant="danger" small loading={busy && picked === false} disabled={busy} onClick={() => { setPicked(false); onLeave(false); }}>
+          {t('Sair sem álbum')}
+        </Button>
+        <Button variant="secondary" small loading={busy && picked === true} disabled={busy} onClick={() => { setPicked(true); onLeave(true); }}>
+          {t('Sair e criar álbum')}
         </Button>
         <Button variant="quiet" small onClick={onCancel} disabled={busy}>
           {t('Cancelar')}
@@ -1845,7 +1878,7 @@ function BackgroundHint({ background, name }: { background: BackgroundState; nam
  */
 function ArrivalSwitch({ match, background, eta, pill = false, onChanged, onFeedback }: { match: FlashMatch; background: BackgroundState; eta?: string | undefined; pill?: boolean; onChanged: () => void; onFeedback: (f: Feedback) => void }) {
   const [busy, setBusy] = useState(false);
-  const name = match.other.username;
+  const name = meetTitle(match);
   const on = match.meArrival === true;
   const blocked = match.meApprox === true && !on;
 
@@ -1919,7 +1952,7 @@ function WhatTheySee({
   onChanged: () => void;
   onFeedback: (f: Feedback) => void;
 }) {
-  const name = match.other.username;
+  const name = meetTitle(match);
   const [info, setInfo] = useState(false);
   const [confirmStop, setConfirmStop] = useState(false);
   const phase = share.state.phase;
@@ -2312,6 +2345,11 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
 
   /** Sugerir um local é no chat: o cartão vai para a conversa e a pessoa segue para lá, onde o amigo aceita ou recusa. */
   function suggestInChat(card: SuggestionCard) {
+    // No grupo, o lugar escolhido vale na hora para todos (todo mundo é avisado e pode trocar).
+    if (isGroupMatch(data)) {
+      void chooseForGroup(card);
+      return;
+    }
     // Já há local combinado: avisa antes que, se o amigo aceitar o novo, o atual deixa de valer.
     if (dest) setConfirmSuggest(card);
     else void deliverInChat(card);
@@ -2328,6 +2366,22 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
       setSentSuggestion({ id: message.id, place: card.venueName, replaces: dest?.name });
       setChoosing(false);
       setPickedKey(undefined);
+    } catch (failure) {
+      setFeedback({ tone: 'error', text: toApiError(failure).message });
+    } finally {
+      setDestBusy(false);
+    }
+  }
+
+  async function chooseForGroup(card: SuggestionCard) {
+    setDestBusy(true);
+    setFeedback(undefined);
+    try {
+      await api.flashChooseDestination(inviteId, { name: card.venueName, lat: card.lat, lng: card.lng });
+      match.reload();
+      setChoosing(false);
+      setPickedKey(undefined);
+      setFeedback({ tone: 'ok', text: t('{place} é o lugar do encontro. Todos foram avisados.', { place: card.venueName }) });
     } catch (failure) {
       setFeedback({ tone: 'error', text: toApiError(failure).message });
     } finally {
@@ -2360,7 +2414,8 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
   const themPoint = them ? { lat: them.lat, lng: them.lng } : undefined;
   const distance = them && myPoint ? distanceMeters(myPoint, them) : undefined;
   const step = meetupStep({ me: myPoint ?? null, them: themPoint ?? null, destination: dest });
-  const name = data.other.username;
+  const group = isGroupMatch(data);
+  const name = meetTitle(data);
   const sentCard =
     sentLocked && sentSuggestion ? (
       <section className="matchplaces" aria-labelledby="lugares-entre-voces">
@@ -2399,7 +2454,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
       <PageHead
         title={name}
         back="/now"
-        subtitle={t('Encontro NOW · acaba em {left}', { left: formatRemaining(left) })}
+        subtitle={group ? t('Encontro NOW em grupo · acaba em {left}', { left: formatRemaining(left) }) : t('Encontro NOW · acaba em {left}', { left: formatRemaining(left) })}
         action={
           !confirmEnd ? (
             <button
@@ -2410,16 +2465,21 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             >
-              {t('Encerrar')}
+              {group ? t('Sair') : t('Encerrar')}
             </button>
           ) : undefined
         }
       />
       {confirmEnd ? (
-        <EndMeetupConfirm name={name} onEnd={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} />
+        group ? (
+          <LeaveGroupConfirm onLeave={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} />
+        ) : (
+          <EndMeetupConfirm name={name} onEnd={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} />
+        )
       ) : null}
       {feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null}
 
+      {group ? null : (
       <section className="whereis" aria-label={t('Onde {username} está', { username: name })}>
         <LiveBadge />
         <Link to={`/u/${encodeURIComponent(data.other.username)}`} className="whereis__face" aria-label={t('Ver perfil de {name}', { name: data.other.username })}>
@@ -2449,15 +2509,24 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
         )}
         <MeetupSteps step={step} />
       </section>
+      )}
+
+      <MeetGroupCard match={data} onChanged={match.reload} onFeedback={setFeedback} />
 
       <MeetAtCard match={data} otherName={name} onChanged={match.reload} onFeedback={setFeedback} />
 
-      {!mapFailed && (them || myPoint) ? (
+      {!mapFailed && (them || myPoint || (group && (data.members ?? []).some((m) => m.position))) ? (
         <Suspense fallback={<div className="matchmap matchmap--loading"><RingLoader size={72} label={t('Carregando o mapa')} /></div>}>
           <MatchMap
             me={myPoint}
             mePhoto={viewer.profile.avatarUrl}
-            others={them ? [{ id: inviteId, lat: them.lat, lng: them.lng, stale: them.stale, initials: initials(name), photoUrl: data.other.avatarUrl }] : []}
+            others={
+              group
+                ? (data.members ?? []).flatMap((m) => (m.position ? [{ id: m.profile.userId, lat: m.position.lat, lng: m.position.lng, stale: m.position.stale, initials: initials(m.profile.username), photoUrl: m.profile.avatarUrl }] : []))
+                : them
+                  ? [{ id: inviteId, lat: them.lat, lng: them.lng, stale: them.stale, initials: initials(name), photoUrl: data.other.avatarUrl }]
+                  : []
+            }
             places={showList ? placePins : []}
             selectedKey={pickedKey}
             onPick={setPickedKey}
@@ -2557,10 +2626,10 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
           >
-            {t('Encerrar encontro')}
+            {group ? t('Sair do encontro') : t('Encerrar encontro')}
           </Button>
         )}
-        <BlockAction profile={data.other} onDone={() => navigate('/now')} onFeedback={setFeedback} />
+        {group ? null : <BlockAction profile={data.other} onDone={() => navigate('/now')} onFeedback={setFeedback} />}
       </div>
     </>
   );

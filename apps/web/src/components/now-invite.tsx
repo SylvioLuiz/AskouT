@@ -160,9 +160,10 @@ function useAnswer(invite: FlashInvite, onDone: () => void) {
     setError(undefined);
     try {
       // Aceitando: sua posição vai junto, para quem convidou já ver você no mapa.
-      await api.flashRespond(invite.id, action, approx, action === 'accept' ? recentNowFix() : undefined);
+      const done = await api.flashRespond(invite.id, action, approx, action === 'accept' ? recentNowFix() : undefined);
       announceFlashChange();
-      if (action === 'accept') navigate(`/now/encontro/${invite.id}`);
+      // Convite para entrar num encontro em grupo: abre o encontro (não o convite).
+      if (action === 'accept') navigate(`/now/encontro/${done.meetId ?? invite.meet?.id ?? invite.id}`);
       onDone();
     } catch (failure) {
       setError(toApiError(failure).message);
@@ -265,6 +266,35 @@ function InvitePlace({ invite }: { invite: FlashInvite }) {
   );
 }
 
+/** "Bia te chamou para o encontro com Ana e Caio" (encontro em grupo) ou "Bia te chamou para sair". */
+function inviteTitle(invite: FlashInvite): string {
+  const others = (invite.meet?.members ?? []).filter((p) => p.userId !== invite.other.userId).map((p) => p.username);
+  if (!invite.meet || others.length === 0) return t('{name} te chamou para sair', { name: invite.other.username });
+  return t('{name} te chamou para o encontro com {names}', { name: invite.other.username, names: joinNames(others) });
+}
+
+/** "Bia, Caio e Ana": nomes juntos como se fala. */
+export function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return t('{list} e {last}', { list: names.slice(0, -1).join(', '), last: names[names.length - 1]! });
+}
+
+/** Convite para um encontro que já está acontecendo: as fotos de quem está lá e o aviso de que vão ver você no mapa. */
+function InviteGroup({ invite }: { invite: FlashInvite }) {
+  const members = invite.meet?.members ?? [];
+  if (members.length === 0) return null;
+  return (
+    <div className="nowinv__group">
+      <span className="nowinv__faces" aria-hidden="true">
+        {members.slice(0, 5).map((p) => (
+          <NowFace key={p.userId} profile={p} size={28} />
+        ))}
+      </span>
+      <span className="muted">{t('Se aceitar, quem já está no encontro vê você no mapa')}</span>
+    </div>
+  );
+}
+
 export function InviteFocusCard({ invite, friend, onDone }: InviteProps) {
   const [approx, setApprox] = useState(false);
   const [clock, setClock] = useState(false);
@@ -281,11 +311,12 @@ export function InviteFocusCard({ invite, friend, onDone }: InviteProps) {
       <div className="nowinv__row">
         <TimerFace invite={invite} note={friend?.note} size={56} />
         <div className="nowinv__text">
-          <h2 id={`nowinv-${invite.id}`}>{t('{name} te chamou para sair', { name: invite.other.username })}</h2>
+          <h2 id={`nowinv-${invite.id}`}>{inviteTitle(invite)}</h2>
           <span>{distance}</span>
         </div>
       </div>
       <InvitePlace invite={invite} />
+      <InviteGroup invite={invite} />
       <InviteConflicts invite={invite} />
       {error ? <p className="nowinv__error" role="alert">{error}</p> : null}
       <div className="nowinv__act">
@@ -314,12 +345,13 @@ function InviteSheetBody({ invite, friend, onDone }: InviteProps) {
         <PrecisionChip approx={approx} onChange={setApprox} disabled={busy !== undefined} />
       </div>
       <TimerFace invite={invite} note={friend?.note} size={76} />
-      <h2 className="nowsheet__title">{t('{name} quer sair com você', { name: invite.other.username })}</h2>
+      <h2 className="nowsheet__title">{invite.meet ? inviteTitle(invite) : t('{name} quer sair com você', { name: invite.other.username })}</h2>
       <p className="nowsheet__sub">
         {friend?.approx ? `${formatApprox(friend.approx, true)} · ` : ''}
         {t('responda em {left} min', { left })}
       </p>
       <InvitePlace invite={invite} />
+      <InviteGroup invite={invite} />
       <InviteConflicts invite={invite} />
       {error ? <p className="nowinv__error" role="alert">{error}</p> : null}
       <div className="nowinv__act">
@@ -427,7 +459,7 @@ export function NowInviteToast({ received, enabled }: { received: readonly Flash
             }}
           >
             <span className="nowtoast__text">
-              <strong>{t('{name} te chamou para sair agora', { name: shown.other.username })}</strong>
+              <strong>{shown.meet ? inviteTitle(shown) : t('{name} te chamou para sair agora', { name: shown.other.username })}</strong>
               {shown.conflicts && shown.conflicts.length > 0 ? (
                 <span className="nowtoast__warn">{t('Choque com o que você já aceitou ({when})', { when: conflictWhen(shown.conflicts[0]!) })}</span>
               ) : (
