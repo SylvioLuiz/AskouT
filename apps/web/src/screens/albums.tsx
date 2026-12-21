@@ -9,6 +9,7 @@ import { CheckCircleIcon, DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { SwipeToDelete } from '../components/swipe-delete.tsx';
+import { useLongPress } from '../components/tile-press.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -30,14 +31,20 @@ const albumHref = (album: Pick<AlbumSummary, 'id' | 'eventId'>) => (album.eventI
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
-function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withMe = false, cover = false, picked }: { albumId: string; photoId: string; onOpen?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean; /** A capa escolhida por quem organiza. */ cover?: boolean; /** Escolhendo fotos para baixar: marcada ou não. */ picked?: boolean }) {
+function Thumb({ albumId, photoId, onOpen, onHold, mine = false, featured = false, withMe = false, cover = false, picked }: { albumId: string; photoId: string; onOpen?: () => void; /** Segurar a foto (ou botão direito): começa a escolher fotos já com ela marcada. */ onHold?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean; /** A capa escolhida por quem organiza. */ cover?: boolean; /** Escolhendo fotos para baixar ou apagar: marcada ou não. */ picked?: boolean }) {
   const { url, failed } = useAlbumPhoto(albumId, photoId);
-  const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} loading="lazy" /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
+  const { onClick: pressClick, ...press } = useLongPress(() => onHold?.(), Boolean(onHold));
+  const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} loading="lazy" draggable={false} /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
   return onOpen ? (
     <button
       type="button"
-      className={`albumgrid__item${featured ? ' albumgrid__item--featured' : ''}${picked ? ' is-picked' : ''}`}
-      onClick={onOpen}
+      className={`albumgrid__item${featured ? ' albumgrid__item--featured' : ''}${picked ? ' is-picked' : ''}${onHold ? ' albumgrid__item--hold' : ''}`}
+      {...press}
+      onClick={(event) => {
+        // Soltar o dedo depois de segurar não abre a foto nem desmarca.
+        pressClick?.(event);
+        if (!event.defaultPrevented) onOpen();
+      }}
       aria-label={picked === undefined ? (mine ? t('Ver sua foto') : t('Ver foto')) : t('Escolher foto')}
       {...(picked === undefined ? {} : { 'aria-pressed': picked })}
     >
@@ -832,7 +839,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const me = useOptionalUser();
-  /** Escolhendo fotos para baixar. */
+  /** Escolhendo fotos para baixar ou apagar (segurar uma foto já começa com ela marcada). */
   const [picking, setPicking] = useState<Set<string> | undefined>();
   const [downloading, setDownloading] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -994,6 +1001,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
           {gridPhotos.map((photo, i) => (
             <Thumb key={photo.id} albumId={data.id} photoId={photo.id} mine={photo.mine} featured={i === 0 && data.photos.length >= 3} withMe={photo.myTag === 'TAGGED'} cover={photo.id === coverId}
               picked={picking ? picking.has(photo.id) : undefined}
+              onHold={() => setPicking((now) => new Set(now ?? []).add(photo.id))}
               onOpen={() => {
                 if (!picking) return setOpenId(photo.id);
                 const next = new Set(picking);
