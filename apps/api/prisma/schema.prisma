@@ -1194,6 +1194,30 @@ model VenueClaim {
   @@index([status, createdAt])
 }
 
+/// Inscrição de um bar ou casa pelo formulário do site, sem conta no app. Cai na gestão para aprovar ou recusar.
+model VenueSignup {
+  id          String      @id @default(uuid()) @db.Uuid
+  venueName   String
+  city        String
+  address     String?
+  instagram   String?
+  contactName String
+  email       String
+  phone       String
+  message     String?
+  /// Hash da rede de quem enviou (nunca o IP): segura envios repetidos.
+  networkKey  String
+  status      ClaimStatus @default(PENDING)
+  reviewNote  String?
+  reviewedBy  String?     @db.Uuid
+  reviewedAt  DateTime?
+  createdAt   DateTime    @default(now())
+
+  @@index([status, createdAt])
+  @@index([networkKey, createdAt])
+  @@index([email])
+}
+
 /// Evento num local, com data e hora. Chamado PlaceEvent para não colidir com a palavra "Event" em outros contextos.
 model PlaceEvent {
   id          String   @id @default(uuid()) @db.Uuid

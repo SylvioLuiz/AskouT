@@ -44,6 +44,7 @@ export function DashboardPage() {
           const pending: { label: string; count: number; to: RoutePath }[] = [
             { label: 'Denúncias', count: reports, to: '/denuncias' },
             { label: 'Pedidos de donos', count: s.pendingClaims, to: '/pedidos' },
+            { label: 'Inscrições de bares', count: s.pendingVenueSignups ?? 0, to: '/inscricoes-bares' },
             { label: 'Feed aguardando o dono', count: s.pendingFeedPosts ?? 0, to: '/feed' },
           ];
           const total = pending.reduce((n, p) => n + p.count, 0);
@@ -53,7 +54,7 @@ export function DashboardPage() {
                 <span className="attention__icon" aria-hidden="true"><Icon d={total > 0 ? ALERT : CHECK} size={18} /></span>
                 <div className="attention__text">
                   <strong>{total > 0 ? `${fmt.format(total)} ${total === 1 ? 'item esperando' : 'itens esperando'} você` : 'Tudo em dia'}</strong>
-                  <span className="muted small">{total > 0 ? 'Clique para resolver.' : 'Nenhuma denúncia, pedido de dono ou publicação do feed esperando você.'}</span>
+                  <span className="muted small">{total > 0 ? 'Clique para resolver.' : 'Nenhuma denúncia, pedido de dono, inscrição de bar ou publicação do feed esperando você.'}</span>
                 </div>
                 <div className="attention__chips">
                   {pending.map((p) => (

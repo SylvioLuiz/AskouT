@@ -5,7 +5,7 @@ import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
   VenueFilter,
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -168,6 +168,8 @@ export const api = {
     return { url: URL.createObjectURL(blob), mime: blob.type };
   },
   reviewClaim: (id: string, decision: 'APPROVED' | 'REJECTED', note: string) => request<unknown>('POST', `/admin/claims/${encodeURIComponent(id)}/review`, { decision, note }),
+  venueSignups: (status: ClaimStatus) => request<VenueSignup[]>('GET', `/admin/venue-signups${query({ status })}`),
+  reviewVenueSignup: (id: string, decision: 'APPROVED' | 'REJECTED', note: string) => request<unknown>('POST', `/admin/venue-signups/${encodeURIComponent(id)}/review`, { decision, note }),
 
   users: (p: { q: string; status?: UserStatus; offset: number; sort?: Sort }) => request<Page<UserRow>>('GET', `/admin/users${query({ q: p.q, status: p.status, offset: p.offset, limit: getPageSize(), ...sortParams(p.sort) })}`),
   setUserBirthDate: (id: string, birthDate: string, note: string) => request<unknown>('PUT', `/admin/users/${encodeURIComponent(id)}/birth-date`, { birthDate, note }),

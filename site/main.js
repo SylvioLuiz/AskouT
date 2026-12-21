@@ -382,6 +382,70 @@
     });
   }
 
+  /* ---------------- Cadastre seu bar ---------------- */
+  // Vai para a API (Gestão > Inscrições de bares). Para testar com outra API: ?api=http://localhost:3000
+  (() => {
+    const form = $("#signupForm");
+    if (!form) return;
+    const status = $("#signupStatus"), btn = $("#signupBtn");
+    const api = (new URLSearchParams(location.search).get("api") || form.dataset.api).replace(/\/+$/, "");
+    const say = (msg, kind) => { status.textContent = msg; status.className = `signup__status field--wide${kind ? ` is-${kind}` : ""}`; };
+    const clearErrors = () => $$(".is-bad", form).forEach((f) => { f.classList.remove("is-bad"); $(".field__err", f)?.remove(); });
+    const markError = (name, msg) => {
+      const input = form.elements[name];
+      const box = input?.closest(".field, .check");
+      if (!box) return;
+      box.classList.add("is-bad");
+      if (box.classList.contains("field")) box.append(Object.assign(document.createElement("span"), { className: "field__err", textContent: msg }));
+    };
+    const check = (d) => {
+      const e = {};
+      if (d.venueName.length < 2) e.venueName = "Informe o nome do local";
+      if (d.city.length < 2) e.city = "Informe a cidade";
+      if (d.contactName.length < 2) e.contactName = "Informe o seu nome";
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.email)) e.email = "E-mail inválido";
+      const digits = d.phone.replace(/\D/g, "").replace(/^55(?=\d{10,11}$)/, "");
+      if (digits.length < 10 || digits.length > 11) e.phone = "Telefone com DDD";
+      if (!d.consent) e.consent = "Marque para a equipe poder falar com você";
+      return e;
+    };
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      clearErrors();
+      const fd = new FormData(form);
+      const d = {
+        venueName: String(fd.get("venueName") || "").trim(), city: String(fd.get("city") || "").trim(), address: String(fd.get("address") || "").trim(),
+        instagram: String(fd.get("instagram") || "").trim(), contactName: String(fd.get("contactName") || "").trim(), email: String(fd.get("email") || "").trim(),
+        phone: String(fd.get("phone") || "").trim(), message: String(fd.get("message") || "").trim(), website: String(fd.get("website") || ""), consent: fd.get("consent") === "on",
+      };
+      const errors = check(d);
+      if (Object.keys(errors).length) {
+        Object.entries(errors).forEach(([k, m]) => markError(k, m));
+        say("Confira os campos marcados.", "bad");
+        form.querySelector(".is-bad input, .is-bad textarea")?.focus({ preventScroll: false });
+        return;
+      }
+      btn.disabled = true; btn.textContent = "Enviando…"; say("");
+      try {
+        const res = await fetch(`${api}/public/venue-signups`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(d) });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const det = body?.error?.details;
+          if (det && typeof det === "object") Object.entries(det).forEach(([k, m]) => markError(k, String(m)));
+          throw new Error(body?.error?.message || "Não deu para enviar agora. Tente de novo em instantes.");
+        }
+        form.classList.add("is-sent");
+        say(`Recebemos o cadastro de ${d.venueName}! A equipe do AskouT vai analisar e falar com você em breve.`, "ok");
+        status.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+        confetti(status, 40);
+      } catch (err) {
+        say(err instanceof TypeError ? "Sem conexão com o AskouT agora. Tente de novo em instantes." : err.message, "bad");
+      } finally {
+        btn.disabled = false; btn.textContent = "Enviar cadastro";
+      }
+    });
+  })();
+
   /* ---------------- Revelação ---------------- */
   const revObs = new IntersectionObserver((entries) => {
     for (const e of entries) if (e.isIntersecting) { e.target.classList.add("is-in"); revObs.unobserve(e.target); }

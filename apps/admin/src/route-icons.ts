@@ -8,6 +8,7 @@ export const ROUTE_ICONS: Record<RoutePath, string> = {
   '/': 'M3 10.5 12 3l9 7.5V21h-6v-6H9v6H3z',
   '/denuncias': 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   '/pedidos': 'M9 12l2 2 4-4M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  '/inscricoes-bares': 'M3 9l2-5h14l2 5M4 9v11h16V9M9 20v-6h6v6',
   '/filtro-palavras': 'M4 6h16M7 12h10M10 18h4',
   '/pessoas': 'M16 20v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 10a3 3 0 100-6 3 3 0 000 6zM22 20v-2a4 4 0 00-3-3.9M16 4.1a3 3 0 010 5.8',
   '/convites': 'M4 11h16v9H4zM2 7h20v4H2zM12 7v13M12 7C10 3 6 3 6 6s4 1 6 1c2 0 6 2 6-1s-4-3-6 1',

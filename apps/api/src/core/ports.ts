@@ -1019,10 +1019,44 @@ export interface VenueClaimRepository {
   findDocument(id: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
 }
 
+/** Inscrição de um bar ou casa pelo formulário do site (sem conta no app). A gestão aprova ou recusa. */
+export interface VenueSignupRecord {
+  id: string;
+  venueName: string;
+  city: string;
+  address: string | null;
+  instagram: string | null;
+  contactName: string;
+  email: string;
+  phone: string;
+  message: string | null;
+  /** Hash da rede de quem enviou (nunca o IP), só para segurar envios repetidos. */
+  networkKey: string;
+  status: ClaimStatus;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: Date | null;
+  createdAt: Date;
+}
+
+export interface VenueSignupRepository {
+  create(signup: VenueSignupRecord): Promise<void>;
+  findById(id: string): Promise<VenueSignupRecord | undefined>;
+  /** Mais novos primeiro. */
+  listByStatus(status: ClaimStatus, limit: number): Promise<VenueSignupRecord[]>;
+  countByStatus(status: ClaimStatus): Promise<number>;
+  /** Envios da mesma rede desde `since` (contra robô e clique repetido). */
+  countByNetworkSince(networkKey: string, since: Date): Promise<number>;
+  /** Pedido pendente com o mesmo e-mail e o mesmo nome de local (não duplica a fila). */
+  findPendingDuplicate(email: string, venueName: string): Promise<VenueSignupRecord | undefined>;
+  /** Só muda uma inscrição pendente; false se já foi decidida. */
+  review(id: string, status: 'APPROVED' | 'REJECTED', reviewerId: string, reviewNote: string | null, at: Date): Promise<boolean>;
+}
+
 /** Consultas e ações de gestão que cruzam várias tabelas. Só o painel admin usa. */
 export interface AdminRepository {
   /** Os números do feed vêm do repositório do feed (o serviço junta). */
-  stats(): Promise<Omit<AdminStats, 'openFeedReports' | 'pendingFeedPosts'>>;
+  stats(): Promise<Omit<AdminStats, 'openFeedReports' | 'pendingFeedPosts' | 'pendingVenueSignups'>>;
   /** Busca em e-mail, @usuário e nome. Mais novos primeiro. */
   searchUsers(text: string, status: UserStatus | undefined, page: Page): Promise<AdminUserRow[]>;
   setUserStatus(userId: string, status: UserStatus): Promise<boolean>;
@@ -1988,6 +2022,8 @@ export interface CoreDeps {
   feed: FeedRepository;
   places: PlaceRepository;
   claims: VenueClaimRepository;
+  /** Inscrições de bares pelo site. Sem isto, o formulário do site responde que está indisponível. */
+  venueSignups?: VenueSignupRepository;
   calendars: CalendarRepository;
   calendarFetcher: CalendarFetcher;
   personalCalendars: PersonalCalendarRepository;

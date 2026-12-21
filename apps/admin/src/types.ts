@@ -41,6 +41,8 @@ export interface Stats {
   userEvents: number;
   posts: number;
   pendingClaims: number;
+  /** Inscrições de bares pelo site esperando decisão. */
+  pendingVenueSignups?: number;
   approvedClaims: number;
   openPostReports: number;
   openConversationReports: number;
@@ -48,6 +50,23 @@ export interface Stats {
   openStoryReports: number;
   openFeedReports?: number;
   pendingFeedPosts?: number;
+}
+
+/** Inscrição de bar pelo formulário do site (sem conta no app). */
+export interface VenueSignup {
+  id: string;
+  venueName: string;
+  city: string;
+  address: string | null;
+  instagram: string | null;
+  contactName: string;
+  email: string;
+  phone: string;
+  message: string | null;
+  status: ClaimStatus;
+  reviewNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
 }
 
 export interface Claim {
