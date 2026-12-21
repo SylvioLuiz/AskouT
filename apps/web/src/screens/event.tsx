@@ -108,7 +108,7 @@ function goBack() {
   routerGoBack(session.get() === undefined ? '/' : '/explorar');
 }
 
-/** Menu ⋯ do evento: editar e adiar (quem criou o evento ou é admin dele), cancelar e excluir (só quem criou), compartilhar e adicionar à agenda. */
+/** Menu ⋯ do evento: editar e adiar (quem criou o evento ou é admin dele), cancelar e excluir (só quem criou), cancelar o encontro que a pessoa criou a partir do evento, compartilhar e adicionar à agenda. */
 function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }: { page: EventPage; onShare: () => void; onEdit: (post: PostView) => void; onChanged: () => void; onDeleted: () => void; onClose: () => void }) {
   const [message, setMessage] = useState<string | undefined>();
   const [opening, setOpening] = useState(false);
@@ -119,6 +119,25 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
   const [askCancel, setAskCancel] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const cancelled = page.cancelled === true;
+  const [askCancelMeetup, setAskCancelMeetup] = useState(false);
+  const [cancellingMeetup, setCancellingMeetup] = useState(false);
+  // Encontro que a pessoa criou a partir deste evento (ex.: em cima de um evento público): cancela por aqui também.
+  const myMeetup = page.myMeetup ?? null;
+
+  async function cancelMeetup() {
+    if (!myMeetup) return;
+    setMessage(undefined);
+    setCancellingMeetup(true);
+    try {
+      await api.cancelMeetup(myMeetup.id);
+      showSuccessToast(t('Encontro cancelado'));
+      onChanged();
+      onClose();
+    } catch (failure) {
+      setMessage(toApiError(failure).message);
+      setCancellingMeetup(false);
+    }
+  }
   // O evento criado por uma pessoa é um post: edita pelo mesmo formulário de "Editar" do post.
   const canEdit = (page.isOwner || page.isAdmin === true) && page.source === 'USER';
   // Adiar só vale para evento com data (o que está em votação já está sem data).
@@ -179,7 +198,7 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
   return (
     <Sheet title={t('Opções do evento')} onClose={onClose}>
       {/* Erro ao excluir ou cancelar aparece no popup de confirmação, não aqui. */}
-      {message && !askDelete && !askCancel ? <Notice tone="error">{message}</Notice> : null}
+      {message && !askDelete && !askCancel && !askCancelMeetup ? <Notice tone="error">{message}</Notice> : null}
       <div className="sheetactions">
       {canEdit ? (
         <Button full variant="secondary" loading={opening} onClick={() => edit()}>
@@ -225,6 +244,11 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
       >
         <CalendarIcon /> {t('Adicionar à agenda')}
       </Button>
+      {myMeetup ? (
+        <Button full variant="secondary" onClick={() => { setMessage(undefined); setAskCancelMeetup(true); }}>
+          <XIcon /> {t('Cancelar encontro')}
+        </Button>
+      ) : null}
       {canDelete && cancelled ? (
         <Button full variant="secondary" loading={cancelling} onClick={() => void setCancelled(false)}>
           <RefreshIcon /> {t('Desfazer cancelamento')}
@@ -241,6 +265,19 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
         </Button>
       ) : null}
       </div>
+      {askCancelMeetup ? (
+        <ConfirmDialog
+          title={t('Cancelar encontro')}
+          message={t('Cancelar o encontro que você criou para este evento? Todos os convidados são avisados de que o encontro foi cancelado. O evento continua no ar.')}
+          confirmLabel={t('Cancelar encontro')}
+          cancelLabel={t('Voltar')}
+          danger
+          busy={cancellingMeetup}
+          error={message}
+          onConfirm={() => void cancelMeetup()}
+          onCancel={() => { setMessage(undefined); setAskCancelMeetup(false); }}
+        />
+      ) : null}
       {askCancel ? (
         <ConfirmDialog
           title={t('Cancelar evento')}

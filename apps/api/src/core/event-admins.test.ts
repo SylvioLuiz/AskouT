@@ -124,3 +124,14 @@ test('evento com data pode voltar para a votação na edição', async () => {
   assert.equal(edited.event?.startsAt, null);
   assert.equal(edited.event?.endsAt, null);
 });
+
+test('no perfil, o evento de outra pessoa em que é admin aparece como Admin (não Convite)', async () => {
+  const { w, ana, bia, post } = await setup();
+  await w.core.eventPages.go(bia, post.id, false);
+  const origin = async () => (await w.core.eventPages.listAttended(bia, 'bia')).items.find((e) => e.id === post.id)?.origin;
+  assert.equal(await origin(), 'INVITED');
+  await w.core.posts.addEventAdmin(ana, post.id, bia);
+  assert.equal(await origin(), 'ADMIN');
+  // O post do evento leva os admins: o cartão da marcação no perfil também mostra Admin.
+  assert.deepEqual((await w.core.posts.get(bia, post.id)).event?.admins, ['bia']);
+});

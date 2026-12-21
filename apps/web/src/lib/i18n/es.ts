@@ -5007,4 +5007,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Hora a hora": "Hora por hora",
   "No dia ({day}): {condition}, {range}": "En el día ({day}): {condition}, {range}",
   "Dados: {source}": "Datos: {source}",
+  "Admin": "Admin",
+  "Evento de outra pessoa em que quem é dono deste perfil é admin": "Evento de otra persona en el que el dueño de este perfil es admin",
+  "Cancelar o encontro que você criou para este evento? Todos os convidados são avisados de que o encontro foi cancelado. O evento continua no ar.": "¿Cancelar la quedada que creaste para este evento? Todos los invitados reciben un aviso de que se canceló. El evento sigue publicado.",
 };

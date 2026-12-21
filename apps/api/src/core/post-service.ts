@@ -111,6 +111,8 @@ export interface PostEventView {
   postponedFrom: string | null;
   /** Cancelado por quem criou: a página continua no ar, marcada como cancelada. */
   cancelled: boolean;
+  /** Usernames dos admins do evento (sem o dono). O perfil marca "Admin" nos eventos que a pessoa administra. */
+  admins: string[];
 }
 
 export interface PostTagView {
@@ -1379,6 +1381,10 @@ export class PostService {
     const likes = new Map((await this.deps.posts.likeStats(ids, viewerId)).map((l) => [l.postId, l]));
     const comments = new Map((await this.deps.posts.commentCounts(ids)).map((c) => [c.postId, c.count]));
     const linked = await this.linkedEvents(viewerId, [...new Set(rows.flatMap((r) => (r.post.linkedEventId && !r.post.eventTitle ? [r.post.linkedEventId] : [])))]);
+    // Admins de cada evento (sem o dono): o perfil marca "Admin" nos eventos que a pessoa administra sem ter criado.
+    const adminRows = await Promise.all(rows.filter((r) => r.post.eventTitle).map(async (r) => [r.post.id, await this.deps.posts.listEventAdmins(r.post.id)] as const));
+    const adminProfiles = new Map((await this.deps.users.findProfilesByIds([...new Set(adminRows.flatMap(([, list]) => list.map((a) => a.userId)))])).map((p) => [p.userId, p.username]));
+    const adminsOf = new Map(adminRows.map(([postId, list]) => [postId, list.flatMap((a) => adminProfiles.get(a.userId) ?? [])]));
     return rows.flatMap(({ post, images }) => {
       const author = byId.get(post.authorId);
       if (!author) return [];
@@ -1391,7 +1397,7 @@ export class PostService {
           placeName: post.placeName,
           placeVenueId: post.venueId ? post.venueId : post.placeVenueId ? post.placeVenueId : post.placeName ? (placeVenues.get(post.placeName.trim().toLowerCase()) ?? null) : null,
           placeAddress: post.placeAddress,
-          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, ticketUrl: post.eventTicketUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null, cancelled: Boolean(post.eventCancelledAt) } : null,
+          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, ticketUrl: post.eventTicketUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null, cancelled: Boolean(post.eventCancelledAt), admins: adminsOf.get(post.id) ?? [] } : null,
           linkedEvent: (post.linkedEventId && !post.eventTitle ? linked.get(post.linkedEventId) : undefined) ?? null,
           createdAt: post.createdAt.toISOString(),
           mine: post.authorId === viewerId,

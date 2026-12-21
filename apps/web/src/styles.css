@@ -3907,8 +3907,9 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .ptile__when { font-size: 0.75rem; opacity: 0.9; }
 .ptile__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .ptile__tags:empty { display: none; }
-/* Marcador de origem do evento no perfil: criou, convite ou público. */
+/* Marcador de origem do evento no perfil: criou, admin, convite ou público. */
 .tag--origin-created { background: var(--brand); color: var(--brand-ink); }
+.tag--origin-admin { background: var(--brand-soft); color: var(--brand-text); box-shadow: inset 0 0 0 1px var(--brand); }
 .tag--origin-invited { background: var(--surface); color: var(--brand-text); }
 .tag--origin-public { background: var(--surface); color: var(--ok-ink); }
 .ptile__remove { width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--danger); font-size: 0.8125rem; cursor: pointer; }

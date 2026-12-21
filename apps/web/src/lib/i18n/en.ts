@@ -5013,4 +5013,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Hora a hora": "Hour by hour",
   "No dia ({day}): {condition}, {range}": "For the day ({day}): {condition}, {range}",
   "Dados: {source}": "Data: {source}",
+  "Admin": "Admin",
+  "Evento de outra pessoa em que quem é dono deste perfil é admin": "Someone else's event where this profile's owner is an admin",
+  "Cancelar o encontro que você criou para este evento? Todos os convidados são avisados de que o encontro foi cancelado. O evento continua no ar.": "Cancel the meetup you created for this event? Everyone invited is told the meetup was canceled. The event stays up.",
 };

@@ -552,7 +552,7 @@ export interface EventCard {
 }
 
 /** De onde o evento veio para a dona do perfil: criou, foi convidada ou é público (entrou por conta própria). */
-export type EventOrigin = 'CREATED' | 'INVITED' | 'PUBLIC';
+export type EventOrigin = 'CREATED' | 'ADMIN' | 'INVITED' | 'PUBLIC';
 
 export interface PostedEvent extends EventCard {
   postedAt: string;
@@ -1212,6 +1212,8 @@ export interface EventPage {
   group?: { conversationId: string; name: string } | null;
   /** Quem criou o evento e ainda não está num grupo dele: pode criar. */
   canCreateGroup?: boolean;
+  /** Encontro que você criou a partir deste evento e ainda está de pé: dá para cancelar pelo menu ⋯. */
+  myMeetup?: { id: string; conversationId: string } | null;
   /** Grupo de amigos onde o evento foi criado (só para quem está nele). */
   originGroup?: { conversationId: string; name: string } | null;
   owner: PublicProfile | null;
@@ -1343,7 +1345,7 @@ export interface PostView {
   placeAddress: string | null;
   /** Preenchido quando o post é um evento criado pela pessoa. */
   /** `startsAt`/`endsAt` nulos: a data ainda vai ser decidida numa votação. */
-  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; ticketUrl?: string | null; postponed?: boolean; postponedFrom?: string | null; cancelled?: boolean; entryUntil?: string | null; lateJoin?: boolean } | null;
+  event: { title: string; kind: EventKind; startsAt: string | null; endsAt: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; ticketUrl?: string | null; postponed?: boolean; postponedFrom?: string | null; cancelled?: boolean; entryUntil?: string | null; lateJoin?: boolean; /** Usernames dos admins do evento (sem o dono). */ admins?: string[] } | null;
   /** Evento ao qual o post (foto, vídeo ou só texto) está vinculado; o nome leva à página do evento. */
   linkedEvent?: { id: string; source: 'PLACE' | 'USER'; title: string; startsAt: string | null } | null;
   createdAt: string;
