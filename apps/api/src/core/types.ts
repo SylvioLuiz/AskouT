@@ -1039,6 +1039,8 @@ export interface AdminStats {
   posts: number;
   pendingClaims: number;
   approvedClaims: number;
+  /** Inscrições de bares pelo site esperando a gestão. */
+  pendingVenueSignups: number;
   openPostReports: number;
   openConversationReports: number;
   openUserReports: number;
@@ -1422,6 +1424,8 @@ export type AuditAction =
   | 'USER_PROFILE_EDITED'
   | 'CLAIM_APPROVED'
   | 'CLAIM_REJECTED'
+  | 'VENUE_SIGNUP_APPROVED'
+  | 'VENUE_SIGNUP_REJECTED'
   | 'VENUE_OWNER_REMOVED'
   | 'VENUE_EDITED'
   | 'VENUES_MERGED'
@@ -1499,8 +1503,8 @@ export type AuditAction =
 export type AuditActorKind = 'ADMIN' | 'USER' | 'SYSTEM';
 export const AUDIT_ACTOR_KINDS: readonly AuditActorKind[] = ['ADMIN', 'USER', 'SYSTEM'];
 
-export type AuditTargetType = 'USER' | 'CLAIM' | 'VENUE' | 'POST' | 'PLACE_EVENT' | 'POST_REPORT' | 'CONVERSATION_REPORT' | 'USER_REPORT' | 'STORY' | 'STORY_REPORT' | 'VENUE_STORY' | 'VENUE_STORY_REPORT' | 'FEED_POST' | 'FEED_COMMENT' | 'FEED_REPORT' | 'COMMENT' | 'SETTING' | 'BOOST' | 'HUNTER';
-export const AUDIT_TARGET_TYPES: readonly AuditTargetType[] = ['USER', 'CLAIM', 'VENUE', 'POST', 'PLACE_EVENT', 'POST_REPORT', 'CONVERSATION_REPORT', 'USER_REPORT', 'STORY', 'STORY_REPORT', 'VENUE_STORY', 'VENUE_STORY_REPORT', 'FEED_POST', 'FEED_COMMENT', 'FEED_REPORT', 'COMMENT', 'SETTING', 'BOOST', 'HUNTER'];
+export type AuditTargetType = 'USER' | 'CLAIM' | 'VENUE' | 'POST' | 'PLACE_EVENT' | 'POST_REPORT' | 'CONVERSATION_REPORT' | 'USER_REPORT' | 'STORY' | 'STORY_REPORT' | 'VENUE_STORY' | 'VENUE_STORY_REPORT' | 'FEED_POST' | 'FEED_COMMENT' | 'FEED_REPORT' | 'COMMENT' | 'SETTING' | 'BOOST' | 'HUNTER' | 'VENUE_SIGNUP';
+export const AUDIT_TARGET_TYPES: readonly AuditTargetType[] = ['USER', 'CLAIM', 'VENUE', 'POST', 'PLACE_EVENT', 'POST_REPORT', 'CONVERSATION_REPORT', 'USER_REPORT', 'STORY', 'STORY_REPORT', 'VENUE_STORY', 'VENUE_STORY_REPORT', 'FEED_POST', 'FEED_COMMENT', 'FEED_REPORT', 'COMMENT', 'SETTING', 'BOOST', 'HUNTER', 'VENUE_SIGNUP'];
 
 /** Um campo que mudou: rótulo, valor antes e depois (já em texto, como a gestão lê). */
 export interface AuditChange {
