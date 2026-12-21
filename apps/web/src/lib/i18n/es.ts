@@ -5007,4 +5007,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Hora a hora": "Hora por hora",
   "No dia ({day}): {condition}, {range}": "En el día ({day}): {condition}, {range}",
   "Dados: {source}": "Datos: {source}",
+  "Flash em qual evento?": "¿Flash en qué evento?",
+  "Flash": "Flash",
+  "Foto ou vídeo agora em {title}.": "Foto o video ahora en {title}.",
+  "Foto ou vídeo agora num dos {count} eventos acontecendo.": "Foto o video ahora en uno de los {count} eventos en curso.",
 };

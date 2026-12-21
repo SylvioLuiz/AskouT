@@ -1,8 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Sheet } from './agenda.tsx';
-import { CalendarPlusIcon, ChevronRightIcon, LocationIcon, PartyIcon, UsersIcon, PhotoIcon } from './icons.tsx';
+import { CalendarPlusIcon, CameraIcon, ChevronRightIcon, LocationIcon, PartyIcon, UsersIcon, PhotoIcon } from './icons.tsx';
 import { navigate, rememberScroll } from '../router.tsx';
-import { t } from '../lib/i18n/index.ts';
+import { api } from '../client.ts';
+import { liveFlashTargets } from '../lib/flash-targets.ts';
+import type { GoingEvent } from '../lib/types.ts';
+import { intlLocale, t } from '../lib/i18n/index.ts';
 
 /** Rotas de criar: postagem (sempre num evento ou local) ou evento (tela única do evento). */
 export const CREATE_POST_PATH = '/criar';
@@ -12,10 +15,38 @@ export const CREATE_GROUP_PATH = '/grupos?criar=1';
 export const CREATE_VENUE_PATH = '/locais?criar=local';
 export const CREATE_ORG_PATH = '/locais?criar=organizacao';
 
-/** Folha do botão +: escolher entre criar uma postagem, um evento ou um grupo; embaixo, local e organização para quem administra. */
-export function CreateChooser({ onClose }: { onClose: () => void }) {
+/** "22:00–03:00 · Bar do Zé", na hora do aparelho. */
+function liveLabel(event: GoingEvent): string {
+  const hm = (iso: string) => new Date(iso).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
+  const when = `${hm(event.startsAt)}–${hm(event.endsAt)}`;
+  return event.venueName ? `${when} · ${event.venueName}` : when;
+}
+
+/**
+ * Folha do botão +: escolher entre criar uma postagem, um evento ou um grupo; embaixo, local e organização para quem administra.
+ * Se algum evento que você vai está acontecendo agora, aparece também "Flash": com um evento só, já abre a câmera dele;
+ * com mais de um, pergunta em qual primeiro.
+ */
+export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFlash?: (eventId: string) => void }) {
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  const [live, setLive] = useState<GoingEvent[]>([]);
+  const [picking, setPicking] = useState(false);
+
+  // Eventos acontecendo agora; se a busca falhar, a folha segue sem a opção de flash.
+  useEffect(() => {
+    if (!onFlash) return;
+    let alive = true;
+    api.myGoingEvents().then(
+      (r) => alive && setLive(liveFlashTargets(r.items, Date.now())),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+    // Busca uma vez, ao abrir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // A folha ganha uma entrada no histórico: o "voltar" (do celular ou do navegador) fecha a folha em vez de sair da tela.
   useEffect(() => {
@@ -48,6 +79,41 @@ export function CreateChooser({ onClose }: { onClose: () => void }) {
     navigate(to, { replace: true });
     onClose();
   };
+  const flash = (eventId: string) => {
+    onFlash?.(eventId);
+    onClose();
+  };
+  const startFlash = () => {
+    const only = live.length === 1 ? live[0] : undefined;
+    if (only) flash(only.id);
+    else setPicking(true);
+  };
+
+  if (picking) {
+    return (
+      <Sheet title={t('Flash em qual evento?')} onClose={() => setPicking(false)}>
+        <ul className="createpick">
+          {live.map((e) => (
+            <li key={e.id}>
+              <button type="button" className="createpick__item" onClick={() => flash(e.id)}>
+                <span className="createpick__icon" aria-hidden="true">
+                  <CameraIcon />
+                </span>
+                <span className="createpick__text">
+                  <strong>{e.title}</strong>
+                  <span className="muted">{liveLabel(e)}</span>
+                </span>
+                <span className="createpick__chev" aria-hidden="true">
+                  <ChevronRightIcon />
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
+    );
+  }
+
   const options = [
     { to: CREATE_POST_PATH, icon: <PhotoIcon />, title: t('Postagem'), text: t('Fotos ou vídeo de um evento ou de um local onde você foi.') },
     { to: CREATE_EVENT_PATH, icon: <CalendarPlusIcon />, title: t('Evento'), text: t('Marque um rolê com dia e hora e chame a galera.') },
@@ -60,6 +126,22 @@ export function CreateChooser({ onClose }: { onClose: () => void }) {
   return (
     <Sheet title={t('O que você quer criar?')} onClose={onClose}>
       <ul className="createpick">
+        {live.length > 0 ? (
+          <li>
+            <button type="button" className="createpick__item" onClick={startFlash}>
+              <span className="createpick__icon" aria-hidden="true">
+                <CameraIcon />
+              </span>
+              <span className="createpick__text">
+                <strong>{t('Flash')}</strong>
+                <span className="muted">{live.length === 1 && live[0] ? t('Foto ou vídeo agora em {title}.', { title: live[0].title }) : t('Foto ou vídeo agora num dos {count} eventos acontecendo.', { count: live.length })}</span>
+              </span>
+              <span className="createpick__chev" aria-hidden="true">
+                <ChevronRightIcon />
+              </span>
+            </button>
+          </li>
+        ) : null}
         {options.map((o) => (
           <li key={o.to}>
             <button type="button" className="createpick__item" onClick={() => go(o.to)}>
