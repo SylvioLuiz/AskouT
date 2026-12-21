@@ -1,4 +1,5 @@
 import { createApi } from './lib/api.ts';
+import { Outbox, indexedDbStore, memoryStore } from './lib/outbox.ts';
 import { setAssetBase } from './lib/explore.ts';
 import { createSessionStore } from './lib/session.ts';
 import type { StorageLike } from './lib/session.ts';
@@ -36,4 +37,11 @@ export const api = createApi({
   onToken: (token) => session.set(token),
   // As telas aparecem na hora com a última resposta guardada e trocam quando chega a nova (hooks.ts).
   cache: { read: readApiCache, write: writeApiCache },
+});
+
+/** Envios de conversa que esperam a internet voltar (guardados neste aparelho). */
+export const outbox = new Outbox(typeof indexedDB !== 'undefined' ? indexedDbStore() : memoryStore(), {
+  media: (conversationId, blob, replyTo) => api.sendMedia(conversationId, blob, replyTo),
+  gif: (conversationId, gif, replyTo) => api.sendGif(conversationId, gif, replyTo),
+  text: (conversationId, body, replyTo) => api.sendText(conversationId, body, replyTo),
 });

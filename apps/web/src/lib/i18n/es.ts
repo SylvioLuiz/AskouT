@@ -4939,4 +4939,11 @@ export const ES: Readonly<Record<string, string>> = {
   "Ainda não tem fotos no álbum que você possa ver.": "Todavía no hay fotos en el álbum que puedas ver.",
   "A capa aparece para todo mundo que vê o evento.": "La portada la ve todo el que puede ver el evento.",
   "Ao salvar, o evento fica sem data. Depois abra a votação na página do evento: o dia escolhido vira a nova data.": "Al guardar, el evento queda sin fecha. Luego abre la votación en la página del evento: el día elegido será la nueva fecha.",
+  "Este vídeo tem {minutes} min e é longo demais para enviar (máximo de {max} min). Escolha um trecho menor.": "Este video dura {minutes} min y es demasiado largo para enviar (máximo {max} min). Elige un fragmento más corto.",
+  "1 envio esperando a internet. Sai sozinho quando a conexão voltar.": "1 envío esperando internet. Se enviará solo cuando vuelva la conexión.",
+  "{count} envios esperando a internet. Saem sozinhos quando a conexão voltar.": "{count} envíos esperando internet. Se enviarán solos cuando vuelva la conexión.",
+  "Tentar agora": "Intentar ahora",
+  "Tirar da fila": "Quitar de la cola",
+  "Um envio guardado sem internet não pôde sair: {reason}": "Un envío guardado sin internet no se pudo enviar: {reason}",
+  "Sem internet agora. A publicação continua sozinha quando a conexão voltar; mantenha o app aberto.": "Sin internet ahora. La publicación seguirá sola cuando vuelva la conexión; mantén la app abierta.",
 };
