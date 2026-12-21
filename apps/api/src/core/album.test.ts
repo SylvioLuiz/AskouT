@@ -557,6 +557,22 @@ test('Home: quem disse "Não fui" não vê o rolê', async () => {
   assert.deepEqual(await w.core.albums.recap(bia), []);
 });
 
+test('Home: rolê de evento excluído não aparece em "Seus últimos rolês"', async () => {
+  const { w, ana, bia, eventId } = await startedUserEvent();
+  await w.core.albums.syncEvents();
+  assert.equal((await w.core.albums.recap(bia)).length, 1);
+  await w.core.posts.delete(ana, eventId);
+  assert.deepEqual(await w.core.albums.recap(bia), [], 'evento de pessoa excluído');
+  assert.deepEqual(await w.core.albums.recap(ana), []);
+});
+
+test('Home: rolê de evento de local excluído não aparece', async () => {
+  const { w, bia, albumId } = await openedAlbum();
+  assert.equal((await w.core.albums.recap(bia))[0]?.id, albumId);
+  await w.places.deleteEvent('v1', 'e1');
+  assert.deepEqual(await w.core.albums.recap(bia), []);
+});
+
 /** Evento de pessoa (Ana) que já começou, com o feed aberto para todos; Bia vai. */
 async function startedUserEvent() {
   const w = makeWorld();
