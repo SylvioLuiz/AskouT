@@ -532,6 +532,13 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const strip = e ? attendeeStrip(e.attendees, e.confirmedCount, STRIP_MAX) : null;
   // Evento adiado sem nova data não "acaba" pela data antiga: continua aberto esperando a nova.
   const ended = e?.endsAt && !dateTbd ? Date.parse(e.endsAt) <= Date.now() : false;
+  // Evento que já acabou abre no Álbum (as fotos são o que importa depois); link com aba/publicação definida manda.
+  const autoTabFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!e || autoTabFor.current === e.id) return;
+    autoTabFor.current = e.id;
+    if (ended && !visitor && !search.get('post') && search.get('pendentes') !== '1' && !search.get('aba')) setTab('album');
+  }, [e, ended, visitor, search]);
   const canStory = e ? e.canStory : false;
   // O botão de postar flash fica sempre à vista enquanto o evento não acabou; quem ainda não marcou que vai vê um aviso.
   const titleParts = splitEventTitle(e?.title ?? '');
