@@ -513,6 +513,8 @@ export interface NotificationItem {
   actor?: { userId: string; username: string; avatarUrl: string | null } | null;
   /** Post ou evento da marcação (só em POST_TAG): a tela mostra Aceitar/Recusar no próprio aviso. */
   postId?: string | null;
+  /** Só em "fulano ligou o NOW": de quando a quando o NOW da pessoa ficou ligado (ISO). Nulo nos antigos. */
+  nowPeriod?: { from: string; until: string } | null;
 }
 
 export interface NotificationList {

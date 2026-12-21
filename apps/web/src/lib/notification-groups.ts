@@ -5,6 +5,8 @@ import { t } from './i18n/index.ts';
  * Avisos parecidos viram uma linha só, como no Instagram ("ana, bia e mais 3 pessoas curtiram seu post").
  * Parecido = mesmo tipo, mesmo destino (o mesmo post, evento, conversa...) e a mesma frase depois do nome de quem fez.
  * Novos seguidores se juntam todos, mesmo cada um apontando para o próprio perfil.
+ * "Fulano ligou o NOW" só se junta com quem esteve com o NOW ligado ao mesmo tempo (os períodos se cruzam, nem que
+ * seja um pouco); quem ligou em outro horário fica numa linha separada, e aviso antigo sem período fica sozinho.
  * Tocar na linha abre a lista com cada aviso, para abrir um por um.
  */
 export interface NotificationGroup {
@@ -31,12 +33,47 @@ export function groupKey(item: NotificationItem): string | null {
   return rest !== null ? `${item.type}|${item.url}|${rest}` : `${item.type}|${item.url}|${item.actor ? item.title : ''}`;
 }
 
+/** Aviso "fulano ligou o NOW" (para os amigos ou para quem perguntou se estava livre). */
+export function isNowOn(item: NotificationItem): boolean {
+  return item.type === 'FLASH_INVITE' && (item.nowPeriod != null || restAfterActor(item) === 'ligou o NOW');
+}
+
+/** Período do NOW em milissegundos, ou nulo quando o aviso não traz (antigo) ou traz algo que não dá para ler. */
+function nowPeriodMs(item: NotificationItem): { from: number; until: number } | null {
+  if (!item.nowPeriod) return null;
+  const from = Date.parse(item.nowPeriod.from);
+  const until = Date.parse(item.nowPeriod.until);
+  return Number.isFinite(from) && Number.isFinite(until) ? { from, until } : null;
+}
+
+/** Os dois estiveram com o NOW ligado ao mesmo tempo, nem que por um instante. */
+function nowOverlaps(a: NotificationItem, b: NotificationItem): boolean {
+  const pa = nowPeriodMs(a);
+  const pb = nowPeriodMs(b);
+  return pa !== null && pb !== null && pa.from <= pb.until && pb.from <= pa.until;
+}
+
 /** Junta os avisos parecidos; cada grupo fica no lugar do seu aviso mais novo (a lista já vem do mais novo para o mais antigo). */
 export function groupNotifications(items: readonly NotificationItem[]): NotificationGroup[] {
   const groups: NotificationGroup[] = [];
   const byKey = new Map<string, NotificationGroup>();
+  /** "Ligou o NOW": pode haver vários grupos com a mesma chave, um para cada período que se cruza. */
+  const nowGroups = new Map<string, NotificationGroup[]>();
   for (const item of items) {
     const key = groupKey(item);
+    if (key !== null && isNowOn(item)) {
+      const list = nowGroups.get(key) ?? [];
+      const match = list.find((g) => g.items.some((other) => nowOverlaps(item, other)));
+      if (match) {
+        match.items.push(item);
+        continue;
+      }
+      const group: NotificationGroup = { key: list.length === 0 ? key : `${key}#${item.id}`, items: [item] };
+      groups.push(group);
+      list.push(group);
+      nowGroups.set(key, list);
+      continue;
+    }
     const existing = key !== null ? byKey.get(key) : undefined;
     if (existing) {
       existing.items.push(item);

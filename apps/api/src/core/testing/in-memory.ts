@@ -2613,6 +2613,17 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     return this.rows.some((n) => n.userId === userId && n.readAt === null && n.dedupeKey === dedupeKey);
   }
 
+  async setNowUntil(dedupeKeys: string[], since: Date, until: Date): Promise<number> {
+    let changed = 0;
+    for (const n of this.rows) {
+      if (n.type === 'FLASH_INVITE' && n.dedupeKey !== null && dedupeKeys.includes(n.dedupeKey) && n.createdAt.getTime() >= since.getTime()) {
+        n.nowUntil = until;
+        changed++;
+      }
+    }
+    return changed;
+  }
+
   async deleteByKey(userId: string, dedupeKey: string): Promise<number> {
     let removed = 0;
     for (let i = this.rows.length - 1; i >= 0; i--) {
