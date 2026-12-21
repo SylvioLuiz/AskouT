@@ -4,7 +4,9 @@ import { ApiError, api, session, setUnauthorizedHandler } from './api.ts';
 import { APPLE_BUTTON_URL, appleIdToken } from './apple-login.ts';
 import { MeContext, useDesktop } from './hooks.ts';
 import { DRAWER_BREAKPOINT } from './labels.ts';
-import { ensureOpen, readCollapsed, readOpenGroups, saveCollapsed, saveOpenGroups, toggleGroup } from './side-menu.ts';
+import { readCollapsed, saveCollapsed } from './side-menu.ts';
+import { Icon } from './icons.tsx';
+import { ROUTE_ICONS } from './route-icons.ts';
 import { AuditPage } from './pages/audit.tsx';
 import { ClaimsPage } from './pages/claims.tsx';
 import { DashboardPage } from './pages/dashboard.tsx';
@@ -353,73 +355,121 @@ function CloseIcon() {
 }
 
 /**
- * Menu lateral em grupos recolhíveis. Todo grupo abre e fecha (inclusive o da página atual),
- * dá para recolher ou abrir todos de uma vez e o menu lembra o estado no navegador.
- * Ao entrar numa página, o grupo dela abre.
+ * Menu lateral no formato dos painéis internos: ícone e nome em cada item, seções fixas (sempre abertas)
+ * e Configurações por último. Com o menu recolhido no computador, sobra a faixa de ícones (nome no title).
  */
-function SideNav({ route, badge, onNavigate }: { route: RoutePath; badge: (path: RoutePath) => number; onNavigate: () => void }) {
-  const current = groupOf(route);
-  const [open, setOpen] = useState<readonly string[]>(() => ensureOpen(readOpenGroups() ?? [], current));
-
-  useEffect(() => {
-    setOpen((prev) => ensureOpen(prev, current));
-  }, [current]);
-  useEffect(() => saveOpenGroups(open), [open]);
-
-  const allOpen = MENU_GROUPS.every((g) => open.includes(g.id));
-
-  const link = (path: RoutePath, sub: boolean) => (
-    <a
-      key={path}
-      href={path}
-      className={'nav' + (sub ? ' nav--sub' : '') + (path === route ? ' nav--on' : '')}
-      aria-current={path === route ? 'page' : undefined}
-      onClick={(e) => {
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // nova aba continua funcionando
-        e.preventDefault();
-        go(path);
-        onNavigate();
-      }}
-    >
-      <span>{routeLabel(path)}</span>
-      {badge(path) > 0 ? <span className="nav__count">{badge(path)}</span> : null}
-    </a>
-  );
+function SideNav({ route, badge, compact, onNavigate }: { route: RoutePath; badge: (path: RoutePath) => number; compact: boolean; onNavigate: () => void }) {
+  const link = (path: RoutePath) => {
+    const count = badge(path);
+    const label = routeLabel(path);
+    return (
+      <a
+        key={path}
+        href={path}
+        className={'nav' + (path === route ? ' nav--on' : '')}
+        aria-current={path === route ? 'page' : undefined}
+        aria-label={compact ? (count > 0 ? `${label} (${count} pendentes)` : label) : undefined}
+        title={compact ? label : undefined}
+        onClick={(e) => {
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return; // nova aba continua funcionando
+          e.preventDefault();
+          go(path);
+          onNavigate();
+        }}
+      >
+        <Icon d={ROUTE_ICONS[path]} />
+        <span className="nav__label">{label}</span>
+        {count > 0 ? <span className="nav__count">{count}</span> : null}
+      </a>
+    );
+  };
 
   return (
-    <nav aria-label="Seções">
-      {MENU_TOP.map((path) => link(path, false))}
-      <div className="navtools">
-        <button type="button" className="navtools__btn" onClick={() => setOpen(allOpen ? [] : MENU_GROUPS.map((g) => g.id))}>
-          {allOpen ? 'Recolher todos' : 'Expandir todos'}
-        </button>
-      </div>
-      {MENU_GROUPS.map((g) => {
-        const isOpen = open.includes(g.id);
-        const total = g.items.reduce((n, path) => n + badge(path), 0);
-        const listId = `menu-${g.id}`;
-        return (
-          <div key={g.id} className={'navgroup' + (g.id === current ? ' navgroup--on' : '')}>
-            <button
-              type="button"
-              className="navgroup__head"
-              aria-expanded={isOpen}
-              aria-controls={listId}
-              onClick={() => setOpen((prev) => toggleGroup(prev, g.id))}
-            >
-              <span className="navgroup__chev" aria-hidden="true">{isOpen ? '▾' : '▸'}</span>
-              <span className="navgroup__label">{g.label}</span>
-              {!isOpen && total > 0 ? <span className="nav__count">{total}</span> : null}
-            </button>
-            {isOpen ? (
-              <div id={listId} className="navgroup__items">
-                {g.items.map((path) => link(path, true))}
-              </div>
-            ) : null}
-          </div>
-        );
-      })}
+    <nav aria-label="Seções" className="sidenav">
+      <div className="navsection">{MENU_TOP.map(link)}</div>
+      {MENU_GROUPS.map((g) => (
+        <div key={g.id} className={'navsection' + (g.id === 'configuracoes' ? ' navsection--end' : '')} role="group" aria-labelledby={`menu-${g.id}`}>
+          <span id={`menu-${g.id}`} className="navsection__title">{g.label}</span>
+          {g.items.map(link)}
+        </div>
+      ))}
     </nav>
+  );
+}
+
+/** Iniciais do nome para o avatar do rodapé do menu. */
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const first = parts[0]?.[0] ?? '?';
+  const last = parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '';
+  return (first + last).toUpperCase();
+}
+
+/** Rodapé do menu: foto (iniciais) e nome; abre o menu da conta com Trocar senha, 2 etapas e Sair. */
+function AccountMenu({ admin, compact, mfa, onPassword, onDisableMfa, onLogout }: { admin: Admin; compact: boolean; mfa: boolean; onPassword: () => void; onDisableMfa: () => void; onLogout: () => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const btn = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        setOpen(false);
+        btn.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey, true);
+    box.current?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus();
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  const pick = (fn: () => void) => () => {
+    setOpen(false);
+    fn();
+  };
+
+  return (
+    <div className="account" ref={box}>
+      {open ? (
+        <div className="account__menu" role="menu" id={menuId} aria-label="Conta">
+          <div className="account__head">
+            <strong>{admin.profile.displayName}</strong>
+            <span className="muted small">@{admin.profile.username} · Admin</span>
+          </div>
+          <button type="button" role="menuitem" className="account__item" onClick={pick(onPassword)}>Trocar senha</button>
+          {mfa ? <button type="button" role="menuitem" className="account__item" onClick={pick(onDisableMfa)}>Desligar verificação em 2 etapas</button> : null}
+          <button type="button" role="menuitem" className="account__item account__item--danger" onClick={pick(onLogout)}>Sair</button>
+        </div>
+      ) : null}
+      <button
+        ref={btn}
+        type="button"
+        className="account__btn"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        aria-label={compact ? `Conta de ${admin.profile.displayName}` : undefined}
+        title={compact ? admin.profile.displayName : undefined}
+        onClick={() => setOpen((o) => !o)}
+      >
+        <span className="account__avatar" aria-hidden="true">{initials(admin.profile.displayName)}</span>
+        <span className="account__who">
+          <strong>{admin.profile.displayName}</strong>
+          <span>@{admin.profile.username}</span>
+        </span>
+        <svg className="account__chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M7 15l5-5 5 5" /></svg>
+      </button>
+    </div>
   );
 }
 
@@ -462,6 +512,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
 
   const badge = (path: RoutePath) => (path === '/pedidos' ? pending.claims : path === '/denuncias' ? pending.reports : 0);
   const totalPending = pending.claims + pending.reports;
+  const section = MENU_GROUPS.find((g) => g.id === groupOf(route))?.label ?? 'Visão geral';
 
   // Menu lateral: no computador recolhe por inteiro (e lembra); abaixo de DRAWER_BREAKPOINT vira gaveta.
   const wide = useDesktop(DRAWER_BREAKPOINT);
@@ -469,7 +520,9 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
   const [drawer, setDrawer] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const closeBtn = useRef<HTMLButtonElement>(null);
-  const sideOpen = wide ? !collapsed : drawer;
+  const sideOpen = wide ? true : drawer;
+  // No computador, recolher deixa só a faixa de ícones.
+  const compact = wide && collapsed;
 
   useEffect(() => saveCollapsed(collapsed), [collapsed]);
   // Gaveta fecha ao trocar de página e ao alargar a janela.
@@ -482,10 +535,8 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
   const toggleMenu = useCallback(() => {
     if (wide) {
       // O botão que estava focado some ao recolher/abrir: o foco passa para o botão que aparece.
-      setCollapsed((c) => {
-        requestAnimationFrame(() => (c ? closeBtn : menuBtn).current?.focus());
-        return !c;
-      });
+      // O botão de recolher continua na faixa de ícones, então o foco fica nele.
+      setCollapsed((c) => !c);
     } else setDrawer((d) => !d);
   }, [wide]);
 
@@ -518,7 +569,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
 
   return (
     <div className={shellClass}>
-      {wide && !collapsed ? null : (
+      {wide ? null : (
         <header className="topbar">
           <button
             ref={menuBtn}
@@ -527,7 +578,6 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
             aria-label={totalPending > 0 ? `Abrir menu (${totalPending} pendentes)` : 'Abrir menu'}
             aria-expanded={sideOpen}
             aria-controls="side"
-            title={wide ? 'Mostrar menu (Ctrl+B)' : undefined}
             onClick={toggleMenu}
           >
             <MenuIcon />
@@ -541,43 +591,43 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
       <aside id="side" className="side" aria-label="Menu" aria-hidden={!sideOpen || undefined}>
         <div className="side__brand">
           <img src="/logo.png" alt="" width="28" height="28" />
-          <span className="side__name">AskouT Gestão</span>
+          <span className="side__name">AskouT<small>Gestão</small></span>
           <button
             ref={closeBtn}
             type="button"
             className="iconbtn side__toggle"
-            aria-label={wide ? 'Recolher menu' : 'Fechar menu'}
-            aria-expanded={sideOpen}
+            aria-label={wide ? (collapsed ? 'Abrir menu' : 'Recolher menu') : 'Fechar menu'}
+            aria-expanded={wide ? !collapsed : sideOpen}
             aria-controls="side"
-            title={wide ? 'Recolher menu (Ctrl+B)' : undefined}
+            title={wide ? (collapsed ? 'Abrir menu (Ctrl+B)' : 'Recolher menu (Ctrl+B)') : undefined}
             onClick={wide ? toggleMenu : closeDrawer}
             tabIndex={sideOpen ? undefined : -1}
           >
             {wide ? <CollapseIcon /> : <CloseIcon />}
           </button>
         </div>
-        <SideNav route={route} badge={badge} onNavigate={() => setDrawer(false)} />
-        <div className="side__me">
-          <div className="side__who">
-            <strong>{admin.profile.displayName}</strong>
-            <div className="muted small">@{admin.profile.username}</div>
-          </div>
-          <div className="side__actions">
-            <button type="button" className="btn btn--small" onClick={() => { setDrawer(false); setChangingPassword(true); }}>
-              Trocar senha
-            </button>
-            {myMfa ? (
-              <button type="button" className="btn btn--small" onClick={() => { setDrawer(false); setDisablingMfa(true); }}>
-                Desligar 2 etapas
-              </button>
-            ) : null}
-            <button type="button" className="btn btn--small" onClick={onLogout}>
-              Sair
-            </button>
-          </div>
-        </div>
+        <SideNav route={route} badge={badge} compact={compact} onNavigate={() => setDrawer(false)} />
+        <AccountMenu
+          admin={admin}
+          compact={compact}
+          mfa={myMfa}
+          onPassword={() => { setDrawer(false); setChangingPassword(true); }}
+          onDisableMfa={() => { setDrawer(false); setDisablingMfa(true); }}
+          onLogout={onLogout}
+        />
       </aside>
       <main className="main">
+        {wide ? (
+          <nav className="crumbs" aria-label="Caminho">
+            {section !== routeLabel(route) ? (
+              <>
+                <span>{section}</span>
+                <span aria-hidden="true">/</span>
+              </>
+            ) : null}
+            <strong aria-current="page">{routeLabel(route)}</strong>
+          </nav>
+        ) : null}
         <MeContext.Provider value={admin.id}>
           <RecordsProvider renderers={RECORD_RENDERERS}>
             <Page route={route} />

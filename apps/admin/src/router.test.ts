@@ -19,3 +19,9 @@ test('menu: toda rota aparece exatamente uma vez (solta no topo ou em um grupo)'
   assert.deepEqual([...inMenu].sort(), ROUTES.map((r) => r.path).sort());
   assert.equal(new Set(MENU_GROUPS.map((g) => g.id)).size, MENU_GROUPS.length);
 });
+
+test('menu: toda rota tem ícone', async () => {
+  const { ROUTES } = await import('./routes.ts');
+  const { ROUTE_ICONS } = await import('./route-icons.ts');
+  for (const r of ROUTES) assert.ok(ROUTE_ICONS[r.path], `sem ícone: ${r.path}`);
+});
