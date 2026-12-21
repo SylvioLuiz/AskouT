@@ -1371,6 +1371,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Ela deixa de ver seus flashes, no perfil e nos eventos.": "Deja de ver tus flashes, en el perfil y en los eventos.",
   "Ofensivo ou discurso de ódio": "Ofensivo o discurso de odio",
   "Olha esse evento no AskouT: {title}": "Mira este evento en AskouT: {title}",
+  "Compartilhar álbum": "Compartir álbum",
+  "Olha o álbum {name} no AskouT": "Mira el álbum {name} en AskouT",
   "Olha esse post de {authorName} no AskouT": "Mira esta publicación de {authorName} en AskouT",
   "Olha o perfil de @{username} no AskouT": "Mira el perfil de @{username} en AskouT",
   "Olá, {name}": "Hola, {name}",

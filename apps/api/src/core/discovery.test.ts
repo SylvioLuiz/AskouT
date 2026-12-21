@@ -282,6 +282,7 @@ test('Top 10 por nicho: nota com peso, só na gestão até ligar a chave', async
   await rejectsWith(w.core.discovery.adminTop({ userId: ana, role: 'USER' }), 'FORBIDDEN');
   const top = await w.core.discovery.adminTop(admin);
   assert.equal(top.public, false);
+  assert.deepEqual(top.overall.map((v) => v.venue.id), ['bar', 'longe', 'cafe'], 'o geral junta todos os nichos, sem o exemplo');
   const bars = top.niches.find((n) => n.niche.id === 'BAR')!;
   assert.deepEqual(bars.venues.map((v) => v.venue.id), ['bar', 'longe'], 'duas notas boas ganham de uma só; o exemplo fica fora');
   assert.equal(bars.venues[0]?.rating, 5);

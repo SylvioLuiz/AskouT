@@ -25,3 +25,12 @@ export function profileLink(origin: string, username: string): string {
 export function profileShareText(username: string): string {
   return t('Olha o perfil de @{username} no AskouT', { username });
 }
+
+/** Link do álbum: o de evento abre na página do evento, já na aba Álbum; o do NOW tem página própria. */
+export function albumLink(origin: string, album: { id: string; eventId?: string | null }): string {
+  return album.eventId ? `${origin}/eventos/${encodeURIComponent(album.eventId)}?aba=album` : `${origin}/albuns/${encodeURIComponent(album.id)}`;
+}
+
+export function albumShareText(name: string): string {
+  return t('Olha o álbum {name} no AskouT', { name });
+}
