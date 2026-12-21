@@ -604,7 +604,13 @@ export function createApi(deps: ApiDeps) {
     flashInvite: (userId: string, approx = false, fix?: { lat: number; lng: number; accuracyM: number }, place?: SuggestionCard) =>
       request<FlashInvite>('POST', '/flash/invites', { body: { userId, approx, ...(fix ?? {}), ...(place ? { place } : {}) } }),
     flashRespond: (inviteId: string, action: 'accept' | 'decline', approx = false, fix?: { lat: number; lng: number; accuracyM: number }) =>
-      request<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null }>('POST', `/flash/invites/${id(inviteId)}/respond`, { body: action === 'accept' ? { action, approx, ...(fix ?? {}) } : { action } }),
+      request<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null; meetId?: string }>('POST', `/flash/invites/${id(inviteId)}/respond`, { body: action === 'accept' ? { action, approx, ...(fix ?? {}) } : { action } }),
+    /** Encontro em grupo: chama mais amigos para o encontro. */
+    flashMeetInvite: (meetId: string, userIds: string[]) => request<{ invited: string[]; skipped: string[]; awaitingApproval: boolean }>('POST', `/flash/matches/${id(meetId)}/invites`, { body: { userIds } }),
+    /** Encontro com aprovação: aprova (ou recusa) a entrada de quem foi chamado. */
+    flashMeetReview: (inviteId: string, approve: boolean) => request<{ status: 'WAITING' | 'SENT' | 'DECLINED' }>('POST', `/flash/meet-invites/${id(inviteId)}/review`, { body: { approve } }),
+    /** Quem começou o encontro liga ou desliga "Pedir aprovação para entrar". */
+    flashMeetApproval: (meetId: string, required: boolean) => request<{ requireApproval: boolean }>('PUT', `/flash/matches/${id(meetId)}/approval`, { body: { required } }),
     flashSetPrecision: (inviteId: string, approx: boolean) => request<{ approx: boolean }>('PUT', `/flash/matches/${id(inviteId)}/precision`, { body: { approx } }),
     /** Liberar (ou parar) a outra pessoa de acompanhar a sua chegada nas notificações do celular. */
     flashSetArrival: (inviteId: string, share: boolean) => request<{ share: boolean }>('PUT', `/flash/matches/${id(inviteId)}/arrival`, { body: { share } }),
