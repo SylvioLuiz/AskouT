@@ -7357,6 +7357,7 @@ button.tabbar__create { border: 0; cursor: pointer; font: inherit; }
 .albumgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 12px; border-radius: 16px; overflow: hidden; }
 .albumgrid--mosaic .albumgrid__item--featured { grid-column: span 2; grid-row: span 2; }
 .albumgrid__item { position: relative; display: block; aspect-ratio: 1; padding: 0; border: 0; background: var(--line); overflow: hidden; cursor: pointer; }
+.albumgrid__item--hold { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .albumgrid__item:focus-visible { outline: 3px solid var(--brand); outline-offset: -3px; }
 .albumgrid__img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.2s ease; }
 @media (hover: hover) { .albumgrid__item:hover .albumgrid__img { transform: scale(1.04); } }
