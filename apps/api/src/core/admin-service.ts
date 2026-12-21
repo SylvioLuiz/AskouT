@@ -477,8 +477,10 @@ export class AdminService {
 
   async stats(actor: Actor): Promise<AdminStats> {
     this.assertAdmin(actor);
-    const [base, openFeedReports, pendingFeedPosts] = await Promise.all([this.deps.admin.stats(), this.deps.feed.countOpenReports(), this.deps.feed.countAllPosts('PENDING')]);
-    return { ...base, openFeedReports, pendingFeedPosts };
+    const [base, openFeedReports, pendingFeedPosts, pendingVenueSignups] = await Promise.all([
+      this.deps.admin.stats(), this.deps.feed.countOpenReports(), this.deps.feed.countAllPosts('PENDING'), this.deps.venueSignups ? this.deps.venueSignups.countByStatus('PENDING') : Promise.resolve(0),
+    ]);
+    return { ...base, openFeedReports, pendingFeedPosts, pendingVenueSignups };
   }
 
   /** Painel de retenção: bloco "Para você" contra o feed, e quem volta depois de um dia com atividade. */

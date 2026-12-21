@@ -49,6 +49,7 @@ import {
   InMemoryIdentityRepository,
   FakeIdentityVerifier,
   InMemoryVenueClaimRepository,
+  InMemoryVenueSignupRepository,
   InMemoryCalendarRepository,
   FakeCalendarFetcher,
   InMemoryAdminRepository,
@@ -83,6 +84,7 @@ export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnable
   const places = new InMemoryPlaceRepository();
   const eventRoom = new InMemoryEventRoomRepository(posts, places);
   const claims = new InMemoryVenueClaimRepository();
+  const venueSignups = new InMemoryVenueSignupRepository();
   const feed = new InMemoryFeedRepository(posts, places);
   const guestLists = new InMemoryGuestListRepository(places);
   const eventShopping = new InMemoryEventShoppingRepository(posts);
@@ -133,7 +135,7 @@ export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnable
   // Códigos previsíveis nos testes (100001, 100002, ...), mas com o HMAC de verdade.
   let codeCounter = 100000;
   const codes = new HmacOneTimeCodes({ secret: TEST_SECRET, generate: () => String((codeCounter += 1)) });
-  const core = createCore({ users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, calendars, calendarFetcher, personalCalendars, ...(googleCalendar ? { googleCalendar } : {}), ...(microsoftCalendar ? { microsoftCalendar } : {}), oauthStates, admin, reportInbox, contentAlerts, contentAlertNotifier, placeSource, ...(options.routes ? { routes: options.routes } : {}), ...(options.gifs ? { gifs: options.gifs } : {}), ...(options.weather ? { weather: options.weather } : {}), ...(options.webImages ? { webImages: options.webImages } : {}), ...(options.googlePicker ? { googlePicker: options.googlePicker } : {}), ...(options.areas ? { areas: options.areas } : {}), pending, passwordResets, phoneCodes, ...(options.noSms ? {} : { sms }), mfa, secretBox, mfaChallenges, pushReplies, liveActivityTokens, boosts, offers, discovery, boostStats, dwell, searchSignals, activity, regions, consents, cloakroom, account, judicial, payments, settings, referrals, ...(store ? { storeVerifier: store } : {}), ...(options.boostsEnabled === undefined ? {} : { boostsEnabled: options.boostsEnabled }), ...(options.pricePerDayCents === undefined ? {} : { boostPricePerDayCents: options.pricePerDayCents }), ...(options.storePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents: options.storePricePerDayCents }), identities, verifier, mailer, codes, hasher, tokens, clock, ids });
+  const core = createCore({ users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, venueSignups, calendars, calendarFetcher, personalCalendars, ...(googleCalendar ? { googleCalendar } : {}), ...(microsoftCalendar ? { microsoftCalendar } : {}), oauthStates, admin, reportInbox, contentAlerts, contentAlertNotifier, placeSource, ...(options.routes ? { routes: options.routes } : {}), ...(options.gifs ? { gifs: options.gifs } : {}), ...(options.weather ? { weather: options.weather } : {}), ...(options.webImages ? { webImages: options.webImages } : {}), ...(options.googlePicker ? { googlePicker: options.googlePicker } : {}), ...(options.areas ? { areas: options.areas } : {}), pending, passwordResets, phoneCodes, ...(options.noSms ? {} : { sms }), mfa, secretBox, mfaChallenges, pushReplies, liveActivityTokens, boosts, offers, discovery, boostStats, dwell, searchSignals, activity, regions, consents, cloakroom, account, judicial, payments, settings, referrals, ...(store ? { storeVerifier: store } : {}), ...(options.boostsEnabled === undefined ? {} : { boostsEnabled: options.boostsEnabled }), ...(options.pricePerDayCents === undefined ? {} : { boostPricePerDayCents: options.pricePerDayCents }), ...(options.storePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents: options.storePricePerDayCents }), identities, verifier, mailer, codes, hasher, tokens, clock, ids });
 
   /** Cadastro completo (dados -> código por e-mail -> confirmação). Devolve a sessão. */
   async function signUp(username: string, extra: { displayName?: string; email?: string; minor?: boolean } = {}): Promise<AuthResult> {
@@ -153,7 +155,7 @@ export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnable
     return out;
   }
 
-  return { judicial, reportInbox, contentAlerts, contentAlertNotifier, liveActivityTokens, personalCalendars, googleCalendar, microsoftCalendar, oauthStates, mfa, secretBox, mfaChallenges, core, users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, calendars, calendarFetcher, admin, placeSource, pending, passwordResets, phoneCodes, sms, boosts, offers, discovery, boostStats, dwell, searchSignals, regions, consents, cloakroom, account, payments, settings, referrals, identities, verifier, mailer, clock, ids, hasher, tokens, codes, signUp, signUpMany };
+  return { judicial, reportInbox, contentAlerts, contentAlertNotifier, liveActivityTokens, personalCalendars, googleCalendar, microsoftCalendar, oauthStates, mfa, secretBox, mfaChallenges, core, users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, venueSignups, calendars, calendarFetcher, admin, placeSource, pending, passwordResets, phoneCodes, sms, boosts, offers, discovery, boostStats, dwell, searchSignals, regions, consents, cloakroom, account, payments, settings, referrals, identities, verifier, mailer, clock, ids, hasher, tokens, codes, signUp, signUpMany };
 }
 
 /** Nos testes sem verificação em duas etapas, o login sempre devolve a sessão. */

@@ -30,6 +30,8 @@ import type {
   ProfileEventRepository,
   PlaceRepository,
   VenueClaimRepository,
+  VenueSignupRecord,
+  VenueSignupRepository,
   CalendarRepository,
   CalendarFetcher,
   AdminRepository,
@@ -2345,6 +2347,44 @@ export class FakeCalendarFetcher implements CalendarFetcher {
     const text = this.texts.get(url);
     if (text === undefined) throw new CalendarFetchError('Não foi possível abrir a agenda');
     return text;
+  }
+}
+
+export class InMemoryVenueSignupRepository implements VenueSignupRepository {
+  readonly signups = new Map<string, VenueSignupRecord>();
+
+  async create(signup: VenueSignupRecord): Promise<void> {
+    this.signups.set(signup.id, { ...signup });
+  }
+
+  async findById(id: string) {
+    const r = this.signups.get(id);
+    return r ? { ...r } : undefined;
+  }
+
+  async listByStatus(status: ClaimStatus, limit: number) {
+    return [...this.signups.values()].filter((r) => r.status === status).map((r) => ({ ...r })).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || (a.id < b.id ? -1 : 1)).slice(0, limit);
+  }
+
+  async countByStatus(status: ClaimStatus) {
+    return [...this.signups.values()].filter((r) => r.status === status).length;
+  }
+
+  async countByNetworkSince(networkKey: string, since: Date) {
+    return [...this.signups.values()].filter((r) => r.networkKey === networkKey && r.createdAt >= since).length;
+  }
+
+  async findPendingDuplicate(email: string, venueName: string) {
+    const name = venueName.toLowerCase();
+    const r = [...this.signups.values()].find((x) => x.status === 'PENDING' && x.email === email && x.venueName.toLowerCase() === name);
+    return r ? { ...r } : undefined;
+  }
+
+  async review(id: string, status: 'APPROVED' | 'REJECTED', reviewerId: string, reviewNote: string | null, at: Date) {
+    const r = this.signups.get(id);
+    if (!r || r.status !== 'PENDING') return false;
+    this.signups.set(id, { ...r, status, reviewedBy: reviewerId, reviewNote, reviewedAt: at });
+    return true;
   }
 }
 

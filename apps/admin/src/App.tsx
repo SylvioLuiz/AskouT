@@ -7,6 +7,7 @@ import { DRAWER_BREAKPOINT } from './labels.ts';
 import { ensureOpen, readCollapsed, readOpenGroups, saveCollapsed, saveOpenGroups, toggleGroup } from './side-menu.ts';
 import { AuditPage } from './pages/audit.tsx';
 import { ClaimsPage } from './pages/claims.tsx';
+import { VenueSignupsPage } from './pages/venue-signups.tsx';
 import { DashboardPage } from './pages/dashboard.tsx';
 import { EventsPage } from './pages/events.tsx';
 import { PostsPage } from './pages/posts.tsx';
@@ -280,6 +281,8 @@ function Page({ route }: { route: RoutePath }) {
   switch (route) {
     case '/pedidos':
       return <ClaimsPage />;
+    case '/inscricoes-bares':
+      return <VenueSignupsPage />;
     case '/denuncias':
       return <ReportsPage />;
     case '/filtro-palavras':
@@ -427,7 +430,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
   // Nome dos tipos de evento (catálogo da gestão) em todas as telas; redesenha quando a lista chega ou muda.
   useEventKinds();
   const route = useRoute();
-  const [pending, setPending] = useState<{ claims: number; reports: number }>({ claims: 0, reports: 0 });
+  const [pending, setPending] = useState<{ claims: number; signups: number; reports: number }>({ claims: 0, signups: 0, reports: 0 });
   const [changingPassword, setChangingPassword] = useState(false);
   const closePassword = useCallback(() => setChangingPassword(false), []);
   // Verificação em duas etapas da própria conta: o botão de desligar só aparece quando está ligada.
@@ -446,7 +449,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
     let alive = true;
     const load = () =>
       api.stats().then(
-        (s) => alive && setPending({ claims: s.pendingClaims, reports: s.openPostReports + s.openConversationReports + (s.openStoryReports ?? 0) + (s.openUserReports ?? 0) + (s.openFeedReports ?? 0) }),
+        (s) => alive && setPending({ claims: s.pendingClaims, signups: s.pendingVenueSignups ?? 0, reports: s.openPostReports + s.openConversationReports + (s.openStoryReports ?? 0) + (s.openUserReports ?? 0) + (s.openFeedReports ?? 0) }),
         () => {},
       );
     void load();
@@ -460,8 +463,8 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
     };
   }, [route]);
 
-  const badge = (path: RoutePath) => (path === '/pedidos' ? pending.claims : path === '/denuncias' ? pending.reports : 0);
-  const totalPending = pending.claims + pending.reports;
+  const badge = (path: RoutePath) => (path === '/pedidos' ? pending.claims : path === '/inscricoes-bares' ? pending.signups : path === '/denuncias' ? pending.reports : 0);
+  const totalPending = pending.claims + pending.signups + pending.reports;
 
   // Menu lateral: no computador recolhe por inteiro (e lembra); abaixo de DRAWER_BREAKPOINT vira gaveta.
   const wide = useDesktop(DRAWER_BREAKPOINT);

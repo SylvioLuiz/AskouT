@@ -51,7 +51,7 @@ export class PrismaAdminRepository implements AdminRepository {
     this.prisma = prisma;
   }
 
-  async stats(): Promise<Omit<AdminStats, 'openFeedReports' | 'pendingFeedPosts'>> {
+  async stats(): Promise<Omit<AdminStats, 'openFeedReports' | 'pendingFeedPosts' | 'pendingVenueSignups'>> {
     const p = this.prisma;
     const [users, suspendedUsers, venues, venuesWithOwner, placeEvents, userEvents, posts, pendingClaims, approvedClaims, openPostReports, openConversationReports, openStoryReports, openUserReports] = await Promise.all([
       p.user.count(),
