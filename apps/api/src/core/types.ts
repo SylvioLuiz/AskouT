@@ -372,6 +372,8 @@ export interface ConversationPrefsRecord {
   muted: boolean;
   /** Cor escolhida para a conversa (uma de CHAT_COLORS); nula = cor padrão do app. */
   color: string | null;
+  /** Quando a pessoa arquivou a conversa; nulo = na lista principal. */
+  archivedAt: Date | null;
 }
 
 export interface ConversationSummaryRecord {
@@ -382,6 +384,7 @@ export interface ConversationSummaryRecord {
   /** Preferências de quem pediu a lista. */
   pinnedAt?: Date | null;
   muted?: boolean;
+  archivedAt?: Date | null;
   /** Quando quem pediu a lista limpou/apagou a conversa (mensagens até aí não aparecem para ela). */
   clearedAt?: Date | null;
   /** Quem pediu a lista saiu do grupo e guardou o histórico até aqui (nulo: é membro). */

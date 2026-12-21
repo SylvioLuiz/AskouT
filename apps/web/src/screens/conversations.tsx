@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { EndGlow } from '../components/end-glow.tsx';
 import { createPortal } from 'react-dom';
 import type { CSSProperties, ReactNode } from 'react';
@@ -10,7 +10,7 @@ import type { VoiceControl } from '../components/voice.tsx';
 import { haptic } from '../lib/haptics.ts';
 import { NewConversationSheet } from '../components/new-conversation.tsx';
 import { AutoFab } from '../components/auto-fab.tsx';
-import { UsersIcon, ArrowUpIcon, BellOffIcon, CameraIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, CopyIcon, EditIcon, HeartIcon, PlayIcon, ReplyIcon, TrashIcon, MicIcon, MoreIcon, PhotoIcon, PinIcon, PlusIcon, SearchIcon, XIcon } from '../components/icons.tsx';
+import { ArchiveIcon, UsersIcon, ArrowUpIcon, BellOffIcon, CameraIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, CopyIcon, EditIcon, HeartIcon, PlayIcon, ReplyIcon, TrashIcon, MicIcon, MoreIcon, PhotoIcon, PinIcon, PlusIcon, SearchIcon, XIcon } from '../components/icons.tsx';
 import { MediaBubble, ReplyThumb, galleryOf } from '../components/chat-media.tsx';
 import { ImageEditor } from '../components/image-editor.tsx';
 import { canEditImage } from '../lib/image-edit.ts';
@@ -22,7 +22,8 @@ import { MatchPin } from '../components/match-pin.tsx';
 import { CHAT_FILE_ACCEPT, documentType, fileProblem } from '../lib/chat-file.ts';
 import { MessagePopup, ReactionSummary, ReactionsSheet, hasActions } from '../components/message-actions.tsx';
 import { Sheet } from '../components/agenda.tsx';
-import { ChatPeek } from '../components/chat-peek.tsx';
+import { CONV_LAYER, ChatPeek, ChatRowMenu } from '../components/chat-peek.tsx';
+import { useHistoryLayer } from '../lib/use-history-layer.ts';
 import { ChatAlertsBanner, ChatAlertsButton } from '../components/chat-alerts.tsx';
 import { lookingAtApp } from '../lib/chat-alerts.ts';
 import { pastedImages } from '../lib/chat-paste.ts';
@@ -85,9 +86,9 @@ function readConvTab(): ConversationTab {
   }
 }
 
-export function ConversationsScreen({ activeId, split = false }: { activeId?: string; split?: boolean } = {}) {
+export function ConversationsScreen({ activeId, split = false, archived = false }: { activeId?: string; split?: boolean; /** Tela "Arquivadas": só as conversas que você arquivou. */ archived?: boolean } = {}) {
   // Lado a lado com o chat (computador): quem dá o título da aba é a conversa aberta.
-  useTitle(split && activeId ? undefined : t('Conversas'));
+  useTitle(split && activeId ? undefined : archived ? t('Arquivadas') : t('Conversas'));
   const [cameBack] = useState(() => Date.now() - chatLeftAt < BACK_WINDOW_MS);
   const list = useAsync(() => api.conversations(), []);
   // Convites para grupos de amigos ainda sem resposta (o atalho "Grupos de amigos" mostra quantos). Falha aqui não atrapalha a lista.
@@ -129,8 +130,13 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
     );
   }
   if (list.error && !list.data) return <ErrorState message={list.error.message} onRetry={list.reload} />;
-  const items = list.data?.items ?? [];
-  const requestCount = list.data?.requestCount ?? 0;
+  const all = list.data?.items ?? [];
+  // Arquivadas ficam fora da lista principal (numa linha "Arquivadas" no topo); buscando, aparecem junto, como no WhatsApp.
+  const archivedItems = all.filter((c) => c.archived === true);
+  const searchingNow = query.trim() !== '';
+  const items = archived ? archivedItems : searchingNow ? all : all.filter((c) => c.archived !== true);
+  const archivedUnread = archivedItems.filter((c) => c.unread > 0 && !c.muted).length;
+  const requestCount = archived ? 0 : (list.data?.requestCount ?? 0);
   const requestUnread = list.data?.requestUnread ?? 0;
   const shown = filterConversations(items, query).filter((c) => inConversationTab(c, tab));
   const tabs: { id: ConversationTab; label: string }[] = [
@@ -142,7 +148,7 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
 
   return (
     <>
-    {fab}
+    {archived ? null : fab}
     {/* Lado a lado com o chat, a lista rola numa coluna própria: a luz do fim vale na tela cheia. */}
     {split ? null : <EndGlow />}
     <PullRefresh
@@ -152,8 +158,10 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
       }}
     >
     <div className={`convscreen${cameBack ? ' convscreen--back' : ''}`}>
-      <PageHead title={t('Conversas')} action={<ChatAlertsButton />} />
-      <ChatAlertsBanner />
+      {archived ? <PageHead title={t('Arquivadas')} back="/conversas" /> : <PageHead title={t('Conversas')} action={<ChatAlertsButton />} />}
+      {archived ? <p className="muted convrequests__help">{t('Conversas arquivadas ficam aqui, só para você. Mensagem nova não tira a conversa daqui.')}</p> : null}
+      {archived ? null : <ChatAlertsBanner />}
+      {archived ? null : (
       <Link to="/grupos" className={`convrequests groupslink${groupInvites > 0 ? ' convrequests--unread' : ''}`}>
         <span className="convrequests__icon" aria-hidden="true">
           <UsersIcon />
@@ -164,6 +172,7 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
         </span>
         {groupInvites > 0 ? <span className="convrow__count">{groupInvites > 9 ? '9+' : groupInvites}</span> : null}
       </Link>
+      )}
       {requestCount > 0 ? (
         <Link to="/conversas/solicitacoes" className={`convrequests${requestUnread > 0 ? ' convrequests--unread' : ''}`}>
           <span className="convrequests__icon" aria-hidden="true">
@@ -180,7 +189,11 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
           ) : null}
         </Link>
       ) : null}
-      {items.length === 0 ? (
+      {archived && items.length === 0 ? (
+        <EmptyState title={t('Nenhuma conversa arquivada')} icon={<ArchiveIcon />}>
+          {t('Segure uma conversa na lista e toque em Arquivar para guardá-la aqui.')}
+        </EmptyState>
+      ) : all.length === 0 ? (
         <EmptyState
           title={t('Nenhuma conversa ainda')}
           action={
@@ -217,6 +230,17 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
               );
             })}
           </div>
+          {!archived && !searching && archivedItems.length > 0 ? (
+            <Link to="/conversas/arquivadas" className="convarchived">
+              <span className="convarchived__icon" aria-hidden="true">
+                <ArchiveIcon />
+              </span>
+              <span className="convarchived__label">{t('Arquivadas')}</span>
+              <span className="convarchived__n" aria-label={archivedUnread > 0 ? (archivedUnread === 1 ? t('1 conversa não lida') : t('{count} conversas não lidas', { count: archivedUnread })) : undefined}>
+                {archivedUnread > 0 ? archivedUnread : archivedItems.length}
+              </span>
+            </Link>
+          ) : null}
           {shown.length === 0 && !searching && tab !== 'all' ? (
             <EmptyState title={tab === 'group' ? t('Nenhum grupo ainda') : t('Nenhuma conversa individual ainda')}>
               {tab === 'group' ? t('Toque em Nova conversa para criar um grupo com seus amigos.') : t('Escreva para um amigo pelo perfil dele ou toque em Nova conversa.')}
@@ -282,6 +306,7 @@ export function ConversationsScreen({ activeId, split = false }: { activeId?: st
           title={prefsFor.other ? prefsFor.other.displayName : (prefsFor.name ?? t('Grupo'))}
           pinned={prefsFor.pinned}
           muted={prefsFor.muted}
+          archived={prefsFor.archived === true}
           onClose={() => setPrefsFor(undefined)}
           onChanged={() => list.reload()}
           remove={{ group: prefsFor.type === 'GROUP', community: prefsFor.community === true, left: prefsFor.left === true, onRemoved: () => list.reload() }}
@@ -2176,16 +2201,36 @@ function AttachMenu({ disabled, onFile, onGallery }: { disabled?: boolean; onFil
   );
 }
 
-/** Linha da lista de conversas: tocar abre; segurar mostra a prévia (sem marcar como lida), como no WhatsApp. */
-function PeekLink({ item, to, className, children, onPrefsChanged, ...rest }: { item: ConversationItem; to: string; className: string; children: ReactNode; onPrefsChanged?: () => void; 'aria-current'?: 'page' | undefined }) {
-  const [peek, setPeek] = useState(false);
-  const press = useLongPress(() => setPeek(true), true);
+/**
+ * Linha da lista de conversas: tocar abre; segurar (ou botão direito) mostra o menu suspenso com Prévia, Fixar,
+ * Silenciar, Marcar como lida, Arquivar, Ver perfil e Apagar/Sair, como no WhatsApp. O menu, a prévia e a
+ * confirmação dividem uma entrada no histórico: o "voltar" fecha e a lista continua onde estava.
+ */
+function PeekLink({ item, to, className, children, onPrefsChanged, ...rest }: { item: ConversationItem; to: string; className: string; children: ReactNode; onPrefsChanged: () => void; 'aria-current'?: 'page' | undefined }) {
+  const [layer, setLayer] = useState<'menu' | 'peek' | 'remove' | undefined>();
+  const press = useLongPress(() => setLayer('menu'), true);
+  const close = useCallback(() => setLayer(undefined), []);
+  useHistoryLayer(CONV_LAYER, layer !== undefined, close);
+  const anchorId = `convrow-${item.id}`;
   return (
     <>
-      <Link {...press} {...rest} to={to} className={`${className} convrow--press`}>
+      <Link {...press} {...rest} id={anchorId} to={to} className={`${className} convrow--press`}>
         {children}
       </Link>
-      {peek ? <ChatPeek item={item} onClose={() => setPeek(false)} onPrefsChanged={onPrefsChanged} /> : null}
+      {layer === 'menu' ? <ChatRowMenu item={item} anchorId={anchorId} onClose={close} onPeek={() => setLayer('peek')} onRemove={() => setLayer('remove')} onChanged={onPrefsChanged} /> : null}
+      {layer === 'peek' ? <ChatPeek item={item} onClose={close} /> : null}
+      {layer === 'remove' ? (
+        <ChatPrefsSheet
+          confirmRemove
+          conversationId={item.id}
+          title={item.other ? item.other.displayName : (item.name ?? t('Grupo'))}
+          pinned={item.pinned}
+          muted={item.muted}
+          onClose={close}
+          onChanged={onPrefsChanged}
+          remove={{ group: item.type === 'GROUP', community: item.community === true, left: item.left === true, onRemoved: onPrefsChanged }}
+        />
+      ) : null}
     </>
   );
 }

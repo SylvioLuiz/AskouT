@@ -1595,7 +1595,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
       const lastRead = p.get(userId) ?? null;
       const unread = msgs.filter((m) => m.senderId !== userId && (lastRead === null || m.createdAt > lastRead)).length;
       const pref = this.prefs.get(`${id}|${userId}`);
-      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...p.keys()], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, clearedAt });
+      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...p.keys()], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, archivedAt: pref?.archivedAt ?? null, clearedAt });
     }
     for (const [key, left] of this.former) {
       const [id, who] = key.split('|') as [string, string];
@@ -1604,7 +1604,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
       const msgs = this.messages.filter((m) => m.conversationId === id && m.createdAt <= left.at && !hiddenSenderIds.includes(m.senderId) && (clearedAt === null || m.createdAt > clearedAt));
       const unread = msgs.filter((m) => m.senderId !== userId && (left.lastRead === null || m.createdAt > left.lastRead)).length;
       const pref = this.prefs.get(key);
-      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...(this.participants.get(id)?.keys() ?? [])], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, clearedAt, leftAt: left.at });
+      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...(this.participants.get(id)?.keys() ?? [])], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, archivedAt: pref?.archivedAt ?? null, clearedAt, leftAt: left.at });
     }
     const stamp = (s: ConversationSummaryRecord) => (s.lastMessage ?? s.conversation).createdAt.getTime();
     return out.sort((a, b) => stamp(b) - stamp(a));
@@ -1658,15 +1658,15 @@ export class InMemoryConversationRepository implements ConversationRepository {
     return [...this.reactions.values()].filter((r) => wanted.has(r.messageId)).map((r) => ({ ...r })).sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
   }
 
-  async setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null }): Promise<void> {
+  async setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null; archivedAt?: Date | null }): Promise<void> {
     if (!this.participants.get(conversationId)?.has(userId)) return;
     const key = `${conversationId}|${userId}`;
-    const current = this.prefs.get(key) ?? { pinnedAt: null, muted: false, color: null };
-    this.prefs.set(key, { pinnedAt: patch.pinnedAt === undefined ? current.pinnedAt : patch.pinnedAt, muted: patch.muted ?? current.muted, color: patch.color === undefined ? current.color : patch.color });
+    const current = this.prefs.get(key) ?? { pinnedAt: null, muted: false, color: null, archivedAt: null };
+    this.prefs.set(key, { pinnedAt: patch.pinnedAt === undefined ? current.pinnedAt : patch.pinnedAt, muted: patch.muted ?? current.muted, color: patch.color === undefined ? current.color : patch.color, archivedAt: patch.archivedAt === undefined ? current.archivedAt : patch.archivedAt });
   }
 
   async getPrefs(conversationId: string, userId: string): Promise<ConversationPrefsRecord> {
-    return { ...(this.prefs.get(`${conversationId}|${userId}`) ?? { pinnedAt: null, muted: false, color: null }) };
+    return { ...(this.prefs.get(`${conversationId}|${userId}`) ?? { pinnedAt: null, muted: false, color: null, archivedAt: null }) };
   }
 
   async countPinned(userId: string): Promise<number> {

@@ -8484,6 +8484,17 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .chatpeek__actions .btn .icon, .chatpeek__actions .btn svg { width: 18px; height: 18px; flex: none; margin-right: 6px; vertical-align: -4px; }
 .chatpeek__problem { margin: 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); color: var(--danger, #c0392b); font-size: 0.875rem; text-align: center; }
 .convrow--press { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* Menu ao segurar uma conversa: a linha (uma cópia) em destaque sobre o fundo escurecido e as opções logo abaixo. */
+.convmenu__lift { position: fixed; z-index: 95; box-sizing: content-box; margin-left: -12px; padding: 0 12px; border-radius: 16px; background: var(--bg); box-shadow: 0 6px 24px rgba(0, 0, 0, 0.18); animation: msgpop-fade 140ms ease-out; }
+.convmenu__lift .convrow { border-bottom: 0; height: 100%; box-sizing: border-box; pointer-events: none; }
+.convmenu .msgpop__menu { transform-origin: right top; }
+.convmenu .msgpop__item:disabled { opacity: 0.6; cursor: default; }
+/* Linha "Arquivadas" no topo da lista. */
+.convarchived { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--line); font-weight: 600; }
+.convarchived__icon { display: grid; place-items: center; width: 48px; color: var(--muted); }
+.convarchived__icon svg { width: 22px; height: 22px; }
+.convarchived__label { flex: 1; }
+.convarchived__n { color: var(--brand-text); font-size: 0.875rem; font-weight: 700; }
 
 /* Perfil: ao rolar, nome compacto e abas presos no topo (como no Instagram). */
 .profile__sticky { position: sticky; top: var(--topbar-h, 0px); z-index: 12; margin: 0 -16px; padding: 0 16px; background: var(--bg); }

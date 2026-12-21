@@ -245,7 +245,7 @@ function MainShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(CHATS_CHANGED_EVENT, convs.reload);
   }, [convs.reload]);
   // Solicitação de mensagem com mensagem nova também acende o ícone (sem aviso de mensagem, como no Instagram).
-  const unreadChats = (convs.data?.items ?? []).filter((c) => c.unread > 0).length + (convs.data?.requestUnread ?? 0);
+  const unreadChats = (convs.data?.items ?? []).filter((c) => c.unread > 0 && c.archived !== true).length + (convs.data?.requestUnread ?? 0);
   const hasUnread = unreadChats > 0;
   // Aba do navegador, como no WhatsApp Web: "(2) …" no título e bolinha no ícone. Conversas silenciadas não contam.
   // Com a aba escondida a lista continua sendo conferida (a cada 30 s), senão o aviso só chegaria ao voltar.
@@ -264,7 +264,7 @@ function MainShell({ children }: { children: ReactNode }) {
   }, [tabCount]);
   useEffect(() => () => setTabBadge(0), []);
   // Conversa aberta (não a lista de Solicitações, que tem topo próprio e ficava cortada sem a barra de cima).
-  const inChat = /^\/conversas\/[^/]+$/.test(pathname) && pathname !== '/conversas/solicitacoes';
+  const inChat = /^\/conversas\/[^/]+$/.test(pathname) && pathname !== '/conversas/solicitacoes' && pathname !== '/conversas/arquivadas';
   const inEvent = /^\/eventos\/[^/]+$/.test(pathname);
   // Criar publicação: tela cheia, como nos apps de foto (sem a barra de cima e a de baixo).
   const inCompose = pathname === '/criar';
