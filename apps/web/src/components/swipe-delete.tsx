@@ -25,7 +25,7 @@ export function swipeDeleteOpens(offset: number): boolean {
  * Linha que, arrastada para a esquerda, mostra o botão vermelho de excluir (como no Mail e no WhatsApp). Soltar depois
  * da metade deixa aberta; tocar na linha aberta fecha (sem abrir o item). Só uma aberta por vez: quem usa guarda qual.
  */
-export function SwipeToDelete({ open, onOpenChange, onDelete, label, children }: { open: boolean; onOpenChange: (open: boolean) => void; onDelete: () => void; label: string; children: ReactNode }) {
+export function SwipeToDelete({ open, onOpenChange, onDelete, label, icon, tone = 'danger', children }: { open: boolean; onOpenChange: (open: boolean) => void; onDelete: () => void; label: string; /** Ícone do botão (padrão: lixeira). */ icon?: ReactNode; /** `neutral` para ações que não apagam, como arquivar. */ tone?: 'danger' | 'neutral'; children: ReactNode }) {
   const rowRef = useRef<HTMLDivElement>(null);
   const gesture = useRef<{ pointer: number; x: number; y: number; start: number; offset: number; mode: 'unknown' | 'swipe' | 'scroll' } | undefined>(undefined);
   const swallowClick = useRef(false);
@@ -94,9 +94,9 @@ export function SwipeToDelete({ open, onOpenChange, onDelete, label, children }:
   }
 
   return (
-    <div className={`swipedel${open ? ' is-open' : ''}`}>
+    <div className={`swipedel${tone === 'neutral' ? ' swipedel--neutral' : ''}${open ? ' is-open' : ''}`}>
       <button type="button" className="swipedel__action" tabIndex={open ? 0 : -1} aria-hidden={!open} onClick={onDelete}>
-        <TrashIcon />
+        {icon ?? <TrashIcon />}
         <span>{label}</span>
       </button>
       <div

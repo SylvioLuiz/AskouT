@@ -2646,6 +2646,18 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     }
     return changed;
   }
+
+  async deleteForUser(userId: string, ids: string[]): Promise<number> {
+    let removed = 0;
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      const n = this.rows[i]!;
+      if (n.userId === userId && ids.includes(n.id)) {
+        this.rows.splice(i, 1);
+        removed++;
+      }
+    }
+    return removed;
+  }
 }
 
 export class InMemoryPushSubscriptionRepository implements PushSubscriptionRepository {

@@ -1238,6 +1238,7 @@ export function createApi(deps: ApiDeps) {
 
     // Avisos
     notifications: (category: NotificationCategory = 'all') => request<NotificationList>('GET', `/notifications${toQuery({ category: category === 'all' ? undefined : category })}`),
+    removeNotifications: (ids: string[]) => request<{ unread: number }>('POST', '/notifications/remove', { body: { ids } }),
     unreadNotifications: () => request<{ unread: number; latestUnreadAt: string | null }>('GET', '/notifications/unread'),
     /** Um aviso (id), os selecionados (lista de ids) ou todos (sem argumento). */
     markNotificationsRead: (notificationId?: string | string[]) => request<{ unread: number }>('POST', '/notifications/read', { body: Array.isArray(notificationId) ? { ids: notificationId } : notificationId ? { id: notificationId } : {} }),

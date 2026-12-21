@@ -16,7 +16,8 @@ import { Avatar, Button, EmptyState, ErrorState, Loading } from './ui.tsx';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
 import type { ApiError } from '../lib/errors.ts';
-import { formatWhen } from '../lib/chat.ts';
+import { DOUBLE_TAP_MS, formatWhen, isDoubleTap } from '../lib/chat.ts';
+import { haptic } from '../lib/haptics.ts';
 import { feedRatio } from '../lib/crop.ts';
 import { trackClick, useDwell } from './dwell.tsx';
 import type { DwellSource } from '../lib/dwell.ts';
@@ -76,7 +77,7 @@ function VenueFollowChip({ venueId, name, following, onDark }: { venueId: string
   );
 }
 
-function Slide({ image, index, total, onFirstLoad, onOpen }: { image: PostImage; index: number; total: number; onFirstLoad?: (w: number, h: number) => void; onOpen?: (index: number) => void }) {
+function Slide({ image, index, total, onFirstLoad, onOpen, onTap }: { image: PostImage; index: number; total: number; onFirstLoad?: (w: number, h: number) => void; onOpen?: (index: number) => void; /** Com dois toques ligado, o Carousel cuida do toque (decide entre abrir e curtir). */ onTap?: (index: number, x: number, y: number) => void }) {
   const [failed, setFailed] = useState(false);
   // O navegador só deixa o vídeo começar sozinho sem som; quem quiser o som toca no botão.
   const shared = useContext(PostSound);
@@ -132,7 +133,7 @@ function Slide({ image, index, total, onFirstLoad, onOpen }: { image: PostImage;
           loading={index === 0 ? 'lazy' : 'eager'}
           referrerPolicy="no-referrer"
           className={onOpen ? 'pcarousel__open' : undefined}
-          onClick={onOpen ? () => onOpen(index) : undefined}
+          onClick={onTap ? (event) => onTap(index, event.clientX, event.clientY) : onOpen ? () => onOpen(index) : undefined}
           onError={() => setFailed(true)}
           onLoad={(event) => {
             if (index === 0) onFirstLoad?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight);
@@ -149,10 +150,29 @@ function Slide({ image, index, total, onFirstLoad, onOpen }: { image: PostImage;
 
 /** Fotos lado a lado, que se arrastam com o dedo; mostra "2/5" quando há mais de uma. */
 /** `onOpen`: tocar numa foto abre o destino do post (a foto em tela cheia, o evento ou o local). */
-export function Carousel({ images, onOpen }: { images: PostImage[]; onOpen?: (index: number) => void }) {
+/** `onDoubleTap`: dois toques na foto curtem (como no Instagram); um toque só abre depois de esperar o segundo. */
+export function Carousel({ images, onOpen, onDoubleTap }: { images: PostImage[]; onOpen?: (index: number) => void; onDoubleTap?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [ratio, setRatio] = useState(4 / 5);
+  const lastTap = useRef<{ at: number; x: number; y: number } | undefined>(undefined);
+  const openTimer = useRef<number | undefined>(undefined);
+  const [burst, setBurst] = useState(0);
+  useEffect(() => () => window.clearTimeout(openTimer.current), []);
+  function tap(slide: number, x: number, y: number) {
+    const now = Date.now();
+    if (isDoubleTap(lastTap.current, { at: now, x, y })) {
+      lastTap.current = undefined;
+      window.clearTimeout(openTimer.current);
+      setBurst((n) => n + 1);
+      haptic('tick');
+      onDoubleTap?.();
+      return;
+    }
+    lastTap.current = { at: now, x, y };
+    window.clearTimeout(openTimer.current);
+    if (onOpen) openTimer.current = window.setTimeout(() => onOpen(slide), DOUBLE_TAP_MS);
+  }
   function onScroll() {
     const el = ref.current;
     if (!el || el.clientWidth === 0) return;
@@ -166,9 +186,14 @@ export function Carousel({ images, onOpen }: { images: PostImage[]; onOpen?: (in
     <div className="pcarousel" style={{ '--carousel-ratio': String(ratio) } as CSSProperties}>
       <div className="pcarousel__track" ref={ref} onScroll={onScroll} role="group" aria-label={t('Fotos e vídeo do post')} tabIndex={images.length > 1 ? 0 : undefined}>
         {images.map((image, i) => (
-          <Slide key={image.id} image={image} index={i} total={images.length} onFirstLoad={(w, h) => setRatio(feedRatio(w, h))} onOpen={onOpen} />
+          <Slide key={image.id} image={image} index={i} total={images.length} onFirstLoad={(w, h) => setRatio(feedRatio(w, h))} onOpen={onOpen} onTap={onDoubleTap ? tap : undefined} />
         ))}
       </div>
+      {burst > 0 ? (
+        <span key={burst} className="pcarousel__burst" aria-hidden="true" onAnimationEnd={() => setBurst(0)}>
+          <HeartIcon filled />
+        </span>
+      ) : null}
       {images.length > 1 ? (
         <>
           <span className="pcarousel__count" aria-hidden="true">
@@ -256,6 +281,11 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
     } finally {
       setBusy(false);
     }
+  }
+
+  /** Dois toques na foto: só curte (se já curtiu, fica como está), como no Instagram. */
+  function likeFromDoubleTap() {
+    if (!post.likedByMe) void toggleLike();
   }
 
   async function toggleLike() {
@@ -353,7 +383,7 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
           <div className="poster__stage">
           <div className="poster__media">
             <PostSound.Provider value={sound}>
-              <Carousel key={post.images.map((i) => i.id).join()} images={post.images} onOpen={openMedia} />
+              <Carousel key={post.images.map((i) => i.id).join()} images={post.images} onOpen={openMedia} onDoubleTap={likeFromDoubleTap} />
             </PostSound.Provider>
           </div>
           <div className="poster__scrim poster__scrim--post" aria-hidden="true" />
@@ -451,7 +481,7 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
           </div>
         </div>
       ) : null}
-      {eventCard || cartaz ? null : textOnly ? (post.caption ? <p className="post__textonly">{post.caption}</p> : null) : <Carousel key={post.images.map((i) => i.id).join()} images={post.images} onOpen={openMedia} />}
+      {eventCard || cartaz ? null : textOnly ? (post.caption ? <p className="post__textonly">{post.caption}</p> : null) : <Carousel key={post.images.map((i) => i.id).join()} images={post.images} onOpen={openMedia} onDoubleTap={likeFromDoubleTap} />}
       {viewing !== undefined ? (
         // Mesmos gestos e menu ⋯ da foto do álbum: toque mostra os marcados, ⋯ marca pessoas no ponto da foto.
         <PostMediaViewer

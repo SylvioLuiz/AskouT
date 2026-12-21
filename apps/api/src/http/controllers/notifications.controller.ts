@@ -41,6 +41,14 @@ export class NotificationsController {
     return this.core.notifications.markRead(actor.userId, typeof b.id === 'string' ? b.id : undefined);
   }
 
+  /** `{ids: [...]}` apaga esses avisos da própria pessoa (deslizar na lista). */
+  @Post('remove')
+  @HttpCode(200)
+  remove(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    const b = body === undefined || body === null ? {} : asBody(body);
+    return this.core.notifications.remove(actor.userId, b.ids);
+  }
+
   /**
    * Manda um aviso de teste para os aparelhos de quem pediu e devolve quantos foram aceitos. Espera 5 s antes de enviar:
    * com o app aberto o celular não mostra a notificação, então dá tempo de minimizar o app para ver a prévia chegar.

@@ -64,6 +64,7 @@ import type { ChatMessage, CommentGif, ConversationItem, MessageStory, PublicPro
 import { StoryViewer } from '../components/event-story.tsx';
 import { Link, navigate } from '../router.tsx';
 import { useSwipeTabs } from '../components/swipe-tabs.ts';
+import { SwipeToDelete } from '../components/swipe-delete.tsx';
 import { t } from '../lib/i18n/index.ts';
 
 export const MESSAGE_MAX = 2000;
@@ -115,6 +116,20 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
   const now = new Date();
   // Deslizar a lista para o lado troca entre Todas, Individuais e Grupos.
   const swipeTabs = useSwipeTabs(CONV_TABS, tab, chooseTab);
+  // Deslizar uma conversa para a esquerda mostra Arquivar (Desarquivar na tela de arquivadas). Uma aberta por vez.
+  const [swipedId, setSwipedId] = useState<string | undefined>();
+  const [archiveError, setArchiveError] = useState<string | undefined>();
+  async function toggleArchive(item: ConversationItem) {
+    setSwipedId(undefined);
+    setArchiveError(undefined);
+    try {
+      await api.setChatPrefs(item.id, { archived: item.archived !== true });
+      announceChatsChanged();
+      list.reload();
+    } catch (failure) {
+      setArchiveError(toApiError(failure).message);
+    }
+  }
 
   // O botão + fica fora do PullRefresh e da lista: os dois ganham `transform` (o puxar e a animação de volta),
   // e um `position: fixed` dentro de um elemento com transform passa a andar junto com ele.
@@ -263,9 +278,19 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
               ) : null}
             </EmptyState>
           ) : (
+            <>
+            {archiveError ? <Notice tone="error">{archiveError}</Notice> : null}
             <ul className="list convlist">
               {shown.map((c) => (
                 <li key={c.id} className="convitem">
+                  <SwipeToDelete
+                    open={swipedId === c.id}
+                    onOpenChange={(o) => setSwipedId(o ? c.id : undefined)}
+                    onDelete={() => void toggleArchive(c)}
+                    label={c.archived === true ? t('Desarquivar') : t('Arquivar')}
+                    icon={<ArchiveIcon />}
+                    tone="neutral"
+                  >
                   <PeekLink item={c} onPrefsChanged={() => list.reload()} to={`/conversas/${c.id}`} className={`convrow${c.unread > 0 ? ' convrow--unread' : ''}${c.id === activeId ? ' convrow--active' : ''}`} aria-current={c.id === activeId ? 'page' : undefined}>
                     {c.venue?.role === 'CUSTOMER' ? <GroupAvatar name={c.venue.name} size={48} imageUrl={safeImage(c.venue.logoUrl)} /> : c.other ? <Avatar profile={c.other} size={48} /> : <GroupAvatar name={c.name ?? t('Grupo')} size={48} imageUrl={c.imageUrl} />}
                     <span className="convrow__body">
@@ -299,9 +324,11 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
                   <button type="button" className="iconbtn convitem__more" aria-label={t('Opções de {name}', { name: c.other ? c.other.displayName : (c.name ?? t('Grupo')) })} onClick={() => setPrefsFor(c)}>
                     <MoreIcon />
                   </button>
+                  </SwipeToDelete>
                 </li>
               ))}
             </ul>
+            </>
           )}
           </div>
         </>

@@ -295,7 +295,7 @@ function FeedPostCard({ post, onChange, onGone, onComments, onApprove, onReject,
         ) : null}
       </header>
       {post.body ? <RichText body={post.body} mentions={post.mentions} className="feedpost__text" /> : null}
-      {images.length > 0 ? <Carousel key={images.map((i) => i.id).join()} images={images} onOpen={(i) => setViewing(i)} /> : null}
+      {images.length > 0 ? <Carousel key={images.map((i) => i.id).join()} images={images} onOpen={(i) => setViewing(i)} onDoubleTap={() => (post.reactions.mine ? undefined : void react('❤️'))} /> : null}
       {viewing !== undefined ? <PhotoViewer images={images} start={viewing} onClose={() => setViewing(undefined)} downloadName={`askout-${post.author.username}`} /> : null}
       {problem ? <p className="field__error">{problem}</p> : null}
       {published ? (

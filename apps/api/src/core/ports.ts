@@ -1269,6 +1269,8 @@ export interface NotificationRepository {
   deleteByPaths(paths: string[]): Promise<number>;
   /** Marca como lidos (todos se `ids` for omitido). Devolve quantos mudaram. */
   markRead(userId: string, now: Date, ids?: string[]): Promise<number>;
+  /** Apaga avisos da própria pessoa (deslizar na lista). Ids de outra pessoa são ignorados. Devolve quantos saíram. */
+  deleteForUser(userId: string, ids: string[]): Promise<number>;
   /** O que a pessoa silenciou (tudo falso se nunca mexeu). */
   getMuteSettings(userId: string): Promise<NotificationMuteSettings>;
   setMuteSettings(userId: string, settings: NotificationMuteSettings, at: Date): Promise<void>;

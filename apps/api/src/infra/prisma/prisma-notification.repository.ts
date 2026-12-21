@@ -119,6 +119,13 @@ export class PrismaNotificationRepository implements NotificationRepository {
     const result = await this.prisma.notification.updateMany({ where: { userId, readAt: null, ...(valid ? { id: { in: valid } } : {}) }, data: { readAt: now } });
     return result.count;
   }
+
+  async deleteForUser(userId: string, ids: string[]): Promise<number> {
+    const valid = ids.filter(isUuid);
+    if (!isUuid(userId) || valid.length === 0) return 0;
+    const result = await this.prisma.notification.deleteMany({ where: { userId, id: { in: valid } } });
+    return result.count;
+  }
 }
 
 export class PrismaPushSubscriptionRepository implements PushSubscriptionRepository {

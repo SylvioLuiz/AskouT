@@ -17,9 +17,12 @@ import { peopleLabel, toggleId } from '../lib/meetup.ts';
 import type { GroupStreak, MeetupView } from '../lib/types.ts';
 import { Link, navigate } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { ChatInfoSkeleton } from '../components/skeletons.tsx';
 
 type Tab = 'people' | 'events' | 'media' | 'links';
+const GROUP_TABS: readonly Tab[] = ['people', 'events', 'media', 'links'];
 
 /** Detalhes do grupo: pessoas, eventos e mídia. Abre ao tocar no nome do grupo na conversa. */
 export function GroupScreen({ conversationId }: { conversationId: string }) {
@@ -35,6 +38,8 @@ export function GroupScreen({ conversationId }: { conversationId: string }) {
   const [alsoDelete, setAlsoDelete] = useState(false);
   const me = useUser();
   const [tab, setTab] = useState<Tab>('people');
+  // Deslizar o conteúdo para o lado troca entre Pessoas, Eventos, Mídia e Links.
+  const swipeTabs = useSwipeTabs(GROUP_TABS, tab, setTab);
   const [photoOpen, setPhotoOpen] = useState(false);
   const [sheet, setSheet] = useState<'edit' | 'leave' | 'delete' | 'add' | { member: string } | { remove: string } | { block: string } | { meetup: MeetupView } | undefined>();
   const [problem, setProblem] = useState<string | undefined>();
@@ -132,6 +137,16 @@ export function GroupScreen({ conversationId }: { conversationId: string }) {
         }
       />
       {photoOpen && data.imageUrl ? <AvatarViewer url={data.imageUrl} onClose={() => setPhotoOpen(false)} /> : null}
+      {/* Puxar para baixo, no topo, busca de novo o grupo, os eventos e a mídia. */}
+      <PullRefresh
+        onRefresh={async () => {
+          group.reload();
+          shared.reload();
+          polls.reload();
+          community.reload();
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }}
+      >
       <div className="grouphead">
         {data.imageUrl ? (
           <button type="button" className="avatarbtn" onClick={() => setPhotoOpen(true)} aria-label={t('Ver foto do grupo')} aria-haspopup="dialog">
@@ -151,6 +166,7 @@ export function GroupScreen({ conversationId }: { conversationId: string }) {
         ))}
       </div>
 
+      <div className="grouptabs__panel" {...swipeTabs}>
       {tab === 'people' ? (
         <>
           <div className="peoplehead">
@@ -259,6 +275,8 @@ export function GroupScreen({ conversationId }: { conversationId: string }) {
           <Loading shape="grid" />
         )
       ) : null}
+      </div>
+      </PullRefresh>
 
       {sheet === 'edit' ? (
         <Sheet title={t('Editar grupo')} onClose={() => { setPendingPhoto(undefined); setSheet(undefined); }}>

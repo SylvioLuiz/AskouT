@@ -32,6 +32,7 @@ import type { VenueProfileDraft } from '../lib/venue-profile.ts';
 import { Link, navigate, useSearch, goBack as routerGoBack } from '../router.tsx';
 import { ClaimSheet, VenueEventRow } from './venues.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
 import { VenueSkeleton } from '../components/skeletons.tsx';
 import { CheckinButton, VenueDetailsEditor, VenueDetailsInfo, VenueMenuInfo, VenueTipsTab, WishButton } from './discovery.tsx';
 import type { VenueDetails } from '../lib/discovery.ts';
@@ -39,6 +40,8 @@ import type { VenueDetails } from '../lib/discovery.ts';
 const MiniPlaceMap = lazyWithReload(() => import('../components/mini-place-map.tsx'));
 
 type Tab = 'feed' | 'about' | 'events' | 'regulars';
+const VENUE_TABS: readonly Tab[] = ['events', 'feed', 'about', 'regulars'];
+const VISITOR_TABS: readonly Tab[] = ['events', 'about'];
 /** Dentro de Publicações: os posts, as dicas e as fotos do local. */
 type PubTab = 'posts' | 'tips' | 'photos';
 
@@ -513,6 +516,8 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
   // Visitante: só Eventos e Sobre (publicações, ranking e fotos têm gente).
   const [tab, setTab] = useState<Tab>('events');
   const [photoTab, setPhotoTab] = useState<'venue' | 'events'>('venue');
+  // Deslizar o conteúdo para o lado troca entre as abas principais (na ordem em que aparecem).
+  const swipeTabs = useSwipeTabs(visitor ? VISITOR_TABS : VENUE_TABS, tab, setTab);
   const [pubTab, setPubTab] = useState<PubTab>('posts');
   const [feedSettings, setFeedSettings] = useState<FeedSettings | undefined>();
   const search = useSearch();
@@ -704,6 +709,7 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
         ))}
       </div>
 
+      <div className="vpage__panel" {...swipeTabs}>
       {tab === 'feed' && !visitor ? (
         <div className="segtabs segtabs--fill vphotos__tabs" role="tablist" aria-label={t('Publicações do local')}>
           {([['posts', t('Posts')], ['tips', t('Dicas')], ['photos', t('Fotos')]] as const).map(([id, label]) => (
@@ -857,6 +863,7 @@ export function VenuePageScreen({ venueId }: { venueId: string }) {
           )}
         </>
       ) : null}
+      </div>
 
       </div>
       </div>

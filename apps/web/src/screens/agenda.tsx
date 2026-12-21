@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import type { AgendaEvent } from '../lib/agenda.ts';
 import type { FormEvent } from 'react';
 import { DayStrip, MonthCalendar, Sheet, StateMark } from '../components/agenda.tsx';
@@ -409,6 +410,17 @@ export function AgendaScreen() {
       />
       {helpOpen ? <AgendaHelp onClose={() => setHelpOpen(false)} /> : null}
 
+      {/* Puxar para baixo, no topo, busca de novo os horários, os eventos e as agendas sincronizadas. */}
+      <PullRefresh
+        onRefresh={async () => {
+          slots.reload();
+          busyBlocks.reload();
+          meetups.reload();
+          goingEvents.reload();
+          calendars.reload();
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }}
+      >
       <div className="agsync">
         <div className="agview" role="group" aria-label={t('Visualização da agenda')}>
           <button type="button" className={`agview__opt${view === 'day' ? ' agview__opt--on' : ''}`} aria-pressed={view === 'day'} onClick={() => changeView('day')}>
@@ -477,6 +489,7 @@ export function AgendaScreen() {
           />
         ) : null}
       </section>
+      </PullRefresh>
 
       <AutoFab label={t('Marcar horário')} onClick={() => setAdding(true)} />
 

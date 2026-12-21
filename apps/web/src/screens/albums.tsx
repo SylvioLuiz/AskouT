@@ -23,6 +23,8 @@ import { POST_CAPTION_MAX } from '../lib/post-draft.ts';
 const ALBUM_CAPTION_MAX = 500;
 import { Link, navigate, useSearch } from '../router.tsx';
 import { t } from '../lib/i18n/index.ts';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { AlbumLimitControl, AlbumVisibilityIcon, AlbumVisibilitySheet, albumVisibilityLabel } from '../components/album-visibility.tsx';
 import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
 
@@ -59,6 +61,7 @@ function Thumb({ albumId, photoId, onOpen, onHold, mine = false, featured = fals
 }
 
 type AlbumTab = 'FLASH' | 'EVENT';
+const ALBUM_TABS: readonly AlbumTab[] = ['FLASH', 'EVENT'];
 
 /** Álbuns dos últimos 30 dias, em duas abas: encontros do NOW e eventos. Arrastar um álbum para a esquerda mostra "Excluir". */
 export function AlbumsScreen() {
@@ -72,6 +75,8 @@ export function AlbumsScreen() {
   const [gone, setGone] = useState<Set<string>>(() => new Set());
   const items = (list.data?.items ?? []).filter((a) => !gone.has(a.id));
   const counts = { FLASH: items.filter((a) => a.kind === 'FLASH').length, EVENT: items.filter((a) => a.kind === 'EVENT').length };
+  // Deslizar a lista para o lado troca entre Encontros e Eventos (arrastar um álbum para a esquerda continua excluindo).
+  const swipeTabs = useSwipeTabs(ALBUM_TABS, chosen ?? (list.data && counts.FLASH === 0 && counts.EVENT > 0 ? 'EVENT' : 'FLASH'), (next) => pick(next));
   // Sem escolha e sem encontros, mas com eventos: abre em Eventos.
   const shown: AlbumTab = chosen ?? (list.data && counts.FLASH === 0 && counts.EVENT > 0 ? 'EVENT' : 'FLASH');
   const rows = items.filter((a) => a.kind === shown);
@@ -84,6 +89,12 @@ export function AlbumsScreen() {
   return (
     <>
       <PageHead title={t('Álbuns')} back="/perfil" />
+      <PullRefresh
+        onRefresh={async () => {
+          list.reload();
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }}
+      >
       <div className="segtabs segtabs--fill albumtabs" role="tablist" aria-label={t('Álbuns')}>
         <button type="button" role="tab" aria-selected={shown === 'FLASH'} className="segtabs__tab" onClick={() => pick('FLASH')}>
           {t('Encontros')}
@@ -94,6 +105,7 @@ export function AlbumsScreen() {
           {counts.EVENT > 0 ? <span className="segtabs__n">{counts.EVENT}</span> : null}
         </button>
       </div>
+      <div className="albumtabs__panel" {...swipeTabs}>
       <p className="muted">{shown === 'FLASH' ? t('Fotos dos encontros do NOW. Só vocês dois veem.') : t('Fotos dos eventos aonde você foi. Só quem foi vê.')}</p>
       {list.loading && !list.data ? <Loading shape="rows" /> : null}
       {list.error ? <ErrorState message={list.error.message} onRetry={list.reload} /> : null}
@@ -124,6 +136,8 @@ export function AlbumsScreen() {
           </li>
         ))}
       </ul>
+      </div>
+      </PullRefresh>
       {confirm ? (
         <DeleteAlbumSheet
           album={confirm}

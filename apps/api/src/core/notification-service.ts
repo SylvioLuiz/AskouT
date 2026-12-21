@@ -575,6 +575,16 @@ export class NotificationService {
     return { unread: await notifications.unreadCount(userId, OVERVIEW_FILTER) };
   }
 
+  /** Apaga avisos da própria pessoa (um ou os de um grupo, ao deslizar na lista). Devolve o novo total de não lidos. */
+  async remove(userId: string, ids: unknown): Promise<{ unread: number }> {
+    const { notifications } = this.deps;
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MARK_READ_MAX || ids.some((x) => typeof x !== 'string' || x === '' || x.length > 100)) {
+      throw validationError('Dados inválidos', { ids: `Envie de 1 a ${MARK_READ_MAX} avisos` });
+    }
+    await notifications.deleteForUser(userId, [...new Set(ids as string[])]);
+    return { unread: await notifications.unreadCount(userId, OVERVIEW_FILTER) };
+  }
+
   /**
    * Manda um aviso de teste para os aparelhos da própria pessoa e diz quantos o serviço (Apple, Google, navegador)
    * aceitou. Serve para conferir se o push está chegando no aparelho sem depender de outra pessoa.

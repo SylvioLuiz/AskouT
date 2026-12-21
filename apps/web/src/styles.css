@@ -6237,10 +6237,12 @@ a.sharelist__item { text-decoration: none; }
 .chat__thread { touch-action: pan-y; }
 
 /* Toque duplo: coração que aparece e some no balão. */
-.bubble__burst { position: absolute; inset: 0; display: grid; place-items: center; color: #ff3b5c; pointer-events: none; animation: heart-burst 900ms ease-out forwards; }
+.bubble__burst, .pcarousel__burst { position: absolute; inset: 0; display: grid; place-items: center; color: #ff3b5c; pointer-events: none; animation: heart-burst 900ms ease-out forwards; }
+.pcarousel__burst { z-index: 3; }
+.pcarousel__burst svg { width: 96px; height: 96px; filter: drop-shadow(0 4px 12px rgb(0 0 0 / 0.35)); }
 .bubble__burst svg { width: 44px; height: 44px; filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.3)); }
 @keyframes heart-burst { 0% { opacity: 0; transform: scale(0.3); } 25% { opacity: 1; transform: scale(1.15); } 45% { transform: scale(0.95); } 70% { opacity: 1; transform: scale(1); } 100% { opacity: 0; transform: scale(1.1); } }
-@media (prefers-reduced-motion: reduce) { .bubble__burst { animation: heart-fade 900ms ease-out forwards; } @keyframes heart-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } } }
+@media (prefers-reduced-motion: reduce) { .bubble__burst, .pcarousel__burst { animation: heart-fade 900ms ease-out forwards; } @keyframes heart-fade { 0%, 60% { opacity: 1; } 100% { opacity: 0; } } }
 
 /* Reações: um chip só, encostado no canto do balão. */
 .msg--mine .reactions { left: auto; right: 10px; }
@@ -7372,6 +7374,11 @@ button.tabbar__create { border: 0; cursor: pointer; font: inherit; }
 .swipedel.is-open .swipedel__action, .swipedel:has(.swipedel__row[style*='translateX']) .swipedel__action { visibility: visible; }
 .swipedel__row { position: relative; background: var(--bg); touch-action: pan-y; user-select: none; -webkit-user-select: none; will-change: transform; }
 @media (prefers-reduced-motion: reduce) { .swipedel__row { will-change: auto; } }
+.swipedel--neutral .swipedel__action { background: var(--brand); color: var(--brand-ink); }
+/* Listas de notificações e de conversas: a linha vai até a borda e o botão aparece atrás dela. */
+.newslist .swipedel { border-radius: 0; margin-inline: -12px; padding-inline: 12px; }
+.convitem > .swipedel { flex: 1; min-width: 0; border-radius: 0; }
+.convitem .swipedel__row { display: flex; align-items: center; gap: 4px; }
 .albumpeople { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
 /* Álbum: quem foi (fotos sobrepostas) e, do lado, "Baixar todas" discreto. */
 .albumbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 4px 0 12px; }

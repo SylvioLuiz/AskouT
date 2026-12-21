@@ -12,6 +12,21 @@ async function friends(w: ReturnType<typeof makeWorld>, ...names: string[]) {
 }
 
 describe('avisos', () => {
+  it('apagar aviso: some da lista da pessoa e não mexe nos de outra pessoa', async () => {
+    const w = makeWorld();
+    const { ana, bia } = await friends(w, 'ana', 'bia');
+    const { id } = await w.core.conversations.open(ana!, bia!);
+    await w.core.conversations.send(ana!, id, { body: 'oi' });
+    await w.core.conversations.send(bia!, id, { body: 'oi!' });
+    await w.core.flushNotifications();
+    const biaItem = (await w.core.notifications.list(bia!, 'messages')).items[0]!;
+    const anaItem = (await w.core.notifications.list(ana!, 'messages')).items[0]!;
+    await w.core.notifications.remove(bia!, [biaItem.id, anaItem.id]);
+    assert.ok(!(await w.core.notifications.list(bia!, 'messages')).items.some((n) => n.id === biaItem.id));
+    assert.ok((await w.core.notifications.list(ana!, 'messages')).items.some((n) => n.id === anaItem.id));
+    await assert.rejects(w.core.notifications.remove(bia!, []));
+  });
+
   it('avisos identificam a pessoa pelo @usuário, nunca pelo nome real', async () => {
     const w = makeWorld();
     const { ana, bia } = await friends(w, 'ana', 'bia');

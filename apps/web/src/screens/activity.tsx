@@ -6,6 +6,8 @@ import { listTimeLabel } from '../lib/chat.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { groupActors, groupNotifications, groupText, type NotificationGroup } from '../lib/notification-groups.ts';
 import { Sheet } from '../components/agenda.tsx';
+import { SwipeToDelete } from '../components/swipe-delete.tsx';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
 import { NewFollowersSheet } from '../components/new-followers-sheet.tsx';
 import { announceNotificationsChanged, readActivitySeen, writeActivitySeen } from '../lib/notifications.ts';
 import { useUser } from '../auth.tsx';
@@ -157,6 +159,8 @@ export function ActivityScreen() {
   const isPrivate = me.profile.isPrivate === true;
   const [chosenTab, setTab] = useState<'news' | 'requests'>(search.get('aba') === 'pedidos' ? 'requests' : 'news');
   const tab = isPrivate ? chosenTab : 'news';
+  // Deslizar para o lado troca entre Novidades e Pedidos para seguir (só no perfil privado, que tem as duas abas).
+  const swipeTabs = useSwipeTabs(isPrivate ? (['news', 'requests'] as const) : (['news'] as const), tab, setTab);
   useEffect(() => {
     if (search.get('aba') === 'pedidos') setTab('requests');
   }, [search.get('aba')]);
@@ -302,6 +306,26 @@ export function ActivityScreen() {
     else void open(group.items[0] as NotificationItem);
   }
 
+  // Deslizar um aviso (ou um grupo) para a esquerda mostra "Apagar". Só uma linha aberta por vez.
+  const [swipedKey, setSwipedKey] = useState<string | undefined>();
+  async function removeGroup(ids: readonly string[]) {
+    setSwipedKey(undefined);
+    const before = newsState.data;
+    if (before) {
+      const gone = new Set(ids);
+      const list = before.list;
+      const unreadGone = list.items.filter((n) => gone.has(n.id) && !n.read).length;
+      newsState.setData({ ...before, list: { items: list.items.filter((n) => !gone.has(n.id)), unread: Math.max(0, list.unread - unreadGone) } });
+    }
+    try {
+      await api.removeNotifications([...ids]);
+      announceNotificationsChanged();
+    } catch (failure) {
+      if (before) newsState.setData(before);
+      setMessage({ tone: 'error', text: toApiError(failure).message });
+    }
+  }
+
   function markLocallyRead(ids: readonly string[], everything = false) {
     if (!newsState.data) return;
     const marked = new Set(ids);
@@ -383,7 +407,7 @@ export function ActivityScreen() {
         </>
       ) : null}
       </div>
-      <div className="notifpage__main">
+      <div className="notifpage__main" {...swipeTabs}>
       <h2 className="notifpage__title" aria-hidden="true">
         {tab === 'news' ? (NEWS_FILTERS.find((f) => f.id === filter)?.label() ?? t('Novidades')) : t('Pedidos para seguir')}
       </h2>
@@ -403,6 +427,7 @@ export function ActivityScreen() {
               const tagActions = count === 1 && n.type === 'POST_TAG' && !!n.postId && pendingTagIds.has(n.postId);
               return (
                 <li key={group.key}>
+                  <SwipeToDelete open={swipedKey === group.key} onOpenChange={(o) => setSwipedKey(o ? group.key : undefined)} onDelete={() => void removeGroup(ids)} label={t('Apagar')}>
                   <button
                     type="button"
                     className={`newsrow${unread ? ' newsrow--unread' : ''}${fresh ? ' newsrow--fresh' : ''}${tagActions ? ' newsrow--withactions' : ''}`}
@@ -425,6 +450,7 @@ export function ActivityScreen() {
                     <span className="newsrow__dot" aria-hidden="true" />
                     {unread ? <span className="visually-hidden">{t('não lido')}</span> : null}
                   </button>
+                  </SwipeToDelete>
                   {tagActions && n.postId ? (
                     <div className="row-actions newsrow__actions">
                       <Button small onClick={() => answerTag(n.postId as string, 'accept')} loading={tagBusy === n.postId}>
