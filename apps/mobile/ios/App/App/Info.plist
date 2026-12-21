@@ -37,7 +37,7 @@
 	<key>NSContactsUsageDescription</key>
 	<string>O AskouT confere quais dos seus contatos já estão no app para você seguir. Só um código de cada celular e e-mail é enviado, e sua agenda não fica guardada.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>O AskouT usa a câmera para você tirar fotos e gravar vídeos para posts, stories e conversas.</string>
+	<string>O AskouT usa a câmera para você tirar fotos e gravar vídeos para posts, stories e conversas, e para ler o QR code de check-in dos locais.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>O AskouT usa o microfone para gravar vídeos e mensagens de voz.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

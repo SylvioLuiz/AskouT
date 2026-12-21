@@ -152,8 +152,9 @@ export class VenuesController {
   /** "Estive aqui": quem leu o QR manda o código do link. */
   @Post('venues/:id/checkin')
   @HttpCode(200)
-  checkIn(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
-    return this.core.venues.checkIn(actor.userId, id, asBody(body).code);
+  async checkIn(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    const done = await this.core.venues.checkIn(actor.userId, id, asBody(body).code);
+    return { ...done, explorer: await this.core.badges.explorerProgress(actor.userId) };
   }
 
   @Put('venues/:id/rating')

@@ -44,7 +44,7 @@ export interface ProfileView {
   canViewContent: boolean;
   /** Selo de quem trouxe amigos: quantos amigos confirmados, ou null sem selo (não alcançou ou escondeu). */
   referralBadge: number | null;
-  /** Selos do perfil (Trouxe a galera, Organizador, Figurinha carimbada, Topa tudo). No próprio perfil vêm também os escondidos. */
+  /** Selos do perfil (Trouxe a galera, Organizador, Figurinha carimbada, Bora agora, Explorador). No próprio perfil vêm também os escondidos. */
   badges: ProfileBadgeView[];
 }
 

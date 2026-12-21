@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet } from './agenda.tsx';
-import { CalendarPlusIcon, CameraIcon, ChevronRightIcon, LocationIcon, PartyIcon, UsersIcon, PhotoIcon } from './icons.tsx';
+import { CalendarPlusIcon, CameraIcon, ChevronRightIcon, LocationIcon, PartyIcon, UsersIcon, PhotoIcon, QrIcon } from './icons.tsx';
+import { CheckinScanSheet } from './checkin-scanner.tsx';
 import { navigate, rememberScroll } from '../router.tsx';
 import { api } from '../client.ts';
 import { liveFlashTargets } from '../lib/flash-targets.ts';
@@ -23,7 +24,7 @@ function liveLabel(event: GoingEvent): string {
 }
 
 /**
- * Folha do botão +: no topo, local e organização (pouco usados); no meio, postagem e grupo; embaixo, perto do polegar, criar evento.
+ * Folha do botão +: no topo, local e organização (pouco usados); no meio, postagem e grupo; depois, check-in pelo QR de um local; embaixo, perto do polegar, criar evento.
  * Se algum evento que você vai está acontecendo agora, aparece também "Flash", logo acima de criar evento: com um evento só, já abre a câmera dele;
  * com mais de um, pergunta em qual primeiro.
  */
@@ -32,6 +33,7 @@ export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFla
   closeRef.current = onClose;
   const [live, setLive] = useState<GoingEvent[]>([]);
   const [picking, setPicking] = useState(false);
+  const [scanning, setScanning] = useState(false);
 
   // Eventos acontecendo agora; se a busca falhar, a folha segue sem a opção de flash.
   useEffect(() => {
@@ -88,6 +90,9 @@ export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFla
     if (only) flash(only.id);
     else setPicking(true);
   };
+
+  // Check-in: a câmera abre por cima; achando o QR, a tela do check-in toma o lugar da folha no histórico.
+  if (scanning) return <CheckinScanSheet onClose={() => setScanning(false)} onFound={go} />;
 
   if (picking) {
     return (
@@ -155,6 +160,20 @@ export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFla
         ))}
       </ul>
       <ul className="createpick">
+        <li>
+          <button type="button" className="createpick__item" onClick={() => setScanning(true)}>
+            <span className="createpick__icon" aria-hidden="true">
+              <QrIcon />
+            </span>
+            <span className="createpick__text">
+              <strong>{t('Check-in')}</strong>
+              <span className="muted">{t('Leia o QR code do lugar onde você está. Cada lugar diferente conta para o selo Explorador.')}</span>
+            </span>
+            <span className="createpick__chev" aria-hidden="true">
+              <ChevronRightIcon />
+            </span>
+          </button>
+        </li>
         {live.length > 0 ? (
           <li>
             <button type="button" className="createpick__item" onClick={startFlash}>

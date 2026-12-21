@@ -47,3 +47,25 @@ export function qrFileName(venueName: string): string {
     .slice(0, 40);
   return `qr-${slug || 'local'}.png`;
 }
+
+/** Tela do check-in de um QR lido pela câmera do app: já confirma sozinha (`lido=1`), sem pedir outro toque. */
+export function checkinPathFromScan(venueId: string, code: string): string {
+  return `/checkin/${encodeURIComponent(venueId)}?codigo=${encodeURIComponent(code)}&lido=1`;
+}
+
+/** Veio do leitor do app? Aí o check-in é feito ao abrir a tela. */
+export function scannedInApp(search: string): boolean {
+  return new URLSearchParams(search).get('lido') === '1';
+}
+
+/** Tamanho do quadro que o leitor de reserva analisa: o lado maior vai até `max`, sem distorcer. */
+export function scanFrameSize(width: number, height: number, max = 640): { width: number; height: number } {
+  if (width <= 0 || height <= 0) return { width: 0, height: 0 };
+  const scale = Math.min(1, max / Math.max(width, height));
+  return { width: Math.round(width * scale), height: Math.round(height * scale) };
+}
+
+/** Quantos lugares faltam para o selo Explorador (0 quando já tem). */
+export function explorerMissing(venues: number, goal: number): number {
+  return Math.max(0, goal - venues);
+}

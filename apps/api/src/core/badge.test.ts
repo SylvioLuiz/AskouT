@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BADGE_CACHE_MS, EXPLORER_MIN_VENUES, GUEST_ACCOUNT_MIN_DAYS, NOW_MIN_PEOPLE, ORGANIZER_MIN_GUESTS, REGULAR_MIN_CROWD, REGULAR_MIN_EVENTS, REGULAR_PER_ORGANIZER } from './badge-service.ts';
+import { BADGE_CACHE_MS, EXPLORER_MIN_VENUES, GUEST_ACCOUNT_MIN_DAYS, LOCAL_MIN_EVENTS, NIGHT_OWL_MIN_EVENTS, NOW_MIN_PEOPLE, ORGANIZER_MIN_EVENTS, ORGANIZER_MIN_GUESTS, PHOTOGRAPHER_MIN_ALBUMS, REGULAR_MIN_CROWD, REGULAR_MIN_EVENTS, REGULAR_PER_ORGANIZER, isNight } from './badge-service.ts';
 import { rejectsWith } from './testing/helpers.ts';
 import { makeWorld } from './testing/world.ts';
 
@@ -18,42 +18,46 @@ async function userEvent(w: World, owner: string, title: string, inHours = 2) {
   return w.core.posts.create(owner, { images: [JPEG], placeName: 'Praça', event: { title, startsAt: at(w, inHours).toISOString(), endsAt: at(w, inHours + 2).toISOString() } });
 }
 
-test('Organizador: evento que já começou com 10 convidados que valem', async () => {
-  assert.equal(ORGANIZER_MIN_GUESTS, 10);
+test('Organizador: 3 eventos que já começaram com mais de 2 pessoas (quem organizou + 2 convidados que valem)', async () => {
+  assert.equal(ORGANIZER_MIN_GUESTS, 2);
+  assert.equal(ORGANIZER_MIN_EVENTS, 3);
   const w = makeWorld();
   const ana = (await w.signUp('ana')).user.id;
-  const guests = Object.values(await w.signUpMany(...names('guest', ORGANIZER_MIN_GUESTS))) as string[];
+  const [g1, g2, g3] = Object.values(await w.signUpMany('guest1', 'guest2', 'guest3')) as string[];
   w.clock.tick((GUEST_ACCOUNT_MIN_DAYS + 1) * DAY);
   const visitor = (await w.signUp('visita')).user.id;
-  const festa = await userEvent(w, ana, 'Festa');
-  for (const g of guests.slice(0, -1)) await w.core.eventPages.go(g, festa.id);
+  const festas = [await userEvent(w, ana, 'Festa 1'), await userEvent(w, ana, 'Festa 2'), await userEvent(w, ana, 'Festa 3')];
+  for (const f of festas.slice(0, 2)) for (const g of [g1!, g2!]) await w.core.eventPages.go(g, f.id);
+  await w.core.eventPages.go(g1!, festas[2]!.id);
   w.clock.tick(3 * H);
-  assert.deepEqual(await badgesOf(w, ana, 'ana'), [], 'com 9 ainda não');
+  assert.deepEqual(await badgesOf(w, ana, 'ana'), [], 'o terceiro evento só teve 2 pessoas');
 
   // Quem confirma depois do fim não conta (o app nem deixa, então gravamos direto).
-  await w.eventRoom.addGoing({ source: 'USER', id: festa.id }, guests.at(-1)!, at(w, 2));
+  const terceira = { source: 'USER' as const, id: festas[2]!.id };
+  await w.eventRoom.addGoing(terceira, g3!, at(w, 2));
   assert.deepEqual(await badgesOf(w, ana, 'ana'), [], 'confirmou depois do fim');
-  await w.eventRoom.removeGoing({ source: 'USER', id: festa.id }, guests.at(-1)!);
-  await w.eventRoom.addGoing({ source: 'USER', id: festa.id }, guests.at(-1)!, at(w, -2));
-  assert.deepEqual(await badgesOf(w, ana, 'ana'), ['ORGANIZER:1']);
-  assert.deepEqual(await badgesOf(w, visitor, 'ana'), ['ORGANIZER:1'], 'os outros veem o selo');
+  await w.eventRoom.removeGoing(terceira, g3!);
+  await w.eventRoom.addGoing(terceira, g3!, at(w, -2));
+  assert.deepEqual(await badgesOf(w, ana, 'ana'), ['ORGANIZER:3']);
+  assert.deepEqual(await badgesOf(w, visitor, 'ana'), ['ORGANIZER:3'], 'os outros veem o selo');
 
-  // Convidado suspenso ou bloqueado deixa de contar (no próprio perfil recalcula na hora).
-  await w.core.blocks.block(ana, guests[0]!);
+  // Convidado bloqueado deixa de contar (no próprio perfil recalcula na hora).
+  await w.core.blocks.block(ana, g2!);
   assert.deepEqual(await badgesOf(w, ana, 'ana'), []);
 });
 
 test('Organizador: contas novas demais e eventos que ainda não começaram não contam', async () => {
   const w = makeWorld();
   const ana = (await w.signUp('ana')).user.id;
-  const old = Object.values(await w.signUpMany(...names('velha', ORGANIZER_MIN_GUESTS - 1))) as string[];
+  const [old, ok1, ok2] = Object.values(await w.signUpMany('velha', 'ok1', 'ok2')) as string[];
   w.clock.tick((GUEST_ACCOUNT_MIN_DAYS + 1) * DAY);
   const fresh = (await w.signUp('nova')).user.id;
-  const festa = await userEvent(w, ana, 'Festa', 48);
-  for (const g of [...old, fresh]) await w.core.eventPages.go(g, festa.id);
+  const festas = [await userEvent(w, ana, 'A', 48), await userEvent(w, ana, 'B', 48), await userEvent(w, ana, 'C', 48)];
+  for (const f of festas.slice(0, 2)) for (const g of [ok1!, ok2!]) await w.core.eventPages.go(g, f.id);
+  for (const g of [old!, fresh]) await w.core.eventPages.go(g, festas[2]!.id);
   assert.deepEqual(await badgesOf(w, ana, 'ana'), [], 'ainda não começou');
   w.clock.tick(49 * H);
-  assert.deepEqual(await badgesOf(w, ana, 'ana'), [], 'a conta nova (criada 1 semana antes) não vale');
+  assert.deepEqual(await badgesOf(w, ana, 'ana'), [], 'a conta nova (criada menos de 1 semana antes) não vale');
 });
 
 test('Figurinha carimbada: 10 eventos que já acabaram, com gente, de organizadores diferentes', async () => {
@@ -80,7 +84,7 @@ test('Figurinha carimbada: 10 eventos que já acabaram, com gente, de organizado
   assert.deepEqual(await badgesOf(w, bia, 'bia'), []);
 });
 
-test('Topa tudo: 5 pessoas diferentes encontradas pelo NOW', async () => {
+test('Bora agora: 5 pessoas diferentes encontradas pelo NOW', async () => {
   assert.equal(NOW_MIN_PEOPLE, 5);
   const w = makeWorld();
   const caio = (await w.signUp('caio')).user.id;
@@ -164,4 +168,75 @@ test('Explorador: check-in pelo QR em locais diferentes', async () => {
   assert.deepEqual(await badgesOf(w, visitor, 'ana'), ['EXPLORER:5'], 'os outros veem o selo');
   await w.core.badges.setHidden({ userId: ana, role: 'USER' as const }, 'EXPLORER', true);
   assert.deepEqual(await badgesOf(w, ana, 'ana'), ['EXPLORER:5:hidden']);
+});
+
+test('Corujão: eventos que começam de noite (horário de Brasília), com gente, de organizadores diferentes', async () => {
+  assert.equal(NIGHT_OWL_MIN_EVENTS, 5);
+  assert.equal(isNight(new Date('2026-10-14T01:30:00Z')), true, '22h30 em Brasília');
+  assert.equal(isNight(new Date('2026-10-14T07:30:00Z')), true, '4h30 em Brasília');
+  assert.equal(isNight(new Date('2026-10-13T23:30:00Z')), false, '20h30 em Brasília');
+  const w = makeWorld();
+  const bia = (await w.signUp('bia')).user.id;
+  const crowd = Object.values(await w.signUpMany('turma1', 'turma2')) as string[];
+  const organizers = Object.values(await w.signUpMany(...names('org', 3))) as string[];
+  // O relógio começa às 9 h em Brasília: +13 h = 22 h. Cada organizador cria 2 de noite e 1 de dia.
+  for (const o of organizers) {
+    for (const [n, inHours] of [13, 14, 2].entries()) {
+      const id = (await userEvent(w, o, `${o}-${n}`, inHours)).id;
+      for (const p of [bia, ...crowd]) await w.core.eventPages.go(p, id);
+    }
+  }
+  w.clock.tick(17 * H);
+  const badges = await badgesOf(w, bia, 'bia');
+  assert.ok(badges.includes('NIGHT_OWL:6'), badges.join());
+});
+
+test('De casa: eventos no mesmo local; local que a pessoa administra não conta', async () => {
+  assert.equal(LOCAL_MIN_EVENTS, 5);
+  const w = makeWorld();
+  const bia = (await w.signUp('bia')).user.id;
+  const crowd = Object.values(await w.signUpMany('turma1', 'turma2')) as string[];
+  const organizers = Object.values(await w.signUpMany(...names('org', LOCAL_MIN_EVENTS))) as string[];
+  await w.places.createVenue({ id: 'bar', name: 'Bar', address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, ownerId: organizers[0]! });
+  const atBar = async (owner: string, title: string) => w.core.posts.create(owner, { images: [JPEG], placeVenueId: 'bar', event: { title, startsAt: at(w, 2).toISOString(), endsAt: at(w, 4).toISOString() } });
+  for (const [n, o] of organizers.entries()) {
+    const post = await atBar(o, `noite ${n}`);
+    for (const p of [bia, ...crowd]) await w.core.eventPages.go(p, post.id);
+  }
+  w.clock.tick(5 * H);
+  const badges = await badgesOf(w, bia, 'bia');
+  assert.ok(badges.includes(`LOCAL:${LOCAL_MIN_EVENTS}`), badges.join());
+  w.places.venues.get('bar')!.ownerId = bia;
+  assert.ok(!(await badgesOf(w, bia, 'bia')).some((b) => b.startsWith('LOCAL')), 'dona do local não ganha');
+});
+
+test('Fotógrafo do rolê: fotos em álbuns de rolês diferentes, com mais alguém', async () => {
+  assert.equal(PHOTOGRAPHER_MIN_ALBUMS, 5);
+  const w = makeWorld();
+  const caio = (await w.signUp('caio')).user.id;
+  const amiga = (await w.signUp('amiga')).user.id;
+  const album = async (n: number, members: string[], photo = true) => {
+    const a = await w.albums.ensure({ id: `a${n}`, kind: 'FLASH', refId: `r${n}`, title: null, placeName: null, startedAt: at(w, -1), createdAt: w.clock.now() });
+    await w.albums.addMembers(a.id, members, w.clock.now());
+    if (photo) await w.albums.addPhoto({ id: `p${n}`, albumId: a.id, authorId: caio, mime: 'image/jpeg', data: new Uint8Array([1, 2, 3]), createdAt: w.clock.now() });
+  };
+  for (let n = 0; n < PHOTOGRAPHER_MIN_ALBUMS - 1; n += 1) await album(n, [caio, amiga]);
+  await album(50, [caio]);
+  await album(51, [caio, amiga], false);
+  assert.ok(!(await badgesOf(w, caio, 'caio')).some((b) => b.startsWith('PHOTOGRAPHER')), 'sozinho ou sem foto não conta');
+  await album(99, [caio, amiga]);
+  assert.ok((await badgesOf(w, caio, 'caio')).includes(`PHOTOGRAPHER:${PHOTOGRAPHER_MIN_ALBUMS}`));
+});
+
+test('Explorador: o check-in devolve quantos lugares já contam', async () => {
+  const w = makeWorld();
+  const ana = (await w.signUp('ana')).user.id;
+  const dono = (await w.signUp('dono')).user.id;
+  const progress = () => w.core.badges.explorerProgress(ana);
+  assert.deepEqual(await progress(), { venues: 0, goal: EXPLORER_MIN_VENUES });
+  for (const id of ['b1', 'b2']) {
+    await w.places.createVenue({ id, name: `Bar ${id}`, address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, ownerId: dono });
+    await w.core.venues.checkIn(ana, id, (await w.core.venues.checkinCode(dono, id)).code);
+  }
+  assert.deepEqual(await progress(), { venues: 2, goal: 5 });
 });
