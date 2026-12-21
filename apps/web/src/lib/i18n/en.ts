@@ -4945,4 +4945,11 @@ export const EN: Readonly<Record<string, string>> = {
   "Tirar da fila": "Remove from queue",
   "Um envio guardado sem internet não pôde sair: {reason}": "An item saved while offline couldn't be sent: {reason}",
   "Sem internet agora. A publicação continua sozinha quando a conexão voltar; mantenha o app aberto.": "No internet right now. Publishing will continue on its own when you're back online; keep the app open.",
+  "Prévia": "Preview",
+  "Marcar como lida": "Mark as read",
+  "Arquivar": "Archive",
+  "Arquivadas": "Archived",
+  "Nenhuma conversa arquivada": "No archived chats",
+  "Segure uma conversa na lista e toque em Arquivar para guardá-la aqui.": "Press and hold a chat in the list and tap Archive to keep it here.",
+  "Conversas arquivadas ficam aqui, só para você. Mensagem nova não tira a conversa daqui.": "Archived chats stay here, just for you. New messages don't move them out.",
 };

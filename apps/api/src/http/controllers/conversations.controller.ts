@@ -128,11 +128,11 @@ export class ConversationsController {
     return this.core.conversations.deleteMessage(actor.userId, id, messageId);
   }
 
-  /** `{pinned?, muted?, color?}`: fixar no topo, silenciar os avisos e a cor da conversa (só para você). */
+  /** `{pinned?, muted?, archived?, color?}`: fixar no topo, silenciar os avisos, arquivar e a cor da conversa (só para você). */
   @Put(':id/preferences')
   preferences(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string, @Body() body: unknown) {
     const b = asBody(body);
-    return this.core.conversations.setPreferences(actor.userId, id, { pinned: b.pinned, muted: b.muted, color: b.color });
+    return this.core.conversations.setPreferences(actor.userId, id, { pinned: b.pinned, muted: b.muted, color: b.color, archived: b.archived });
   }
 
   /** Sinal de "digitando…". */

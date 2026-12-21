@@ -45,6 +45,7 @@ const ForgotPasswordScreen = lazyWithReload(() => import('./screens/auth.tsx').t
 const LoginScreen = lazyWithReload(() => import('./screens/auth.tsx').then((m) => ({ default: m.LoginScreen })));
 const SignupScreen = lazyWithReload(() => import('./screens/auth.tsx').then((m) => ({ default: m.SignupScreen })));
 const ConversationsRoute = lazyWithReload(() => import('./screens/conversations.tsx').then((m) => ({ default: m.ConversationsRoute })));
+const ConversationsScreen = lazyWithReload(() => import('./screens/conversations.tsx').then((m) => ({ default: m.ConversationsScreen })));
 const MessageRequestsScreen = lazyWithReload(() => import('./screens/conversations.tsx').then((m) => ({ default: m.MessageRequestsScreen })));
 const FlashScreen = lazyWithReload(() => import('./screens/flash.tsx').then((m) => ({ default: m.FlashScreen })));
 const MatchScreen = lazyWithReload(() => import('./screens/flash.tsx').then((m) => ({ default: m.MatchScreen })));
@@ -182,6 +183,7 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/eventos/:id/lugares', render: (p) => <EventPlacesScreen key={p['id']} eventId={p['id'] ?? ''} /> },
   { path: '/conversas', render: () => <ConversationsRoute /> },
   { path: '/conversas/solicitacoes', render: () => <MessageRequestsScreen /> },
+  { path: '/conversas/arquivadas', render: () => <ConversationsScreen archived /> },
   { path: '/conversas/:id/info', render: (p) => <ChatInfoScreen key={p['id']} conversationId={p['id'] ?? ''} /> },
   { path: '/grupos', render: () => <GroupsScreen /> },
   { path: '/conversas/:id/grupo', render: (p) => <GroupScreen key={p['id']} conversationId={p['id'] ?? ''} /> },

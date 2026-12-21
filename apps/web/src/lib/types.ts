@@ -712,6 +712,8 @@ export interface ConversationItem {
   venue?: VenueChat | null;
   pinned: boolean;
   muted: boolean;
+  /** Arquivada (só para você): fica em "Arquivadas", fora da lista principal. Servidor antigo não manda. */
+  archived?: boolean;
   /** Você saiu do grupo (ou ele foi excluído): só leitura, até excluir a conversa. Servidor antigo não manda. */
   left?: boolean;
   /** Grupo de amigos (entra por convite aceito e tem eventos do grupo). */

@@ -150,6 +150,8 @@ export interface ConversationListItem {
   pinned: boolean;
   /** Sem avisos de mensagem nova (só para você). */
   muted: boolean;
+  /** Arquivada (só para você): fica fora da lista principal, em "Arquivadas". */
+  archived: boolean;
   /** Você saiu do grupo (ou ele foi encerrado): dá para ler o que veio até aí e excluir a conversa, mas não enviar. */
   left: boolean;
   /** Grupo de amigos (entra por convite aceito, tem eventos do grupo). */
@@ -807,6 +809,7 @@ export class ConversationService {
         venue: venueChats.get(s.conversation.id) ?? null,
         pinned: s.pinnedAt != null,
         muted: s.muted === true,
+        archived: s.archivedAt != null,
         left: s.leftAt != null,
         community: s.conversation.community === true,
       });
@@ -1107,25 +1110,35 @@ export class ConversationService {
     return toMessageView({ ...message, body: DELETED_BODY, deletedAt: now }, actorId);
   }
 
-  /** Fixar no topo da lista, silenciar os avisos e a cor da conversa: só valem para quem pediu. */
-  async setPreferences(actorId: string, conversationId: string, input: { pinned?: unknown; muted?: unknown; color?: unknown }): Promise<{ pinned: boolean; muted: boolean; color: string | null }> {
+  /**
+   * Fixar no topo da lista, silenciar os avisos, arquivar e a cor da conversa: só valem para quem pediu.
+   * Arquivar solta a conversa do topo; fixar uma arquivada a traz de volta para a lista (como no WhatsApp).
+   */
+  async setPreferences(actorId: string, conversationId: string, input: { pinned?: unknown; muted?: unknown; color?: unknown; archived?: unknown }): Promise<{ pinned: boolean; muted: boolean; color: string | null; archived: boolean }> {
     const { conversations, clock } = this.deps;
     await this.access(actorId, conversationId);
-    if ((input.pinned !== undefined && typeof input.pinned !== 'boolean') || (input.muted !== undefined && typeof input.muted !== 'boolean')) throw validationError('Valor inválido', { pinned: 'Use verdadeiro ou falso' });
+    const notBool = (v: unknown) => v !== undefined && typeof v !== 'boolean';
+    if (notBool(input.pinned) || notBool(input.muted) || notBool(input.archived)) throw validationError('Valor inválido', { pinned: 'Use verdadeiro ou falso' });
     if (input.color !== undefined && input.color !== null && !(CHAT_COLORS as readonly unknown[]).includes(input.color)) throw validationError('Cor inválida', { color: 'Escolha uma das cores da lista' });
-    if (input.pinned === undefined && input.muted === undefined && input.color === undefined) throw validationError('Nada para mudar', { pinned: 'Envie pinned, muted e/ou color' });
+    if (input.pinned === undefined && input.muted === undefined && input.color === undefined && input.archived === undefined) throw validationError('Nada para mudar', { pinned: 'Envie pinned, muted, archived e/ou color' });
     const before = await conversations.getPrefs(conversationId, actorId);
-    const patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null } = {};
+    const patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null; archivedAt?: Date | null } = {};
     if (input.pinned === true && before.pinnedAt === null) {
       if ((await conversations.countPinned(actorId)) >= PINNED_MAX) throw conflict(`Você pode fixar até ${PINNED_MAX} conversas. Solte uma para fixar esta.`);
       patch.pinnedAt = clock.now();
+      if (input.archived === undefined) patch.archivedAt = null;
     }
     if (input.pinned === false) patch.pinnedAt = null;
+    if (input.archived === true) {
+      if (before.archivedAt === null) patch.archivedAt = clock.now();
+      patch.pinnedAt = null;
+    }
+    if (input.archived === false) patch.archivedAt = null;
     if (typeof input.muted === 'boolean') patch.muted = input.muted;
     if (input.color !== undefined) patch.color = input.color as string | null;
     await conversations.setPrefs(conversationId, actorId, patch);
     const after = await conversations.getPrefs(conversationId, actorId);
-    return { pinned: after.pinnedAt !== null, muted: after.muted, color: after.color };
+    return { pinned: after.pinnedAt !== null, muted: after.muted, color: after.color, archived: after.archivedAt !== null };
   }
 
   /** "Digitando…": sinal efêmero (some em poucos segundos) guardado só na memória do servidor. */

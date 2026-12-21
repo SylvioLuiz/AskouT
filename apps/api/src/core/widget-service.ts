@@ -179,7 +179,8 @@ export class WidgetService {
   async chats(actorId: string, rawShow?: unknown): Promise<WidgetChatsSnapshot> {
     const show = parseChatsShow(rawShow);
     const { items } = await this.conversations.inbox(actorId);
-    const wanted = items.filter((c) => show === 'all' || (show === 'group' ? c.type === 'GROUP' : c.type !== 'GROUP'));
+    // Arquivadas ficam fora do widget, como ficam fora da lista principal.
+    const wanted = items.filter((c) => !c.archived).filter((c) => show === 'all' || (show === 'group' ? c.type === 'GROUP' : c.type !== 'GROUP'));
     const shown = wanted.slice(0, WIDGET_CHATS_MAX);
     // A lista não diz quem escreveu no grupo; o widget mostra "Ana: …", como o WhatsApp.
     const senderIds = [...new Set(shown.flatMap((c) => (c.type === 'GROUP' && c.lastMessage && !c.lastMessage.mine ? [c.lastMessage.senderId] : [])))];

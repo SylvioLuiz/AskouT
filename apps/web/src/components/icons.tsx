@@ -321,6 +321,13 @@ export const InstagramIcon = () => (
   </Line>
 );
 
+export const EyeIcon = () => (
+  <Line>
+    <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+    <circle cx="12" cy="12" r="3" />
+  </Line>
+);
+
 export const ArchiveIcon = () => (
   <Line>
     <rect x="3" y="4" width="18" height="5" rx="1.5" />

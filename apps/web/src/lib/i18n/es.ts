@@ -4946,4 +4946,11 @@ export const ES: Readonly<Record<string, string>> = {
   "Tirar da fila": "Quitar de la cola",
   "Um envio guardado sem internet não pôde sair: {reason}": "Un envío guardado sin internet no se pudo enviar: {reason}",
   "Sem internet agora. A publicação continua sozinha quando a conexão voltar; mantenha o app aberto.": "Sin internet ahora. La publicación seguirá sola cuando vuelva la conexión; mantén la app abierta.",
+  "Prévia": "Vista previa",
+  "Marcar como lida": "Marcar como leída",
+  "Arquivar": "Archivar",
+  "Arquivadas": "Archivadas",
+  "Nenhuma conversa arquivada": "Ningún chat archivado",
+  "Segure uma conversa na lista e toque em Arquivar para guardá-la aqui.": "Mantén pulsado un chat de la lista y toca Archivar para guardarlo aquí.",
+  "Conversas arquivadas ficam aqui, só para você. Mensagem nova não tira a conversa daqui.": "Los chats archivados quedan aquí, solo para ti. Un mensaje nuevo no los saca de aquí.",
 };

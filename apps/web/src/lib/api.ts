@@ -1136,8 +1136,8 @@ export function createApi(deps: ApiDeps) {
     /** Apaga a própria mensagem para todos. */
     deleteMessage: (conversationId: string, messageId: string) => request<ChatMessage>('DELETE', `/conversations/${id(conversationId)}/messages/${id(messageId)}`),
     /** Fixar no topo, silenciar os avisos e a cor da conversa (só para você). */
-    setChatPrefs: (conversationId: string, prefs: { pinned?: boolean; muted?: boolean; color?: string | null }) =>
-      request<{ pinned: boolean; muted: boolean; color: string | null }>('PUT', `/conversations/${id(conversationId)}/preferences`, { body: prefs }),
+    setChatPrefs: (conversationId: string, prefs: { pinned?: boolean; muted?: boolean; color?: string | null; archived?: boolean }) =>
+      request<{ pinned: boolean; muted: boolean; color: string | null; archived?: boolean }>('PUT', `/conversations/${id(conversationId)}/preferences`, { body: prefs }),
     /** Sinal de "digitando…". */
     sendTyping: (conversationId: string) => request<{ ok: true }>('POST', `/conversations/${id(conversationId)}/typing`),
     /** Baixa o áudio de uma mensagem de voz (a rota exige o token, então não dá para usar <audio src>). */
