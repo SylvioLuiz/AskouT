@@ -35,7 +35,6 @@ import {
   fileSize,
   isEmptyDetails,
   minAgeLabel,
-  parseCheckinQr,
   slotLabel,
   structureLabel,
 } from '../lib/discovery.ts';
@@ -596,99 +595,8 @@ export function VenueTipsTab({ venueId }: { venueId: string }) {
 
 // ---------- Check-in pela câmera ----------
 
-interface BarcodeDetectorLike {
-  detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
-}
-
-function barcodeDetector(): BarcodeDetectorLike | undefined {
-  const Ctor = (globalThis as { BarcodeDetector?: new (o: { formats: string[] }) => BarcodeDetectorLike }).BarcodeDetector;
-  if (!Ctor) return undefined;
-  try {
-    return new Ctor({ formats: ['qr_code'] });
-  } catch {
-    return undefined;
-  }
-}
-
-/** Botão "Fazer check-in": lê o QR do local com a câmera (ou explica como usar a câmera do celular). */
-export function CheckinButton({ label, variant = 'secondary' }: { label?: string; variant?: 'primary' | 'secondary' | 'quiet' }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button variant={variant} onClick={() => setOpen(true)}>
-        {label ?? t('Fazer check-in')}
-      </Button>
-      {open ? <CheckinScanSheet onClose={() => setOpen(false)} /> : null}
-    </>
-  );
-}
-
-function CheckinScanSheet({ onClose }: { onClose: () => void }) {
-  const video = useRef<HTMLVideoElement>(null);
-  const [state, setState] = useState<'starting' | 'scanning' | 'unsupported' | 'denied'>('starting');
-  useEffect(() => {
-    const detector = barcodeDetector();
-    if (!detector || !navigator.mediaDevices?.getUserMedia) {
-      setState('unsupported');
-      return;
-    }
-    let stream: MediaStream | undefined;
-    let alive = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const tick = async () => {
-      if (!alive || !video.current) return;
-      try {
-        const found = await detector.detect(video.current);
-        for (const code of found) {
-          const qr = parseCheckinQr(code.rawValue);
-          if (qr) {
-            alive = false;
-            navigate(`/checkin/${encodeURIComponent(qr.venueId)}?codigo=${encodeURIComponent(qr.code)}`);
-            return;
-          }
-        }
-      } catch {
-        /* quadro ruim: tenta o próximo */
-      }
-      timer = setTimeout(() => void tick(), 300);
-    };
-    navigator.mediaDevices
-      .getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-      .then(async (s) => {
-        stream = s;
-        if (!alive || !video.current) return;
-        video.current.srcObject = s;
-        await video.current.play().catch(() => undefined);
-        setState('scanning');
-        void tick();
-      })
-      .catch(() => setState('denied'));
-    return () => {
-      alive = false;
-      if (timer) clearTimeout(timer);
-      stream?.getTracks().forEach((tr) => tr.stop());
-    };
-  }, []);
-
-  return (
-    <Sheet title={t('Fazer check-in')} onClose={onClose}>
-      <div className="checkscan">
-        {state === 'unsupported' || state === 'denied' ? (
-          <p>
-            {state === 'denied'
-              ? t('Sem acesso à câmera. Abra a câmera do celular e aponte para o QR code do local: o link abre o check-in no AskouT.')
-              : t('Abra a câmera do celular e aponte para o QR code do local (na mesa ou no balcão). O link abre o check-in no AskouT.')}
-          </p>
-        ) : (
-          <>
-            <video ref={video} className="checkscan__video" playsInline muted />
-            <p className="muted">{state === 'starting' ? t('Abrindo a câmera…') : t('Aponte para o QR code do local.')}</p>
-          </>
-        )}
-      </div>
-    </Sheet>
-  );
-}
+/** O leitor mora em components/checkin-scanner.tsx; continua saindo daqui para quem já importava. */
+export { CheckinButton } from '../components/checkin-scanner.tsx';
 
 // ---------- Roleta "Não sei o que fazer hoje" ----------
 

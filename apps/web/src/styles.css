@@ -9136,7 +9136,13 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .vtip__photo { width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; }
 
 .checkscan { display: flex; flex-direction: column; gap: 12px; align-items: center; text-align: center; }
-.checkscan__video { width: 100%; max-width: 360px; aspect-ratio: 1; object-fit: cover; border-radius: 18px; background: #000; }
+.checkscan__frame { position: relative; width: 100%; max-width: 360px; overflow: hidden; border-radius: 18px; }
+.checkscan__video { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 18px; background: #000; }
+.checkscan__target { position: absolute; inset: 18%; border-radius: 16px; border: 3px solid rgba(255,255,255,.9); box-shadow: 0 0 0 999px rgba(0,0,0,.28); pointer-events: none; }
+.checkscan__note { font-size: 13px; margin: 0; }
+.checkin-explorer { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; font-size: 14px; color: var(--muted); }
+.checkin-explorer__bar { display: block; height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.checkin-explorer__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--brand); }
 
 .roulette { display: flex; flex-direction: column; gap: 10px; margin: 0 0 16px; padding: 16px; border-radius: var(--radius-panel); background: var(--surface); border: 1px solid var(--line); }
 .roulette__title { margin: 0; font-family: var(--font-display); font-size: 18px; }

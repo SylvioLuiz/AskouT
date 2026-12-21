@@ -165,3 +165,16 @@ test('Explorador: check-in pelo QR em locais diferentes', async () => {
   await w.core.badges.setHidden({ userId: ana, role: 'USER' as const }, 'EXPLORER', true);
   assert.deepEqual(await badgesOf(w, ana, 'ana'), ['EXPLORER:5:hidden']);
 });
+
+test('Explorador: o check-in devolve quantos lugares já contam', async () => {
+  const w = makeWorld();
+  const ana = (await w.signUp('ana')).user.id;
+  const dono = (await w.signUp('dono')).user.id;
+  const progress = () => w.core.badges.explorerProgress(ana);
+  assert.deepEqual(await progress(), { venues: 0, goal: EXPLORER_MIN_VENUES });
+  for (const id of ['b1', 'b2']) {
+    await w.places.createVenue({ id, name: `Bar ${id}`, address: null, category: 'bar', lat: -23.5, lng: -46.6, isSample: false, ownerId: dono });
+    await w.core.venues.checkIn(ana, id, (await w.core.venues.checkinCode(dono, id)).code);
+  }
+  assert.deepEqual(await progress(), { venues: 2, goal: 5 });
+});

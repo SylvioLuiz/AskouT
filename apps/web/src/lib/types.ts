@@ -1667,6 +1667,8 @@ export interface VenueCheckinResult {
   venueId: string;
   venueName: string;
   at: string;
+  /** Locais diferentes que já contam para o selo Explorador, e a meta. */
+  explorer?: { venues: number; goal: number };
 }
 
 export interface VenueProfileBody {

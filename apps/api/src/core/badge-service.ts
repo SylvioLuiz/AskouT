@@ -189,6 +189,16 @@ export class BadgeService {
     return { endsAt, organizer: post.venueId ? `V:${post.venueId}` : `U:${post.authorId}`, ownerId: post.authorId };
   }
 
+  /**
+   * Depois de um check-in: quantos locais contam para o Explorador e quantos são precisos.
+   * Atualiza o selo na hora (o cache guardaria a contagem antiga por até BADGE_CACHE_MS).
+   */
+  async explorerProgress(userId: string): Promise<{ venues: number; goal: number }> {
+    const venues = await this.exploredVenues(userId);
+    this.cache.delete(userId);
+    return { venues, goal: EXPLORER_MIN_VENUES };
+  }
+
   /** Locais diferentes com check-in pelo QR, fora os de exemplo, as organizações e os que a pessoa administra. */
   private async exploredVenues(userId: string): Promise<number> {
     const { places } = this.deps;
