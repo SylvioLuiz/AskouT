@@ -63,6 +63,7 @@ import { CommentGifView, CommentTools, GifImage } from '../components/comment-to
 import type { ChatMessage, CommentGif, ConversationItem, MessageStory, PublicProfile } from '../lib/types.ts';
 import { StoryViewer } from '../components/event-story.tsx';
 import { Link, navigate } from '../router.tsx';
+import { useSwipeTabs } from '../components/swipe-tabs.ts';
 import { t } from '../lib/i18n/index.ts';
 
 export const MESSAGE_MAX = 2000;
@@ -77,6 +78,7 @@ const BACK_WINDOW_MS = 1500;
 
 /** A aba escolhida (Todas, Individuais, Grupos) fica lembrada enquanto o app está aberto, para voltar do chat nela. */
 const CONV_TAB_KEY = 'askout:conv-tab';
+const CONV_TABS: readonly ConversationTab[] = ['all', 'direct', 'group'];
 function readConvTab(): ConversationTab {
   try {
     const saved = sessionStorage.getItem(CONV_TAB_KEY);
@@ -111,6 +113,8 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
   }
   const [prefsFor, setPrefsFor] = useState<ConversationItem | undefined>();
   const now = new Date();
+  // Deslizar a lista para o lado troca entre Todas, Individuais e Grupos.
+  const swipeTabs = useSwipeTabs(CONV_TABS, tab, chooseTab);
 
   // O botão + fica fora do PullRefresh e da lista: os dois ganham `transform` (o puxar e a animação de volta),
   // e um `position: fixed` dentro de um elemento com transform passa a andar junto com ele.
@@ -230,6 +234,7 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
               );
             })}
           </div>
+          <div className="convtabs__panel" {...swipeTabs}>
           {!archived && !searching && archivedItems.length > 0 ? (
             <Link to="/conversas/arquivadas" className="convarchived">
               <span className="convarchived__icon" aria-hidden="true">
@@ -298,6 +303,7 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
               ))}
             </ul>
           )}
+          </div>
         </>
       )}
       {prefsFor ? (
