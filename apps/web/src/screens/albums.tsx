@@ -5,7 +5,7 @@ import { cachedAlbumPhoto, loadAlbumPhoto, useAlbumPhoto } from '../components/a
 import { useOptionalUser } from '../auth.tsx';
 import { saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
-import { DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
+import { DownloadIcon, XIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { SwipeToDelete } from '../components/swipe-delete.tsx';
@@ -895,11 +895,13 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
       {error ? <Notice tone="error">{error}</Notice> : null}
       {picking ? (
         <div className="albumpickbar" role="toolbar" aria-label={t('Escolher fotos')}>
-          <span className="albumpickbar__text">{picking.size === 0 ? t('Toque nas fotos') : picking.size === 1 ? t('1 foto') : t('{n} fotos', { n: picking.size })}</span>
+          <span className="albumpickbar__lead">
+            <button type="button" className="albumpickbar__close" aria-label={t('Fechar')} onClick={() => setPicking(undefined)}>
+              <XIcon />
+            </button>
+            {picking.size > 0 ? <span className="albumpickbar__text">{picking.size === 1 ? t('1 foto') : t('{n} fotos', { n: picking.size })}</span> : null}
+          </span>
           <span className="albumpickbar__acts">
-            <Button small variant="quiet" onClick={() => setPicking(undefined)}>
-              {t('Cancelar')}
-            </Button>
             {picking.size < data.photos.length ? (
               <Button small variant="quiet" onClick={() => setPicking(new Set(data.photos.map((p) => p.id)))}>
                 {t('Todas')}
