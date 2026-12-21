@@ -281,6 +281,12 @@ export class PrismaPlaceRepository implements PlaceRepository {
     return res.count > 0;
   }
 
+  async setEventCancelled(venueId: string, eventId: string, at: Date | null) {
+    if (!isUuid(venueId) || !isUuid(eventId)) return false;
+    const res = await this.prisma.placeEvent.updateMany({ where: { id: eventId, venueId }, data: { cancelledAt: at } });
+    return res.count > 0;
+  }
+
   async moveVenueEvents(fromVenueId: string, toVenueId: string, eventIds: string[]): Promise<number> {
     if (!isUuid(fromVenueId) || !isUuid(toVenueId) || eventIds.length === 0 || !eventIds.every(isUuid)) return 0;
     const [moved] = await this.prisma.$transaction([
@@ -522,11 +528,11 @@ export class PrismaPlaceRepository implements PlaceRepository {
   }
 }
 
-interface EventRow { id: string; venueId: string; title: string; description: string | null; startsAt: Date; endsAt: Date; kind: PlaceEventRecord['kind']; isFree: boolean; imageUrl: string | null; tags: string[]; ticketUrl: string | null; postponedAt?: Date | null; postponedFrom?: Date | null; isSample: boolean; createdAt?: Date }
+interface EventRow { id: string; venueId: string; title: string; description: string | null; startsAt: Date; endsAt: Date; kind: PlaceEventRecord['kind']; isFree: boolean; imageUrl: string | null; tags: string[]; ticketUrl: string | null; postponedAt?: Date | null; postponedFrom?: Date | null; cancelledAt?: Date | null; isSample: boolean; createdAt?: Date }
 export interface VenueRow { id: string; name: string; address: string | null; category: string | null; lat: number; lng: number; isSample: boolean; ownerId?: string | null; description?: string | null; hoursJson?: string | null; coverUrl?: string | null; logoUrl?: string | null; instagram?: string | null; externalKey?: string | null; photoRef?: string | null; photoAuthor?: string | null; isOrganization?: boolean; isUserCreated?: boolean; detailsJson?: string | null }
 
 function toEvent(r: EventRow): PlaceEventRecord {
-  return { id: r.id, venueId: r.venueId, title: r.title, description: r.description, startsAt: r.startsAt, endsAt: r.endsAt, kind: r.kind, isFree: r.isFree, imageUrl: r.imageUrl, tags: [...r.tags], ticketUrl: r.ticketUrl, postponedAt: r.postponedAt ?? null, postponedFrom: r.postponedFrom ?? null, isSample: r.isSample, ...(r.createdAt ? { createdAt: r.createdAt } : {}) };
+  return { id: r.id, venueId: r.venueId, title: r.title, description: r.description, startsAt: r.startsAt, endsAt: r.endsAt, kind: r.kind, isFree: r.isFree, imageUrl: r.imageUrl, tags: [...r.tags], ticketUrl: r.ticketUrl, postponedAt: r.postponedAt ?? null, postponedFrom: r.postponedFrom ?? null, cancelledAt: r.cancelledAt ?? null, isSample: r.isSample, ...(r.createdAt ? { createdAt: r.createdAt } : {}) };
 }
 
 export function toVenue(v: VenueRow): VenueRecord {

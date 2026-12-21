@@ -818,11 +818,14 @@ export class AlbumService {
     for (const { event, venue } of await places.searchEvents({ from, to: now, limit: BATCH })) {
       // Adiado sem nova data: a data guardada é a antiga, o álbum espera a nova.
       if (event.postponedAt && !event.postponedFrom) continue;
+      // Cancelado não ganha álbum.
+      if (event.cancelledAt) continue;
       if (event.startsAt > from && event.startsAt <= now) events.push({ ref: { source: 'PLACE', id: event.id }, title: event.title, startsAt: event.startsAt, where: venue.name, ownerId: null });
     }
     for (const { post } of await posts.listEventsStartingBetween(from, now, BATCH)) {
       if (post.eventTitle === null || post.eventStartsAt === null || post.eventStartsAt <= from) continue;
       if (post.eventPostponedAt && !post.eventPostponedFrom) continue;
+      if (post.eventCancelledAt) continue;
       events.push({ ref: { source: 'USER', id: post.id }, title: post.eventTitle, startsAt: post.eventStartsAt, where: post.placeName, ownerId: post.authorId });
     }
     let touched = 0;

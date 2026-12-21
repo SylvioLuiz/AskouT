@@ -2059,7 +2059,7 @@ export class InMemoryPlaceRepository implements PlaceRepository {
   async updateEvent(venueId: string, event: PlaceEventRecord) {
     const current = this.events.get(event.id);
     if (!current || current.venueId !== venueId) return false;
-    this.events.set(event.id, { ...event, venueId, isSample: current.isSample, postponedAt: event.postponedAt === undefined ? (current.postponedAt ?? null) : event.postponedAt, postponedFrom: event.postponedFrom === undefined ? (current.postponedFrom ?? null) : event.postponedFrom, tags: [...event.tags] });
+    this.events.set(event.id, { ...event, venueId, isSample: current.isSample, cancelledAt: current.cancelledAt ?? null, postponedAt: event.postponedAt === undefined ? (current.postponedAt ?? null) : event.postponedAt, postponedFrom: event.postponedFrom === undefined ? (current.postponedFrom ?? null) : event.postponedFrom, tags: [...event.tags] });
     return true;
   }
 
@@ -2068,6 +2068,13 @@ export class InMemoryPlaceRepository implements PlaceRepository {
     if (!current || current.venueId !== venueId) return false;
     current.postponedAt = state.at;
     current.postponedFrom = state.at ? state.from : null;
+    return true;
+  }
+
+  async setEventCancelled(venueId: string, eventId: string, at: Date | null) {
+    const current = this.events.get(eventId);
+    if (!current || current.venueId !== venueId) return false;
+    current.cancelledAt = at;
     return true;
   }
 
@@ -2773,7 +2780,7 @@ export class InMemoryPostRepository implements PostRepository {
   async listUpcomingEventsByAuthors(authorIds: string[], from: Date, to: Date, limit: number): Promise<PostWithImages[]> {
     const ids = new Set(authorIds);
     return [...this.posts.values()]
-      .filter((p) => ids.has(p.authorId) && p.archivedAt === null && !p.eventPrivate && p.eventTitle !== null && p.eventStartsAt !== null && p.eventEndsAt !== null && p.eventEndsAt > from && p.eventStartsAt <= to)
+      .filter((p) => ids.has(p.authorId) && p.archivedAt === null && !p.eventCancelledAt && !p.eventPrivate && p.eventTitle !== null && p.eventStartsAt !== null && p.eventEndsAt !== null && p.eventEndsAt > from && p.eventStartsAt <= to)
       .sort((a, b) => (a.eventStartsAt as Date).getTime() - (b.eventStartsAt as Date).getTime() || (a.id < b.id ? -1 : 1))
       .slice(0, limit)
       .map((p) => this.withImages(p));
@@ -2923,6 +2930,13 @@ export class InMemoryPostRepository implements PostRepository {
     if (!post) return false;
     post.eventPostponedAt = state.at;
     post.eventPostponedFrom = state.at ? state.from : null;
+    return true;
+  }
+
+  async setEventCancelled(postId: string, at: Date | null): Promise<boolean> {
+    const post = this.posts.get(postId);
+    if (!post || !post.eventTitle) return false;
+    post.eventCancelledAt = at;
     return true;
   }
 
@@ -3165,10 +3179,10 @@ export class InMemoryEventRoomRepository implements EventRoomRepository {
       let startsAt: Date | null | undefined;
       if (g.ref.source === 'PLACE') {
         const event = this.placesRepo?.events.get(g.ref.id);
-        startsAt = event && !(event.postponedAt && !event.postponedFrom) ? event.startsAt : null;
+        startsAt = event && !event.cancelledAt && !(event.postponedAt && !event.postponedFrom) ? event.startsAt : null;
       } else {
         const post = this.postsRepo.posts.get(g.ref.id);
-        startsAt = post && post.archivedAt === null && !(post.eventPostponedAt && !post.eventPostponedFrom) ? post.eventStartsAt : null;
+        startsAt = post && post.archivedAt === null && !post.eventCancelledAt && !(post.eventPostponedAt && !post.eventPostponedFrom) ? post.eventStartsAt : null;
       }
       if (startsAt && startsAt > from && startsAt <= to) out.push({ ref: { ...g.ref }, userId: g.userId, createdAt: g.createdAt, startsAt });
     }

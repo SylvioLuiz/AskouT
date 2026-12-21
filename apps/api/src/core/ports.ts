@@ -704,6 +704,8 @@ export interface PostRepository {
   isEventAdmin(postId: string, userId: string): Promise<boolean>;
   /** Grava o adiado do evento (`at` nulo tira), sem contar como edição. Devolve false se o post não existe. */
   setEventPostponed(postId: string, state: PostponedState): Promise<boolean>;
+  /** Marca (`at`) ou tira (nulo) o cancelado do evento, sem contar como edição. Devolve false se o post não é evento. */
+  setEventCancelled(postId: string, at: Date | null): Promise<boolean>;
   /** Torna `userId` admin do evento. Devolve false se já era. */
   addEventAdmin(postId: string, userId: string, addedById: string, at: Date): Promise<boolean>;
   /** Tira `userId` dos admins do evento. Devolve false se não era. */
@@ -809,6 +811,8 @@ export interface PlaceRepository {
   updateEvent(venueId: string, event: PlaceEventRecord): Promise<boolean>;
   /** Grava o adiado do evento do local (`at` nulo tira). Devolve false se o evento não é do local. */
   setEventPostponed(venueId: string, eventId: string, state: PostponedState): Promise<boolean>;
+  /** Marca (`at`) ou tira (nulo) o cancelado do evento do local. Devolve false se o evento não é do local. */
+  setEventCancelled(venueId: string, eventId: string, at: Date | null): Promise<boolean>;
   deleteEvent(venueId: string, eventId: string): Promise<boolean>;
   /** Capa enviada pelo dono do local (bytes no banco). */
   setEventCover(eventId: string, mime: string, data: Uint8Array): Promise<void>;

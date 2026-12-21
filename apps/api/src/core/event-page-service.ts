@@ -155,6 +155,8 @@ export interface EventPageView {
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom: string | null;
+  /** Cancelado por quem organiza: a página continua no ar, marcada como cancelada, e não dá mais para confirmar presença. */
+  cancelled: boolean;
   isFree: boolean;
   /** Dado de exemplo para teste, nunca um evento real. */
   sample: boolean;
@@ -526,6 +528,7 @@ export class EventPageService {
           ...(isDailyEvent(event.startsAt, event.endsAt) ? { session: sessionView(event.startsAt, event.endsAt, this.deps.clock.now()) } : {}),
           postponed: Boolean(event.postponedAt),
           postponedFrom: event.postponedAt && event.postponedFrom ? event.postponedFrom.toISOString() : null,
+          cancelled: Boolean(event.cancelledAt),
           isFree: event.isFree,
           sample: event.isSample || venue.isSample,
           cover: event.imageUrl ? { kind: 'URL', url: event.imageUrl } : venue.coverUrl ? { kind: 'URL', url: venue.coverUrl } : null,
@@ -563,6 +566,7 @@ export class EventPageService {
         endsAt: endsAt ? endsAt.toISOString() : null,
         postponed: Boolean(post.eventPostponedAt),
         postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null,
+        cancelled: Boolean(post.eventCancelledAt),
         isFree: false,
         sample: false,
         cover,
@@ -737,6 +741,7 @@ export class EventPageService {
       // Depois que o evento termina não se confirma mais presença (a tela também esconde o botão).
       const endsAt = 'event' in found ? found.event.endsAt : found.post.eventEndsAt;
       if (endsAt && endsAt.getTime() <= this.deps.clock.now().getTime()) throw conflict('Esse evento já terminou');
+      if ('event' in found ? found.event.cancelledAt : found.post.eventCancelledAt) throw conflict('Esse evento foi cancelado');
       const added = await this.deps.eventRoom.addGoing(ref, viewerId, this.deps.clock.now(), onProfile === true);
       // Já tinha confirmado: só muda a escolha do perfil, se veio uma.
       if (!added && typeof onProfile === 'boolean') await this.deps.eventRoom.setGoingOnProfile(ref, viewerId, onProfile);
