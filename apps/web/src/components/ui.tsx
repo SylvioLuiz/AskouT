@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 import type { ButtonHTMLAttributes, HTMLInputTypeAttribute, MouseEvent, ReactNode } from 'react';
 import { initials, tintIndex } from '../lib/avatar.ts';
 import type { PublicProfile } from '../lib/types.ts';
-import { BoltIcon, ChevronLeftIcon, SearchIcon } from './icons.tsx';
+import { AlertIcon, BoltIcon, ChevronLeftIcon, SearchIcon } from './icons.tsx';
 import { useFlashOn } from './flash-presence.tsx';
 import { useOnline } from './online-presence.tsx';
 import { HoldButton } from './hold-button.tsx';
@@ -471,17 +471,22 @@ export function PageHeadSkeleton({ title, back, subtitle = false }: { title?: st
   );
 }
 
+/** Erro ao carregar: o mesmo modelo do "Nada por aqui" (ícone na bolinha, título, texto e botão), com o ícone de alerta. */
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="empty">
-      <h2 className="empty__title">{t('Não deu certo')}</h2>
-      <p className="empty__text">{message}</p>
-      {onRetry ? (
-        <Button variant="secondary" onClick={onRetry}>
-          {t('Tentar de novo')}
-        </Button>
-      ) : null}
-    </div>
+    <EmptyState
+      title={t('Não deu certo')}
+      icon={<AlertIcon />}
+      action={
+        onRetry ? (
+          <Button variant="secondary" onClick={onRetry}>
+            {t('Tentar de novo')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {message}
+    </EmptyState>
   );
 }
 

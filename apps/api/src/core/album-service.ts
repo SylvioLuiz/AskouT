@@ -274,7 +274,7 @@ export class AlbumService {
 
   /**
    * Home: eventos dos últimos dias (encontros do NOW não) em que a pessoa foi e que ainda têm o que fazer (pôr fotos, curtir as dos outros).
-   * Fica de fora o evento em que ela disse "Não fui" e o rolê em que ela já pôs fotos e curtiu tudo. Mais recente primeiro.
+   * Fica de fora o evento excluído, o evento em que ela disse "Não fui" e o rolê em que ela já pôs fotos e curtiu tudo. Mais recente primeiro.
    */
   async recap(viewerId: string): Promise<AlbumRecapView[]> {
     const { albums, clock, eventRoom } = this.deps;
@@ -290,6 +290,8 @@ export class AlbumService {
       if (album.kind === 'EVENT') {
         const [source, id] = album.refId.split(':');
         if ((source === 'PLACE' || source === 'USER') && id && (await eventRoom.isMissed({ source, id }, viewerId))) continue;
+        // Evento excluído: o álbum fica no banco, mas o rolê não aparece mais na Home.
+        if (!(await this.eventExists(album.refId))) continue;
       }
       const visible = await this.visiblePhotos(album, { viewerId, member: true, groups: new Map(), limit: album.limit }, blocked);
       const mine = visible.filter((p) => p.authorId === viewerId);
@@ -900,6 +902,15 @@ export class AlbumService {
     const post = (await this.deps.posts.findById(id))?.post;
     if (!post || !post.eventStartsAt) return undefined;
     return post.eventPostponedAt && !post.eventPostponedFrom ? null : post.eventStartsAt;
+  }
+
+  /** O evento do álbum ainda existe? (Excluir o evento apaga a linha dele; o álbum continua.) */
+  private async eventExists(refId: string): Promise<boolean> {
+    const [source, id] = refId.split(':');
+    if (!id) return false;
+    if (source === 'PLACE') return (await this.deps.places.findEvent(id)) !== undefined;
+    if (source === 'USER') return Boolean((await this.deps.posts.findById(id))?.post.eventTitle);
+    return false;
   }
 
   private async memberAlbum(viewerId: string, albumId: string): Promise<AlbumRecord> {

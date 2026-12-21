@@ -556,9 +556,11 @@ export function EventScreen({ eventId }: { eventId: string }) {
       {waiting || loaded.loading ? <EventSkeleton onBack={goBack} /> : null}
       {!waiting && loaded.error ? (
         <>
-          <button type="button" className="evpage__plainback" onClick={goBack}>
-            <ChevronLeftIcon /> {t('Voltar')}
-          </button>
+          <header className="pagehead evpage__errorhead">
+            <button type="button" className="pagehead__back" onClick={goBack} aria-label={t('Voltar')}>
+              <ChevronLeftIcon />
+            </button>
+          </header>
           <ErrorState message={loaded.error.message} onRetry={loaded.reload} />
         </>
       ) : null}
