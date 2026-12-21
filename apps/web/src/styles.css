@@ -7323,6 +7323,17 @@ button.tabbar__create { border: 0; cursor: pointer; font: inherit; }
 .profile__badge { display: inline-flex; align-items: center; gap: 6px; margin: 0; padding: 2px 10px; border: 0; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
 .profile__badge .icon { width: 14px; height: 14px; }
 .profile__badge--hidden { opacity: 0.45; }
+.profile__badge--more { padding: 2px 9px; background: var(--surface-2, rgb(127 127 127 / .16)); color: var(--ink); }
+.badgelist { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0 0 8px; list-style: none; }
+.badgelist__item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 8px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.badgelist__item:hover, .badgelist__item:focus-visible { background: rgb(127 127 127 / .1); }
+.badgelist__item--hidden { opacity: 0.5; }
+.badgelist__icon { display: inline-grid; flex: none; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--brand); color: var(--brand-ink); }
+.badgelist__icon .icon { width: 20px; height: 20px; }
+.badgelist__text { display: flex; flex-direction: column; min-width: 0; }
+.badgelist__name { font-weight: 700; }
+.badgelist__flag { margin-left: 6px; color: var(--muted); font-size: 0.8rem; font-weight: 400; }
+.badgelist__summary { color: var(--muted); font-size: 0.85rem; }
 .badgesheet { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 4px 8px; text-align: center; }
 .badgesheet__icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--brand); color: var(--brand-ink); }
 .badgesheet__icon .icon { width: 28px; height: 28px; }

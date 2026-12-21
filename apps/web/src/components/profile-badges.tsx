@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Sheet } from './agenda.tsx';
-import { BoltIcon, CalendarIcon, MapIcon, TicketIcon, UsersIcon } from './icons.tsx';
+import { BoltIcon, CalendarIcon, CameraIcon, MapIcon, MoonIcon, PinIcon, TicketIcon, UsersIcon } from './icons.tsx';
 import { Button, Notice } from './ui.tsx';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -27,8 +27,8 @@ const BADGES: Record<BadgeId, BadgeInfo> = {
   ORGANIZER: {
     icon: () => <CalendarIcon />,
     name: () => t('Organizador'),
-    summary: (b) => (b.count === 1 ? t('Organizou 1 evento com {min}+ pessoas', { min: b.threshold }) : t('Organizou {n} eventos com {min}+ pessoas', { n: b.count, min: b.threshold })),
-    rule: (b) => t('Ganha quem cria um evento que reúne pelo menos {n} pessoas confirmadas. Só contam contas com mais de uma semana.', { n: b.threshold }),
+    summary: (b) => t('Organizou {n} eventos com mais de 2 pessoas', { n: b.count }),
+    rule: (b) => t('Ganha quem cria {n} eventos com mais de 2 pessoas (contando quem organizou). Só contam convidados confirmados com conta de mais de uma semana.', { n: b.threshold }),
   },
   REGULAR: {
     icon: () => <TicketIcon />,
@@ -38,7 +38,7 @@ const BADGES: Record<BadgeId, BadgeInfo> = {
   },
   NOW: {
     icon: () => <BoltIcon />,
-    name: () => t('Topa tudo'),
+    name: () => t('Bora agora'),
     summary: (b) => t('Encontrou {n} pessoas pelo NOW', { n: b.count }),
     rule: (b) => t('Ganha quem se encontra pelo NOW com {n} pessoas diferentes.', { n: b.threshold }),
   },
@@ -48,34 +48,84 @@ const BADGES: Record<BadgeId, BadgeInfo> = {
     summary: (b) => t('Fez check-in em {n} rolês diferentes', { n: b.count }),
     rule: (b) => t('Ganha quem faz check-in pelo QR code em {n} rolês diferentes. Voltar ao mesmo lugar não conta de novo.', { n: b.threshold }),
   },
+  NIGHT_OWL: {
+    icon: () => <MoonIcon />,
+    name: () => t('Corujão'),
+    summary: (b) => t('Foi a {n} rolês da noite', { n: b.count }),
+    rule: (b) => t('Ganha quem confirma presença e vai a {n} eventos que começam depois das 22 h, de organizadores diferentes.', { n: b.threshold }),
+  },
+  LOCAL: {
+    icon: () => <PinIcon />,
+    name: () => t('De casa'),
+    summary: (b) => t('Foi a {n} eventos no mesmo lugar', { n: b.count }),
+    rule: (b) => t('Ganha quem confirma presença e vai a {n} eventos no mesmo local.', { n: b.threshold }),
+  },
+  PHOTOGRAPHER: {
+    icon: () => <CameraIcon />,
+    name: () => t('Fotógrafo do rolê'),
+    summary: (b) => t('Mandou fotos de {n} rolês', { n: b.count }),
+    rule: (b) => t('Ganha quem manda fotos para o álbum de {n} rolês diferentes.', { n: b.threshold }),
+  },
 };
 
 const known = (badges: ProfileBadge[]) => badges.filter((b) => b.id in BADGES);
 
+/** Quantos selos aparecem direto no perfil; o resto vira um "+X" que abre a lista completa. */
+const VISIBLE_BADGES = 2;
+
 /**
- * Selos do perfil. Tocar num selo explica como ele se ganha; no próprio perfil a pessoa também pode esconder
- * ou mostrar o selo (escondido, só ela o vê, apagado).
+ * Selos do perfil. Aparecem os primeiros VISIBLE_BADGES e um "+X" com o resto; tocar no "+X" abre a lista de todos.
+ * Tocar num selo explica como ele se ganha; no próprio perfil a pessoa também pode esconder ou mostrar o selo
+ * (escondido, só ela o vê, apagado).
  */
 export function ProfileBadges({ badges, isSelf, onChanged }: { badges: ProfileBadge[]; isSelf: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState<ProfileBadge | undefined>(undefined);
+  const [allOpen, setAllOpen] = useState(false);
   const list = known(badges);
   if (list.length === 0) return null;
+  const shown = list.length > VISIBLE_BADGES ? list.slice(0, VISIBLE_BADGES) : list;
+  const rest = list.length - shown.length;
   return (
     <>
       <ul className="profile__badges" aria-label={t('Selos')}>
-        {list.map((b) => {
-          const info = BADGES[b.id];
-          return (
-            <li key={b.id}>
-              <button type="button" className={`profile__badge${b.hidden ? ' profile__badge--hidden' : ''}`} title={info.summary(b)} onClick={() => setOpen(b)} aria-haspopup="dialog">
-                {info.icon()}
-                <span>{info.name()}</span>
-                {b.hidden ? <span className="visually-hidden">{t('(escondido)')}</span> : null}
-              </button>
-            </li>
-          );
-        })}
+        {shown.map((b) => (
+          <li key={b.id}>
+            <BadgeChip badge={b} onClick={() => setOpen(b)} />
+          </li>
+        ))}
+        {rest > 0 ? (
+          <li>
+            <button type="button" className="profile__badge profile__badge--more" onClick={() => setAllOpen(true)} aria-haspopup="dialog" aria-label={t('Ver todos os {n} selos', { n: list.length })}>
+              {t('+{n}', { n: rest })}
+            </button>
+          </li>
+        ) : null}
       </ul>
+      {allOpen && !open ? (
+        <Sheet title={t('Selos')} onClose={() => setAllOpen(false)}>
+          <ul className="badgelist">
+            {list.map((b) => {
+              const info = BADGES[b.id];
+              return (
+                <li key={b.id}>
+                  <button type="button" className={`badgelist__item${b.hidden ? ' badgelist__item--hidden' : ''}`} onClick={() => setOpen(b)} aria-haspopup="dialog">
+                    <span className="badgelist__icon" aria-hidden="true">
+                      {info.icon()}
+                    </span>
+                    <span className="badgelist__text">
+                      <span className="badgelist__name">
+                        {info.name()}
+                        {b.hidden ? <span className="badgelist__flag">{t('(escondido)')}</span> : null}
+                      </span>
+                      <span className="badgelist__summary">{info.summary(b)}</span>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Sheet>
+      ) : null}
       {open ? (
         <BadgeSheet
           badge={open}
@@ -83,11 +133,23 @@ export function ProfileBadges({ badges, isSelf, onChanged }: { badges: ProfileBa
           onClose={() => setOpen(undefined)}
           onChanged={() => {
             setOpen(undefined);
+            setAllOpen(false);
             onChanged();
           }}
         />
       ) : null}
     </>
+  );
+}
+
+function BadgeChip({ badge, onClick }: { badge: ProfileBadge; onClick: () => void }) {
+  const info = BADGES[badge.id];
+  return (
+    <button type="button" className={`profile__badge${badge.hidden ? ' profile__badge--hidden' : ''}`} title={info.summary(badge)} onClick={onClick} aria-haspopup="dialog">
+      {info.icon()}
+      <span>{info.name()}</span>
+      {badge.hidden ? <span className="visually-hidden">{t('(escondido)')}</span> : null}
+    </button>
   );
 }
 
