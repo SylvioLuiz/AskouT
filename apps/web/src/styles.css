@@ -9368,3 +9368,10 @@ body:has(.photoview) .sheet { z-index: 1001; }
 @keyframes confirmdialog-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes confirmdialog-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .confirmdialog, .confirmdialog__box { animation: none; } }
+
+/* Envios guardados sem internet (conversa). */
+.outboxbar__text { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.outboxbar__retry { padding: 0; border: 0; background: none; color: var(--brand-text); font: inherit; font-weight: 600; cursor: pointer; }
+.outboxbar__item { opacity: 0.75; }
+.outboxbar__label { display: grid; place-items: center; width: 100%; height: 100%; padding: 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
+.outboxbar__label--text { place-items: start; overflow: hidden; font-weight: 400; line-height: 1.25; text-align: left; word-break: break-word; }

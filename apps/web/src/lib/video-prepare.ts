@@ -41,6 +41,18 @@ export function nativeCompressor(env: { AskouTVideo?: NativeVideoCompressor } = 
   return native && typeof native.compress === 'function' ? native : undefined;
 }
 
+/** Duração mais longa que ainda cabe no limite de envio, mesmo reduzindo até a menor qualidade aceita (cerca de 10 min). */
+export const VIDEO_MAX_FIT_SECONDS = Math.floor((OUTPUT_BUDGET_BYTES * 8) / (VIDEO_MIN_BPS + AUDIO_BPS));
+
+/**
+ * Vídeo longo demais para caber no envio, dito na hora de escolher (e não só depois de esperar a redução e o envio).
+ * Só vale para vídeo que precisa ser reduzido (passa do limite de envio). Duração desconhecida passa: a redução confere no fim.
+ */
+export function videoTooLongProblem(seconds: number | undefined): string | undefined {
+  if (seconds === undefined || !Number.isFinite(seconds) || seconds <= VIDEO_MAX_FIT_SECONDS) return undefined;
+  return t('Este vídeo tem {minutes} min e é longo demais para enviar (máximo de {max} min). Escolha um trecho menor.', { minutes: Math.ceil(seconds / 60), max: Math.floor(VIDEO_MAX_FIT_SECONDS / 60) });
+}
+
 /** Bitrate de vídeo que cabe no limite de envio para a duração dada (vídeos mais longos recebem um pouco menos). */
 export function videoBitrateFor(seconds: number): number {
   if (!Number.isFinite(seconds) || seconds <= 0) return VIDEO_TARGET_BPS;

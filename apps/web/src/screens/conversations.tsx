@@ -39,7 +39,13 @@ import { ProfileBubble } from '../components/profile-bubble.tsx';
 import { VenueBubble } from '../components/venue-bubble.tsx';
 import { peopleLabel } from '../lib/meetup.ts';
 import { PlaceMapSheet, SuggestionBubble, SuggestionsSheet } from '../components/suggestions.tsx';
-import { api } from '../client.ts';
+import { api, outbox } from '../client.ts';
+import { isNetworkFailure } from '../lib/outbox.ts';
+import type { FlushResult, NewOutboxJob } from '../lib/outbox.ts';
+import { OutboxBar, useQueued } from '../components/outbox-bar.tsx';
+import { OUTBOX_EVENT } from '../components/outbox-flusher.tsx';
+import { videoTooLongProblem } from '../lib/video-prepare.ts';
+import { readVideoSeconds } from '../lib/media-file.ts';
 import { useAsync, useLiveRefresh, usePolling, useShared, useTitle } from '../hooks.ts';
 import { minuteOf } from '../lib/stable.ts';
 import { PullRefresh } from '../components/pull-refresh.tsx';
@@ -745,6 +751,27 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   const me = useOptionalUser();
   const cameraRef = useRef<HTMLInputElement>(null);
   const [staged, setStaged] = useState<StagedMedia[]>([]);
+  /** Envios guardados sem internet nesta conversa (saem sozinhos quando a conexão volta). */
+  const queued = useQueued(me?.profile.userId, conversationId);
+  useEffect(() => {
+    const onFlushed = (e: Event) => {
+      const result = (e as CustomEvent<FlushResult>).detail;
+      const arrived = result.sent.filter((x) => x.job.conversationId === conversationId).map((x) => x.message);
+      if (arrived.length > 0) {
+        stickToEnd.current = true;
+        setMessages((current) => mergeMessages(current, arrived));
+      }
+      const lost = result.dropped.find((x) => x.job.conversationId === conversationId);
+      if (lost) setProblem(t('Um envio guardado sem internet não pôde sair: {reason}', { reason: toApiError(lost.error).message }));
+    };
+    window.addEventListener(OUTBOX_EVENT, onFlushed);
+    return () => window.removeEventListener(OUTBOX_EVENT, onFlushed);
+  }, [conversationId]);
+  function retryQueued() {
+    const owner = me?.profile.userId;
+    if (!owner) return;
+    void outbox.flush(owner).then((result) => window.dispatchEvent(new CustomEvent<FlushResult>(OUTBOX_EVENT, { detail: result })));
+  }
   /** Foto da prévia aberta no editor (girar, recortar, desenhar, escrever). */
   const [editingId, setEditingId] = useState<string | undefined>();
   /** GIF escolhido, ainda não enviado: aparece acima do campo até tocar em enviar. */
@@ -1260,7 +1287,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     // Vídeo grande serve se o aparelho conseguir reduzir antes de enviar (como nos posts).
     const canCompress = files.some((f) => mediaKind(f) === 'VIDEO' && f.size > CHAT_VIDEO_MAX_BYTES) ? await canCompressVideo() : false;
     for (const file of files) {
-      const trouble = mediaProblem(file, { canCompress });
+      // Vídeo que precisa ser reduzido e é longo demais para caber: avisa já, antes de tocar em enviar.
+      const trouble = mediaProblem(file, { canCompress }) ?? (mediaKind(file) === 'VIDEO' && file.size > CHAT_VIDEO_MAX_BYTES ? videoTooLongProblem(await readVideoSeconds(file)) : undefined);
       if (trouble) {
         setProblem(trouble);
         continue;
@@ -1371,6 +1399,24 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
     setUploading(media.length > 0);
     setProblem(undefined);
     let reply = replyTo?.id;
+    const owner = me?.profile.userId;
+    // Sem internet (ou já há algo esperando nesta conversa, que precisa sair antes): o resto vai para a fila do aparelho
+    // e sai sozinho quando a conexão voltar, na mesma ordem.
+    let queueing = owner !== undefined && outbox.pending(owner, conversationId).length > 0;
+    async function deliver(job: NewOutboxJob, now: () => Promise<ChatMessage>): Promise<void> {
+      if (!queueing) {
+        try {
+          const message = await now();
+          stickToEnd.current = true;
+          setMessages((current) => mergeMessages(current, [message]));
+          return;
+        } catch (failure) {
+          if (!isNetworkFailure(failure) || owner === undefined) throw failure;
+          queueing = true;
+        }
+      }
+      await outbox.add(job);
+    }
     try {
       // Primeiro as fotos (na ordem escolhida), depois o GIF, depois o texto, logo abaixo.
       for (const item of media) {
@@ -1381,24 +1427,21 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           blob = await prepareVideoUpload(item.file, (fraction) => setPrep(fraction));
           setPrep(undefined);
         }
-        const message = await api.sendMedia(conversationId, blob, reply);
+        const r = reply;
+        await deliver({ kind: 'media', owner: owner ?? '', conversationId, blob, ...(r ? { replyTo: r } : {}) }, () => api.sendMedia(conversationId, blob, r));
         reply = undefined;
-        stickToEnd.current = true;
-        setMessages((current) => mergeMessages(current, [message]));
         unstage(item.id);
       }
       setUploading(false);
       if (gif) {
-        const message = await api.sendGif(conversationId, gif, reply);
+        const r = reply;
+        await deliver({ kind: 'gif', owner: owner ?? '', conversationId, gif, ...(r ? { replyTo: r } : {}) }, () => api.sendGif(conversationId, gif, r));
         reply = undefined;
-        stickToEnd.current = true;
-        setMessages((current) => mergeMessages(current, [message]));
         setPendingGif(undefined);
       }
       if (text !== '') {
-        const message = await api.sendText(conversationId, text, reply);
-        stickToEnd.current = true;
-        setMessages((current) => mergeMessages(current, [message]));
+        const r = reply;
+        await deliver({ kind: 'text', owner: owner ?? '', conversationId, body: text, ...(r ? { replyTo: r } : {}) }, () => api.sendText(conversationId, text, r));
         typingSentAt.current = 0;
       }
       setReplyTo(undefined);
@@ -1787,6 +1830,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
                 </span>
               </div>
             ) : null}
+            <OutboxBar queued={queued} onRetry={retryQueued} />
             {staged.length > 0 ? (
               <div className="stagebar" role="group" aria-label={staged.length === 1 ? t('1 item para enviar') : t('{count} itens para enviar', { count: staged.length })}>
                 <ul className="stagebar__list">
