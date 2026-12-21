@@ -56,6 +56,7 @@ import { AccountService } from './account-service.ts';
 import { JudicialService } from './judicial-service.ts';
 import { AgeService } from './age-service.ts';
 import { GifService } from './gif.ts';
+import { WeatherService } from './weather.ts';
 import { WebImageService } from './web-image.ts';
 import { RecommendationService } from './recommendation-service.ts';
 import type { CoreDeps, NotificationRepository, PushSender, PushSubscriptionRepository } from './ports.ts';
@@ -196,6 +197,8 @@ export function createCore(input: CoreInput) {
     judicial,
     age: new AgeService(deps),
     gifs: new GifService(deps),
+    /** Previsão do tempo para o dia e o lugar do evento. */
+    weather: new WeatherService(deps, eventPages),
     /** Busca de fotos na web (Pexels) para a capa do evento. */
     webImages: new WebImageService(deps),
     notifications,

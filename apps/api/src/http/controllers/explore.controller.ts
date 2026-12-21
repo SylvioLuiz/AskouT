@@ -107,6 +107,12 @@ export class ExploreController {
     return this.presentPage(await this.core.eventPages.get(actor.userId, id, lat !== undefined && lng !== undefined ? { lat, lng } : {}));
   }
 
+  /** Previsão do tempo para o dia e o lugar do evento. `{ available: false, reason }` quando a data está longe demais, sem lugar etc. */
+  @Get('events/:id/weather')
+  eventWeather(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.weather.forEvent(actor.userId, id);
+  }
+
   /** Quem já foi convidado (marcado ou recebeu o cartão): o dono vê todos; os demais, quem eles convidaram. */
   @Get('events/:id/invites')
   eventInvites(@CurrentActor() actor: Actor, @Param('id') id: string) {
