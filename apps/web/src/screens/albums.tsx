@@ -5,8 +5,10 @@ import { cachedAlbumPhoto, loadAlbumPhoto, useAlbumPhoto } from '../components/a
 import { useOptionalUser } from '../auth.tsx';
 import { saveImages } from '../lib/save-file.ts';
 import { showToast } from '../lib/toast.ts';
-import { DownloadIcon, XIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
-import { ReasonSheet } from '../components/post-actions.tsx';
+import { DownloadIcon, XIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, SendIcon, TagIcon, TrashIcon, UserIcon } from '../components/icons.tsx';
+import { ReasonSheet, ShareLinkSheet } from '../components/post-actions.tsx';
+import { shareOrigin } from '../lib/public-origin.ts';
+import { albumLink, albumShareText } from '../lib/share.ts';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { SwipeToDelete } from '../components/swipe-delete.tsx';
 import { useLongPress } from '../components/tile-press.tsx';
@@ -810,6 +812,8 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   const [picking, setPicking] = useState<Set<string> | undefined>();
   const [downloading, setDownloading] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  /** Folha de compartilhar o álbum (conversa, grupo ou fora do app). */
+  const [sharing, setSharing] = useState(false);
   /** Foto aberta (o cartão com curtidas, marcações e ações). */
   const [openId, setOpenId] = useState<string | undefined>();
   /** Fotos que mudaram (curtida, marcação) desde a última leitura do álbum. */
@@ -897,6 +901,9 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
         </div>
         <div className="albumbar__acts">
           {data.canSetLimit && data.eventId ? <AlbumLimitControl eventId={data.eventId} limit={data.limit ?? 'ANY'} onChanged={() => { setPatched({}); album.reload(); }} /> : null}
+          <button type="button" className="albumshare" aria-label={t('Compartilhar álbum')} title={t('Compartilhar álbum')} onClick={() => setSharing(true)}>
+            <SendIcon />
+          </button>
           {data.canAdd === false ? null : (
             <button type="button" className="albumadd" disabled={busy} aria-busy={busy || undefined} aria-label={busy ? t('Enviando fotos…') : t('Adicionar fotos')} title={t('Adicionar fotos')} onClick={() => fileRef.current?.click()}>
               <PlusIcon />
@@ -904,6 +911,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
           )}
         </div>
       </div>
+      {sharing ? <ShareLinkSheet title={t('Compartilhar álbum')} url={albumLink(shareOrigin(), data)} text={albumShareText(albumName(data))} onClose={() => setSharing(false)} /> : null}
       <input ref={fileRef} type="file" accept="image/*" multiple className="visually-hidden" aria-label={t('Adicionar fotos')} tabIndex={-1} onChange={pick} />
       {pending ? <AlbumVisibilitySheet count={pending.length} limit={data.limit} groups={data.groups ?? []} photosCanBePublic={data.photosCanBePublic === true} onClose={() => setPending(undefined)} onPick={(choice) => void upload(pending, choice)} /> : null}
       {error ? <Notice tone="error">{error}</Notice> : null}

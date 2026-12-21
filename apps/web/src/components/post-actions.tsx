@@ -586,7 +586,9 @@ export function postCard(post: PostView, url: string): ShareCard {
 }
 
 /** Compartilhar um link: numa ou mais conversas do app (com mensagem opcional) ou fora dele (copiar, WhatsApp, Instagram, menu do aparelho). */
-export function ShareLinkSheet({ url, text, card, send, onShared, onClose }: {
+export function ShareLinkSheet({ title, url, text, card, send, onShared, onClose }: {
+  /** Título da folha (padrão: "Compartilhar"). */
+  title?: string;
   url: string;
   text: string;
   card?: () => Promise<ShareCard>;
@@ -597,6 +599,7 @@ export function ShareLinkSheet({ url, text, card, send, onShared, onClose }: {
 }) {
   return (
     <ShareSheet
+      {...(title ? { title } : {})}
       link={{ title: t('AskouT'), text, url }}
       {...(card ? { card } : {})}
       send={send ?? ((conversationId, message) => api.sendText(conversationId, chatLinkMessage(text, url, message)))}
