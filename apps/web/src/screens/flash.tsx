@@ -418,7 +418,7 @@ function FlashContent() {
                 <li key={f.profile.userId}>
                   <div className="nowfriend">
                     <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
-                    <NowFace profile={f.profile} size={52} />
+                    <NowFace profile={f.profile} size={52} link />
                     <span className="nowfriend__name">{f.profile.username}</span>
                     <span className="nowfriend__detail">{f.invite?.direction === 'MATCHED' ? t('Encontro') : t('até {time}', { time: new Date(f.expiresAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) })}</span>
                   </div>
@@ -626,7 +626,7 @@ function FlashContent() {
             {status.data?.note ?? t('+ Recado')}
           </button>
           <span className="nowcard__ring">
-            <NowFace profile={user.profile} size={56} />
+            <NowFace profile={user.profile} size={56} link />
           </span>
         </span>
         <div className="nowcard__info">
@@ -753,22 +753,24 @@ function FlashContent() {
                 const state = dir === 'MATCHED' ? t('Encontro') : dir === 'SENT' ? t('Convidado') : dir === 'RECEIVED' ? t('Te chamou') : '';
                 return (
                   <li key={f.profile.userId}>
-                    <button
-                      type="button"
-                      className="nowfriend"
-                      onClick={() => {
-                        setMapFriend(f.profile.userId);
-                        setMapExpanded(true);
-                        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-                        mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-                      }}
-                    >
+                    <div className="nowfriend">
                       <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
-                      <NowFace profile={f.profile} size={52} />
-                      <span className="nowfriend__name">{f.profile.username}</span>
-                      <span className="nowfriend__detail">{[distanceOf(f), state].filter(Boolean).join(' · ') || ' '}</span>
-                      <span className="visually-hidden">{t('Livre agora. Toque para convidar ou conversar.')}</span>
-                    </button>
+                      <NowFace profile={f.profile} size={52} link />
+                      <button
+                        type="button"
+                        className="nowfriend__open"
+                        onClick={() => {
+                          setMapFriend(f.profile.userId);
+                          setMapExpanded(true);
+                          const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                          mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+                        }}
+                      >
+                        <span className="nowfriend__name">{f.profile.username}</span>
+                        <span className="nowfriend__detail">{[distanceOf(f), state].filter(Boolean).join(' · ') || ' '}</span>
+                        <span className="visually-hidden">{t('Livre agora. Toque para convidar ou conversar.')}</span>
+                      </button>
+                    </div>
                   </li>
                 );
               })}
@@ -804,7 +806,7 @@ function FlashContent() {
 /** Radar decorativo da tela desligada: você no meio, um ponteiro girando e fotos ilustrativas em volta. */
 function NowRadar({ me }: { me: PublicProfile }) {
   return (
-    <div className="nowradar" aria-hidden="true">
+    <div className="nowradar">
       <span className="nowradar__ring nowradar__ring--1" />
       <span className="nowradar__ring nowradar__ring--2" />
       <span className="nowradar__ring nowradar__ring--3" />
@@ -817,7 +819,7 @@ function NowRadar({ me }: { me: PublicProfile }) {
         </span>
       ))}
       <span className="nowradar__me">
-        <NowFace profile={me} size={84} />
+        <NowFace profile={me} size={84} link />
       </span>
     </div>
   );
@@ -916,9 +918,9 @@ function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f
       {friends.data && friends.data.length === 0 ? <EmptyState compact title={t('Você ainda não tem amigos no AskouT.')} /> : null}
       <ul className="nowpick">
         {list.map((p) => (
-          <li key={p.userId}>
+          <li key={p.userId} className="nowpick__row">
+            <NowFace profile={p} size={40} link />
             <button type="button" className="nowpick__item" aria-pressed={picked.has(p.userId)} onClick={() => toggle(p.userId)}>
-              <NowFace profile={p} size={40} />
               <span className="nowpick__name">
                 <strong>{p.username}</strong>
                 <span>{p.displayName}</span>
@@ -1346,17 +1348,19 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
           <span className="herocard__left">{t('acaba em {left}', { left: formatRemaining(left) })}</span>
         )}
       </div>
-      <Link to={`/now/encontro/${invite.id}`} className="herocard__who">
+      <div className="herocard__row">
         <span className="herocard__faces">
-          <NowFace profile={viewer.profile} size={40} />
-          <NowFace profile={invite.other} size={40} online />
+          <NowFace profile={viewer.profile} size={40} link />
+          <NowFace profile={invite.other} size={40} online link />
         </span>
-        <span className="herocard__text">
-          <strong>{title}</strong>
-          <span>{subtitle}</span>
-        </span>
-        <ChevronRightIcon />
-      </Link>
+        <Link to={`/now/encontro/${invite.id}`} className="herocard__who">
+          <span className="herocard__text">
+            <strong>{title}</strong>
+            <span>{subtitle}</span>
+          </span>
+          <ChevronRightIcon />
+        </Link>
+      </div>
       <MeetupSteps step={step} />
 
       {!compact && dest ? (
@@ -2418,7 +2422,9 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
 
       <section className="whereis" aria-label={t('Onde {username} está', { username: name })}>
         <LiveBadge />
-        <Avatar profile={data.other} size={56} />
+        <Link to={`/u/${encodeURIComponent(data.other.username)}`} className="whereis__face" aria-label={t('Ver perfil de {name}', { name: data.other.username })}>
+          <Avatar profile={data.other} size={56} />
+        </Link>
         {!them ? (
           <>
             <p className="whereis__main">{t('Ainda sem localização')}</p>
