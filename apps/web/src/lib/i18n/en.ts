@@ -5017,4 +5017,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Flash": "Flash",
   "Foto ou vídeo agora em {title}.": "Photo or video now at {title}.",
   "Foto ou vídeo agora num dos {count} eventos acontecendo.": "Photo or video now at one of the {count} events happening.",
+  "Admin": "Admin",
+  "Evento de outra pessoa em que quem é dono deste perfil é admin": "Someone else's event where this profile's owner is an admin",
+  "Cancelar o encontro que você criou para este evento? Todos os convidados são avisados de que o encontro foi cancelado. O evento continua no ar.": "Cancel the meetup you created for this event? Everyone invited is told the meetup was canceled. The event stays up.",
 };

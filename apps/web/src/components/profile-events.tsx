@@ -64,9 +64,9 @@ function PostTile({ post, username, mine, onRemove, onHide, busy }: { post: Post
         <span className="ptile__info">
           <span className="ptile__title">{event.title}</span>
           <span className="ptile__when">{formatWhen(event.startsAt, event.endsAt, new Date())}</span>
-          {/* Evento de outra pessoa em que a dona do perfil aceitou a marcação: foi convidada. */}
+          {/* Evento de outra pessoa em que a dona do perfil aceitou a marcação: foi convidada (ou é admin dele). */}
           <span className="ptile__tags">
-            <OriginTag origin={post.author.username === username ? 'CREATED' : 'INVITED'} />
+            <OriginTag origin={post.author.username === username ? 'CREATED' : event.admins?.includes(username) ? 'ADMIN' : 'INVITED'} />
           </span>
         </span>
       </Link>

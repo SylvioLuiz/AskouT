@@ -5011,4 +5011,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Flash": "Flash",
   "Foto ou vídeo agora em {title}.": "Foto o video ahora en {title}.",
   "Foto ou vídeo agora num dos {count} eventos acontecendo.": "Foto o video ahora en uno de los {count} eventos en curso.",
+  "Admin": "Admin",
+  "Evento de outra pessoa em que quem é dono deste perfil é admin": "Evento de otra persona en el que el dueño de este perfil es admin",
+  "Cancelar o encontro que você criou para este evento? Todos os convidados são avisados de que o encontro foi cancelado. O evento continua no ar.": "¿Cancelar la quedada que creaste para este evento? Todos los invitados reciben un aviso de que se canceló. El evento sigue publicado.",
 };

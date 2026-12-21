@@ -214,6 +214,11 @@ export interface EventPageView {
   /** Quem criou o evento (de pessoa) ainda não está num grupo dele: vê o botão para criar. */
   canCreateGroup: boolean;
   /**
+   * Encontro que o visitante criou a partir deste evento ("Criar encontro") e que ainda está de pé: dá para cancelar
+   * pelo menu do evento. Nulo se não criou nenhum (ou já cancelou, ou o evento acabou).
+   */
+  myMeetup: { id: string; conversationId: string } | null;
+  /**
    * Grupo de amigos onde o evento foi criado. Só aparece para quem está no grupo: para os outros (mesmo com o evento
    * aberto ao público) o grupo de origem não existe.
    */
@@ -412,11 +417,24 @@ export class EventPageService {
   }
 
   /** Grupo do evento em que o visitante está (só mostra conversa de que ele já faz parte) e se ele pode criar um. */
-  private async groupFor(viewerId: string, ref: EventRef, isOwner: boolean): Promise<Pick<EventPageView, 'group' | 'canCreateGroup'>> {
+  private async groupFor(viewerId: string, ref: EventRef, isOwner: boolean): Promise<Pick<EventPageView, 'group' | 'canCreateGroup' | 'myMeetup'>> {
+    const meetups = (await this.deps.meetups.listForUser(viewerId, 50)).filter((m) => m.status === 'ACTIVE' && (m.eventPostId === ref.id || m.eventId === ref.id) && m.participants.some((p) => p.userId === viewerId && p.status !== 'DECLINED'));
+    const now = this.deps.clock.now();
+    const mine = meetups.find((m) => m.organizerId === viewerId && m.endsAt > now);
+    const myMeetup = mine ? { id: mine.id, conversationId: mine.conversationId } : null;
     const first = (await this.groupsOf(viewerId, ref))[0];
-    if (first) return { group: first, canCreateGroup: false };
+    if (first) return { group: first, canCreateGroup: false, myMeetup };
+    // Encontro com uma pessoa só vive na conversa 1 a 1: também conta como o "grupo" do evento, com o nome da outra pessoa.
+    for (const m of meetups) {
+      if (!m.participants.some((p) => p.userId === viewerId && p.status === 'CONFIRMED')) continue;
+      const conversation = await this.deps.conversations.findById(m.conversationId);
+      if (conversation?.type !== 'DIRECT') continue;
+      const otherId = ((await this.deps.conversations.participantIds(m.conversationId)) ?? []).find((u) => u !== viewerId);
+      const other = otherId ? await this.deps.users.findProfileById(otherId) : undefined;
+      return { group: { conversationId: m.conversationId, name: other ? `${m.title} · ${other.displayName}` : m.title }, canCreateGroup: false, myMeetup };
+    }
     const canCreateGroup = ref.source === 'USER' && isOwner && (await this.deps.posts.findById(ref.id))?.post.archivedAt === null;
-    return { group: null, canCreateGroup };
+    return { group: null, canCreateGroup, myMeetup };
   }
 
   /**
@@ -489,6 +507,7 @@ export class EventPageService {
       datePollId: null,
       group: null,
       canCreateGroup: false,
+      myMeetup: null,
       originGroup: null,
     };
   }
@@ -510,7 +529,7 @@ export class EventPageService {
     return toPublicProfile(author);
   }
 
-  private async base(viewerId: string, ref: EventRef, input: { lat?: number; lng?: number }): Promise<{ view: Omit<EventPageView, 'confirmedCount' | 'going' | 'attendees' | 'owner' | 'isOwner' | 'admins' | 'isAdmin' | 'storyUserIds' | 'canStory' | 'goingOnProfile' | 'myTag' | 'datePollId' | 'group' | 'canCreateGroup' | 'originGroup'> }> {
+  private async base(viewerId: string, ref: EventRef, input: { lat?: number; lng?: number }): Promise<{ view: Omit<EventPageView, 'confirmedCount' | 'going' | 'attendees' | 'owner' | 'isOwner' | 'admins' | 'isAdmin' | 'storyUserIds' | 'canStory' | 'goingOnProfile' | 'myTag' | 'datePollId' | 'group' | 'canCreateGroup' | 'myMeetup' | 'originGroup'> }> {
     if (ref.source === 'PLACE') {
       const found = await this.deps.places.findEvent(ref.id);
       if (!found) throw notFound('Evento não encontrado');
