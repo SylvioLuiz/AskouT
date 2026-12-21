@@ -144,6 +144,8 @@ export interface TopNicheView {
 export interface TopView {
   /** O Top 10 aparece no app? */
   public: boolean;
+  /** Top 10 geral, de todos os nichos juntos (a gestão abre por aqui). */
+  overall: TopVenueRow[];
   niches: TopNicheView[];
 }
 
@@ -871,7 +873,7 @@ export class DiscoveryService {
   /** Para a gestão: o ranking de cada nicho (gostos do cadastro) e se ele aparece no app. */
   async adminTop(actor: Actor): Promise<TopView> {
     if (actor.role !== 'ADMIN') throw forbidden('Acesso restrito a administradores');
-    return { public: await this.topIsPublic(), niches: await this.buildTop() };
+    return { public: await this.topIsPublic(), ...(await this.buildTop()) };
   }
 
   /** Liga ou desliga o Top 10 no app (fica na auditoria). */
@@ -887,13 +889,13 @@ export class DiscoveryService {
         note: null, createdAt: now, targetLabel: 'Top 10 dos locais', changes: [{ field: 'Aparece no app', before: before ? 'Sim' : 'Não', after: value ? 'Sim' : 'Não' }],
       });
     }
-    return { public: value, niches: await this.buildTop() };
+    return { public: value, ...(await this.buildTop()) };
   }
 
   /** No app: só quando a gestão ligou. Desligado, responde como se a página não existisse. */
   async publicTop(): Promise<{ niches: TopNicheView[] }> {
     if (!(await this.topIsPublic())) throw notFound('Não encontrado');
-    return { niches: (await this.buildTop()).filter((n) => n.venues.length > 0) };
+    return { niches: (await this.buildTop()).niches.filter((n) => n.venues.length > 0) };
   }
 
   /** O app pergunta se mostra a entrada do Top 10 (sem montar o ranking). */
@@ -905,26 +907,25 @@ export class DiscoveryService {
     return (await this.deps.settings.get(VENUE_TOP_SETTING_KEY))?.value === 'on';
   }
 
-  private async buildTop(): Promise<TopNicheView[]> {
+  private async buildTop(): Promise<{ overall: TopVenueRow[]; niches: TopNicheView[] }> {
     const now = this.deps.clock.now();
     const [catalog, candidates] = await Promise.all([loadTastes(this.deps), this.deps.discovery.topCandidates(new Date(now.getTime() - TOP_CHECKIN_DAYS * DAY_MS), TOP_SCAN)]);
     const rated = candidates.filter((c) => c.ratingCount > 0).map((c) => ({ ...c, score: topScore(c), niches: tasteIdsOfCategory(catalog, c.venue.category) }));
     rated.sort((a, b) => b.score - a.score || b.ratingCount - a.ratingCount || a.venue.name.localeCompare(b.venue.name, 'pt-BR'));
-    return catalog.map((taste) => ({
-      niche: { id: taste.id, label: taste.label },
-      venues: rated
-        .filter((c) => c.niches.includes(taste.id))
-        .slice(0, TOP_SIZE)
-        .map((c, i) => ({
-          rank: i + 1,
-          venue: discoveryVenue(c.venue),
-          rating: Math.round((c.ratingSum / c.ratingCount) * 10) / 10,
-          ratingCount: c.ratingCount,
-          checkins: c.checkins,
-          wishes: c.wishes,
-          score: Math.round(c.score * 1000) / 1000,
-        })),
-    }));
+    const rows = (list: typeof rated): TopVenueRow[] =>
+      list.slice(0, TOP_SIZE).map((c, i) => ({
+        rank: i + 1,
+        venue: discoveryVenue(c.venue),
+        rating: Math.round((c.ratingSum / c.ratingCount) * 10) / 10,
+        ratingCount: c.ratingCount,
+        checkins: c.checkins,
+        wishes: c.wishes,
+        score: Math.round(c.score * 1000) / 1000,
+      }));
+    return {
+      overall: rows(rated),
+      niches: catalog.map((taste) => ({ niche: { id: taste.id, label: taste.label }, venues: rows(rated.filter((c) => c.niches.includes(taste.id))) })),
+    };
   }
 
   // ---------- apoio ----------

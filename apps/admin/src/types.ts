@@ -1050,6 +1050,8 @@ export interface VenueTopRow {
 
 export interface VenueTopView {
   public: boolean;
+  /** Top 10 geral (todos os nichos juntos). */
+  overall: VenueTopRow[];
   niches: { niche: { id: string; label: string }; venues: VenueTopRow[] }[];
 }
 
