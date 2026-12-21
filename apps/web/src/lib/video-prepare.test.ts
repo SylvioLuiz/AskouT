@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import { POST_VIDEO_MAX_BYTES, videoProblem } from './post-video.ts';
-import { fitWithin, nativeCompressor, prepareProgressText, prepareVideo, VIDEO_TARGET_BPS, videoBitrateFor, webCodecsPresent, worthCompressing } from './video-prepare.ts';
+import { fitWithin, nativeCompressor, prepareProgressText, prepareVideo, VIDEO_TARGET_BPS, videoBitrateFor, webCodecsPresent, worthCompressing, VIDEO_MAX_FIT_SECONDS, videoTooLongProblem } from './video-prepare.ts';
 
 const MB = 1024 * 1024;
 const fakeFile = (bytes: number, name = 'ferias.mov') => new File([new Uint8Array(bytes)], name, { type: 'video/quicktime' });
@@ -104,4 +104,11 @@ describe('prepareVideo com o compressor nativo', () => {
     // 20 MB em 10 s ≈ 16 Mbps: comprime.
     assert.equal((await prepareVideo(fakeFile(20 * MB), { native, seconds: 10 })).compressed, true);
   });
+});
+
+test('videoTooLongProblem: avisa na hora quando o vídeo não cabe nem reduzindo', () => {
+  assert.equal(videoTooLongProblem(undefined), undefined);
+  assert.equal(videoTooLongProblem(60), undefined);
+  assert.equal(videoTooLongProblem(VIDEO_MAX_FIT_SECONDS), undefined);
+  assert.match(videoTooLongProblem(20 * 60) ?? '', /tem 20 min .*máximo de 10 min/);
 });

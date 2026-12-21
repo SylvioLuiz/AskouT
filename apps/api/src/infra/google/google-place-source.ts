@@ -1,4 +1,4 @@
-import type { GooglePlacePicker, PlaceSource } from '../../core/ports.ts';
+import type { GooglePlacePicker, PlaceKind, PlaceSource } from '../../core/ports.ts';
 import type { ExternalPlace } from '../../core/types.ts';
 
 const ENDPOINT = 'https://places.googleapis.com/v1';
@@ -7,6 +7,25 @@ const ENDPOINT = 'https://places.googleapis.com/v1';
  * avaliações (`userRatingCount`) jogam a chamada inteira para a faixa "Enterprise" (só 1.000 grátis e bem mais cara),
  * por isso ficam de fora.
  */
+/** Tipos do Google para cada tipo de lugar pedido. Sem pedido: bares, baladas, restaurantes e cafés. */
+const DEFAULT_TYPES = ['bar', 'night_club', 'restaurant', 'cafe'];
+const KIND_TYPES: Record<PlaceKind, string[]> = {
+  BAR: ['bar'],
+  NIGHT: ['night_club'],
+  FOOD: ['restaurant'],
+  CAFE: ['cafe', 'bakery'],
+  CULTURE: ['movie_theater', 'museum', 'art_gallery', 'performing_arts_theater'],
+  GAMES: ['bowling_alley', 'amusement_center'],
+  OUTDOOR: ['park'],
+  SPORT: ['stadium'],
+};
+
+/** Tipos do Google para os tipos de lugar pedidos (sem repetir), ou os de sempre. */
+export function googleTypesFor(kinds: readonly PlaceKind[] | undefined): string[] {
+  const types = [...new Set((kinds ?? []).flatMap((k) => KIND_TYPES[k] ?? []))];
+  return types.length > 0 ? types.sort() : DEFAULT_TYPES;
+}
+
 const FIELDS = 'places.id,places.displayName,places.location,places.primaryType,places.googleMapsUri,places.photos';
 /** Busca por texto e detalhe de um lugar também trazem o endereço, que vira o endereço do rolê vinculado. */
 const SEARCH_FIELDS = `${FIELDS},places.formattedAddress,places.types`;
@@ -183,12 +202,14 @@ export class GooglePlaceSource implements PlaceSource, GooglePlacePicker {
     return true;
   }
 
-  async nearby(center: { lat: number; lng: number }, radiusM: number, limit: number): Promise<{ available: boolean; places: ExternalPlace[] }> {
+  async nearby(center: { lat: number; lng: number }, radiusM: number, limit: number, opts?: { kinds?: readonly PlaceKind[] }): Promise<{ available: boolean; places: ExternalPlace[] }> {
     // Arredondar a ~110 m deixa pedidos vizinhos compartilharem a mesma resposta guardada.
     const lat = Math.round(center.lat * 1000) / 1000;
     const lng = Math.round(center.lng * 1000) / 1000;
     const count = Math.max(1, Math.min(limit, 20));
-    const key = `nearby|${lat},${lng}|${Math.round(radiusM)}|${count}`;
+    const types = googleTypesFor(opts?.kinds);
+    const typesKey = types === DEFAULT_TYPES ? '' : `|${types.join(',')}`;
+    const key = `nearby|${lat},${lng}|${Math.round(radiusM)}|${count}${typesKey}`;
     const hit = this.cached(key);
     if (hit) return { available: true, places: hit };
     if (!this.spend('nearby')) return { available: false, places: [] };
@@ -197,7 +218,7 @@ export class GooglePlaceSource implements PlaceSource, GooglePlacePicker {
         method: 'POST',
         headers: { 'content-type': 'application/json', 'x-goog-api-key': this.apiKey, 'x-goog-fieldmask': FIELDS },
         body: JSON.stringify({
-          includedTypes: ['bar', 'night_club', 'restaurant', 'cafe'],
+          includedTypes: types,
           maxResultCount: count,
           rankPreference: 'POPULARITY',
           languageCode: 'pt-BR',

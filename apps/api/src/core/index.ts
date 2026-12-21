@@ -1,3 +1,4 @@
+import { EventPlacesService } from './event-places-service.ts';
 import { AdminPushService } from './admin-push-service.ts';
 import { NowNudgeService } from './now-nudge-service.ts';
 import { AutoPushService } from './auto-push-service.ts';
@@ -140,6 +141,8 @@ export function createCore(input: CoreInput) {
     guestList: new GuestListService(deps, eventPages),
     /** Lista de compras e divisão de gastos dos eventos criados por pessoas. */
     eventShopping: new EventShoppingService(deps, eventPages),
+    /** "Lugares bons para todos": sugestões de lugar que atendem a localização de quem vai ao evento. */
+    eventPlaces: new EventPlacesService(deps, eventPages),
     eventReminders: new EventReminderService(deps, input.notifications),
     adminPushes: new AdminPushService({ ...deps, pushSubscriptions: input.pushSubscriptions, push: input.push }),
     /** "Quem topa hoje?": chamada para ligar o NOW nos dias e horas de pico que a gestão marca. */

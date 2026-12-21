@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../client.ts';
 import { announceFlashChange, formatApprox, formatClock, minutesLeft } from '../lib/flash.ts';
 import { initials, tintIndex } from '../lib/avatar.ts';
 import { toApiError } from '../lib/errors.ts';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 import type { AvailableFriend, FlashInvite, FlashInviteConflict, PublicProfile } from '../lib/types.ts';
-import { navigate } from '../router.tsx';
+import { Link, navigate } from '../router.tsx';
 import { recentNowFix } from '../lib/now-fix.ts';
 import { Sheet } from './agenda.tsx';
 import { BoltIcon, ChevronDownIcon, ClockIcon, LocationIcon } from './icons.tsx';
@@ -18,17 +18,29 @@ import { useOnline } from './online-presence.tsx';
  * Foto redonda (ou iniciais) sem o raio do NOW: aqui o contexto já diz que a pessoa está livre. Com `online`, ganha a
  * bolinha verde quando a pessoa está com o app aberto (e deixa os outros verem).
  */
-export function NowFace({ profile, size, className = '', online = false }: { profile: PublicProfile; size: number; className?: string; online?: boolean }) {
+export function NowFace({ profile, size, className = '', online = false, link = false }: { profile: PublicProfile; size: number; className?: string; online?: boolean; link?: boolean }) {
   const isOnline = useOnline(online ? profile.userId : undefined);
-  const face = <NowFacePhoto profile={profile} size={size} className={className} />;
-  if (!isOnline) return face;
+  const photo = <NowFacePhoto profile={profile} size={size} className={className} />;
   const dot = Math.max(9, Math.round(size * 0.26));
-  return (
+  const face = isOnline ? (
     <span className="nowface-wrap" style={{ width: size, height: size }}>
-      {face}
+      {photo}
       <span className="avataronline" style={{ width: dot, height: dot }} title={t('Online')} aria-hidden="true" />
       <span className="visually-hidden">{t('Online')}</span>
     </span>
+  ) : (
+    photo
+  );
+  if (!link) return face;
+  return <NowFaceLink profile={profile}>{face}</NowFaceLink>;
+}
+
+/** Toque na foto abre o perfil da pessoa. Nunca dentro de outro botão ou link: o toque iria para os dois. */
+function NowFaceLink({ profile, children }: { profile: PublicProfile; children: ReactNode }) {
+  return (
+    <Link to={`/u/${encodeURIComponent(profile.username)}`} className="nowface-link" aria-label={t('Ver perfil de {name}', { name: profile.username })} onClick={(e) => e.stopPropagation()}>
+      {children}
+    </Link>
   );
 }
 
@@ -73,7 +85,7 @@ function TimerFace({ invite, note, size }: { invite: FlashInvite; note: string |
     <span className="nowinv__face">
       {note ? <span className="nownote nownote--small">{note}</span> : null}
       <span className="nowinv__ring" style={{ background: `conic-gradient(var(--now-pink) 0 ${share * 100}%, var(--now-track) ${share * 100}% 100%)` }}>
-        <NowFace profile={invite.other} size={size} />
+        <NowFace profile={invite.other} size={size} link />
       </span>
     </span>
   );
@@ -336,7 +348,7 @@ export function NowInviteToast({ received, enabled }: { received: readonly Flash
   const [leaving, setLeaving] = useState(false);
   const friends = useRef(new Map<string, AvailableFriend>());
   const drag = useRef<{ y: number; id: number } | undefined>(undefined);
-  const box = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     // Na primeira leitura, o que já estava lá não vira aviso: só o que chegar depois.
@@ -380,14 +392,9 @@ export function NowInviteToast({ received, enabled }: { received: readonly Flash
   return (
     <>
       {shown ? (
-        <button
+        <div
           ref={box}
-          type="button"
           className={`nowtoast${leaving ? ' nowtoast--out' : ''}`}
-          onClick={() => {
-            setOpen(shown);
-            setShown(undefined);
-          }}
           onPointerDown={(e) => {
             drag.current = { y: e.clientY, id: e.pointerId };
           }}
@@ -410,20 +417,29 @@ export function NowInviteToast({ received, enabled }: { received: readonly Flash
           }}
           aria-live="polite"
         >
-          <NowFace profile={shown.other} size={38} />
-          <span className="nowtoast__text">
-            <strong>{t('{name} te chamou para sair agora', { name: shown.other.username })}</strong>
-            {shown.conflicts && shown.conflicts.length > 0 ? (
-              <span className="nowtoast__warn">{t('Choque com o que você já aceitou ({when})', { when: conflictWhen(shown.conflicts[0]!) })}</span>
-            ) : (
-              <span>{[friend?.note, friend?.approx ? formatApprox(friend.approx, true) : undefined].filter(Boolean).join(' · ') || t('Toque para responder')}</span>
-            )}
-          </span>
-          <span className="nowtoast__bolt" aria-hidden="true">
-            <BoltIcon filled />
-          </span>
+          <NowFace profile={shown.other} size={38} link />
+          <button
+            type="button"
+            className="nowtoast__open"
+            onClick={() => {
+              setOpen(shown);
+              setShown(undefined);
+            }}
+          >
+            <span className="nowtoast__text">
+              <strong>{t('{name} te chamou para sair agora', { name: shown.other.username })}</strong>
+              {shown.conflicts && shown.conflicts.length > 0 ? (
+                <span className="nowtoast__warn">{t('Choque com o que você já aceitou ({when})', { when: conflictWhen(shown.conflicts[0]!) })}</span>
+              ) : (
+                <span>{[friend?.note, friend?.approx ? formatApprox(friend.approx, true) : undefined].filter(Boolean).join(' · ') || t('Toque para responder')}</span>
+              )}
+            </span>
+            <span className="nowtoast__bolt" aria-hidden="true">
+              <BoltIcon filled />
+            </span>
+          </button>
           <span className="nowtoast__line" aria-hidden="true" />
-        </button>
+        </div>
       ) : null}
       {openStill ? (
         <Sheet title={t('Convite do NOW')} hideTitle onClose={() => setOpen(undefined)}>

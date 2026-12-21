@@ -5,6 +5,7 @@ import { listTimeLabel } from '../lib/chat.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
 import { groupActors, groupNotifications, groupText, type NotificationGroup } from '../lib/notification-groups.ts';
 import { Sheet } from '../components/agenda.tsx';
+import { NewFollowersSheet } from '../components/new-followers-sheet.tsx';
 import { announceNotificationsChanged, readActivitySeen, writeActivitySeen } from '../lib/notifications.ts';
 import { useUser } from '../auth.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Loading, Notice, PageHead, PersonRow } from '../components/ui.tsx';
@@ -274,7 +275,7 @@ export function ActivityScreen() {
     navigate(item.url);
   }
 
-  // Seleção (como no Gmail/Instagram): "Selecionar" ou segurar um aviso; tocar marca/desmarca; "Marcar como vistas" lê só os escolhidos.
+  // Seleção (como no Gmail/Instagram): segurar um aviso começa a seleção; tocar marca/desmarca; "Marcar como vistas" lê só os escolhidos.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [markingSelected, setMarkingSelected] = useState(false);
@@ -339,6 +340,10 @@ export function ActivityScreen() {
     else if (group.items.length > 1 && group.items.every((i) => i.type === 'POST_LIKE' && i.url === group.items[0]!.url)) {
       void readGroup(group).catch(() => undefined);
       if (!openLikes(group.items[0]!.url)) setOpenGroupKey(group.key);
+    } else if (group.items.length > 1 && group.key === 'FOLLOW_NEW') {
+      // Novos seguidores: só os perfis, cada um com Seguir de volta / Seguir; abrir a lista já conta como visto.
+      void readGroup(group).catch(() => undefined);
+      setOpenGroupKey(group.key);
     } else if (group.items.length > 1) setOpenGroupKey(group.key);
     else void open(group.items[0] as NotificationItem);
   }
@@ -450,18 +455,13 @@ export function ActivityScreen() {
                 {t('Marcar como vistas')}
               </Button>
             </div>
-          ) : (
+          ) : news.data.unread > 0 ? (
             <div className="newshead">
-              <Button small variant="quiet" onClick={() => setSelecting(true)}>
-                {t('Selecionar')}
+              <Button small variant="quiet" onClick={() => readAll()}>
+                {t('Marcar tudo como lido')}
               </Button>
-              {news.data.unread > 0 ? (
-                <Button small variant="quiet" onClick={() => readAll()}>
-                  {t('Marcar tudo como lido')}
-                </Button>
-              ) : null}
             </div>
-          )}
+          ) : null}
           <ul className="newslist">
             {groups.map((group) => {
               const n = group.items[0] as NotificationItem;
@@ -521,7 +521,9 @@ export function ActivityScreen() {
               );
             })}
           </ul>
-          {openGroup ? (
+          {openGroup && openGroup.key === 'FOLLOW_NEW' ? (
+            <NewFollowersSheet actors={groupActors(openGroup)} onClose={() => setOpenGroupKey(undefined)} />
+          ) : openGroup ? (
             <Sheet title={groupText(openGroup).title} onClose={() => setOpenGroupKey(undefined)}>
               <p className="sheet__lead muted">{t('{n} notificações parecidas. Toque em uma para abrir.', { n: openGroup.items.length })}</p>
               <ul className="newslist newslist--sheet">

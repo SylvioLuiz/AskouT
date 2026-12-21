@@ -3841,6 +3841,7 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .soundpicker { margin-top: 10px; }
 .soundpicker .chip { min-height: 40px; padding: 0 14px; }
 .newshead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.newshead:not(.newshead--select) { justify-content: flex-end; }
 .newslist { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; }
 .newsrow { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 0; background: none; border: 0; border-bottom: 1px solid var(--line, #d9dcec); text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .newsrow__dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: transparent; }
@@ -4417,7 +4418,9 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .evhero__badge .icon { width: 32px; height: 32px; }
 .evhero__title { margin: 0; font-family: var(--font-display); font-size: 1.225rem; line-height: 1.1; overflow-wrap: anywhere; text-shadow: 0 1px 8px rgb(0 0 0 / 0.45); }
 .evhero__place { margin: 0; font-size: 0.9375rem; color: rgb(255 255 255 / 0.92); overflow-wrap: anywhere; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
-.evpage__plainback { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 12px; color: var(--ink); font-weight: 600; background: transparent; border: 0; cursor: pointer; }
+/* Erro ao abrir o evento: a tela não tem a barra de cima, então o voltar desce abaixo da área do relógio/notch. */
+.evpage__errorhead { padding-top: var(--sa-top); margin-bottom: 0; }
+.evpage__errorhead .pagehead__back { border: 0; background: transparent; cursor: pointer; }
 .evstats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 14px 0 2px; }
 .evstats__cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 8px; border-left: 1px solid var(--line); }
 .evstats__cell:first-child { border-left: 0; }
@@ -8306,6 +8309,31 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .evshop__card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 12px; border: 0; border-radius: 12px; background: var(--bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .evshop__card span { font-size: 0.875rem; }
 .evshop__tabs { margin-bottom: 12px; }
+/* Lugares bons para todos (entrada na página do evento e a tela). */
+.evplaces-entry { display: flex; align-items: center; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); color: inherit; text-decoration: none; }
+.evplaces-entry__icon { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 12px; background: var(--brand-soft); color: var(--brand); }
+.evplaces-entry__icon svg { width: 20px; height: 20px; }
+.evplaces-entry__text { display: flex; flex-direction: column; gap: 2px; flex: 1 1 auto; min-width: 0; }
+.evplaces-entry__text .muted { font-size: 0.875rem; }
+.evplaces-entry > svg { flex: none; width: 18px; height: 18px; color: var(--muted); }
+.evplaces { display: flex; flex-direction: column; gap: 16px; padding-bottom: 24px; }
+.evplaces__share { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-panel); background: var(--surface); }
+.evplaces__who { display: flex; align-items: center; gap: 12px; }
+.evplaces__who p { display: flex; flex-direction: column; gap: 2px; margin: 0; min-width: 0; }
+.evplaces__who .muted { font-size: 0.8125rem; }
+.evplaces__faces { display: flex; flex: none; margin: 0; padding: 0; list-style: none; }
+.evplaces__faces li + li { margin-left: -10px; }
+.evplaces__faces li > * { border: 2px solid var(--surface); border-radius: 50%; }
+.evplaces__faces:empty { display: none; }
+.evplaces__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.evplaces__filters { display: flex; flex-direction: column; gap: 8px; }
+.evplaces__h { margin: 4px 0 0; font-size: 0.9375rem; }
+.evplaces__chipicon { margin-right: 4px; vertical-align: -3px; }
+.evplaces__how { margin: 0; font-size: 0.8125rem; }
+.evplaces__list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.evplaces__card { width: 100%; cursor: pointer; }
+.evplaces__card .sugcard__title a, .evplaces__card .sugcard__venue a { color: inherit; }
+.evplaces__reasons { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0; padding: 0; list-style: none; }
 .evshop__body, .evshop__manage { display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; }
 .evshop__setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .evshop__settingtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -8481,6 +8509,22 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .sentplace__icon svg { width: 26px; height: 26px; }
 .sentplace__title { margin: 0; font-size: 1.0625rem; font-weight: 700; }
 .nowface-wrap { position: relative; display: inline-grid; flex: none; }
+/* Foto do NOW que abre o perfil: o link só envolve a foto, sem mudar o tamanho nem o formato. */
+.nowface-link { display: inline-grid; flex: none; border-radius: 50%; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.nowface-link:focus-visible { outline: 2px solid var(--now-pink); outline-offset: 2px; }
+.nowfriend__open { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.nowtoast__open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nowpick__row { display: flex; align-items: center; gap: 12px; padding-left: 4px; border-radius: 12px; }
+.nowpick__row:has(.nowpick__item[aria-pressed='true']) { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
+.nowpick__row .nowpick__item { flex: 1; min-width: 0; padding-left: 0; }
+.nowpick__row .nowpick__item[aria-pressed='true'] { background: transparent; }
+.herocard__row { display: flex; align-items: center; gap: 12px; }
+.herocard__row .herocard__who { flex: 1; min-width: 0; }
+.whereis__face { display: inline-grid; border-radius: 50%; }
+.nowlists__main { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding-left: 4px; border-radius: 12px; }
+.nowlists__main:has(.nowlists__item[aria-checked='true']) { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
+.nowlists__main .nowlists__item { padding-left: 0; }
+.nowlists__main .nowlists__item[aria-checked='true'] { background: transparent; }
 .livebadge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-text); font-size: 0.75rem; font-weight: 700; }
 .livebadge__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); animation: livepulse 1.4s infinite; }
 @keyframes livepulse { 50% { opacity: 0.25; } }
@@ -9368,3 +9412,10 @@ body:has(.photoview) .sheet { z-index: 1001; }
 @keyframes confirmdialog-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes confirmdialog-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .confirmdialog, .confirmdialog__box { animation: none; } }
+
+/* Envios guardados sem internet (conversa). */
+.outboxbar__text { margin: 0 0 4px; font-size: 13px; color: var(--muted); }
+.outboxbar__retry { padding: 0; border: 0; background: none; color: var(--brand-text); font: inherit; font-weight: 600; cursor: pointer; }
+.outboxbar__item { opacity: 0.75; }
+.outboxbar__label { display: grid; place-items: center; width: 100%; height: 100%; padding: 6px; font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
+.outboxbar__label--text { place-items: start; overflow: hidden; font-weight: 400; line-height: 1.25; text-align: left; word-break: break-word; }

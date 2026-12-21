@@ -92,6 +92,7 @@ import type {
   GuestListOwnerView,
   GuestListView,
   EventShoppingView,
+  EventPlacesView,
   FeedPage,
   FeedPolicy,
   FeedPost,
@@ -891,6 +892,16 @@ export function createApi(deps: ApiDeps) {
     checkInGuest: (eventId: string, userId: string, checkedIn: boolean) => request<GuestListOwnerView>('PUT', `/events/${id(eventId)}/guest-list/entries/${id(userId)}/check-in`, { body: { checkedIn } }),
     exportGuestList: (eventId: string) => request<{ filename: string; csv: string }>('GET', `/events/${id(eventId)}/guest-list/export`),
     /** Lista de compras e divisão de gastos (evento criado por uma pessoa; só quem está no grupo do evento usa). */
+    /** "Lugares bons para todos": sugestões que atendem a localização de quem vai ao evento. */
+    eventPlaces: (eventId: string, filters: { vibes?: readonly string[]; tastes?: readonly string[] } = {}) => {
+      const q = new URLSearchParams();
+      if (filters.vibes && filters.vibes.length > 0) q.set('climas', filters.vibes.join(','));
+      if (filters.tastes && filters.tastes.length > 0) q.set('tipos', filters.tastes.join(','));
+      const qs = q.toString();
+      return request<EventPlacesView>('GET', `/events/${id(eventId)}/places${qs ? `?${qs}` : ''}`);
+    },
+    shareEventPlacePosition: (eventId: string, position: { lat: number; lng: number }) => request<{ shared: true }>('PUT', `/events/${id(eventId)}/places/position`, { body: position }),
+    stopEventPlacePosition: (eventId: string) => request<{ shared: false }>('DELETE', `/events/${id(eventId)}/places/position`),
     eventShopping: (eventId: string) => request<EventShoppingView>('GET', `/events/${id(eventId)}/shopping`),
     configureShopping: (eventId: string, input: { enabled?: boolean; membersCanAdd?: boolean; membersCanCheck?: boolean }) => request<EventShoppingView>('PUT', `/events/${id(eventId)}/shopping`, { body: input }),
     addShoppingItem: (eventId: string, input: { title: string; quantity?: string | null }) => request<EventShoppingView>('POST', `/events/${id(eventId)}/shopping/items`, { body: input }),

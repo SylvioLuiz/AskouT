@@ -23,6 +23,7 @@ import type { EventExtrasDraft } from '../lib/event-extras.ts';
 import { PostCard, PostList } from '../components/post.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
+import { retryWhenOnline } from '../lib/outbox.ts';
 import { useAsync, useDebounced, useTitle } from '../hooks.ts';
 import { ApiError, toApiError } from '../lib/errors.ts';
 import { cropPostPhoto, readPostSource, resizePostPhoto } from '../lib/image.ts';
@@ -130,7 +131,14 @@ export function CreatePostScreen() {
     });
     promise.then(
       () => setPrep((p) => (p && p.key === key ? { ...p, progress: 1, done: true } : p)),
-      () => setPrep((p) => (p && p.key === key ? undefined : p)),
+      (failure: unknown) => {
+        setPrep((p) => (p && p.key === key ? undefined : p));
+        // Não coube (ou não deu para reduzir): avisa já e tira o vídeo, em vez de só descobrir ao tocar em publicar.
+        if (abort.signal.aborted || videoJob.current?.key !== key) return;
+        videoJob.current = undefined;
+        setItems((current) => current.filter((i) => i.key !== key));
+        setMessage({ tone: 'error', text: failure instanceof Error && failure.message ? failure.message : VIDEO_STILL_TOO_BIG });
+      },
     );
     videoJob.current = { key, abort, promise };
   }
@@ -142,6 +150,15 @@ export function CreatePostScreen() {
     setPrep(undefined);
   }
   const [reading, setReading] = useState(false);
+  /** Sem internet no meio da publicação: a tela espera a conexão voltar e continua sozinha. */
+  const [waitingNet, setWaitingNet] = useState(false);
+  const leaving = useRef<AbortController | undefined>(undefined);
+  useEffect(() => {
+    const controller = new AbortController();
+    leaving.current = controller;
+    return () => controller.abort();
+  }, []);
+  const whenOnline = () => ({ env: window, onWaiting: setWaitingNet, ...(leaving.current ? { signal: leaving.current.signal } : {}) });
   const [message, setMessage] = useState<{ tone: 'ok' | 'error'; text: string } | undefined>();
   const [linking, setLinking] = useState(false);
   const [tagging, setTagging] = useState(false);
@@ -326,7 +343,8 @@ export function CreatePostScreen() {
         }
         videoFile = await videoJob.current!.promise;
       }
-      const created = await api.createPost({ ...buildPostBody(items, caption, linked, tags, eventDraft, prefill.get('votacao'), linkedEvent), ...(groupId && eventDraft ? { groupId } : {}) });
+      const body = { ...buildPostBody(items, caption, linked, tags, eventDraft, prefill.get('votacao'), linkedEvent), ...(groupId && eventDraft ? { groupId } : {}) };
+      const created = await retryWhenOnline(() => api.createPost(body), whenOnline());
       const video = draftVideo && videoFile ? { ...draftVideo, file: videoFile } : undefined;
       if (video) {
         // O vídeo segue logo depois do post, no item da capa. Se falhar, o post não fica pela metade (só com a capa).
@@ -334,7 +352,8 @@ export function CreatePostScreen() {
         try {
           if (!target) throw new Error(t('Não foi possível anexar o vídeo.'));
           setUpload({ sent: 0, total: video.file.size });
-          await api.attachPostVideo(created.id, target.id, video.file, (sent, total) => setUpload({ sent, total }));
+          // Caiu a conexão no meio do vídeo: espera voltar e manda de novo (antes, o post era apagado e tudo se perdia).
+          await retryWhenOnline(() => api.attachPostVideo(created.id, target.id, video.file, (sent, total) => setUpload({ sent, total })), whenOnline());
         } catch (failure) {
           await api.deletePost(created.id).catch(() => undefined);
           throw failure;
@@ -402,6 +421,11 @@ export function CreatePostScreen() {
       {!busy && prep && !prep.done ? (
         <p className="muted compose__prep" role="status" aria-live="polite">
           {prepareProgressText(prep.progress)} {t('Pode continuar preenchendo enquanto isso.')}
+        </p>
+      ) : null}
+      {busy && waitingNet ? (
+        <p className="muted compose__prep" role="status" aria-live="polite">
+          {t('Sem internet agora. A publicação continua sozinha quando a conexão voltar; mantenha o app aberto.')}
         </p>
       ) : null}
       {busy && upload ? (

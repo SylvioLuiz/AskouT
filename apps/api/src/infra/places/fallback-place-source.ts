@@ -1,4 +1,4 @@
-import type { PlaceSource } from '../../core/ports.ts';
+import type { PlaceKind, PlaceSource } from '../../core/ports.ts';
 
 /** Usa a fonte principal; se ela não responder ou não achar nada, tenta a reserva. */
 export class FallbackPlaceSource implements PlaceSource {
@@ -10,10 +10,10 @@ export class FallbackPlaceSource implements PlaceSource {
     this.backup = backup;
   }
 
-  async nearby(center: { lat: number; lng: number }, radiusM: number, limit: number) {
-    const first = await this.primary.nearby(center, radiusM, limit);
+  async nearby(center: { lat: number; lng: number }, radiusM: number, limit: number, opts?: { kinds?: readonly PlaceKind[] }) {
+    const first = await this.primary.nearby(center, radiusM, limit, opts);
     if (first.available && first.places.length > 0) return first;
-    const second = await this.backup.nearby(center, radiusM, limit);
+    const second = await this.backup.nearby(center, radiusM, limit, opts);
     // Se a reserva também falhou, "indisponível" só vale quando as duas falharam.
     return { available: second.available || first.available, places: second.places };
   }

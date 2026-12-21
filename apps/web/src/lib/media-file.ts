@@ -47,3 +47,24 @@ export async function prepareVideoUpload(file: File, onProgress?: (fraction: num
   if (out.size === 0) throw new Error(t('O vídeo está vazio.'));
   return out;
 }
+
+/** Duração do vídeo em segundos, lendo só os metadados. `undefined` se o aparelho não conseguir ler a tempo. */
+export function readVideoSeconds(file: Blob, timeoutMs = 10_000): Promise<number | undefined> {
+  if (typeof document === 'undefined') return Promise.resolve(undefined);
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const video = document.createElement('video');
+    const finish = (seconds: number | undefined) => {
+      window.clearTimeout(timer);
+      video.removeAttribute('src');
+      URL.revokeObjectURL(url);
+      resolve(seconds);
+    };
+    const timer = window.setTimeout(() => finish(undefined), timeoutMs);
+    video.muted = true;
+    video.preload = 'metadata';
+    video.onloadedmetadata = () => finish(Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined);
+    video.onerror = () => finish(undefined);
+    video.src = url;
+  });
+}
