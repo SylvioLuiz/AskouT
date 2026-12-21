@@ -1099,3 +1099,56 @@ export interface TasteProfile {
   venues: TasteProfileVenue[];
   searches: number;
 }
+
+// ---------- Redes sociais (Instagram e LinkedIn da marca) ----------
+
+export type SocialNetwork = 'INSTAGRAM' | 'LINKEDIN';
+export type SocialAccountStatus = 'NOT_CONFIGURED' | 'DISCONNECTED' | 'CONNECTED' | 'EXPIRED';
+
+export interface SocialAccount {
+  network: SocialNetwork;
+  status: SocialAccountStatus;
+  name: string | null;
+  handle: string | null;
+  profileUrl: string | null;
+  connectedAt: string | null;
+  expiresAt: string | null;
+  warning: string | null;
+}
+
+export type SocialPostStatus = 'DRAFT' | 'SCHEDULED' | 'PUBLISHING' | 'PUBLISHED' | 'PARTIAL' | 'FAILED';
+
+export interface SocialPostResult {
+  status: 'PUBLISHED' | 'FAILED';
+  externalId: string | null;
+  url: string | null;
+  error: string | null;
+  at: string;
+}
+
+export interface SocialPost {
+  id: string;
+  text: string;
+  link: string | null;
+  altText: string | null;
+  hasImage: boolean;
+  imagePath: string | null;
+  networks: SocialNetwork[];
+  status: SocialPostStatus;
+  scheduledAt: string | null;
+  results: Partial<Record<SocialNetwork, SocialPostResult>>;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+}
+
+export interface SocialPostInput {
+  text: string;
+  link: string;
+  altText: string;
+  /** data URL JPEG nova, `null` para tirar, ausente para manter. */
+  image?: string | null;
+  networks: SocialNetwork[];
+  action: 'DRAFT' | 'SCHEDULE' | 'PUBLISH';
+  scheduledAt?: string;
+}

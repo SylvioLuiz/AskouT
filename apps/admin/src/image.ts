@@ -5,6 +5,23 @@ export const VENUE_COVER = { side: 1280, maxBytes: 240 * 1024 } as const;
 /** Logo do local: até 384 px e 120 KB (a API aceita até 128 KB). */
 export const VENUE_LOGO = { side: 384, maxBytes: 120 * 1024 } as const;
 
+/** Post das redes sociais: até 1440 px e 950 KB, proporção que o Instagram aceita (de 4:5 em pé a 1,91:1 deitado). */
+export const SOCIAL_IMAGE = { side: 1440, maxBytes: 950 * 1024, ratio: { min: 4 / 5, max: 1.91 } } as const;
+
+/** Recorte central para a proporção (largura/altura) ficar entre `min` e `max`. Já dentro, devolve a imagem inteira. */
+export function cropToRatio(width: number, height: number, ratio: { min: number; max: number }): { x: number; y: number; width: number; height: number } {
+  const r = width / height;
+  if (r > ratio.max) {
+    const w = Math.round(height * ratio.max);
+    return { x: Math.floor((width - w) / 2), y: 0, width: w, height };
+  }
+  if (r < ratio.min) {
+    const h = Math.round(width / ratio.min);
+    return { x: 0, y: Math.floor((height - h) / 2), width, height: h };
+  }
+  return { x: 0, y: 0, width, height };
+}
+
 /** Tamanho final mantendo a proporção, sem ampliar. */
 export function fitWithin(width: number, height: number, max: number): { width: number; height: number } {
   if (width <= 0 || height <= 0) return { width: 1, height: 1 };
@@ -32,7 +49,7 @@ export function mediaSrc(apiBase: string, value: string | null | undefined): str
 }
 
 /** Lê o arquivo escolhido e reduz para JPEG dentro do limite. Lança Error com texto claro se não der. */
-export async function resizeImage(file: File, limit: { side: number; maxBytes: number }): Promise<string> {
+export async function resizeImage(file: File, limit: { side: number; maxBytes: number; ratio?: { min: number; max: number } }): Promise<string> {
   if (!file.type.startsWith('image/')) throw new Error('Escolha um arquivo de imagem (JPEG, PNG ou WebP).');
   let bitmap: ImageBitmap;
   try {
@@ -40,7 +57,8 @@ export async function resizeImage(file: File, limit: { side: number; maxBytes: n
   } catch {
     throw new Error('Não foi possível ler essa imagem. Tente um JPEG ou PNG.');
   }
-  const { width, height } = fitWithin(bitmap.width, bitmap.height, limit.side);
+  const crop = limit.ratio ? cropToRatio(bitmap.width, bitmap.height, limit.ratio) : { x: 0, y: 0, width: bitmap.width, height: bitmap.height };
+  const { width, height } = fitWithin(crop.width, crop.height, limit.side);
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;
@@ -48,7 +66,7 @@ export async function resizeImage(file: File, limit: { side: number; maxBytes: n
   if (!ctx) throw new Error('O navegador não conseguiu preparar a imagem.');
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
-  ctx.drawImage(bitmap, 0, 0, width, height);
+  ctx.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height, 0, 0, width, height);
   bitmap.close();
   for (const quality of [0.85, 0.7, 0.55, 0.4, 0.3]) {
     const url = canvas.toDataURL('image/jpeg', quality);

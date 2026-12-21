@@ -50,6 +50,15 @@ export interface AppConfig {
   microsoftCalendar: { clientId: string; clientSecret: string; redirectUri: string } | undefined;
   /** Endereço do site, para voltar depois de ligar uma agenda. */
   webBaseUrl: string;
+  /**
+   * Redes sociais da marca (Gestão > Redes sociais). `publicApiBase` é o endereço público desta API (PUBLIC_API_URL):
+   * os endereços de retorno do login das redes e a imagem que o Instagram baixa saem dele.
+   */
+  social: {
+    publicApiBase: string;
+    instagram: { appId: string; appSecret: string; redirectUri: string } | undefined;
+    linkedin: { clientId: string; clientSecret: string; redirectUri: string; postAs: 'organization' | 'person'; apiVersion: string; organizationId?: string } | undefined;
+  };
   /** ID de serviço da Apple (Services ID) para "Entrar com a Apple". Sem ele, o botão não aparece. */
   appleClientId: string | undefined;
   /** Bundle id do app nativo na Apple (aceito como público do token de "Entrar com a Apple"). */
@@ -285,6 +294,27 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     else microsoftCalendar = { clientId: msClient, clientSecret: msSecret, redirectUri };
   }
 
+  // Redes sociais da marca: Instagram (app da Meta com "Instagram API with Instagram Login") e LinkedIn (app no LinkedIn Developers).
+  const publicApiBase = (env.PUBLIC_API_URL?.trim() || 'https://api.askout.com.br').replace(/\/+$/, '');
+  if (!/^https?:\/\/[^\s/]+$/.test(publicApiBase)) problems.push('PUBLIC_API_URL deve ser o endereço público da API, sem barra no fim (ex.: https://api.askout.com.br)');
+  let instagram: AppConfig['social']['instagram'];
+  const igId = env.INSTAGRAM_APP_ID?.trim() ?? '';
+  const igSecret = env.INSTAGRAM_APP_SECRET?.trim() ?? '';
+  if (igId !== '' && igSecret !== '') instagram = { appId: igId, appSecret: igSecret, redirectUri: `${publicApiBase}/social/instagram/callback` };
+  else if (igId !== '' || igSecret !== '') problems.push('Para o Instagram, defina INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET juntos');
+  let linkedin: AppConfig['social']['linkedin'];
+  const liId = env.LINKEDIN_CLIENT_ID?.trim() ?? '';
+  const liSecret = env.LINKEDIN_CLIENT_SECRET?.trim() ?? '';
+  if (liId !== '' && liSecret !== '') {
+    const postAsRaw = env.LINKEDIN_POST_AS?.trim().toLowerCase() || 'organization';
+    const apiVersion = env.LINKEDIN_API_VERSION?.trim() || '202611';
+    const organizationId = env.LINKEDIN_ORGANIZATION_ID?.trim() || undefined;
+    if (postAsRaw !== 'organization' && postAsRaw !== 'person') problems.push('LINKEDIN_POST_AS deve ser "organization" (Página) ou "person" (perfil)');
+    else if (!/^\d{6}$/.test(apiVersion)) problems.push('LINKEDIN_API_VERSION deve ser AAAAMM (ex.: 202611)');
+    else if (organizationId !== undefined && !/^\d+$/.test(organizationId)) problems.push('LINKEDIN_ORGANIZATION_ID deve ser o número da Página (o que aparece em linkedin.com/company/<número>/admin)');
+    else linkedin = { clientId: liId, clientSecret: liSecret, redirectUri: `${publicApiBase}/social/linkedin/callback`, postAs: postAsRaw, apiVersion, ...(organizationId ? { organizationId } : {}) };
+  } else if (liId !== '' || liSecret !== '') problems.push('Para o LinkedIn, defina LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET juntos');
+
   // Sem esta variável valem os pacotes com desconto progressivo (ver BOOST_DEFAULT_PACKAGE_PRICES_CENTS).
   const priceRaw = env.BOOST_PRICE_PER_DAY_CENTS?.trim() ?? '';
   const boostPricePerDayCents = priceRaw === '' ? undefined : Number(priceRaw);
@@ -309,5 +339,5 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     throw new Error(`Configuração inválida:\n - ${problems.join('\n - ')}`);
   }
 
-  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
+  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), social: { publicApiBase, instagram, linkedin }, appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
 }

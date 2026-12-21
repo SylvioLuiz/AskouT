@@ -1497,7 +1497,11 @@ export type AuditAction =
   | 'BOOST_PAYMENT_REFUSED'
   | 'CLOAKROOM_PAID'
   | 'CLOAKROOM_PAYMENT_REFUSED'
-  | 'ROLE_CHANGED';
+  | 'ROLE_CHANGED'
+  // Redes sociais da marca
+  | 'SOCIAL_CONNECTED'
+  | 'SOCIAL_DISCONNECTED'
+  | 'SOCIAL_POST_PUBLISHED';
 
 /** Quem fez: alguém da gestão, a própria pessoa no app ou o sistema (pagamento, script). */
 export type AuditActorKind = 'ADMIN' | 'USER' | 'SYSTEM';

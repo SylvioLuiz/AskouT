@@ -1,4 +1,6 @@
 import { IbgeAreaCatalog } from '../infra/geo/ibge-area-catalog.ts';
+import { InstagramClient } from '../infra/social/instagram-client.ts';
+import { LinkedInClient } from '../infra/social/linkedin-client.ts';
 import { AppleJwsPurchaseVerifier } from '../infra/store/apple-purchase-verifier.ts';
 import { GooglePlayPurchaseVerifier, StorePurchaseRouter } from '../infra/store/google-play-verifier.ts';
 import { GoogleAccessTokens } from '../infra/google/service-account.ts';
@@ -22,7 +24,7 @@ import {
   PrismaEventShoppingRepository,
   PrismaProfileEventRepository,
   PrismaPostRepository,
-  PrismaPushSubscriptionRepository, PrismaAdminPushRepository,
+  PrismaPushSubscriptionRepository, PrismaAdminPushRepository, PrismaSocialPostRepository,
   PrismaPlaceRepository,
   PrismaVenueClaimRepository,
   PrismaVenueSignupRepository,
@@ -135,6 +137,15 @@ export const coreProvider = {
       notifications: new PrismaNotificationRepository(prisma),
       pushSubscriptions: new PrismaPushSubscriptionRepository(prisma),
       adminPushes: new PrismaAdminPushRepository(prisma),
+      // Instagram e LinkedIn da marca: a página aparece sempre; cada rede só conecta com o app dela configurado.
+      social: {
+        clients: [
+          ...(config.social.instagram ? [new InstagramClient(config.social.instagram)] : []),
+          ...(config.social.linkedin ? [new LinkedInClient(config.social.linkedin)] : []),
+        ],
+        posts: new PrismaSocialPostRepository(prisma),
+        publicApiBase: config.social.publicApiBase,
+      },
       autoPushes: new PrismaAutoPushRepository(prisma),
       nowNudgeAudience: new PrismaNowNudgeAudienceRepository(prisma),
       logins: new PrismaLoginEventRepository(prisma),
