@@ -177,6 +177,21 @@ export function RefineChips({ state, onChange, onMore }: { state: ActiveRefine; 
 
 const PLAN_KEY = 'askout.explore.plan.hidden';
 
+/** Esconder vale só para esta visita: fechou o app (ou a aba) e abriu de novo, o card volta. */
+function planStorage(): Storage | undefined {
+  try {
+    // Antes ficava no localStorage e sumia para sempre; limpa para o card voltar a quem já tinha escondido.
+    safeStorage()?.removeItem(PLAN_KEY);
+  } catch {
+    // sem localStorage
+  }
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export interface PlanChoice {
   range: RangeId;
   kind: EventKind | null;
@@ -185,17 +200,21 @@ export interface PlanChoice {
 
 /**
  * "Pra onde hoje?": sem digitar, três toques (quando, o quê, onde) e a lista vem filtrada. Dá para esconder; o
- * Descobrir, com as perguntas mais completas, fica a um toque.
+ * Descobrir, com as perguntas mais completas, fica a um toque. Escondido, volta na próxima vez que o app abrir.
  */
 export function PlanCard({ located, onDone }: { located: boolean; onDone: (choice: PlanChoice) => void }) {
-  const [hidden, setHidden] = useState(() => safeStorage()?.getItem(PLAN_KEY) === '1');
+  const [hidden, setHidden] = useState(() => planStorage()?.getItem(PLAN_KEY) === '1');
   const [step, setStep] = useState<0 | 1 | 2>(0);
   const [range, setRange] = useState<RangeId>('today');
   const [kind, setKind] = useState<EventKind | null>(null);
   if (hidden) return null;
 
   function hide() {
-    safeStorage()?.setItem(PLAN_KEY, '1');
+    try {
+      planStorage()?.setItem(PLAN_KEY, '1');
+    } catch {
+      // sem storage: esconde só até sair da tela
+    }
     setHidden(true);
   }
 

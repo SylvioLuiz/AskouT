@@ -4418,7 +4418,9 @@ p.compose__empty { cursor: default; border: 0; font-weight: 500; }
 .evhero__badge .icon { width: 32px; height: 32px; }
 .evhero__title { margin: 0; font-family: var(--font-display); font-size: 1.225rem; line-height: 1.1; overflow-wrap: anywhere; text-shadow: 0 1px 8px rgb(0 0 0 / 0.45); }
 .evhero__place { margin: 0; font-size: 0.9375rem; color: rgb(255 255 255 / 0.92); overflow-wrap: anywhere; text-shadow: 0 1px 6px rgb(0 0 0 / 0.5); }
-.evpage__plainback { display: inline-flex; align-items: center; gap: 4px; margin-bottom: 12px; color: var(--ink); font-weight: 600; background: transparent; border: 0; cursor: pointer; }
+/* Erro ao abrir o evento: a tela não tem a barra de cima, então o voltar desce abaixo da área do relógio/notch. */
+.evpage__errorhead { padding-top: var(--sa-top); margin-bottom: 0; }
+.evpage__errorhead .pagehead__back { border: 0; background: transparent; cursor: pointer; }
 .evstats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 0; padding: 14px 0 2px; }
 .evstats__cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 8px; border-left: 1px solid var(--line); }
 .evstats__cell:first-child { border-left: 0; }
