@@ -236,11 +236,12 @@ export class PostsController {
     return this.core.posts.removeEventAdmin(actor.userId, id, userId);
   }
 
-  /** Ajuste de uma foto enviada: `{image: dataUrl}` já recortada pelo app (só o autor). */
-  /** Troca a capa do próprio evento: `{image: dataUrl}` já reduzida pelo app. */
+  /** Troca a capa do próprio evento: `{image: dataUrl}` já reduzida pelo app, ou `{photoPath, photoAuthor}` (foto de um local, como na criação). */
   @Put('posts/:id/cover')
   async setCover(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
-    return this.present(await this.core.posts.setCover(actor.userId, id, asBody(body).image));
+    const b = asBody(body);
+    const cover = b.photoPath !== undefined ? { placePhotoRef: this.placeRef(b.photoPath), placePhotoAuthor: typeof b.photoAuthor === 'string' ? b.photoAuthor : null } : b.image;
+    return this.present(await this.core.posts.setCover(actor.userId, id, cover));
   }
 
   @Put('posts/:id/images/:imageId')

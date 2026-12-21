@@ -355,6 +355,14 @@ export class PrismaPostRepository implements PostRepository {
     else await this.prisma.postImage.create({ data: { id: newId, postId, position: 0, mime, data: bytes, uploadedById: by } });
   }
 
+  async setPlaceCover(postId: string, newId: string, placePhotoRef: string, placePhotoAuthor: string | null): Promise<void> {
+    if (!isUuid(postId) || !isUuid(newId)) return;
+    const first = await this.prisma.postImage.findFirst({ where: { postId }, orderBy: { position: 'asc' }, select: { id: true } });
+    const photo = { mime: null, data: null, placePhotoRef, placePhotoAuthor, videoMime: null, videoData: null, uploadedById: null };
+    if (first) await this.prisma.postImage.update({ where: { id: first.id }, data: { id: newId, ...photo } });
+    else await this.prisma.postImage.create({ data: { id: newId, postId, position: 0, ...photo } });
+  }
+
   async hide(postId: string, userId: string): Promise<void> {
     if (!isUuid(postId) || !isUuid(userId)) return;
     await this.prisma.postHidden.createMany({ data: [{ postId, userId }], skipDuplicates: true });

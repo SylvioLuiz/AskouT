@@ -826,11 +826,22 @@ export class PostService {
     return this.get(actorId, post.id);
   }
 
-  /** Troca a capa do próprio evento por uma foto enviada (a foto do lugar ou o vídeo que era a capa saem; as outras fotos ficam). */
-  async setCover(actorId: string, postId: unknown, dataUrl: unknown): Promise<PostView> {
+  /**
+   * Troca a capa do próprio evento (a foto do lugar ou o vídeo que era a capa saem; as outras fotos ficam). A capa nova é uma
+   * foto enviada (dataUrl) ou, como na criação, a foto de um local do Google (`{placePhotoRef, placePhotoAuthor}`), com o crédito.
+   */
+  async setCover(actorId: string, postId: unknown, cover: unknown): Promise<PostView> {
     const { post } = await this.seeable(actorId, postId);
     if (!(await canManageEvent(this.deps, actorId, post))) throw forbidden('Só quem organiza o evento troca a capa');
     if (post.eventTitle === null) throw notFound('Evento não encontrado');
+    if (cover !== null && typeof cover === 'object') {
+      const place = cover as { placePhotoRef?: unknown; placePhotoAuthor?: unknown };
+      if (typeof place.placePhotoRef !== 'string' || place.placePhotoRef === '' || place.placePhotoRef.length > 512) throw validationError('Foto inválida', { image: 'Foto do local inválida' });
+      const author = optionalText(place.placePhotoAuthor, 100, 'image', 'Autor da foto');
+      await this.deps.posts.setPlaceCover(post.id, this.deps.ids.next(), place.placePhotoRef, author);
+      return this.get(actorId, post.id);
+    }
+    const dataUrl = cover;
     const decoded = decodeImageDataUrl(dataUrl, POST_IMAGE_MAX_BYTES, '100 KB');
     // Outro organizador trocou a capa: a foto fica com o nome de quem enviou, não do dono do evento.
     await this.deps.posts.setCover(post.id, this.deps.ids.next(), decoded.mime, new Uint8Array(decoded.bytes), actorId === post.authorId ? null : actorId);

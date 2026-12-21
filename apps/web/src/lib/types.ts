@@ -1372,7 +1372,7 @@ export interface PostEdit {
   placeName?: string | null;
   placeAddress?: string | null;
   placeVenueId?: string | null;
-  event?: { title: string; kind?: EventKind; startsAt: string | null; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; ticketUrl?: string | null; postponed?: boolean; entryUntil?: string | null; lateJoin?: boolean } | null;
+  event?: { title: string; kind?: EventKind; startsAt: string | null; /** Tira a data e deixa a votação decidir (como na criação). */ dateByPoll?: boolean; endsAt?: string | null; private?: boolean; extras?: EventExtraAnswer[]; playlistUrl?: string | null; ticketUrl?: string | null; postponed?: boolean; entryUntil?: string | null; lateJoin?: boolean } | null;
   /** Amigos para convidar ao salvar (só evento); quem já foi convidado não recebe de novo. */
   inviteUserIds?: string[];
 }

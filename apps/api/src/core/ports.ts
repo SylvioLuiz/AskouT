@@ -728,6 +728,8 @@ export interface PostRepository {
   /** Troca a capa (a primeira foto) por uma foto enviada; sem fotos, a foto enviada vira a capa. */
   /** `uploadedById`: quem enviou a capa (nulo quando é o próprio autor do post). */
   setCover(postId: string, newId: string, mime: string, data: Uint8Array, uploadedById?: string | null): Promise<void>;
+  /** Capa do evento vira a foto de um local do Google (referência e crédito), no lugar da primeira foto. */
+  setPlaceCover(postId: string, newId: string, placePhotoRef: string, placePhotoAuthor: string | null): Promise<void>;
   /** "Não tenho interesse": o post some das listas de `userId` (`listFor` com `scope.hideFor`). */
   hide(postId: string, userId: string): Promise<void>;
   /** Dos `postIds`, os que `userId` escondeu com "Não tenho interesse". */

@@ -9,6 +9,7 @@ import { CheckCircleIcon, DownloadIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon
 import { ReasonSheet } from '../components/post-actions.tsx';
 import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { SwipeToDelete } from '../components/swipe-delete.tsx';
+import { useLongPress } from '../components/tile-press.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -30,14 +31,20 @@ const albumHref = (album: Pick<AlbumSummary, 'id' | 'eventId'>) => (album.eventI
 
 const dayText = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
-function Thumb({ albumId, photoId, onOpen, mine = false, featured = false, withMe = false, cover = false, picked }: { albumId: string; photoId: string; onOpen?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean; /** A capa escolhida por quem organiza. */ cover?: boolean; /** Escolhendo fotos para baixar: marcada ou não. */ picked?: boolean }) {
+function Thumb({ albumId, photoId, onOpen, onHold, mine = false, featured = false, withMe = false, cover = false, picked }: { albumId: string; photoId: string; onOpen?: () => void; /** Segurar a foto (ou botão direito): começa a escolher fotos já com ela marcada. */ onHold?: () => void; mine?: boolean; featured?: boolean; withMe?: boolean; /** A capa escolhida por quem organiza. */ cover?: boolean; /** Escolhendo fotos para baixar ou apagar: marcada ou não. */ picked?: boolean }) {
   const { url, failed } = useAlbumPhoto(albumId, photoId);
-  const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} loading="lazy" /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
+  const { onClick: pressClick, ...press } = useLongPress(() => onHold?.(), Boolean(onHold));
+  const face = url ? <img className="albumgrid__img" src={url} alt={t('Foto do álbum')} loading="lazy" draggable={false} /> : <span className="albumgrid__img albumgrid__img--empty">{failed ? '!' : ''}</span>;
   return onOpen ? (
     <button
       type="button"
-      className={`albumgrid__item${featured ? ' albumgrid__item--featured' : ''}${picked ? ' is-picked' : ''}`}
-      onClick={onOpen}
+      className={`albumgrid__item${featured ? ' albumgrid__item--featured' : ''}${picked ? ' is-picked' : ''}${onHold ? ' albumgrid__item--hold' : ''}`}
+      {...press}
+      onClick={(event) => {
+        // Soltar o dedo depois de segurar não abre a foto nem desmarca.
+        pressClick?.(event);
+        if (!event.defaultPrevented) onOpen();
+      }}
       aria-label={picked === undefined ? (mine ? t('Ver sua foto') : t('Ver foto')) : t('Escolher foto')}
       {...(picked === undefined ? {} : { 'aria-pressed': picked })}
     >
@@ -136,19 +143,19 @@ export function AlbumsScreen() {
   );
 }
 
-/** "Excluir álbum?": quem pode apaga para todos; os outros só tiram da própria lista. */
+/** "Excluir álbum?": quem pode escolhe entre apagar para todos ou só tirar da própria lista; os outros só tiram da lista. */
 function DeleteAlbumSheet({ album, onClose, onDone }: { album: AlbumSummary; onClose: () => void; onDone: (removed: 'ALL' | 'MINE') => void }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<'ALL' | 'MINE' | undefined>();
   const [error, setError] = useState<string | undefined>();
   const forAll = album.canDelete !== false;
-  async function go() {
-    setBusy(true);
+  async function go(onlyMine: boolean) {
+    setBusy(onlyMine ? 'MINE' : 'ALL');
     setError(undefined);
     try {
-      onDone((await api.deleteAlbum(album.id)).removed);
+      onDone((await api.deleteAlbum(album.id, onlyMine)).removed);
     } catch (failure) {
       setError(toApiError(failure).message);
-      setBusy(false);
+      setBusy(undefined);
     }
   }
   const name = albumName(album);
@@ -157,16 +164,27 @@ function DeleteAlbumSheet({ album, onClose, onDone }: { album: AlbumSummary; onC
       <p className="muted">
         {forAll
           ? album.kind === 'FLASH'
-            ? t('O álbum e todas as fotos somem para vocês dois. Não dá para desfazer.')
-            : t('Você organiza o evento: o álbum e todas as fotos somem para todo mundo. Não dá para desfazer.')
+            ? t('Para todos: o álbum e todas as fotos somem para vocês dois. Não dá para desfazer. Só para você: ele sai da sua lista e continua para a outra pessoa.')
+            : t('Para todos: você organiza o evento, então o álbum e todas as fotos somem para todo mundo. Não dá para desfazer. Só para você: ele sai da sua lista e continua na página do evento.')
           : t('Ele sai só da sua lista. As fotos continuam na página do evento para quem foi.')}
       </p>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="albumdelete">
-        <Button full variant="danger" loading={busy} onClick={() => void go()}>
-          <TrashIcon /> {forAll ? t('Excluir álbum') : t('Remover da lista')}
-        </Button>
-        <Button full variant="quiet" disabled={busy} onClick={onClose}>
+        {forAll ? (
+          <>
+            <Button full variant="danger" loading={busy === 'ALL'} disabled={busy !== undefined} onClick={() => void go(false)}>
+              <TrashIcon /> {t('Excluir para todos')}
+            </Button>
+            <Button full variant="secondary" loading={busy === 'MINE'} disabled={busy !== undefined} onClick={() => void go(true)}>
+              {t('Excluir só para mim')}
+            </Button>
+          </>
+        ) : (
+          <Button full variant="danger" loading={busy === 'MINE'} disabled={busy !== undefined} onClick={() => void go(false)}>
+            <TrashIcon /> {t('Remover da lista')}
+          </Button>
+        )}
+        <Button full variant="quiet" disabled={busy !== undefined} onClick={onClose}>
           {t('Cancelar')}
         </Button>
       </div>
@@ -832,7 +850,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const me = useOptionalUser();
-  /** Escolhendo fotos para baixar. */
+  /** Escolhendo fotos para baixar ou apagar (segurar uma foto já começa com ela marcada). */
   const [picking, setPicking] = useState<Set<string> | undefined>();
   const [downloading, setDownloading] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -994,6 +1012,7 @@ export function AlbumContent({ albumId, embedded = false }: { albumId: string; e
           {gridPhotos.map((photo, i) => (
             <Thumb key={photo.id} albumId={data.id} photoId={photo.id} mine={photo.mine} featured={i === 0 && data.photos.length >= 3} withMe={photo.myTag === 'TAGGED'} cover={photo.id === coverId}
               picked={picking ? picking.has(photo.id) : undefined}
+              onHold={() => setPicking((now) => new Set(now ?? []).add(photo.id))}
               onOpen={() => {
                 if (!picking) return setOpenId(photo.id);
                 const next = new Set(picking);
