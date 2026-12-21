@@ -2,6 +2,8 @@ import { apnsKeyIsValid } from '../../infra/push/apns-sender.ts';
 import { parseServiceAccount } from '../../infra/google/service-account.ts';
 import type { ServiceAccountCredentials } from '../../infra/google/service-account.ts';
 import { vapidKeysMatch } from '../../infra/push/web-push-sender.ts';
+import { weatherKitKeyIsValid } from '../../infra/weather/weather-sources.ts';
+import type { WeatherKitConfig } from '../../infra/weather/weather-sources.ts';
 export interface AppConfig {
   nodeEnv: 'development' | 'test' | 'production';
   port: number;
@@ -28,6 +30,10 @@ export interface AppConfig {
   giphyApiKey: string | undefined;
   /** Chave do Pexels (PEXELS_API_KEY, grátis) para buscar fotos na web para a capa do evento. Sem ela o botão some. */
   pexelsApiKey: string | undefined;
+  /** Previsão do tempo pela Apple (WEATHERKIT_KEY_ID, WEATHERKIT_SERVICE_ID, WEATHERKIT_PRIVATE_KEY e o Team ID). Vale para iPhone, Android e web. */
+  weatherKit: WeatherKitConfig | undefined;
+  /** Usa o Open-Meteo (reserva, ou fonte única sem o WeatherKit). Grátis só para uso não comercial: ligado fora de produção, ou com a chave paga. */
+  openMeteo: { apiKey: string | undefined } | undefined;
   /** SMS (login pelo celular com código). "off" (padrão) desliga; "console" imprime no log (fora de produção); "twilio" envia de verdade. */
   smsTransport: 'off' | 'console' | 'twilio';
   /** Dados do Twilio, só quando `smsTransport` é "twilio". Remetente: número (TWILIO_FROM) ou Messaging Service (TWILIO_MESSAGING_SERVICE_SID). */
@@ -184,6 +190,23 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     else vapid = { publicKey: vapidPublic, privateKey: vapidPrivate, subject: vapidSubject };
   }
 
+  const wkKeyId = env.WEATHERKIT_KEY_ID?.trim() ?? '';
+  const wkServiceId = env.WEATHERKIT_SERVICE_ID?.trim() ?? '';
+  const wkPrivateKey = env.WEATHERKIT_PRIVATE_KEY?.trim() ?? '';
+  const wkTeamId = env.WEATHERKIT_TEAM_ID?.trim() || env.APNS_TEAM_ID?.trim() || '';
+  let weatherKit: WeatherKitConfig | undefined;
+  if (wkKeyId !== '' || wkServiceId !== '' || wkPrivateKey !== '') {
+    if (wkKeyId === '' || wkServiceId === '' || wkPrivateKey === '') problems.push('WEATHERKIT_KEY_ID, WEATHERKIT_SERVICE_ID e WEATHERKIT_PRIVATE_KEY devem ser definidas juntas');
+    else if (!/^[A-Z0-9]{10}$/.test(wkKeyId)) problems.push('WEATHERKIT_KEY_ID deve ter 10 letras/números (mostrado ao criar a chave na Apple)');
+    else if (!/^[A-Z0-9]{10}$/.test(wkTeamId)) problems.push('WEATHERKIT_TEAM_ID (ou APNS_TEAM_ID) deve ter 10 letras/números (Team ID da conta Apple)');
+    else if (!weatherKitKeyIsValid(wkPrivateKey)) problems.push('WEATHERKIT_PRIVATE_KEY não é uma chave .p8 válida (cole o conteúdo inteiro do arquivo, com BEGIN/END PRIVATE KEY)');
+    else weatherKit = { keyId: wkKeyId, teamId: wkTeamId, serviceId: wkServiceId, privateKey: wkPrivateKey };
+  }
+  const openMeteoKey = env.OPEN_METEO_API_KEY?.trim() || undefined;
+  const openMeteoRaw = (env.WEATHER_OPEN_METEO?.trim().toLowerCase() || (nodeEnv === 'production' && !openMeteoKey ? 'off' : 'on'));
+  if (openMeteoRaw !== 'on' && openMeteoRaw !== 'off') problems.push('WEATHER_OPEN_METEO deve ser on ou off');
+  const openMeteo = openMeteoRaw === 'on' ? { apiKey: openMeteoKey } : undefined;
+
   const apnsKeyId = env.APNS_KEY_ID?.trim() ?? '';
   const apnsTeamId = env.APNS_TEAM_ID?.trim() ?? '';
   const apnsPrivateKey = env.APNS_PRIVATE_KEY?.trim() ?? '';
@@ -286,5 +309,5 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     throw new Error(`Configuração inválida:\n - ${problems.join('\n - ')}`);
   }
 
-  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
+  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
 }

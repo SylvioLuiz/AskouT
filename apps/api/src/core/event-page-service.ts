@@ -586,6 +586,13 @@ export class EventPageService {
     };
   }
 
+  /** Só os dados do evento (data, lugar, situação), sem quem vai: para quadros da página como a previsão do tempo. */
+  async basics(viewerId: string, rawId: unknown): Promise<Pick<EventPageView, 'id' | 'startsAt' | 'endsAt' | 'session' | 'postponed' | 'postponedFrom' | 'cancelled' | 'venue'>> {
+    const { ref } = await this.resolve(viewerId, rawId);
+    const { view } = await this.base(viewerId, ref, {});
+    return { id: view.id, startsAt: view.startsAt, endsAt: view.endsAt, ...(view.session ? { session: view.session } : {}), postponed: view.postponed, postponedFrom: view.postponedFrom, cancelled: view.cancelled, venue: view.venue };
+  }
+
   /**
    * Para o feed do evento: o visitante pode abrir o evento? Devolve quem modera (o dono do evento criado por uma pessoa
    * ou quem administra o local do evento) e o título, para os avisos.

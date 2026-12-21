@@ -34,6 +34,7 @@ import { attendeeStrip, eventDateLabel, eventLongDate, eventTimeLabel, venueShor
 import { eventTone, kindLabel, safeImage } from '../lib/explore.ts';
 import { formatDistance } from '../lib/flash.ts';
 import { ticketHost } from '../lib/venue.ts';
+import { EventWeatherCard } from '../components/event-weather.tsx';
 import { toApiError } from '../lib/errors.ts';
 import { addToCalendar } from '../lib/ics.ts';
 import { resizeAlbumPhoto } from '../lib/image.ts';
@@ -1144,6 +1145,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
                   )}
                 </div>
               </div>
+              {!visitor && !dateTbd && !ended && !e.cancelled && e.startsAt && (e.venue.name || e.venue.address || e.venue.lat !== null) ? <EventWeatherCard eventId={e.id} /> : null}
               {e.venue.name || e.venue.address ? (
                 <div className="evinfo__block evwhere">
                 <div className="evinfo__row evwhere__head">
