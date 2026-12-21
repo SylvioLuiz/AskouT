@@ -223,7 +223,7 @@ function MainShell({ children }: { children: ReactNode }) {
   } catch {
     storage = undefined;
   }
-  const hasPending = hasNewActivity({ latestUnreadAt: unreadNews.data?.latestUnreadAt ?? null, requests: pending.data?.total ?? 0 }, readActivitySeen(storage, user.id));
+  const hasPending = hasNewActivity({ latestUnreadAt: unreadNews.data?.latestUnreadAt ?? null, requests: user.profile.isPrivate ? pending.data?.total ?? 0 : 0 }, readActivitySeen(storage, user.id));
   // Flash: o raio fica cheio com o Flash ligado e ganha uma bolinha quando alguém te convida.
   const flash = useAsync(() => api.flashStatus(), []);
   const flashInvites = useAsync(() => api.flashInvites(), []);

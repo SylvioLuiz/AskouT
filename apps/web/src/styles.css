@@ -3856,16 +3856,13 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .newshead--end { justify-content: flex-end; }
 .newsrow--withactions { border-bottom: 0; }
 .newsrow__actions { padding: 0 0 12px 56px; border-bottom: 1px solid var(--line); margin-top: -4px; }
-/* Seleção de avisos: barra fica presa no topo enquanto rola; cada linha ganha um círculo de marcar. */
-.newshead--select { position: sticky; top: 0; z-index: 3; display: grid; grid-template-columns: 1fr auto; row-gap: 6px; padding: 8px 0; background: var(--bg); border-bottom: 1px solid var(--line); }
-.newshead--select > .btn { justify-self: end; }
-.newshead--select > .btn:nth-of-type(2) { justify-self: start; }
-.newshead__count { font-weight: 600; font-size: 0.875rem; }
-.newsrow { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
-.newsrow__check { flex: none; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--muted); display: inline-flex; align-items: center; justify-content: center; }
-.newsrow--chosen .newsrow__check { background: var(--brand); border-color: var(--brand); }
-.newsrow--chosen .newsrow__check::after { content: ''; width: 6px; height: 11px; margin-top: -2px; border: solid var(--brand-ink); border-width: 0 2px 2px 0; transform: rotate(45deg); }
-.newsrow--chosen { background: var(--brand-soft); }
+/* Avisos novos (como no Instagram): abrir a tela já lê tudo; os que chegaram ganham um fundo que some aos poucos.
+   A margem negativa com o mesmo padding estica o fundo até a borda sem mexer no conteúdo. */
+.newsrow--fresh { margin-inline: -12px; padding-inline: 12px; width: calc(100% + 24px); animation: newsfresh 6s ease-in forwards; }
+@keyframes newsfresh {
+  0%, 35% { background-color: color-mix(in srgb, var(--brand-soft) 80%, transparent); }
+  100% { background-color: transparent; }
+}
 /* Chips de filtro das notificações: uma linha só, rolando de lado (a página nunca rola na horizontal). */
 .newsfilters { display: flex; flex-wrap: nowrap; gap: 8px; min-width: 0; max-width: 100%; margin: 12px 0 4px; padding: 2px 0 6px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
 .newsfilters::-webkit-scrollbar { display: none; }
@@ -3917,7 +3914,10 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .ptile__remove { width: 100%; padding: 8px; border: 0; border-top: 1px solid var(--line); background: var(--surface); color: var(--danger); font-size: 0.8125rem; cursor: pointer; }
 .attinfo { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin: -4px 0 12px; }
 .attinfo__bar { display: flex; align-items: center; gap: 4px; }
-.attinfo__filter { -webkit-appearance: none; appearance: none; height: 32px; padding: 0 30px 0 12px; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center; color: var(--ink); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.attinfo__filter { position: relative; display: inline-flex; align-items: center; color: var(--ink); }
+.attinfo__filter select { -webkit-appearance: none; appearance: none; height: 32px; padding: 0 22px 0 4px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+.attinfo__filter select:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.attinfo__filter svg { position: absolute; right: 2px; width: 16px; height: 16px; pointer-events: none; }
 .attinfo__btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .attinfo__btn[aria-expanded='true'] { color: var(--brand-text); background: var(--surface); }
 .attinfo__btn svg { width: 20px; height: 20px; }
@@ -8938,7 +8938,11 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .albumgrid__item.is-picked::after { content: ''; position: absolute; inset: 0; border: 3px solid var(--brand); border-radius: inherit; background: rgb(250 114 201 / 0.18); pointer-events: none; }
 .albumgrid__check { position: absolute; top: 6px; right: 6px; z-index: 1; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: rgb(0 0 0 / 0.3); box-shadow: 0 1px 3px rgb(0 0 0 / 0.4); }
 .albumgrid__check.is-on { border-color: var(--brand); background: var(--brand) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12l5 5L20 7'/%3E%3C/svg%3E") center / 14px no-repeat; }
-.albumpickbar { position: sticky; top: calc(var(--sa-top) + 8px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 6px 6px 6px 14px; border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.albumpickbar { position: sticky; top: calc(var(--sa-top) + 8px); z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 10px; padding: 6px; border-radius: 999px; background: var(--surface); box-shadow: 0 4px 16px rgb(0 0 0 / 0.18); }
+.albumpickbar__lead { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.albumpickbar__close { display: inline-grid; place-items: center; width: 36px; height: 36px; flex: none; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--ink); cursor: pointer; }
+.albumpickbar__close:hover { background: var(--line); }
+.albumpickbar__close svg { width: 20px; height: 20px; }
 .albumpickbar__text { font-weight: 600; }
 .albumpickbar__acts { display: inline-flex; gap: 6px; }
 

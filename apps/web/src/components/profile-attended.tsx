@@ -9,7 +9,7 @@ import type { ApiError } from '../lib/errors.ts';
 import { kindLabel, safeImage } from '../lib/explore.ts';
 import type { AttendedEvent, AttendedEventsPage, EventOrigin } from '../lib/types.ts';
 import { Link } from '../router.tsx';
-import { InfoIcon } from './icons.tsx';
+import { ChevronDownIcon, InfoIcon } from './icons.tsx';
 import { TileMenu, useTileMenu } from './tile-press.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { splitColumns, useProfileColumns } from '../lib/use-desktop.ts';
@@ -74,10 +74,14 @@ export function AttendedEvents({ username }: { username: string }) {
   const intro = (
     <div className="attinfo">
       <div className="attinfo__bar">
-        <select className="attinfo__filter" value={filter} onChange={(e) => setFilter(e.target.value as AttendedFilter)} aria-label={t('Filtrar eventos')}>
-          <option value="went">{t('Eu fui')}</option>
-          <option value="missed">{t('Não fui')}</option>
-        </select>
+        {/* Dropdown sem borda: só o texto e o chevron (na cor do texto); a lista nativa abre ao tocar. */}
+        <span className="attinfo__filter">
+          <select value={filter} onChange={(e) => setFilter(e.target.value as AttendedFilter)} aria-label={t('Filtrar eventos')}>
+            <option value="went">{t('Eu fui')}</option>
+            <option value="missed">{t('Não fui')}</option>
+          </select>
+          <ChevronDownIcon />
+        </span>
         <button type="button" className="attinfo__btn" onClick={() => setInfoOpen((v) => !v)} aria-expanded={infoOpen} aria-controls="attinfo-texto" aria-label={t('Sobre esta aba')}>
           <InfoIcon />
         </button>

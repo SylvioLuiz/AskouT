@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EndGlow } from '../components/end-glow.tsx';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { PushCard } from '../components/notifications.tsx';
 import { listTimeLabel } from '../lib/chat.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
@@ -145,10 +146,17 @@ function GroupMedia({ group }: { group: NotificationGroup }) {
   );
 }
 
+/** Quanto tempo o fundo de destaque dos avisos novos fica na tela (o CSS faz o fundo sumir aos poucos nesse tempo). */
+const FRESH_MS = 6000;
+
 export function ActivityScreen() {
   useTitle(t('Notificações'));
   const search = useSearch();
-  const [tab, setTab] = useState<'news' | 'requests'>(search.get('aba') === 'pedidos' ? 'requests' : 'news');
+  const me = useUser();
+  // Pedidos para seguir só existem em perfil privado: no público quem pede já passa a seguir na hora.
+  const isPrivate = me.profile.isPrivate === true;
+  const [chosenTab, setTab] = useState<'news' | 'requests'>(search.get('aba') === 'pedidos' ? 'requests' : 'news');
+  const tab = isPrivate ? chosenTab : 'news';
   useEffect(() => {
     if (search.get('aba') === 'pedidos') setTab('requests');
   }, [search.get('aba')]);
@@ -187,7 +195,6 @@ export function ActivityScreen() {
 
   // Abrir Atividades apaga a bolinha do sino: tudo o que está na tela já foi "visto", mesmo sem abrir cada aviso.
   // Cada aviso não aberto continua marcado aqui dentro.
-  const me = useUser();
   useEffect(() => {
     if (!news.data || !requests.data) return;
     let storage: Storage | undefined;
@@ -262,8 +269,9 @@ export function ActivityScreen() {
       return;
     }
     // Pedido para seguir abre a aba de pedidos aqui mesmo (avisos antigos apontam só para /atividades).
+    // Com o perfil já público não há aba de pedidos (o pedido virou seguidor), então fica na lista.
     if (item.type === 'FOLLOW_REQUEST' && item.url.startsWith('/atividades')) {
-      setTab('requests');
+      if (isPrivate) setTab('requests');
       return;
     }
     if (item.type === 'POST_LIKE' && openLikes(item.url)) return;
@@ -275,139 +283,82 @@ export function ActivityScreen() {
     navigate(item.url);
   }
 
-  // Seleção (como no Gmail/Instagram): segurar um aviso começa a seleção; tocar marca/desmarca; "Marcar como vistas" lê só os escolhidos.
-  const [selecting, setSelecting] = useState(false);
-  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
-  const [markingSelected, setMarkingSelected] = useState(false);
-  const pressTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const skipClick = useRef(false);
-  const visibleIds = news.data?.items.map((n) => n.id) ?? [];
-  // A lista recarrega sozinha a cada 15 s: só contam os escolhidos que ainda estão na tela.
-  const chosen = visibleIds.filter((id) => selected.has(id));
-  useEffect(() => {
-    setSelecting(false);
-    setSelected(new Set());
-  }, [filter, tab]);
-
-  function stopSelecting() {
-    setSelecting(false);
-    setSelected(new Set());
-  }
-
-  /** Marca/desmarca um aviso ou um grupo inteiro (o grupo conta como marcado quando todos os avisos dele estão). */
-  function toggleSelected(ids: readonly string[]) {
-    setSelected((prev) => {
-      const next = new Set(prev);
-      const all = ids.every((id) => next.has(id));
-      for (const id of ids) {
-        if (all) next.delete(id);
-        else next.add(id);
-      }
-      return next;
-    });
-  }
-
-  function startPress(ids: readonly string[]) {
-    if (selecting) return;
-    clearTimeout(pressTimer.current);
-    pressTimer.current = setTimeout(() => {
-      skipClick.current = true;
-      setSelecting(true);
-      setSelected(new Set(ids));
-    }, 500);
-  }
-
-  function cancelPress() {
-    clearTimeout(pressTimer.current);
-  }
-
   // Avisos parecidos viram uma linha só; tocar nela abre a lista com cada um (a lista é lida da tela, então acompanha a recarga).
   const groups = groupNotifications(news.data?.items ?? []);
   const [openGroupKey, setOpenGroupKey] = useState<string | undefined>();
   const openGroup = openGroupKey ? groups.find((g) => g.key === openGroupKey && g.items.length > 1) : undefined;
-  const [markingGroup, setMarkingGroup] = useState(false);
   useEffect(() => {
     setOpenGroupKey(undefined);
   }, [filter, tab]);
 
   function rowClick(group: NotificationGroup) {
-    if (skipClick.current) {
-      skipClick.current = false;
-      return;
-    }
-    if (selecting) toggleSelected(group.items.map((i) => i.id));
     // Curtidas no mesmo post: abre o post direto, com quem curtiu por cima (fechar a lista deixa o post à vista).
-    else if (group.items.length > 1 && group.items.every((i) => i.type === 'POST_LIKE' && i.url === group.items[0]!.url)) {
-      void readGroup(group).catch(() => undefined);
+    if (group.items.length > 1 && group.items.every((i) => i.type === 'POST_LIKE' && i.url === group.items[0]!.url)) {
       if (!openLikes(group.items[0]!.url)) setOpenGroupKey(group.key);
     } else if (group.items.length > 1 && group.key === 'FOLLOW_NEW') {
-      // Novos seguidores: só os perfis, cada um com Seguir de volta / Seguir; abrir a lista já conta como visto.
-      void readGroup(group).catch(() => undefined);
+      // Novos seguidores: só os perfis, cada um com Seguir de volta / Seguir.
       setOpenGroupKey(group.key);
     } else if (group.items.length > 1) setOpenGroupKey(group.key);
     else void open(group.items[0] as NotificationItem);
   }
 
-  function markLocallyRead(ids: readonly string[]) {
+  function markLocallyRead(ids: readonly string[], everything = false) {
     if (!newsState.data) return;
     const marked = new Set(ids);
     const list = newsState.data.list;
     const newlyRead = list.items.filter((n) => marked.has(n.id) && !n.read).length;
-    newsState.setData({ ...newsState.data, list: { items: list.items.map((n) => (marked.has(n.id) ? { ...n, read: true } : n)), unread: Math.max(0, list.unread - newlyRead) } });
+    newsState.setData({ ...newsState.data, list: { items: list.items.map((n) => (marked.has(n.id) ? { ...n, read: true } : n)), unread: everything ? 0 : Math.max(0, list.unread - newlyRead) } });
   }
 
-  async function readGroup(group: NotificationGroup) {
-    const ids = group.items.filter((i) => !i.read).map((i) => i.id);
-    if (ids.length === 0) return;
-    setMarkingGroup(true);
-    setMessage(undefined);
-    try {
-      await api.markNotificationsRead(ids);
-      markLocallyRead(ids);
-      announceNotificationsChanged();
-    } catch (failure) {
-      setMessage({ tone: 'error', text: toApiError(failure).message });
-    } finally {
-      setMarkingGroup(false);
-    }
-  }
-
-  async function readSelected() {
-    if (chosen.length === 0) return;
-    setMarkingSelected(true);
-    setMessage(undefined);
-    try {
-      await api.markNotificationsRead(chosen);
-      markLocallyRead(chosen);
-      announceNotificationsChanged();
-      stopSelecting();
-      news.reload();
-    } catch (failure) {
-      setMessage({ tone: 'error', text: toApiError(failure).message });
-    } finally {
-      setMarkingSelected(false);
-    }
-  }
-
-  async function readAll() {
-    try {
-      await api.markNotificationsRead();
-      announceNotificationsChanged();
-      news.reload();
-    } catch (failure) {
-      setMessage({ tone: 'error', text: toApiError(failure).message });
-    }
-  }
+  // Como no Instagram: abrir a tela já conta como lido. Os avisos que chegaram desde a última vez ganham um fundo
+  // de destaque que some sozinho em alguns segundos (vale também para os que chegam com a tela aberta).
+  const [freshIds, setFreshIds] = useState<ReadonlySet<string>>(new Set());
+  const markingAll = useRef(false);
+  useEffect(() => {
+    const list = newsState.data?.list;
+    if (!list || markingAll.current) return;
+    const unreadIds = list.items.filter((n) => !n.read).map((n) => n.id);
+    if (unreadIds.length === 0) return;
+    markingAll.current = true;
+    setFreshIds((prev) => new Set([...prev, ...unreadIds]));
+    setTimeout(() => {
+      setFreshIds((prev) => {
+        const next = new Set(prev);
+        for (const id of unreadIds) next.delete(id);
+        return next;
+      });
+    }, FRESH_MS);
+    // Em "Tudo" lê todos (inclusive os mais antigos fora da página); num filtro, só os que apareceram.
+    const everything = newsState.data?.category === 'all';
+    const marking = everything ? api.markNotificationsRead() : api.markNotificationsRead(unreadIds);
+    markLocallyRead(unreadIds, everything);
+    void marking
+      .then(() => announceNotificationsChanged())
+      .catch(() => undefined)
+      .finally(() => {
+        markingAll.current = false;
+      });
+  }, [newsState.data]);
 
   const now = new Date();
   return (
     <>
       <EndGlow />
       <PageHead title={t('Notificações')} />
+      {/* Puxar a tela para baixo, no topo, busca de novo os avisos, os pedidos e as marcações. */}
+      <PullRefresh
+        onRefresh={async () => {
+          news.reload();
+          requests.reload();
+          tagReqs.reload();
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }}
+      >
       {/* No celular os dois invólucros somem (display: contents) e a tela fica como antes; no computador viram menu lateral + painel. */}
       <div className="notifpage">
       <div className="notifpage__side">
       <PushCard hideInstallHint />
+      {isPrivate ? (
       <div className="segtabs segtabs--fill" role="tablist" aria-label={t('Notificações')}>
         <button type="button" role="tab" aria-selected={tab === 'news'} className="segtabs__tab" onClick={() => setTab('news')}>
           {t('Novidades')}
@@ -418,6 +369,7 @@ export function ActivityScreen() {
           {requests.data && requests.data.total > 0 ? <span className="segtabs__n">{requests.data.total > 99 ? '99+' : requests.data.total}</span> : null}
         </button>
       </div>
+      ) : null}
       {tab === 'news' ? (
         <>
       <p className="notifpage__label" aria-hidden="true">{t('Filtros')}</p>
@@ -440,28 +392,6 @@ export function ActivityScreen() {
       {!news.data && !news.error ? <Loading /> : null}
       {news.data && news.data.items.length > 0 ? (
         <>
-          {selecting ? (
-            <div className="newshead newshead--select" role="toolbar" aria-label={t('Avisos selecionados')}>
-              <span className="newshead__count" aria-live="polite">
-                {chosen.length === 0 ? t('Toque nos avisos para escolher') : chosen.length === 1 ? t('1 selecionado') : t('{n} selecionados', { n: chosen.length })}
-              </span>
-              <Button small variant="quiet" onClick={stopSelecting}>
-                {t('Cancelar')}
-              </Button>
-              <Button small variant="quiet" onClick={() => setSelected(chosen.length === visibleIds.length ? new Set() : new Set(visibleIds))}>
-                {chosen.length === visibleIds.length ? t('Desmarcar todos') : t('Selecionar todos')}
-              </Button>
-              <Button small loading={markingSelected} disabled={chosen.length === 0} onClick={() => readSelected()}>
-                {t('Marcar como vistas')}
-              </Button>
-            </div>
-          ) : news.data.unread > 0 ? (
-            <div className="newshead">
-              <Button small variant="quiet" onClick={() => readAll()}>
-                {t('Marcar tudo como lido')}
-              </Button>
-            </div>
-          ) : null}
           <ul className="newslist">
             {groups.map((group) => {
               const n = group.items[0] as NotificationItem;
@@ -469,25 +399,16 @@ export function ActivityScreen() {
               const count = group.items.length;
               const unread = group.items.some((i) => !i.read);
               const text = count > 1 ? groupText(group) : { title: n.title, body: n.body };
-              const isChosen = selecting && ids.every((id) => selected.has(id));
-              const tagActions = !selecting && count === 1 && n.type === 'POST_TAG' && !!n.postId && pendingTagIds.has(n.postId);
+              const fresh = ids.some((id) => freshIds.has(id));
+              const tagActions = count === 1 && n.type === 'POST_TAG' && !!n.postId && pendingTagIds.has(n.postId);
               return (
                 <li key={group.key}>
                   <button
                     type="button"
-                    className={`newsrow${unread ? ' newsrow--unread' : ''}${selecting ? ' newsrow--selecting' : ''}${isChosen ? ' newsrow--chosen' : ''}${tagActions ? ' newsrow--withactions' : ''}`}
-                    aria-pressed={selecting ? isChosen : undefined}
-                    aria-haspopup={!selecting && count > 1 ? 'dialog' : undefined}
+                    className={`newsrow${unread ? ' newsrow--unread' : ''}${fresh ? ' newsrow--fresh' : ''}${tagActions ? ' newsrow--withactions' : ''}`}
+                    aria-haspopup={count > 1 ? 'dialog' : undefined}
                     onClick={() => rowClick(group)}
-                    onPointerDown={() => startPress(ids)}
-                    onPointerUp={cancelPress}
-                    onPointerLeave={cancelPress}
-                    onPointerCancel={cancelPress}
-                    onContextMenu={(e) => {
-                      if (!selecting) e.preventDefault();
-                    }}
                   >
-                    {selecting ? <span className="newsrow__check" aria-hidden="true" /> : null}
                     {count > 1 ? <GroupMedia group={group} /> : <NewsMedia item={n} />}
                     <span className="newsrow__body">
                       <span className="newsrow__title">{text.title}</span>
@@ -549,11 +470,6 @@ export function ActivityScreen() {
                   </li>
                 ))}
               </ul>
-              {openGroup.items.some((i) => !i.read) ? (
-                <Button variant="secondary" loading={markingGroup} onClick={() => readGroup(openGroup)}>
-                  {t('Marcar todas como vistas')}
-                </Button>
-              ) : null}
             </Sheet>
           ) : null}
         </>
@@ -625,6 +541,7 @@ export function ActivityScreen() {
       ) : null}
       </div>
       </div>
+      </PullRefresh>
     </>
   );
 }

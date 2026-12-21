@@ -18,6 +18,7 @@ import { AvatarCropper } from '../components/avatar-cropper.tsx';
 import { Avatar, Button, Confirm, EmptyState, ErrorState, Loading, Notice, PageHead, PersonRow, PageHeadSkeleton } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useDebounced, useTitle } from '../hooks.ts';
+import { PullRefresh } from '../components/pull-refresh.tsx';
 import { PeopleSearch } from '../components/people-search.tsx';
 import { peopleQuery } from '../lib/people-search.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -90,6 +91,8 @@ export function ProfileScreen({ username }: { username: string }) {
   const [shareOpen, setShareOpen] = useState(false);
   // Stories que a pessoa publicou no perfil para os amigos (os mesmos da faixa da página inicial).
   const stories = useAsync(() => api.profileStories(), [username]);
+  // Muda a cada puxar-para-atualizar: a aba aberta monta de novo e busca a lista outra vez.
+  const [refreshKey, setRefreshKey] = useState(0);
   // No computador o cartão do perfil vai para o topo, largo: a foto cresce junto (no celular continua 88).
   const avatarSize = useMediaQuery(DESKTOP_QUERY) ? 128 : 88;
 
@@ -180,6 +183,15 @@ export function ProfileScreen({ username }: { username: string }) {
         />
       ) : null}
       {viewOpen && profile.avatarUrl ? <AvatarViewer url={profile.avatarUrl} onClose={() => setViewOpen(false)} /> : null}
+      {/* Puxar a tela para baixo, no topo, busca de novo o perfil, os flashes e a aba aberta (eventos, posts ou participou). */}
+      <PullRefresh
+        onRefresh={async () => {
+          view.reload();
+          stories.reload();
+          setRefreshKey((k) => k + 1);
+          await new Promise((resolve) => setTimeout(resolve, 700));
+        }}
+      >
       {/* No celular os blocos são transparentes (display: contents); no computador, o cartão do perfil fica no topo, largo, e o conteúdo embaixo. */}
       <div className="profilepage">
       <div className="profilepage__side">
@@ -381,11 +393,11 @@ export function ProfileScreen({ username }: { username: string }) {
           </div>
           <div id="painel-perfil" role="tabpanel" aria-labelledby={tabLabel}>
             {activeTab === 'events' ? (
-              <PostedEvents username={profile.username} mine={relationship.isSelf} onCount={setEventTotal} />
+              <PostedEvents key={refreshKey} username={profile.username} mine={relationship.isSelf} onCount={setEventTotal} />
             ) : activeTab === 'posts' ? (
-              <PostGrid username={profile.username} kind="post" />
+              <PostGrid key={refreshKey} username={profile.username} kind="post" />
             ) : (
-              <AttendedEvents username={profile.username} />
+              <AttendedEvents key={refreshKey} username={profile.username} />
             )}
             <EndGlow />
           </div>
@@ -393,6 +405,7 @@ export function ProfileScreen({ username }: { username: string }) {
       )}
       </div>
       </div>
+      </PullRefresh>
     </>
   );
 }

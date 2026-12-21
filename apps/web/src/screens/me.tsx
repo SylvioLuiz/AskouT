@@ -1017,6 +1017,8 @@ export function InteractionsScreen() {
   // Abas por tipo, como em "Sua atividade > Interações" do Instagram. A aba fica no ?aba= para o voltar e o link levarem a ela.
   const tab = tabFromSlug(useSearch().get('aba'));
   const requests = useAsync(() => api.followRequests({ limit: 1 }), []);
+  // Pedidos para seguir só aparecem com perfil privado.
+  const isPrivate = useUser().profile.isPrivate === true;
 
   function pick(next: InteractionsTab) {
     if (next === tab) return;
@@ -1028,7 +1030,7 @@ export function InteractionsScreen() {
   return (
     <>
       <PageHead title={t('Suas interações')} back="/perfil" />
-      {(requests.data?.total ?? 0) > 0 ? (
+      {isPrivate && (requests.data?.total ?? 0) > 0 ? (
         <Link to="/atividades?aba=pedidos" className="callout callout--link">
           <span className="callout__text">
             <strong>{pluralize(requests.data?.total ?? 0, 'pedido para seguir', 'pedidos para seguir')}</strong>
