@@ -9,7 +9,7 @@ type Field = 'latest' | 'minimum';
 type Draft = Record<Platform, Record<Field, string>>;
 
 const PLATFORMS: { id: Platform; label: string; where: string }[] = [
-  { id: 'android', label: 'Android', where: 'Muda sozinha quando a Action do AAB roda com faixa produção. À mão: o "Nome da versão" (versionName) publicada, ex.: 1.0.3.' },
+  { id: 'android', label: 'Android', where: 'Muda sozinha quando a Action do AAB roda com faixa produção. À mão: a versão disponível no Google Play com o build entre parênteses, como o Play Console mostra, ex.: 1.0.18 (157). Assim quem tem a 1.0.18 com um build mais antigo também vê o aviso.' },
   { id: 'ios', label: 'iPhone', where: 'Muda sozinha quando a Apple publica uma versão enviada pela Action "Enviar para revisão". À mão: a versão da App Store, ex.: 1.0.14.' },
 ];
 
@@ -64,13 +64,13 @@ function Form({ config, onSaved }: { config: AppVersionConfig; onSaved: (c: AppV
             <label className="pushform__label" htmlFor={`${id}-latest`}>
               Versão mais recente na loja
             </label>
-            <input id={`${id}-latest`} className="pushform__input" inputMode="decimal" placeholder="ex.: 1.0.14" value={draft[id].latest} onChange={(e) => set(id, 'latest', e.target.value)} />
+            <input id={`${id}-latest`} className="pushform__input" placeholder={id === 'android' ? 'ex.: 1.0.18 (157)' : 'ex.: 1.0.14'} value={draft[id].latest} onChange={(e) => set(id, 'latest', e.target.value)} />
             {fields[`${id}.latest`] ? <span className="small alert">{fields[`${id}.latest`]}</span> : null}
             <p className="muted small">Quem tem uma versão mais antiga vê, ao abrir o app, um aviso com &quot;Atualizar agora&quot; e &quot;Agora não&quot;.</p>
             <label className="pushform__label" htmlFor={`${id}-minimum`}>
               Versão mínima (opcional)
             </label>
-            <input id={`${id}-minimum`} className="pushform__input" inputMode="decimal" placeholder="vazio = ninguém é obrigado" value={draft[id].minimum} onChange={(e) => set(id, 'minimum', e.target.value)} />
+            <input id={`${id}-minimum`} className="pushform__input" placeholder="vazio = ninguém é obrigado" value={draft[id].minimum} onChange={(e) => set(id, 'minimum', e.target.value)} />
             {fields[`${id}.minimum`] ? <span className="small alert">{fields[`${id}.minimum`]}</span> : null}
             <p className="muted small">Abaixo dela o app fica travado numa tela que só leva à loja. Use quando uma versão antiga não funciona mais.</p>
           </section>

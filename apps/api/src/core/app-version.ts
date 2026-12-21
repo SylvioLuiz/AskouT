@@ -24,26 +24,50 @@ export type AppVersionConfig = Record<AppPlatform, PlatformVersion>;
 
 const EMPTY: AppVersionConfig = { ios: { latest: null, minimum: null }, android: { latest: null, minimum: null } };
 
-/** "1", "1.0", "1.0.14", "2.3.4.5": números separados por ponto (o que as lojas mostram). */
-const VERSION_RE = /^\d{1,6}(\.\d{1,6}){0,3}$/;
+/**
+ * "1", "1.0", "1.0.14", "2.3.4.5": números separados por ponto (o que as lojas mostram), com o build opcional entre
+ * parênteses, como o Google Play mostra: "1.0.18 (157)" (versionName e versionCode). O build serve para avisar quem tem a
+ * mesma versão com um build mais antigo.
+ */
+const VERSION_RE = /^(\d{1,6}(?:\.\d{1,6}){0,3})\s*(?:\((\d{1,10})\))?$/;
 
 export function isVersion(v: unknown): v is string {
-  return typeof v === 'string' && VERSION_RE.test(v);
+  return typeof v === 'string' && VERSION_RE.test(v.trim());
 }
 
-/** Compara "1.0.9" com "1.0.10" número a número (partes que faltam contam como 0). Negativo se `a` é mais antiga. */
+/** Separa "1.0.18 (157)" em nome e build (sem build: `null`). */
+export function splitVersion(v: string): { name: string; build: number | null } {
+  const m = VERSION_RE.exec(v.trim());
+  return { name: m?.[1] ?? v.trim(), build: m?.[2] ? Number(m[2]) : null };
+}
+
+/** Grava sempre no mesmo formato: "1.0.18" ou "1.0.18 (157)". */
+export function normalizeVersion(v: string): string {
+  const { name, build } = splitVersion(v);
+  return build === null ? name : `${name} (${build})`;
+}
+
+/**
+ * Compara "1.0.9" com "1.0.10" número a número (partes que faltam contam como 0) e, com o mesmo nome, pelo build.
+ * Com o mesmo nome, quem informa o build conta como mais nova que quem não informa. Negativo se `a` é mais antiga.
+ */
 export function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
+  const va = splitVersion(a);
+  const vb = splitVersion(b);
+  const pa = va.name.split('.').map(Number);
+  const pb = vb.name.split('.').map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
     const d = (pa[i] ?? 0) - (pb[i] ?? 0);
     if (d !== 0) return d < 0 ? -1 : 1;
   }
-  return 0;
+  if (va.build === vb.build) return 0;
+  if (vb.build === null) return 1;
+  if (va.build === null) return -1;
+  return va.build < vb.build ? -1 : 1;
 }
 
 function cleanStored(v: unknown): string | null {
-  return isVersion(v) ? v : null;
+  return isVersion(v) ? normalizeVersion(v) : null;
 }
 
 /** Lê o que está guardado. Linha ausente ou estragada vira "sem aviso" (nunca trava o app). */
@@ -78,10 +102,10 @@ export function parseAppVersionInput(raw: unknown): AppVersionConfig {
       const s = typeof value === 'string' ? value.trim() : '';
       if (s === '' && typeof value === 'string') return null;
       if (!isVersion(s)) {
-        fields[`${p}.${k}`] = 'Use números separados por ponto (ex.: 1.0.14)';
+        fields[`${p}.${k}`] = 'Use números separados por ponto, com o build opcional entre parênteses (ex.: 1.0.14 ou 1.0.18 (157))';
         return null;
       }
-      return s;
+      return normalizeVersion(s);
     };
     const latest = read('latest');
     const minimum = read('minimum');
@@ -120,9 +144,10 @@ export class AppReleaseService {
     this.deps = deps;
   }
 
-  async published(platform: unknown, version: unknown, source: string): Promise<ReleaseResult> {
+  async published(platform: unknown, rawVersion: unknown, source: string): Promise<ReleaseResult> {
     if (platform !== 'ios' && platform !== 'android') throw validationError('Plataforma inválida', { platform: 'Use ios ou android' });
-    if (!isVersion(version)) throw validationError('Versão inválida', { version: 'Use números separados por ponto (ex.: 1.0.14)' });
+    if (!isVersion(rawVersion)) throw validationError('Versão inválida', { version: 'Use números separados por ponto, com o build opcional (ex.: 1.0.14 ou 1.0.18 (157))' });
+    const version = normalizeVersion(rawVersion);
     const config = await loadAppVersion(this.deps);
     const before = config[platform].latest;
     if (before && compareVersions(version, before) <= 0) return { updated: false, reason: `A mais recente já é ${before}` };

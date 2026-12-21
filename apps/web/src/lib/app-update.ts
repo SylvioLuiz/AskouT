@@ -17,6 +17,8 @@ export type AppVersionConfig = Record<AppPlatform, PlatformVersion>;
 
 export interface InstalledApp {
   version: string;
+  /** Build instalado (versionCode no Android, CFBundleVersion no iPhone). Ausente em app antigo. */
+  build?: string;
   platform: string;
 }
 
@@ -31,17 +33,32 @@ export interface UpdateNeeded {
   storeUrl: string;
 }
 
-const VERSION_RE = /^\d{1,6}(\.\d{1,6}){0,3}$/;
+/** "1.0.14" ou, com o build que o Google Play mostra, "1.0.18 (157)" (versionName e versionCode). */
+const VERSION_RE = /^(\d{1,6}(?:\.\d{1,6}){0,3})\s*(?:\((\d{1,10})\))?$/;
+const BUILD_RE = /^\d{1,10}$/;
 
-/** Compara "1.0.9" com "1.0.10" número a número (partes que faltam contam como 0). Negativo se `a` é mais antiga. */
+function splitVersion(v: string): { name: string; build: number | null } {
+  const m = VERSION_RE.exec(v.trim());
+  return { name: m?.[1] ?? v.trim(), build: m?.[2] ? Number(m[2]) : null };
+}
+
+/**
+ * Compara "1.0.9" com "1.0.10" número a número (partes que faltam contam como 0) e, com o mesmo nome, pelo build.
+ * Com o mesmo nome, quem informa o build conta como mais nova que quem não informa. Negativo se `a` é mais antiga.
+ */
 export function compareVersions(a: string, b: string): number {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
+  const va = splitVersion(a);
+  const vb = splitVersion(b);
+  const pa = va.name.split('.').map(Number);
+  const pb = vb.name.split('.').map(Number);
   for (let i = 0; i < Math.max(pa.length, pb.length); i += 1) {
     const d = (pa[i] ?? 0) - (pb[i] ?? 0);
     if (d !== 0) return d < 0 ? -1 : 1;
   }
-  return 0;
+  if (va.build === vb.build) return 0;
+  if (vb.build === null) return 1;
+  if (va.build === null) return -1;
+  return va.build < vb.build ? -1 : 1;
 }
 
 export function storeUrlFor(platform: AppPlatform): string {
@@ -51,13 +68,20 @@ export function storeUrlFor(platform: AppPlatform): string {
 /** O que mostrar para a versão instalada, ou `null` se está em dia (ou não dá para saber). */
 export function updateNeeded(installed: InstalledApp, config: AppVersionConfig): UpdateNeeded | null {
   const platform: AppPlatform | undefined = installed.platform === 'ios' || installed.platform === 'android' ? installed.platform : undefined;
-  const version = installed.version.trim();
-  if (!platform || !VERSION_RE.test(version)) return null;
+  const name = installed.version.trim();
+  if (!platform || !/^\d{1,6}(\.\d{1,6}){0,3}$/.test(name)) return null;
   const target = config[platform];
   if (!target) return null;
-  const base = { platform, installed: version, latest: target.latest, storeUrl: storeUrlFor(platform) };
-  if (target.minimum && VERSION_RE.test(target.minimum) && compareVersions(version, target.minimum) < 0) return { kind: 'required', ...base };
-  if (target.latest && VERSION_RE.test(target.latest) && compareVersions(version, target.latest) < 0) return { kind: 'optional', ...base };
+  const build = installed.build?.trim();
+  const hasBuild = !!build && BUILD_RE.test(build);
+  // Sem o build instalado não dá para comparar builds: compara só o nome (ex.: "1.0.18 (157)" vira "1.0.18").
+  const version = hasBuild ? `${name} (${build})` : name;
+  const against = (v: string) => (hasBuild ? v : splitVersion(v).name);
+  const older = (v: string | null) => !!v && VERSION_RE.test(v.trim()) && compareVersions(version, against(v)) < 0;
+  const shownInstalled = hasBuild && target.latest && splitVersion(target.latest).build !== null ? version : name;
+  const base = { platform, installed: shownInstalled, latest: target.latest, storeUrl: storeUrlFor(platform) };
+  if (older(target.minimum)) return { kind: 'required', ...base };
+  if (older(target.latest)) return { kind: 'optional', ...base };
   return null;
 }
 
@@ -71,7 +95,8 @@ export async function installedApp(): Promise<InstalledApp | null> {
   if (!bridge) return null;
   try {
     const info = await bridge.get();
-    return typeof info?.version === 'string' && typeof info.platform === 'string' ? { version: info.version, platform: info.platform } : null;
+    if (typeof info?.version !== 'string' || typeof info.platform !== 'string') return null;
+    return typeof info.build === 'string' && info.build ? { version: info.version, build: info.build, platform: info.platform } : { version: info.version, platform: info.platform };
   } catch {
     return null;
   }
