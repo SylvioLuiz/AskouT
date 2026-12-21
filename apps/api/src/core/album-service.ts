@@ -256,14 +256,15 @@ export class AlbumService {
   /**
    * "Excluir" (arrastar o álbum para a esquerda na lista). Quem pode apaga para todos: no NOW, qualquer um dos dois;
    * no evento, quem organiza. As fotos somem e o álbum não volta. Para os outros que foram ao evento, só tira o álbum
-   * da lista (e da Home); as fotos continuam na página do evento.
+   * da lista (e da Home); as fotos continuam na página do evento. Com `onlyMine`, quem pode apagar também só tira da lista.
    */
-  async remove(viewerId: string, albumId: string): Promise<{ removed: 'ALL' | 'MINE' }> {
+  async remove(viewerId: string, albumId: string, onlyMine = false): Promise<{ removed: 'ALL' | 'MINE' }> {
     const { albums, clock } = this.deps;
     const album = typeof albumId === 'string' && albumId !== '' && albumId.length <= 64 ? await albums.find(albumId) : undefined;
     if (!album) throw notFound('Álbum não encontrado');
     const member = await albums.isMember(album.id, viewerId);
-    if (album.kind === 'FLASH' ? member : await this.isOrganizer(viewerId, album)) {
+    // `onlyMine`: quem pode apagar para todos também pode escolher tirar só da própria lista.
+    if (!onlyMine && (album.kind === 'FLASH' ? member : await this.isOrganizer(viewerId, album))) {
       await albums.deleteAlbum(album.id, clock.now());
       return { removed: 'ALL' };
     }

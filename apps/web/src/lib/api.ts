@@ -1228,7 +1228,8 @@ export function createApi(deps: ApiDeps) {
     // Álbuns dos encontros
     albums: () => request<{ items: AlbumSummary[] }>('GET', '/albums'),
     /** Apaga para todos (quem pode) ou tira da sua lista. */
-    deleteAlbum: (albumId: string) => request<{ removed: 'ALL' | 'MINE' }>('DELETE', `/albums/${id(albumId)}`),
+    /** `onlyMine`: tira só da sua lista, mesmo podendo apagar para todos. */
+    deleteAlbum: (albumId: string, onlyMine = false) => request<{ removed: 'ALL' | 'MINE' }>('DELETE', `/albums/${id(albumId)}${onlyMine ? '?so=mim' : ''}`),
     /** Home: rolês dos últimos dias em que você foi, com fotos para pôr ou curtir. */
     recentAlbums: () => request<{ items: AlbumRecap[] }>('GET', '/albums/recent'),
     /** Abriu o rolê pelo cartão "Seus últimos rolês" (com todos abertos, a seção aparece recolhida). */
