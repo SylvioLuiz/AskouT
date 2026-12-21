@@ -631,6 +631,17 @@ export class InMemoryFlashRepository implements FlashRepository {
     return [...this.positions.values()].filter((p) => p.inviteId === inviteId).map((p) => ({ ...p }));
   }
 
+  async deletePosition(inviteId: string, userId: string): Promise<void> {
+    this.positions.delete(`${inviteId}|${userId}`);
+  }
+
+  async listMeetInvites(meetId: string): Promise<FlashInviteRecord[]> {
+    return [...this.invites.values()]
+      .filter((i) => i.meetId === meetId && isOpen(i))
+      .sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+      .map((i) => ({ ...i, approvedBy: [...(i.approvedBy ?? [])] }));
+  }
+
   async purgeExpired(now: Date): Promise<{ invites: number; positions: number; removed: number }> {
     let invites = 0;
     for (const i of this.invites.values()) {

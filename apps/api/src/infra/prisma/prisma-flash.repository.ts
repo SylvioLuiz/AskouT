@@ -30,6 +30,13 @@ type InviteRow = {
   meetAt?: Date | null;
   meetAtBy?: string | null;
   meetAtConfirmedAt?: Date | null;
+  meetId?: string | null;
+  fromLeft?: boolean;
+  toLeft?: boolean;
+  requireApproval?: boolean;
+  awaitingApproval?: boolean;
+  approvedBy?: string[];
+  groupConversationId?: string | null;
 };
 type PositionRow = { inviteId: string; userId: string; lat: number; lng: number; accuracyM: number | null; updatedAt: Date };
 
@@ -61,6 +68,13 @@ const toInvite = (r: InviteRow): FlashInviteRecord => ({
   fromArrival: r.fromArrival === true,
   toArrival: r.toArrival === true,
   meetAt: r.meetAt && r.meetAtBy ? { at: r.meetAt, by: r.meetAtBy, confirmedAt: r.meetAtConfirmedAt ?? null } : null,
+  meetId: r.meetId ?? null,
+  fromLeft: r.fromLeft === true,
+  toLeft: r.toLeft === true,
+  requireApproval: r.requireApproval === true,
+  awaitingApproval: r.awaitingApproval === true,
+  approvedBy: r.approvedBy ?? [],
+  groupConversationId: r.groupConversationId ?? null,
 });
 const toPosition = (r: PositionRow): FlashPositionRecord => ({
   inviteId: r.inviteId,
@@ -201,6 +215,9 @@ export class PrismaFlashRepository implements FlashRepository {
               toApprox: invite.toApprox === true,
               fromArrival: invite.fromArrival === true,
               toArrival: invite.toArrival === true,
+              meetId: invite.meetId ?? null,
+              awaitingApproval: invite.awaitingApproval === true,
+              approvedBy: onlyUuids(invite.approvedBy ?? []),
             },
           });
           await tx.flashUsage.createMany({
@@ -246,12 +263,20 @@ export class PrismaFlashRepository implements FlashRepository {
           meetAt: invite.meetAt?.at ?? null,
           meetAtBy: invite.meetAt?.by ?? null,
           meetAtConfirmedAt: invite.meetAt?.confirmedAt ?? null,
+          fromLeft: invite.fromLeft === true,
+          toLeft: invite.toLeft === true,
+          requireApproval: invite.requireApproval === true,
+          awaitingApproval: invite.awaitingApproval === true,
+          approvedBy: onlyUuids(invite.approvedBy ?? []),
+          groupConversationId: invite.groupConversationId ?? null,
         },
       });
       // Convite que acabou de ser aceito vira um encontro no histórico dos dois.
       if (invite.status === 'ACCEPTED' && before !== null && before.status !== 'ACCEPTED') {
         const at = invite.respondedAt ?? new Date();
-        await tx.flashUsage.createMany({ data: [invite.fromUserId, invite.toUserId].map((userId) => ({ userId, kind: 'MEETUP', at })) });
+        // Entrar num encontro em grupo conta só para quem entrou: quem chamou já tinha o encontro contado.
+        const who = invite.meetId ? [invite.toUserId] : [invite.fromUserId, invite.toUserId];
+        await tx.flashUsage.createMany({ data: who.map((userId) => ({ userId, kind: 'MEETUP', at })) });
       }
       // Só encontro aceito compartilha posição: em qualquer outro estado ela é apagada.
       if (invite.status !== 'ACCEPTED') await tx.flashPosition.deleteMany({ where: { inviteId: invite.id } });
@@ -342,6 +367,17 @@ export class PrismaFlashRepository implements FlashRepository {
     if (!isUuid(inviteId)) return [];
     const rows = await this.prisma.flashPosition.findMany({ where: { inviteId } });
     return (rows as PositionRow[]).map(toPosition);
+  }
+
+  async deletePosition(inviteId: string, userId: string): Promise<void> {
+    if (!isUuid(inviteId) || !isUuid(userId)) return;
+    await this.prisma.flashPosition.deleteMany({ where: { inviteId, userId } });
+  }
+
+  async listMeetInvites(meetId: string): Promise<FlashInviteRecord[]> {
+    if (!isUuid(meetId)) return [];
+    const rows = await this.prisma.flashInvite.findMany({ where: { meetId, status: { in: OPEN } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+    return (rows as InviteRow[]).map(toInvite);
   }
 
   async listLists(ownerId: string): Promise<FlashListRecord[]> {

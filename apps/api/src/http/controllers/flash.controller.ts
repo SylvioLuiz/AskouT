@@ -125,6 +125,26 @@ export class FlashController {
     return this.core.flash.respond(actor.userId, inviteId, b.action, { approx: b.approx, lat: b.lat, lng: b.lng, accuracyM: b.accuracyM });
   }
 
+  /** Encontro em grupo: `{ userIds: [...] }` chama mais amigos para o encontro. */
+  @Post('flash/matches/:inviteId/invites')
+  @HttpCode(200)
+  inviteToMeet(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string, @Body() body: unknown) {
+    return this.core.flash.inviteToMeet(actor.userId, inviteId, { userIds: asBody(body).userIds });
+  }
+
+  /** Encontro em grupo com aprovação: `{ approve: true }` aprova (ou `false` recusa) a entrada de quem foi chamado. */
+  @Post('flash/meet-invites/:inviteId/review')
+  @HttpCode(200)
+  reviewJoin(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string, @Body() body: unknown) {
+    return this.core.flash.reviewJoin(actor.userId, inviteId, asBody(body).approve);
+  }
+
+  /** Quem começou o encontro: `{ required: true }` pede que todos aprovem antes de alguém novo ser chamado. */
+  @Put('flash/matches/:inviteId/approval')
+  approval(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string, @Body() body: unknown) {
+    return this.core.flash.setRequireApproval(actor.userId, inviteId, asBody(body).required);
+  }
+
   /** `{ approx: true }`: a outra pessoa passa a ver só a sua posição aproximada (~1 km). */
   @Put('flash/matches/:inviteId/precision')
   precision(@CurrentActor() actor: Actor, @Param('inviteId', new ParseUUIDPipe()) inviteId: string, @Body() body: unknown) {

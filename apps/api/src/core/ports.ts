@@ -447,6 +447,10 @@ export interface FlashRepository {
 
   upsertPosition(position: FlashPositionRecord): Promise<void>;
   listPositions(inviteId: string): Promise<FlashPositionRecord[]>;
+  /** Apaga a posição de uma pessoa num encontro (ela saiu e o encontro seguiu com os outros). */
+  deletePosition(inviteId: string, userId: string): Promise<void>;
+  /** Convites para entrar no encontro `meetId` (encontro em grupo), pendentes ou aceitos, do mais antigo ao mais novo. */
+  listMeetInvites(meetId: string): Promise<FlashInviteRecord[]>;
 
   /** "Perguntar se está livre": grava (ou renova) o pedido de `askerId` para `targetId`. */
   recordAsk(askerId: string, targetId: string, at: Date): Promise<void>;

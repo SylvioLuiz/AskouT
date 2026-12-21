@@ -141,6 +141,65 @@ function withArrival(invite: FlashInviteRecord, userId: string, share: boolean):
   return invite.fromUserId === userId ? { ...invite, fromArrival: share } : { ...invite, toArrival: share };
 }
 
+/** Mais gente que isto não é encontro, é evento: o encontro do NOW em grupo vai até 8 pessoas. */
+export const MEET_MAX_PEOPLE = 8;
+
+/**
+ * Encontro do NOW. Começa com um convite aceito (`root`, de duas pessoas) e pode ganhar mais gente: cada pessoa
+ * chamada depois tem o seu convite para entrar (`meetId` = id do encontro); aceito, ela faz parte (`joins`). Sem
+ * ninguém a mais, o encontro é exatamente o de duas pessoas de sempre.
+ */
+interface Meet {
+  root: FlashInviteRecord;
+  /** Quem entrou depois (convites para entrar já aceitos). */
+  joins: FlashInviteRecord[];
+  /** Convites para entrar ainda sem resposta (ou esperando a aprovação de quem já está). */
+  pending: FlashInviteRecord[];
+}
+
+/** Quem está no encontro agora: os dois do começo (se não saíram) e quem entrou depois, nessa ordem. */
+function meetMembers(meet: Meet): string[] {
+  const out: string[] = [];
+  if (!meet.root.fromLeft) out.push(meet.root.fromUserId);
+  if (!meet.root.toLeft) out.push(meet.root.toUserId);
+  for (const j of meet.joins) if (!out.includes(j.toUserId)) out.push(j.toUserId);
+  return out;
+}
+
+/** O encontro já teve mais de duas pessoas (ou alguém do começo saiu): vale como encontro em grupo. */
+function isGroupMeet(meet: Meet): boolean {
+  return meet.joins.length > 0 || meet.root.fromLeft === true || meet.root.toLeft === true;
+}
+
+/** O convite que guarda as escolhas (precisão e chegada) de quem está no encontro: o do começo ou o de entrada. */
+function rowOf(meet: Meet, userId: string): FlashInviteRecord | undefined {
+  const { root } = meet;
+  if ((root.fromUserId === userId && !root.fromLeft) || (root.toUserId === userId && !root.toLeft)) return root;
+  return meet.joins.find((j) => j.toUserId === userId);
+}
+
+function meetApprox(meet: Meet, userId: string): boolean {
+  const row = rowOf(meet, userId);
+  return row ? approxFor(row, userId) : false;
+}
+
+/** O encontro com um dos convites (o do começo ou um de entrada) trocado pela versão recém-gravada. */
+function withRow(meet: Meet, row: FlashInviteRecord): Meet {
+  if (row.id === meet.root.id) return { ...meet, root: row };
+  return { ...meet, joins: meet.joins.map((j) => (j.id === row.id ? row : j)) };
+}
+
+function meetArrival(meet: Meet, userId: string): boolean {
+  const row = rowOf(meet, userId);
+  return row ? arrivalFor(row, userId) : false;
+}
+
+/** Junta os nomes como se fala: "Bia", "Bia e Caio", "Bia, Caio e Ana". */
+export function joinNames(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? '';
+  return `${names.slice(0, -1).join(', ')} e ${names[names.length - 1]}`;
+}
+
 const arrivalTag = (inviteId: string, userId: string): string => `arrival:${inviteId}:${userId}`;
 /** Aviso da própria chegada de quem mostra (só iPhone: o Android já tem o aviso fixo do serviço de localização). */
 const ownArrivalTag = (inviteId: string, userId: string): string => `arrival-own:${inviteId}:${userId}`;
@@ -174,6 +233,11 @@ export interface InviteView {
   id: string;
   direction: InviteDirection;
   other: PublicProfile;
+  /**
+   * Encontro em grupo. No convite recebido para entrar num encontro: `id` é o encontro e `members`, quem já está lá
+   * (sem você). Nos encontros (`MATCHED`): `id` é o encontro e `members`, todos os outros. Ausente no encontro de dois.
+   */
+  meet?: { id: string; members: PublicProfile[] };
   createdAt: string;
   expiresAt: string;
   /** Só nos convites recebidos: compromissos já aceitos no mesmo horário (lista vazia quando não há). */
@@ -226,6 +290,39 @@ export interface MatchView {
    * vale do mesmo jeito; o outro pode aceitar ou propor outra. Nula: ninguém marcou hora (o encontro é agora).
    */
   meetAt: { at: string; byMe: boolean; confirmed: boolean } | null;
+  /**
+   * Todos os outros do encontro, na ordem em que entraram (no encontro de dois, só `other`). `other` e `them` continuam
+   * sendo o primeiro deles, para quem ainda lê o encontro como sendo de dois.
+   */
+  members: MeetMemberView[];
+  /** Quem foi chamado e ainda não respondeu (ou ainda espera aprovação). */
+  pending: MeetPendingView[];
+  /** Você começou o encontro (é quem decide se pede aprovação para entrar). */
+  startedByMe: boolean;
+  /** Quem começou pediu que todos aprovem antes de alguém novo ser chamado. */
+  requireApproval: boolean;
+  /** Ainda cabe mais gente (até {@link MEET_MAX_PEOPLE}, contando quem foi chamado). */
+  canInvite: boolean;
+}
+
+export interface MeetMemberView {
+  profile: PublicProfile;
+  position: PositionView | null;
+  approx: boolean;
+  arrival: boolean;
+}
+
+export interface MeetPendingView {
+  /** O convite para entrar (é com ele que se aprova, recusa ou cancela). */
+  inviteId: string;
+  profile: PublicProfile;
+  invitedByMe: boolean;
+  invitedByName: string;
+  expiresAt: string;
+  /** Ainda espera a aprovação de quem já está no encontro (a pessoa chamada ainda não recebeu). */
+  awaitingApproval: boolean;
+  /** Você ainda precisa aprovar. */
+  needsMyApproval: boolean;
 }
 
 /** Rota de cada um até o lugar escolhido. `line` nulo: sem trajeto (o app desenha uma linha reta). */
@@ -757,14 +854,14 @@ export class FlashService {
   }
 
   /** Quem recebeu aceita ou recusa. Ao aceitar, os dois passam a ver a posição um do outro até o encontro acabar. */
-  async respond(actorId: string, inviteId: string, action: unknown, options: { approx?: unknown; lat?: unknown; lng?: unknown; accuracyM?: unknown } = {}): Promise<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null }> {
+  async respond(actorId: string, inviteId: string, action: unknown, options: { approx?: unknown; lat?: unknown; lng?: unknown; accuracyM?: unknown } = {}): Promise<{ status: 'ACCEPTED' | 'DECLINED'; conversationId: string | null; meetId?: string }> {
     if (action !== 'accept' && action !== 'decline') {
       throw validationError('Ação inválida', { action: 'Use accept ou decline' });
     }
     const { flash, blocks, clock } = this.deps;
     const now = clock.now();
     const invite = await flash.getInvite(inviteId);
-    if (!invite || invite.toUserId !== actorId || invite.status !== 'PENDING' || invite.expiresAt <= now) {
+    if (!invite || invite.toUserId !== actorId || invite.status !== 'PENDING' || invite.expiresAt <= now || invite.awaitingApproval) {
       throw notFound('Convite não encontrado ou vencido');
     }
     if (await blocks.existsEitherWay(invite.fromUserId, invite.toUserId)) {
@@ -776,6 +873,7 @@ export class FlashService {
       await flash.saveInvite({ ...invite, status: 'DECLINED', respondedAt: now, endedAt: now });
       return { status: 'DECLINED', conversationId: null };
     }
+    if (invite.meetId) return this.joinMeet(actorId, invite, options, now);
 
     const [mine, theirs] = await Promise.all([flash.findActiveSession(actorId, now), flash.findActiveSession(invite.fromUserId, now)]);
     if (!mine) throw forbidden('Ligue seu NOW para aceitar');
@@ -801,7 +899,202 @@ export class FlashService {
     }
     const accepter = (await this.deps.users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
     await this.deps.notifier.notify({ userId: invite.fromUserId, type: 'FLASH_INVITE', title: `${accepter} aceitou seu convite do NOW`, body: 'Vocês podem se encontrar agora', url: `/conversas/${conversation.id}`, dedupeKey: `flash-accepted:${actorId}`, actorId });
-    return { status: 'ACCEPTED', conversationId: conversation.id };
+    return { status: 'ACCEPTED', conversationId: conversation.id, meetId: invite.id };
+  }
+
+  /**
+   * Aceitar o convite para entrar num encontro que já está acontecendo: a pessoa passa a ver (e mostrar) a posição de
+   * todos, entra na conversa do grupo (criada agora, se for a terceira pessoa) e quem já estava lá é avisado.
+   */
+  private async joinMeet(actorId: string, invite: FlashInviteRecord, options: { approx?: unknown; lat?: unknown; lng?: unknown; accuracyM?: unknown }, now: Date): Promise<{ status: 'ACCEPTED'; conversationId: string; meetId: string }> {
+    const { flash, blocks, users, conversations, ids, notifier } = this.deps;
+    const root = invite.meetId ? await flash.getInvite(invite.meetId) : undefined;
+    if (!root || root.status !== 'ACCEPTED' || root.expiresAt <= now) {
+      await flash.saveInvite({ ...invite, status: 'CANCELED', endedAt: now });
+      throw conflict('Esse encontro já acabou');
+    }
+    if (!(await flash.findActiveSession(actorId, now))) throw forbidden('Ligue seu NOW para aceitar');
+    const meet = await this.loadMeet(root, now);
+    const members = meetMembers(meet);
+    if (members.includes(actorId)) {
+      await flash.saveInvite({ ...invite, status: 'CANCELED', endedAt: now });
+      throw conflict('Você já está nesse encontro');
+    }
+    if (members.length >= MEET_MAX_PEOPLE) throw conflict(`O encontro já tem ${MEET_MAX_PEOPLE} pessoas`);
+    for (const id of members) {
+      if (await blocks.existsEitherWay(actorId, id)) {
+        await flash.saveInvite({ ...invite, status: 'CANCELED', endedAt: now });
+        throw notFound('Convite não encontrado ou vencido');
+      }
+    }
+    const joined: FlashInviteRecord = { ...invite, status: 'ACCEPTED', respondedAt: now, toApprox: options.approx === true, expiresAt: root.expiresAt };
+    await flash.saveInvite(joined);
+    const fix = optionalFix(options);
+    if (fix) await flash.upsertPosition(fuzzIfApprox({ inviteId: root.id, userId: actorId, ...fix, updatedAt: now }, options.approx === true));
+
+    const profiles = new Map((await users.findProfilesByIds([...members, actorId])).map((p) => [p.userId, p.username] as const));
+    const joiner = profiles.get(actorId) ?? 'Alguém';
+    // A conversa do grupo nasce com a terceira pessoa; a conversa direta dos dois primeiros continua como estava.
+    let conversationId = root.groupConversationId ?? null;
+    if (!conversationId || !(await conversations.findById(conversationId))) {
+      const owner = members.includes(root.fromUserId) ? root.fromUserId : members[0]!;
+      const group = await conversations.createGroup({ id: ids.next(), name: 'Encontro do NOW', ownerId: owner, now });
+      conversationId = group.id;
+      for (const id of members) if (id !== owner) await conversations.addParticipant(conversationId, id, now);
+      await flash.saveInvite({ ...root, groupConversationId: conversationId });
+      const names = joinNames(members.map((id) => profiles.get(id) ?? 'alguém'));
+      await conversations.addMessage({ id: ids.next(), conversationId, senderId: owner, kind: 'SYSTEM', body: `Encontro do NOW com ${names}`, suggestion: null, response: null, respondedAt: null, meetupId: null, createdAt: now });
+    }
+    await conversations.addParticipant(conversationId, actorId, now);
+    await conversations.addMessage({ id: ids.next(), conversationId, senderId: actorId, kind: 'SYSTEM', body: `${joiner} entrou no encontro`, suggestion: null, response: null, respondedAt: null, meetupId: null, createdAt: new Date(now.getTime() + 1) });
+    for (const id of members) {
+      await notifier.notify({ userId: id, type: 'FLASH_INVITE', title: `${joiner} entrou no encontro`, body: 'Agora vocês se veem no mapa', url: `/now/encontro/${root.id}`, dedupeKey: `flash-joined:${root.id}:${actorId}`, actorId }).catch(() => undefined);
+    }
+    return { status: 'ACCEPTED', conversationId, meetId: root.id };
+  }
+
+  /**
+   * Chamar mais amigos para um encontro que já está acontecendo. Só amigos de quem chama, com o NOW ligado, que ninguém
+   * do encontro bloqueou nem escondeu do NOW (quem não pode entrar é pulado, sem dizer o motivo). Com a aprovação
+   * ligada por quem começou, o convite só chega à pessoa depois que todos do encontro aprovarem.
+   */
+  async inviteToMeet(actorId: string, meetId: string, input: { userIds?: unknown }): Promise<{ invited: string[]; skipped: string[]; awaitingApproval: boolean }> {
+    const { flash, follows, blocks, users, clock, ids, notifier } = this.deps;
+    const raw = input.userIds;
+    if (!Array.isArray(raw) || raw.length === 0 || raw.some((v) => typeof v !== 'string')) throw validationError('Escolha quem chamar', { userIds: 'Escolha pelo menos um amigo' });
+    const targets = [...new Set(raw as string[])].filter((id) => id !== actorId);
+    const now = clock.now();
+    const meet = await this.requireMeet(actorId, meetId, now);
+    const root = meet.root;
+    const members = meetMembers(meet);
+    const taken = new Set([...members, ...meet.pending.map((p) => p.toUserId)]);
+    const fresh = targets.filter((id) => !taken.has(id));
+    if (members.length + meet.pending.length + fresh.length > MEET_MAX_PEOPLE) {
+      const room = Math.max(0, MEET_MAX_PEOPLE - members.length - meet.pending.length);
+      throw conflict(room === 0 ? `O encontro já tem ${MEET_MAX_PEOPLE} pessoas, contando quem foi chamado` : `Cabem só mais ${room} no encontro (até ${MEET_MAX_PEOPLE} pessoas)`);
+    }
+    const friends = new Set(await follows.listFriendIds(actorId));
+    const others = members.filter((id) => id !== actorId);
+    const approval = root.requireApproval === true && others.length > 0;
+    const hiddenOf = new Map<string, FlashHiddenRecord[]>();
+    const invited: string[] = [];
+    const skipped: string[] = targets.filter((id) => taken.has(id));
+    for (const targetId of fresh) {
+      if (!friends.has(targetId)) throw forbidden('Só amigos podem ser chamados');
+      const theirs = await flash.findActiveSession(targetId, now);
+      // Quem não pode ver o NOW de alguém do encontro (ou escondeu o dele) não entra: ninguém fica sabendo por quê.
+      const rows = hiddenOf.get(targetId) ?? (await flash.listHidden(targetId));
+      hiddenOf.set(targetId, rows);
+      const hiddenWith = (id: string) => rows.some((r) => (r.ownerId === targetId && r.otherId === id && (r.hideTheirs || r.hideMine)) || (r.ownerId === id && r.otherId === targetId && (r.hideTheirs || r.hideMine)));
+      let ok = theirs !== undefined && !members.some(hiddenWith);
+      for (const id of members) if (ok && (await blocks.existsEitherWay(targetId, id))) ok = false;
+      if (!ok || !theirs) {
+        skipped.push(targetId);
+        continue;
+      }
+      const invite: FlashInviteRecord = {
+        id: ids.next(),
+        fromUserId: actorId,
+        toUserId: targetId,
+        status: 'PENDING',
+        createdAt: now,
+        expiresAt: new Date(Math.min(now.getTime() + INVITE_TTL_MINUTES * MINUTE_MS, theirs.expiresAt.getTime(), root.expiresAt.getTime())),
+        respondedAt: null,
+        endedAt: null,
+        fromApprox: meetApprox(meet, actorId),
+        toApprox: false,
+        place: null,
+        meetId: root.id,
+        awaitingApproval: approval,
+        approvedBy: [],
+      };
+      try {
+        await flash.createInvite(invite, now);
+      } catch {
+        // Já há um convite aberto entre vocês dois (por exemplo, um convite normal do NOW): esse fica de fora.
+        skipped.push(targetId);
+        continue;
+      }
+      invited.push(targetId);
+    }
+    if (invited.length === 0) return { invited, skipped, awaitingApproval: approval };
+    const profiles = new Map((await users.findProfilesByIds([...members, ...invited])).map((p) => [p.userId, p.username] as const));
+    const who = profiles.get(actorId) ?? 'Alguém';
+    const invitedNames = joinNames(invited.map((id) => profiles.get(id) ?? 'alguém'));
+    if (!approval) {
+      const withNames = joinNames(others.map((id) => profiles.get(id) ?? 'alguém'));
+      for (const targetId of invited) {
+        await notifier.notify({ userId: targetId, type: 'FLASH_INVITE', title: `${who} chamou você para o encontro com ${withNames}`, body: 'Vale por poucos minutos', url: '/now', dedupeKey: `flash-invite:${actorId}`, actorId }).catch(() => undefined);
+      }
+    }
+    for (const id of others) {
+      const note = approval
+        ? { title: `${who} quer chamar ${invitedNames} para o encontro`, body: 'Aprove ou recuse no encontro' }
+        : { title: `${who} chamou ${invitedNames} para o encontro`, body: 'Quem aceitar aparece no mapa e na conversa' };
+      await notifier.notify({ userId: id, type: 'FLASH_INVITE', url: `/now/encontro/${root.id}`, dedupeKey: `flash-meet-invite:${root.id}:${actorId}`, actorId, ...note }).catch(() => undefined);
+    }
+    return { invited, skipped, awaitingApproval: approval };
+  }
+
+  /**
+   * Com a aprovação ligada: quem já está no encontro aprova ou recusa a entrada de quem foi chamado. Quando todos
+   * aprovam, o convite chega à pessoa. Uma recusa basta para o convite não sair (quem chamou não fica sabendo quem recusou).
+   * Quem chamou também pode desistir por aqui.
+   */
+  async reviewJoin(actorId: string, inviteId: string, approve: unknown): Promise<{ status: 'WAITING' | 'SENT' | 'DECLINED' }> {
+    if (typeof approve !== 'boolean') throw validationError('Escolha inválida', { approve: 'Use true ou false' });
+    const { flash, users, notifier, clock } = this.deps;
+    const now = clock.now();
+    const join = await flash.getInvite(inviteId);
+    if (!join || !join.meetId || join.status !== 'PENDING' || !join.awaitingApproval || join.expiresAt <= now) throw notFound('Pedido não encontrado ou vencido');
+    const meet = await this.requireMeet(actorId, join.meetId, now);
+    const names = new Map((await users.findProfilesByIds([join.toUserId, actorId])).map((p) => [p.userId, p.username] as const));
+    const guest = names.get(join.toUserId) ?? 'a pessoa';
+    if (!approve) {
+      await flash.saveInvite({ ...join, status: 'CANCELED', endedAt: now });
+      if (join.fromUserId !== actorId) {
+        await notifier.notify({ userId: join.fromUserId, type: 'FLASH_INVITE', title: `A entrada de ${guest} não foi aprovada`, body: 'O convite não foi enviado', url: `/now/encontro/${meet.root.id}`, dedupeKey: `flash-meet-review:${join.id}`, actorId }).catch(() => undefined);
+      }
+      return { status: 'DECLINED' };
+    }
+    if (join.fromUserId === actorId) throw conflict('Quem chamou já aprovou');
+    const approvedBy = [...new Set([...(join.approvedBy ?? []), actorId])];
+    const needed = meetMembers(meet).filter((id) => id !== join.fromUserId);
+    if (!needed.every((id) => approvedBy.includes(id))) {
+      await flash.saveInvite({ ...join, approvedBy });
+      return { status: 'WAITING' };
+    }
+    return (await this.releaseJoin(meet, { ...join, approvedBy }, now)) ? { status: 'SENT' } : { status: 'DECLINED' };
+  }
+
+  /** Todos aprovaram: o convite sai para a pessoa (vale 15 minutos a partir de agora, ou até o NOW dela acabar). */
+  private async releaseJoin(meet: Meet, join: FlashInviteRecord, now: Date): Promise<boolean> {
+    const { flash, users, notifier } = this.deps;
+    const theirs = await flash.findActiveSession(join.toUserId, now);
+    if (!theirs) {
+      await flash.saveInvite({ ...join, status: 'CANCELED', endedAt: now });
+      return false;
+    }
+    const expiresAt = new Date(Math.min(now.getTime() + INVITE_TTL_MINUTES * MINUTE_MS, theirs.expiresAt.getTime(), meet.root.expiresAt.getTime()));
+    await flash.saveInvite({ ...join, awaitingApproval: false, expiresAt });
+    const members = meetMembers(meet);
+    const profiles = new Map((await users.findProfilesByIds(members)).map((p) => [p.userId, p.username] as const));
+    const who = profiles.get(join.fromUserId) ?? 'Alguém';
+    const withNames = joinNames(members.filter((id) => id !== join.fromUserId).map((id) => profiles.get(id) ?? 'alguém'));
+    await notifier.notify({ userId: join.toUserId, type: 'FLASH_INVITE', title: `${who} chamou você para o encontro com ${withNames}`, body: 'Vale por poucos minutos', url: '/now', dedupeKey: `flash-invite:${join.fromUserId}`, actorId: join.fromUserId }).catch(() => undefined);
+    return true;
+  }
+
+  /** Quem começou o encontro liga ou desliga "Pedir aprovação para entrar" (vem desligado). */
+  async setRequireApproval(actorId: string, meetId: string, on: unknown): Promise<{ requireApproval: boolean }> {
+    if (typeof on !== 'boolean') throw validationError('Escolha inválida', { requireApproval: 'Use true ou false' });
+    const now = this.deps.clock.now();
+    const meet = await this.requireMeet(actorId, meetId, now);
+    if (meet.root.fromUserId !== actorId) throw forbidden('Só quem começou o encontro muda isso');
+    await this.deps.flash.saveInvite({ ...meet.root, requireApproval: on });
+    // Desligou: quem ainda esperava aprovação recebe o convite agora.
+    if (!on) for (const p of meet.pending) if (p.awaitingApproval) await this.releaseJoin(meet, p, now);
+    return { requireApproval: on };
   }
 
   /**
@@ -814,7 +1107,13 @@ export class FlashService {
   async end(actorId: string, inviteId: string, options: { album?: boolean; cancel?: boolean } = {}): Promise<{ ended: boolean; albumId?: string }> {
     const { flash, clock } = this.deps;
     const now = clock.now();
-    const invite = await flash.getInvite(inviteId);
+    let invite = await flash.getInvite(inviteId);
+    // Quem entrou depois abre o encontro pelo próprio convite: encerrar vale para o encontro.
+    if (invite?.meetId && invite.status === 'ACCEPTED' && invite.toUserId === actorId) invite = await flash.getInvite(invite.meetId);
+    if (invite && !invite.meetId && invite.status === 'ACCEPTED' && invite.expiresAt > now) {
+      const meet = await this.loadMeet(invite, now);
+      if (isGroupMeet(meet) && meetMembers(meet).includes(actorId)) return this.leaveMeet(actorId, meet, options, now);
+    }
     if (!invite || (invite.fromUserId !== actorId && invite.toUserId !== actorId)) throw notFound('Convite não encontrado');
     if (invite.status !== 'PENDING' && invite.status !== 'ACCEPTED') {
       // Já encerrado pelo outro: quem pede o álbum ainda pode criar.
@@ -824,13 +1123,17 @@ export class FlashService {
       }
       return { ended: false };
     }
+    if (invite.status === 'ACCEPTED' && ((invite.fromUserId === actorId && invite.fromLeft) || (invite.toUserId === actorId && invite.toLeft))) return { ended: false };
 
     const canceledMatch = invite.status === 'ACCEPTED' && options.cancel === true;
     const status = canceledMatch ? 'CANCELED' : invite.status === 'ACCEPTED' ? 'ENDED' : invite.fromUserId === actorId ? 'CANCELED' : 'DECLINED';
     await flash.saveInvite({ ...invite, status, endedAt: now, respondedAt: invite.respondedAt ?? (status === 'DECLINED' ? now : null) });
+    // Encontro de dois que acaba leva junto os convites para entrar que ainda não tiveram resposta.
+    if (invite.status === 'ACCEPTED') await this.closeMeetInvites(invite.id, now);
+    const meet: Meet = { root: invite, joins: [], pending: [] };
     // Quem acompanhava a chegada de alguém tem o aviso fixo trocado por "encerrado" (ou "cancelado").
     for (const sharer of [invite.fromUserId, invite.toUserId]) {
-      if (arrivalFor(invite, sharer)) await this.stopArrival(invite, sharer, canceledMatch ? 'O encontro foi cancelado' : 'O encontro foi encerrado').catch(() => undefined);
+      if (arrivalFor(invite, sharer)) await this.stopArrival(meet, sharer, canceledMatch ? 'O encontro foi cancelado' : 'O encontro foi encerrado').catch(() => undefined);
     }
     // Encontro em andamento encerrado ou cancelado por um dos dois: o outro fica sabendo (e para de procurar a pessoa no mapa).
     if (status === 'ENDED' || canceledMatch) {
@@ -848,6 +1151,61 @@ export class FlashService {
     return { ended: true };
   }
 
+  /** Convites para entrar num encontro que acabou: os sem resposta são cancelados e os aceitos, encerrados. */
+  private async closeMeetInvites(meetId: string, now: Date): Promise<void> {
+    for (const row of await this.deps.flash.listMeetInvites(meetId)) {
+      await this.deps.flash.saveInvite({ ...row, status: row.status === 'ACCEPTED' ? 'ENDED' : 'CANCELED', endedAt: now });
+    }
+  }
+
+  /**
+   * Sair de um encontro em grupo: a sua posição some e os outros continuam. Se sobrar uma pessoa só, o encontro acaba.
+   * Com `album`, quem sai cria (ou abre) o álbum do encontro, com todo mundo que participou.
+   */
+  private async leaveMeet(actorId: string, meet: Meet, options: { album?: boolean; cancel?: boolean }, now: Date): Promise<{ ended: boolean; albumId?: string }> {
+    const everyone = meetMembers(meet);
+    const ended = await this.removeMember(meet, actorId, now);
+    const who = (await this.deps.users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
+    for (const id of everyone) {
+      if (id === actorId) continue;
+      const note = ended
+        ? { title: `${who} saiu e o encontro acabou`, body: 'A localização deixou de ser compartilhada', url: '/now' }
+        : { title: `${who} saiu do encontro`, body: 'O encontro continua com vocês', url: `/now/encontro/${meet.root.id}` };
+      await this.deps.notifier.notify({ userId: id, type: 'FLASH_INVITE', actorId, dedupeKey: `flash-left:${meet.root.id}:${actorId}`, ...note }).catch(() => undefined);
+    }
+    if (options.album === true && options.cancel !== true) {
+      const albumId = await openFlashAlbum(this.deps, meet.root, meet.root.respondedAt ?? now, everyone);
+      if (albumId) return { ended: true, albumId };
+    }
+    return { ended: true };
+  }
+
+  /** Tira a pessoa do encontro. Devolve true se, sem ela, o encontro acabou (sobrou uma pessoa só). */
+  private async removeMember(meet: Meet, userId: string, now: Date): Promise<boolean> {
+    const { flash, conversations } = this.deps;
+    const { root } = meet;
+    const remaining = meetMembers(meet).filter((id) => id !== userId);
+    if (meetArrival(meet, userId)) await this.stopArrival(meet, userId, 'Você saiu do encontro').catch(() => undefined);
+    if (remaining.length < 2) {
+      for (const id of remaining) if (meetArrival(meet, id)) await this.stopArrival(meet, id, 'O encontro foi encerrado').catch(() => undefined);
+      await flash.saveInvite({ ...root, status: 'ENDED', endedAt: now });
+      await this.closeMeetInvites(root.id, now);
+      return true;
+    }
+    if ((root.fromUserId === userId && !root.fromLeft) || (root.toUserId === userId && !root.toLeft)) {
+      await flash.saveInvite(root.fromUserId === userId ? { ...root, fromLeft: true, fromArrival: false } : { ...root, toLeft: true, toArrival: false });
+    } else {
+      const join = meet.joins.find((j) => j.toUserId === userId);
+      if (join) await flash.saveInvite({ ...join, status: 'ENDED', endedAt: now });
+    }
+    await flash.deletePosition(root.id, userId);
+    if (root.groupConversationId) {
+      const body = `${(await this.deps.users.findProfilesByIds([userId]))[0]?.username ?? 'Alguém'} saiu do encontro`;
+      await conversations.addMessage({ id: this.deps.ids.next(), conversationId: root.groupConversationId, senderId: userId, kind: 'SYSTEM', body, suggestion: null, response: null, respondedAt: null, meetupId: null, createdAt: now }).catch(() => undefined);
+    }
+    return false;
+  }
+
   /**
    * Libera (ou para) a outra pessoa de acompanhar a sua chegada nas notificações do celular, como o carro chegando
    * no Uber. Só vale neste encontro e só com a posição exata (a aproximada daria um tempo de chegada sem sentido).
@@ -856,30 +1214,34 @@ export class FlashService {
     if (typeof share !== 'boolean') throw validationError('Escolha inválida', { share: 'Use true ou false' });
     const { flash, clock } = this.deps;
     const now = clock.now();
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
-    if (share && approxFor(invite, actorId)) throw validationError('Para mostrar sua chegada, use a localização exata', { share: 'Use a localização exata para mostrar sua chegada' });
-    if (arrivalFor(invite, actorId) === share) return { share };
-    const saved = withArrival(invite, actorId, share);
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    const row = rowOf(meet, actorId)!;
+    if (share && approxFor(row, actorId)) throw validationError('Para mostrar sua chegada, use a localização exata', { share: 'Use a localização exata para mostrar sua chegada' });
+    if (arrivalFor(row, actorId) === share) return { share };
+    const saved = withArrival(row, actorId, share);
     await flash.saveInvite(saved);
+    const next = withRow(meet, saved);
     if (share) {
-      const mine = (await flash.listPositions(inviteId)).find((p) => p.userId === actorId);
-      if (mine) await this.pushArrival(saved, mine, now).catch(() => undefined);
+      const mine = (await flash.listPositions(meet.root.id)).find((p) => p.userId === actorId);
+      if (mine) await this.pushArrival(next, mine, now).catch(() => undefined);
     } else {
-      await this.stopArrival(saved, actorId, 'Parou de mostrar a chegada').catch(() => undefined);
+      await this.stopArrival(next, actorId, 'Parou de mostrar a chegada').catch(() => undefined);
     }
     return { share };
   }
 
   /** Manda a atualização da chegada de `position.userId` para a outra pessoa, se for a hora (ver ArrivalTracker). */
-  private async pushArrival(invite: FlashInviteRecord, position: FlashPositionRecord, now: Date, retarget = false): Promise<void> {
+  private async pushArrival(meet: Meet, position: FlashPositionRecord, now: Date, retarget = false): Promise<void> {
     const notifier = this.deps.notifier;
     if (!notifier.live) return;
+    const invite = meet.root;
     const sharerId = position.userId;
-    const otherId = invite.fromUserId === sharerId ? invite.toUserId : invite.fromUserId;
+    const others = meetMembers(meet).filter((id) => id !== sharerId);
     const dest = invite.destination;
     let target: { lat: number; lng: number } | undefined = dest ? { lat: dest.lat, lng: dest.lng } : undefined;
-    if (!target) {
-      const theirs = (await this.deps.flash.listPositions(invite.id)).find((p) => p.userId === otherId);
+    // Sem lugar combinado, a chegada é medida até a outra pessoa; com mais gente, só até um lugar combinado.
+    if (!target && others.length === 1) {
+      const theirs = (await this.deps.flash.listPositions(invite.id)).find((p) => p.userId === others[0]);
       if (theirs) target = { lat: theirs.lat, lng: theirs.lng };
     }
     if (!target) return;
@@ -894,17 +1256,19 @@ export class FlashService {
         ? `Chegou em ${dest.name}`
         : 'Está bem perto de você'
       : `Chega em ~${estimate.minutes} min · ${formatArrivalDistance(estimate.distanceM)} até ${dest ? dest.name : 'você'}`;
-    await notifier.live({
-      userId: otherId,
-      type: 'FLASH_INVITE',
-      title,
-      body,
-      url: `/now/encontro/${invite.id}`,
-      tag: arrivalTag(invite.id, sharerId),
-      live: { state: estimate.arrived ? 'arrived' : 'moving', progress: step.progress, quiet: (!step.first || retarget) && !estimate.arrived, untilMs: arrivalUntil(invite, estimate.arrived, now) },
-      who: { name: who, ...(profile?.avatarUrl ? { image: profile.avatarUrl } : {}) },
-    });
-    await this.pushOwnArrival(invite, sharerId, otherId, estimate, now, retarget).catch(() => undefined);
+    for (const otherId of others) {
+      await notifier.live({
+        userId: otherId,
+        type: 'FLASH_INVITE',
+        title,
+        body,
+        url: `/now/encontro/${invite.id}`,
+        tag: arrivalTag(invite.id, sharerId),
+        live: { state: estimate.arrived ? 'arrived' : 'moving', progress: step.progress, quiet: (!step.first || retarget) && !estimate.arrived, untilMs: arrivalUntil(invite, estimate.arrived, now) },
+        who: { name: who, ...(profile?.avatarUrl ? { image: profile.avatarUrl } : {}) },
+      });
+    }
+    await this.pushOwnArrival(invite, sharerId, others[0]!, estimate, now, retarget).catch(() => undefined);
   }
 
   /**
@@ -945,36 +1309,44 @@ export class FlashService {
    */
   async reopenArrival(actorId: string, inviteId: string): Promise<{ reopened: boolean }> {
     const now = this.deps.clock.now();
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
-    const sharerId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    const invite = meet.root;
     const notifier = this.deps.notifier;
-    if (!arrivalFor(invite, sharerId) || !notifier.live) return { reopened: false };
-    const positions = await this.deps.flash.listPositions(inviteId);
-    const position = positions.find((p) => p.userId === sharerId);
+    if (!notifier.live) return { reopened: false };
+    const others = meetMembers(meet).filter((id) => id !== actorId);
+    const positions = await this.deps.flash.listPositions(invite.id);
     const dest = invite.destination;
     const theirs = positions.find((p) => p.userId === actorId);
-    const target = dest ? { lat: dest.lat, lng: dest.lng } : theirs ? { lat: theirs.lat, lng: theirs.lng } : undefined;
-    if (!position || !target) return { reopened: false };
-    const estimate = estimateArrival(position, target);
-    if (estimate.arrived) return { reopened: false };
-    const profile = (await this.deps.users.findProfilesByIds([sharerId]))[0];
-    const who = profile?.username ?? 'Seu amigo';
-    await notifier.live({
-      userId: actorId,
-      type: 'FLASH_INVITE',
-      title: `${who} está a caminho`,
-      body: `Chega em ~${estimate.minutes} min · ${formatArrivalDistance(estimate.distanceM)} até ${dest ? dest.name : 'você'}`,
-      url: `/now/encontro/${invite.id}`,
-      tag: arrivalTag(invite.id, sharerId),
-      live: { state: 'moving', progress: this.arrivals.current(arrivalTag(invite.id, sharerId), estimate), quiet: true, untilMs: invite.expiresAt.getTime(), reopen: true },
-      who: { name: who, ...(profile?.avatarUrl ? { image: profile.avatarUrl } : {}) },
-      reopen: true,
-    });
-    return { reopened: true };
+    // Sem lugar combinado, só no encontro de dois a chegada é medida até você.
+    const target = dest ? { lat: dest.lat, lng: dest.lng } : theirs && others.length === 1 ? { lat: theirs.lat, lng: theirs.lng } : undefined;
+    let reopened = false;
+    for (const sharerId of others) {
+      if (!meetArrival(meet, sharerId)) continue;
+      const position = positions.find((p) => p.userId === sharerId);
+      if (!position || !target) continue;
+      const estimate = estimateArrival(position, target);
+      if (estimate.arrived) continue;
+      const profile = (await this.deps.users.findProfilesByIds([sharerId]))[0];
+      const who = profile?.username ?? 'Seu amigo';
+      await notifier.live({
+        userId: actorId,
+        type: 'FLASH_INVITE',
+        title: `${who} está a caminho`,
+        body: `Chega em ~${estimate.minutes} min · ${formatArrivalDistance(estimate.distanceM)} até ${dest ? dest.name : 'você'}`,
+        url: `/now/encontro/${invite.id}`,
+        tag: arrivalTag(invite.id, sharerId),
+        live: { state: 'moving', progress: this.arrivals.current(arrivalTag(invite.id, sharerId), estimate), quiet: true, untilMs: invite.expiresAt.getTime(), reopen: true },
+        who: { name: who, ...(profile?.avatarUrl ? { image: profile.avatarUrl } : {}) },
+        reopen: true,
+      });
+      reopened = true;
+    }
+    return { reopened };
   }
 
   /** Troca o aviso fixo de quem acompanhava por um aviso final (o Android tira o fixo; o iPhone troca o texto). */
-  private async stopArrival(invite: FlashInviteRecord, sharerId: string, body: string): Promise<void> {
+  private async stopArrival(meet: Meet, sharerId: string, body: string): Promise<void> {
+    const invite = meet.root;
     this.arrivals.forget(arrivalTag(invite.id, sharerId));
     this.arrivals.forget(ownArrivalTag(invite.id, sharerId));
     const notifier = this.deps.notifier;
@@ -991,33 +1363,74 @@ export class FlashService {
         iphoneOnly: true,
       })
       .catch(() => undefined);
-    const otherId = invite.fromUserId === sharerId ? invite.toUserId : invite.fromUserId;
     const who = (await this.deps.users.findProfilesByIds([sharerId]))[0]?.username ?? 'Seu amigo';
-    await notifier.live({
-      userId: otherId,
-      type: 'FLASH_INVITE',
-      title: who,
-      body,
-      url: `/now/encontro/${invite.id}`,
-      tag: arrivalTag(invite.id, sharerId),
-      live: { state: 'stopped', progress: 0, quiet: true, untilMs: invite.expiresAt.getTime() },
-    });
+    const watchers = [...new Set([invite.fromUserId, invite.toUserId, ...meet.joins.map((j) => j.toUserId)])].filter((id) => id !== sharerId);
+    for (const otherId of watchers) {
+      await notifier.live({
+        userId: otherId,
+        type: 'FLASH_INVITE',
+        title: who,
+        body,
+        url: `/now/encontro/${invite.id}`,
+        tag: arrivalTag(invite.id, sharerId),
+        live: { state: 'stopped', progress: 0, quiet: true, untilMs: invite.expiresAt.getTime() },
+      });
+    }
   }
 
   async listInvites(actorId: string): Promise<InvitesOverview> {
     const { flash, users, clock } = this.deps;
-    const open = await flash.listOpenInvitesFor(actorId, clock.now());
+    const now = clock.now();
+    const all = await flash.listOpenInvitesFor(actorId, now);
+    // Convite esperando aprovação ainda não chegou para quem foi chamado. Quem saiu de um encontro não o vê mais.
+    // Quem chamou alguém para o encontro participa dele pelo próprio lugar no encontro, não pelo convite que mandou.
+    const open = all.filter(
+      (i) =>
+        !(i.awaitingApproval && i.toUserId === actorId) &&
+        !(i.status === 'ACCEPTED' && i.meetId && i.fromUserId === actorId) &&
+        !(i.status === 'ACCEPTED' && !i.meetId && ((i.fromUserId === actorId && i.fromLeft) || (i.toUserId === actorId && i.toLeft))),
+    );
+    // Encontros em grupo: o de quem entrou depois aparece pelo encontro (o convite que o começou).
+    const meets = new Map<string, Meet>();
+    for (const invite of open) {
+      const rootId = invite.meetId ?? (invite.status === 'ACCEPTED' ? invite.id : undefined);
+      if (!rootId || meets.has(rootId)) continue;
+      if (invite.meetId && invite.status === 'PENDING' && invite.toUserId !== actorId) continue;
+      const root = invite.meetId ? await flash.getInvite(invite.meetId) : invite;
+      if (root && root.status === 'ACCEPTED' && root.expiresAt > now) meets.set(rootId, await this.loadMeet(root, now));
+    }
+    const memberIds = [...meets.values()].flatMap((m) => meetMembers(m));
     const otherIds = open.map((i) => (i.fromUserId === actorId ? i.toUserId : i.fromUserId));
-    const profiles = new Map((await users.findProfilesByIds(otherIds)).map((p) => [p.userId, p] as const));
+    const profiles = new Map((await users.findProfilesByIds([...new Set([...otherIds, ...memberIds])])).map((p) => [p.userId, p] as const));
+    const meetOf = (meet: Meet) => ({ id: meet.root.id, members: meetMembers(meet).filter((id) => id !== actorId).flatMap((id) => { const p = profiles.get(id); return p ? [toPublicProfile({ ...p, bio: null })] : []; }) });
 
     const overview: InvitesOverview = { received: [], sent: [], matches: [] };
+    const seenMeets = new Set<string>();
     for (const invite of open) {
       const profile = profiles.get(invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId);
       if (!profile) continue;
+      if (invite.status === 'ACCEPTED') {
+        const meet = meets.get(invite.meetId ?? invite.id);
+        if (!meet) continue;
+        if (seenMeets.has(meet.root.id)) continue;
+        seenMeets.add(meet.root.id);
+        if (!isGroupMeet(meet)) {
+          overview.matches.push(this.inviteView(invite, actorId, profile));
+          continue;
+        }
+        const group = meetOf(meet);
+        const first = meetMembers(meet).find((id) => id !== actorId);
+        const firstProfile = first ? profiles.get(first) : undefined;
+        if (!firstProfile) continue;
+        overview.matches.push({ ...this.inviteView({ ...meet.root, status: 'ACCEPTED' }, actorId, firstProfile), id: meet.root.id, expiresAt: meet.root.expiresAt.toISOString(), meet: group });
+        continue;
+      }
       const view = this.inviteView(invite, actorId, profile);
-      if (invite.status === 'ACCEPTED') overview.matches.push(view);
-      else if (invite.toUserId === actorId) overview.received.push(view);
-      else overview.sent.push(view);
+      if (invite.toUserId === actorId) {
+        const meet = invite.meetId ? meets.get(invite.meetId) : undefined;
+        if (invite.meetId && !meet) continue;
+        overview.received.push(meet ? { ...view, meet: meetOf(meet) } : view);
+      } else overview.sent.push(view);
     }
     if (overview.received.length > 0) {
       const busy = await this.acceptedCommitments(actorId, open, profiles);
@@ -1064,16 +1477,18 @@ export class FlashService {
       accuracyM = input.accuracyM;
     }
     const now = this.deps.clock.now();
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
-    const position = fuzzIfApprox({ inviteId, userId: actorId, lat, lng, accuracyM, updatedAt: now }, approxFor(invite, actorId));
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    const invite = meet.root;
+    const position = fuzzIfApprox({ inviteId: invite.id, userId: actorId, lat, lng, accuracyM, updatedAt: now }, meetApprox(meet, actorId));
     await this.deps.flash.upsertPosition(position);
     // Falha no aviso de chegada nunca atrapalha o envio da posição.
-    if (arrivalFor(invite, actorId)) await this.pushArrival(invite, position, now).catch(() => undefined);
-    // Sem lugar combinado, a chegada do outro é medida até você: quando você se move, a dele muda junto.
-    const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
-    if (!invite.destination && arrivalFor(invite, otherId)) {
-      const theirs = (await this.deps.flash.listPositions(inviteId)).find((p) => p.userId === otherId);
-      if (theirs) await this.pushArrival(invite, theirs, now).catch(() => undefined);
+    if (meetArrival(meet, actorId)) await this.pushArrival(meet, position, now).catch(() => undefined);
+    // Sem lugar combinado (só no encontro de dois), a chegada do outro é medida até você: quando você se move, a dele muda junto.
+    const others = meetMembers(meet).filter((id) => id !== actorId);
+    const otherId = others[0];
+    if (!invite.destination && others.length === 1 && otherId && meetArrival(meet, otherId)) {
+      const theirs = (await this.deps.flash.listPositions(invite.id)).find((p) => p.userId === otherId);
+      if (theirs) await this.pushArrival(meet, theirs, now).catch(() => undefined);
     }
     return { ok: true };
   }
@@ -1083,14 +1498,16 @@ export class FlashService {
     if (typeof approx !== 'boolean') throw validationError('Escolha inválida', { approx: 'Use true ou false' });
     const { flash, clock } = this.deps;
     const now = clock.now();
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    const row = rowOf(meet, actorId)!;
     // Posição aproximada não combina com a chegada ao vivo: ela é desligada junto.
-    const changed: FlashInviteRecord = invite.fromUserId === actorId ? { ...invite, fromApprox: approx } : { ...invite, toApprox: approx };
-    const stopsArrival = approx && arrivalFor(invite, actorId);
-    await flash.saveInvite(stopsArrival ? withArrival(changed, actorId, false) : changed);
-    if (stopsArrival) await this.stopArrival(changed, actorId, 'Parou de mostrar a chegada').catch(() => undefined);
+    const changed: FlashInviteRecord = row.fromUserId === actorId ? { ...row, fromApprox: approx } : { ...row, toApprox: approx };
+    const stopsArrival = approx && arrivalFor(row, actorId);
+    const saved = stopsArrival ? withArrival(changed, actorId, false) : changed;
+    await flash.saveInvite(saved);
+    if (stopsArrival) await this.stopArrival(withRow(meet, saved), actorId, 'Parou de mostrar a chegada').catch(() => undefined);
     if (approx) {
-      const mine = (await flash.listPositions(inviteId)).find((p) => p.userId === actorId);
+      const mine = (await flash.listPositions(meet.root.id)).find((p) => p.userId === actorId);
       if (mine) await flash.upsertPosition(fuzzIfApprox(mine, true));
     }
     return { approx };
@@ -1100,14 +1517,21 @@ export class FlashService {
   async getMatch(actorId: string, inviteId: string): Promise<MatchView> {
     const { flash, users, clock } = this.deps;
     const now = clock.now();
-    let invite = await this.requireAcceptedMatch(actorId, inviteId, now);
-    const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
-    const [profile] = await users.findProfilesByIds([otherId]);
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    let invite = meet.root;
+    const group = isGroupMeet(meet);
+    const others = meetMembers(meet).filter((id) => id !== actorId);
+    const otherId = others[0]!;
+    const profiles = new Map((await users.findProfilesByIds([...others, ...meet.pending.flatMap((p) => [p.toUserId, p.fromUserId])])).map((p) => [p.userId, p] as const));
+    const profile = profiles.get(otherId);
     if (!profile) throw notFound('Encontro não encontrado ou encerrado');
-    const conversationId = (await this.deps.conversations.getOrCreateDirect(actorId, otherId, this.deps.ids.next(), now)).id;
-    if (!invite.destination) invite = await this.destinationFromChat(invite, conversationId, now);
+    const conversationId = group && invite.groupConversationId ? invite.groupConversationId : (await this.deps.conversations.getOrCreateDirect(actorId, otherId, this.deps.ids.next(), now)).id;
+    if (!invite.destination && !group) {
+      invite = await this.destinationFromChat(invite, conversationId, now);
+      meet.root = invite;
+    }
 
-    const positions = await flash.listPositions(inviteId);
+    const positions = await flash.listPositions(invite.id);
     const view = (p: FlashPositionRecord | undefined): PositionView | null =>
       p
         ? {
@@ -1118,8 +1542,27 @@ export class FlashService {
             stale: now.getTime() - p.updatedAt.getTime() > POSITION_STALE_SECONDS * 1000,
           }
         : null;
+    const members: MeetMemberView[] = others.flatMap((id) => {
+      const p = profiles.get(id);
+      return p ? [{ profile: toPublicProfile(p), position: view(positions.find((x) => x.userId === id)), approx: meetApprox(meet, id), arrival: meetArrival(meet, id) }] : [];
+    });
+    const pending: MeetPendingView[] = meet.pending.flatMap((p) => {
+      const guest = profiles.get(p.toUserId);
+      if (!guest) return [];
+      return [
+        {
+          inviteId: p.id,
+          profile: toPublicProfile(guest),
+          invitedByMe: p.fromUserId === actorId,
+          invitedByName: profiles.get(p.fromUserId)?.username ?? '',
+          expiresAt: p.expiresAt.toISOString(),
+          awaitingApproval: p.awaitingApproval === true,
+          needsMyApproval: p.awaitingApproval === true && p.fromUserId !== actorId && !(p.approvedBy ?? []).includes(actorId),
+        },
+      ];
+    });
     return {
-      inviteId,
+      inviteId: invite.id,
       other: toPublicProfile(profile),
       expiresAt: invite.expiresAt.toISOString(),
       startedAt: (invite.respondedAt ?? invite.createdAt).toISOString(),
@@ -1130,11 +1573,16 @@ export class FlashService {
       destination: invite.destination
         ? { name: invite.destination.name, lat: invite.destination.lat, lng: invite.destination.lng, chosenByMe: invite.destination.chosenById === actorId, chosenAt: invite.destination.chosenAt.toISOString() }
         : null,
-      meApprox: approxFor(invite, actorId),
-      themApprox: approxFor(invite, otherId),
-      meArrival: arrivalFor(invite, actorId),
-      themArrival: arrivalFor(invite, otherId),
+      meApprox: meetApprox(meet, actorId),
+      themApprox: meetApprox(meet, otherId),
+      meArrival: meetArrival(meet, actorId),
+      themArrival: meetArrival(meet, otherId),
       meetAt: invite.meetAt ? { at: invite.meetAt.at.toISOString(), byMe: invite.meetAt.by === actorId, confirmed: invite.meetAt.confirmedAt !== null } : null,
+      members,
+      pending,
+      startedByMe: invite.fromUserId === actorId,
+      requireApproval: invite.requireApproval === true,
+      canInvite: others.length + 1 + meet.pending.length < MEET_MAX_PEOPLE,
     };
   }
 
@@ -1144,12 +1592,12 @@ export class FlashService {
    * {@link MEET_AT_GRACE_MINUTES} minutos depois dela. `at` nulo tira a hora (o encontro volta a ser "agora").
    */
   async proposeMeetAt(actorId: string, inviteId: string, input: { at?: unknown }): Promise<{ ok: true }> {
-    const { flash, notifier, users, clock } = this.deps;
+    const { notifier, users, clock } = this.deps;
     const now = clock.now();
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
-    const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    const invite = meet.root;
     if (input.at === null) {
-      await flash.saveInvite({ ...invite, meetAt: null });
+      await this.saveRoot(meet, { ...invite, meetAt: null });
       return { ok: true };
     }
     const at = typeof input.at === 'string' ? new Date(input.at) : undefined;
@@ -1158,10 +1606,21 @@ export class FlashService {
     if (at.getTime() > now.getTime() + MEET_AT_MAX_AHEAD_MINUTES * MINUTE_MS) throw validationError('Hora inválida', { at: `Dá para marcar até ${MEET_AT_MAX_AHEAD_MINUTES / 60} horas para frente` });
     const minEnd = new Date(at.getTime() + MEET_AT_GRACE_MINUTES * MINUTE_MS);
     const saved: FlashInviteRecord = { ...invite, meetAt: { at, by: actorId, confirmedAt: null }, expiresAt: invite.expiresAt < minEnd ? minEnd : invite.expiresAt };
-    await flash.saveInvite(saved);
+    await this.saveRoot(meet, saved);
     const who = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
-    await notifier.notify({ userId: otherId, type: 'FLASH_INVITE', title: `${who} consegue chegar às ${clockLabel(at)}`, body: 'Toque para aceitar a hora ou propor outra', url: `/now/encontro/${inviteId}`, dedupeKey: `flash-meet-at:${inviteId}`, actorId });
+    for (const otherId of meetMembers(meet).filter((id) => id !== actorId)) {
+      await notifier.notify({ userId: otherId, type: 'FLASH_INVITE', title: `${who} consegue chegar às ${clockLabel(at)}`, body: 'Toque para aceitar a hora ou propor outra', url: `/now/encontro/${invite.id}`, dedupeKey: `flash-meet-at:${invite.id}`, actorId });
+    }
     return { ok: true };
+  }
+
+  /** Grava o encontro; se o fim mudou, quem entrou depois acompanha (o convite de entrada acaba junto com o encontro). */
+  private async saveRoot(meet: Meet, root: FlashInviteRecord): Promise<void> {
+    await this.deps.flash.saveInvite(root);
+    if (root.expiresAt.getTime() !== meet.root.expiresAt.getTime()) {
+      for (const j of meet.joins) await this.deps.flash.saveInvite({ ...j, expiresAt: root.expiresAt });
+    }
+    meet.root = root;
   }
 
   /** O outro aceita a hora proposta: a partir dela o encontro começa a contar. Quem propôs é avisado. */
@@ -1175,7 +1634,7 @@ export class FlashService {
     if (meet.confirmedAt) return { ok: true };
     await flash.saveInvite({ ...invite, meetAt: { ...meet, confirmedAt: now } });
     const who = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
-    await notifier.notify({ userId: meet.by, type: 'FLASH_INVITE', title: `${who} topou às ${clockLabel(meet.at)}`, body: 'O encontro está marcado', url: `/now/encontro/${inviteId}`, dedupeKey: `flash-meet-at-ok:${inviteId}`, actorId });
+    await notifier.notify({ userId: meet.by, type: 'FLASH_INVITE', title: `${who} topou às ${clockLabel(meet.at)}`, body: 'O encontro está marcado', url: `/now/encontro/${invite.id}`, dedupeKey: `flash-meet-at-ok:${invite.id}`, actorId });
     return { ok: true };
   }
 
@@ -1183,26 +1642,32 @@ export class FlashService {
   async chooseDestination(actorId: string, inviteId: string, input: { name?: unknown; lat?: unknown; lng?: unknown }): Promise<{ ok: true }> {
     const { flash, notifier, users, clock } = this.deps;
     const now = clock.now();
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    const invite = meet.root;
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     if (name === '' || name.length > DESTINATION_NAME_MAX || CONTROL_CHARS_RE.test(name)) throw validationError('Nome do lugar inválido', { name: `Informe o nome do lugar (até ${DESTINATION_NAME_MAX} letras)` });
     const lat = parseCoordinate(input.lat, 'lat', 90);
     const lng = parseCoordinate(input.lng, 'lng', 180);
-    // Só lugares perto dos dois: impede mandar a outra pessoa para qualquer ponto do mapa.
-    const positions = await flash.listPositions(inviteId);
+    // Só lugares perto de quem está no encontro: impede mandar os outros para qualquer ponto do mapa.
+    const positions = await flash.listPositions(invite.id);
     const known = positions.map((p) => ({ lat: p.lat, lng: p.lng }));
     if (known.length === 2) {
       const mid = midpoint(known[0]!, known[1]!);
       if (distanceMeters(mid, { lat, lng }) > DESTINATION_MAX_FROM_MID_M + distanceMeters(known[0]!, known[1]!) / 2) throw validationError('Lugar longe demais', { lat: 'Escolha um lugar perto dos dois' });
     } else if (known.length === 1 && distanceMeters(known[0]!, { lat, lng }) > DESTINATION_MAX_FROM_MID_M) {
       throw validationError('Lugar longe demais', { lat: 'Escolha um lugar perto dos dois' });
+    } else if (known.length > 2) {
+      const center = { lat: known.reduce((s, p) => s + p.lat, 0) / known.length, lng: known.reduce((s, p) => s + p.lng, 0) / known.length };
+      const spread = Math.max(...known.map((p) => distanceMeters(center, p)));
+      if (distanceMeters(center, { lat, lng }) > DESTINATION_MAX_FROM_MID_M + spread) throw validationError('Lugar longe demais', { lat: 'Escolha um lugar perto de todos' });
     }
     const saved: FlashInviteRecord = { ...invite, destination: { name, lat, lng, chosenById: actorId, chosenAt: now } };
     await flash.saveInvite(saved);
-    await this.retargetArrivals(saved, now);
-    const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
+    await this.retargetArrivals(withRow(meet, saved), now);
     const who = (await users.findProfilesByIds([actorId]))[0]?.username ?? 'Alguém';
-    await notifier.notify({ userId: otherId, type: 'FLASH_INVITE', title: `${who} escolheu um lugar`, body: name, url: `/now/encontro/${inviteId}`, dedupeKey: `flash-destination:${inviteId}:${name}`, actorId });
+    for (const otherId of meetMembers(meet).filter((id) => id !== actorId)) {
+      await notifier.notify({ userId: otherId, type: 'FLASH_INVITE', title: `${who} escolheu um lugar`, body: name, url: `/now/encontro/${invite.id}`, dedupeKey: `flash-destination:${invite.id}:${name}`, actorId });
+    }
     return { ok: true };
   }
 
@@ -1218,7 +1683,7 @@ export class FlashService {
     if (name === '') return;
     const saved: FlashInviteRecord = { ...invite, destination: { name, lat: place.lat, lng: place.lng, chosenById: actorId, chosenAt: now } };
     await this.deps.flash.saveInvite(saved);
-    await this.retargetArrivals(saved, now);
+    await this.retargetArrivals({ root: saved, joins: [], pending: [] }, now);
   }
 
   /** O aceite foi cancelado no chat: se o lugar do encontro ainda for aquele, ele sai. */
@@ -1229,7 +1694,7 @@ export class FlashService {
     if (!invite || !dest || Math.abs(dest.lat - place.lat) > 1e-6 || Math.abs(dest.lng - place.lng) > 1e-6) return;
     const saved: FlashInviteRecord = { ...invite, destination: null };
     await this.deps.flash.saveInvite(saved);
-    await this.retargetArrivals(saved, now);
+    await this.retargetArrivals({ root: saved, joins: [], pending: [] }, now);
   }
 
   /**
@@ -1245,7 +1710,7 @@ export class FlashService {
     const responder = agreed.senderId === invite.fromUserId ? invite.toUserId : invite.fromUserId;
     const saved: FlashInviteRecord = { ...invite, destination: { name, lat: agreed.suggestion.lat, lng: agreed.suggestion.lng, chosenById: responder, chosenAt: agreed.respondedAt ?? now } };
     await this.deps.flash.saveInvite(saved);
-    await this.retargetArrivals(saved, now);
+    await this.retargetArrivals({ root: saved, joins: [], pending: [] }, now);
     return saved;
   }
 
@@ -1263,19 +1728,23 @@ export class FlashService {
     }
   }
 
+  /** Encontro de dois (nunca o em grupo) em andamento entre as duas pessoas: o lugar combinado na conversa direta vale para ele. */
   private async activeMatchWith(actorId: string, otherId: string, now: Date): Promise<FlashInviteRecord | undefined> {
     const open = await this.deps.flash.listOpenInvitesFor(actorId, now);
-    return open.find((i) => i.status === 'ACCEPTED' && i.expiresAt > now && (i.fromUserId === otherId || i.toUserId === otherId));
+    const found = open.find((i) => !i.meetId && i.status === 'ACCEPTED' && i.expiresAt > now && (i.fromUserId === otherId || i.toUserId === otherId));
+    if (!found || isGroupMeet(await this.loadMeet(found, now))) return undefined;
+    return found;
   }
 
   /** Tira o lugar escolhido (qualquer um dos dois). */
   async clearDestination(actorId: string, inviteId: string): Promise<{ ok: true }> {
     const now = this.deps.clock.now();
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, now);
-    await this.withdrawChatAgreement(invite, actorId, now);
+    const meet = await this.requireMeet(actorId, inviteId, now);
+    const invite = meet.root;
+    if (!isGroupMeet(meet)) await this.withdrawChatAgreement(invite, actorId, now);
     const saved: FlashInviteRecord = { ...invite, destination: null };
     await this.deps.flash.saveInvite(saved);
-    await this.retargetArrivals(saved, now);
+    await this.retargetArrivals(withRow(meet, saved), now);
     return { ok: true };
   }
 
@@ -1283,25 +1752,27 @@ export class FlashService {
    * O lugar mudou (ou saiu): quem está mostrando a chegada passa a ir para o novo alvo (o lugar, ou a outra pessoa).
    * A barra recomeça do zero e o aviso do amigo troca na hora, em silêncio, sem esperar a próxima posição.
    */
-  private async retargetArrivals(invite: FlashInviteRecord, now: Date): Promise<void> {
-    const sharers = [invite.fromUserId, invite.toUserId].filter((id) => arrivalFor(invite, id));
+  private async retargetArrivals(meet: Meet, now: Date): Promise<void> {
+    const invite = meet.root;
+    const sharers = meetMembers(meet).filter((id) => meetArrival(meet, id));
     if (sharers.length === 0) return;
     const positions = await this.deps.flash.listPositions(invite.id);
     for (const id of sharers) {
       this.arrivals.forget(arrivalTag(invite.id, id));
       const position = positions.find((p) => p.userId === id);
-      if (position) await this.pushArrival(invite, position, now, true).catch(() => undefined);
+      if (position) await this.pushArrival(meet, position, now, true).catch(() => undefined);
     }
   }
 
   /** Rota de cada um (da última posição dele) até o lugar escolhido. Sem lugar escolhido, não há rota. */
   async routes(actorId: string, inviteId: string, mode: unknown): Promise<RoutesView> {
     const m: 'foot' | 'driving' = mode === 'driving' ? 'driving' : 'foot';
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, this.deps.clock.now());
+    const meet = await this.requireMeet(actorId, inviteId, this.deps.clock.now());
+    const invite = meet.root;
     const dest = invite.destination;
     if (!dest) throw conflict('Escolham um lugar primeiro');
-    const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
-    const positions = await this.deps.flash.listPositions(inviteId);
+    const otherId = meetMembers(meet).find((id) => id !== actorId)!;
+    const positions = await this.deps.flash.listPositions(invite.id);
     const one = async (userId: string): Promise<RoutesView['me']> => {
       const p = positions.find((x) => x.userId === userId);
       if (!p) return null;
@@ -1318,9 +1789,11 @@ export class FlashService {
 
   /** Para as sugestões: as duas últimas posições do encontro (uso interno do núcleo, nunca vai para a API). */
   async positionsForMatch(actorId: string, inviteId: string): Promise<{ me: FlashPositionRecord | undefined; them: FlashPositionRecord | undefined; otherId: string }> {
-    const invite = await this.requireAcceptedMatch(actorId, inviteId, this.deps.clock.now());
-    const otherId = invite.fromUserId === actorId ? invite.toUserId : invite.fromUserId;
-    const positions = await this.deps.flash.listPositions(inviteId);
+    const meet = await this.requireMeet(actorId, inviteId, this.deps.clock.now());
+    const others = meetMembers(meet).filter((id) => id !== actorId);
+    const positions = await this.deps.flash.listPositions(meet.root.id);
+    // No grupo, "entre vocês" é entre você e quem já mandou a posição (o primeiro deles).
+    const otherId = others.find((id) => positions.some((p) => p.userId === id)) ?? others[0]!;
     return { me: positions.find((p) => p.userId === actorId), them: positions.find((p) => p.userId === otherId), otherId };
   }
 
@@ -1336,18 +1809,48 @@ export class FlashService {
   }
 
   private async requireAcceptedMatch(actorId: string, inviteId: string, now: Date): Promise<FlashInviteRecord> {
+    return (await this.requireMeet(actorId, inviteId, now)).root;
+  }
+
+  /** Lê o encontro: o convite que o começou, quem entrou depois e quem foi chamado e ainda não respondeu. */
+  private async loadMeet(root: FlashInviteRecord, now: Date): Promise<Meet> {
+    const rows = root.status === 'ACCEPTED' ? await this.deps.flash.listMeetInvites(root.id) : [];
+    return {
+      root,
+      joins: rows.filter((r) => r.status === 'ACCEPTED'),
+      pending: rows.filter((r) => r.status === 'PENDING' && r.expiresAt > now),
+    };
+  }
+
+  /**
+   * O encontro em andamento de que você faz parte. Aceita o id do encontro ou o do seu convite de entrada. Um bloqueio
+   * que escapou da limpeza encerra o encontro de dois; no grupo, tira quem entrou por último entre as duas pessoas.
+   */
+  private async requireMeet(actorId: string, inviteId: string, now: Date): Promise<Meet> {
     const { flash, blocks } = this.deps;
-    const invite = await flash.getInvite(inviteId);
-    const mine = invite && (invite.fromUserId === actorId || invite.toUserId === actorId);
-    if (!invite || !mine || invite.status !== 'ACCEPTED' || invite.expiresAt <= now) {
-      throw notFound('Encontro não encontrado ou encerrado');
+    const gone = () => notFound('Encontro não encontrado ou encerrado');
+    let root = await flash.getInvite(inviteId);
+    if (root?.meetId) root = root.toUserId === actorId || root.fromUserId === actorId ? await flash.getInvite(root.meetId) : undefined;
+    if (!root || root.meetId || root.status !== 'ACCEPTED' || root.expiresAt <= now) throw gone();
+    let meet = await this.loadMeet(root, now);
+    if (!meetMembers(meet).includes(actorId)) throw gone();
+    for (const otherId of meetMembers(meet).filter((id) => id !== actorId)) {
+      if (!(await blocks.existsEitherWay(actorId, otherId))) continue;
+      if (!isGroupMeet(meet)) {
+        await flash.saveInvite({ ...root, status: 'ENDED', endedAt: now });
+        await this.closeMeetInvites(root.id, now);
+        throw gone();
+      }
+      const mine = meet.joins.find((j) => j.toUserId === actorId);
+      const theirs = meet.joins.find((j) => j.toUserId === otherId);
+      const later = mine && theirs ? ((mine.respondedAt?.getTime() ?? 0) >= (theirs.respondedAt?.getTime() ?? 0) ? actorId : otherId) : theirs ? otherId : actorId;
+      await this.removeMember(meet, later, now);
+      const fresh = await flash.getInvite(root.id);
+      if (!fresh || fresh.status !== 'ACCEPTED') throw gone();
+      meet = await this.loadMeet(fresh, now);
+      if (!meetMembers(meet).includes(actorId)) throw gone();
     }
-    // Defesa extra: se um bloqueio escapou da limpeza, o encontro termina aqui e a posição some.
-    if (await blocks.existsEitherWay(invite.fromUserId, invite.toUserId)) {
-      await flash.saveInvite({ ...invite, status: 'ENDED', endedAt: now });
-      throw notFound('Encontro não encontrado ou encerrado');
-    }
-    return invite;
+    return meet;
   }
 
   private directionOf(invite: FlashInviteRecord, actorId: string): InviteDirection {
