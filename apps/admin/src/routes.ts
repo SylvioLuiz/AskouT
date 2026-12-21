@@ -32,19 +32,20 @@ export function matchRoute(pathname: string): RoutePath {
 }
 
 /**
- * Menu lateral da gestão: o Painel e o Hunter ficam soltos no topo e o resto vai em grupos por área.
- * Toda rota nova precisa entrar em um grupo (o teste de rotas confere).
+ * Menu lateral da gestão: o Painel fica solto no topo e o resto vai em seções fixas (sempre abertas), por área,
+ * com Configurações por último. Toda rota nova precisa entrar em uma seção (o teste de rotas confere).
  */
-export const MENU_TOP: readonly RoutePath[] = ['/', '/hunter'];
+export const MENU_TOP: readonly RoutePath[] = ['/'];
 
 export const MENU_GROUPS: readonly { id: string; label: string; items: readonly RoutePath[] }[] = [
+  { id: 'moderacao', label: 'Moderação', items: ['/denuncias', '/pedidos', '/inscricoes-bares', '/filtro-palavras'] },
   { id: 'pessoas', label: 'Pessoas', items: ['/pessoas', '/convites'] },
-  { id: 'moderacao', label: 'Moderação', items: ['/denuncias', '/filtro-palavras'] },
+  { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/eventos', '/top-locais', '/hunter'] },
   { id: 'conteudo', label: 'Conteúdo', items: ['/posts', '/feed', '/gostos'] },
   { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/pedidos', '/inscricoes-bares', '/top-locais', '/eventos', '/tipos-evento', '/config-eventos'] },
   { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes', '/notificacoes-automaticas', '/quem-topa-hoje'] },
   { id: 'relatorios', label: 'Relatórios', items: ['/retencao', '/pagamentos'] },
-  { id: 'sistema', label: 'Sistema', items: ['/versao-app', '/auditoria'] },
+  { id: 'configuracoes', label: 'Configurações', items: ['/tipos-evento', '/config-eventos', '/versao-app', '/auditoria'] },
 ];
 
 export function routeLabel(path: RoutePath): string {
