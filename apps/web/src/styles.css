@@ -3925,7 +3925,8 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .ptile__badge { position: absolute; top: 8px; left: 8px; z-index: 2; padding: 3px 8px; border-radius: 999px; background: var(--brand); color: var(--brand-ink); font-size: 11px; font-weight: 700; letter-spacing: .01em; box-shadow: 0 2px 8px rgb(0 0 0 / .25); pointer-events: none; }
 .ptile--past .ptile__link img { filter: grayscale(.85) brightness(.85); }
 .ptile--past .ptile__title, .ptile--past .ptile__when { opacity: .75; }
-.ptile--press .ptile__link { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+/* Sem o realce cinza do toque em link (iPhone/Android): ao segurar ele piscava antes do menu de opções abrir. */
+.ptile--press .ptile__link { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
 .ptile--press .ptile__link img { -webkit-user-drag: none; pointer-events: none; }
 .ptile__remove:disabled { opacity: 0.6; }
 
