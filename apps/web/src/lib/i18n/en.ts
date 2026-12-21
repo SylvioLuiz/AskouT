@@ -4931,4 +4931,10 @@ export const EN: Readonly<Record<string, string>> = {
   "Monte grupos de amigos para avisar, com uma mensagem, quando estiver disponível.": "Set up groups of friends to alert, with a message, when you're free.",
   "Avisar uma lista": "Alert a list",
   "Mande um aviso extra, com mensagem, só para um grupo de amigos.": "Send an extra alert, with a message, to just a group of friends.",
+  "Do álbum": "From album",
+  "Fotos do álbum": "Album photos",
+  "Não foi possível abrir essa foto. Tente outra.": "Couldn't open this photo. Try another one.",
+  "Ainda não tem fotos no álbum que você possa ver.": "There are no photos you can see in the album yet.",
+  "A capa aparece para todo mundo que vê o evento.": "The cover is shown to everyone who can see the event.",
+  "Ao salvar, o evento fica sem data. Depois abra a votação na página do evento: o dia escolhido vira a nova data.": "When you save, the event will have no date. Then open the poll on the event page: the chosen day becomes the new date.",
 };

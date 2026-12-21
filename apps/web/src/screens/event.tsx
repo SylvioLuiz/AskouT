@@ -6,6 +6,7 @@ import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import type { ChangeEvent, PointerEvent, TouchEvent } from 'react';
 import { useHoldPreview } from '../components/hold-preview.ts';
+import { PhotoViewer } from '../components/photo-viewer.tsx';
 import { CreateMeetupSheet } from '../components/meetup.tsx';
 import { StoryViewer } from '../components/event-story.tsx';
 import { StoryCreator } from '../components/story-creator.tsx';
@@ -19,7 +20,7 @@ import { CheckinButton, VenueDetailsLink, WhoWasThereSection } from './discovery
 import { CalendarIcon, CalendarPlusIcon, ChatIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, EventKindIcon, LocationIcon, LockIcon, MapIcon, MoreIcon, PlusIcon, RouteIcon, ShareIcon, TicketIcon, TrashIcon, UsersIcon } from '../components/icons.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
-import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice } from '../components/ui.tsx';
+import { Avatar, Button, ConfirmDialog, EmptyState, ErrorState, Field, Loading, Notice } from '../components/ui.tsx';
 import { AlbumContent } from './albums.tsx';
 import { AlbumLimitControl, AlbumVisibilitySheet } from '../components/album-visibility.tsx';
 import type { AlbumVisibilityChoice } from '../components/album-visibility.tsx';
@@ -159,7 +160,8 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
 
   return (
     <Sheet title={t('Opções do evento')} onClose={onClose}>
-      {message ? <Notice tone="error">{message}</Notice> : null}
+      {/* Erro ao excluir aparece no popup de confirmação, não aqui. */}
+      {message && !askDelete ? <Notice tone="error">{message}</Notice> : null}
       <div className="sheetactions">
       {canEdit ? (
         <Button full variant="secondary" loading={opening} onClick={() => edit()}>
@@ -206,23 +208,23 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
         <CalendarIcon /> {t('Adicionar à agenda')}
       </Button>
       {canDelete ? (
-        askDelete ? (
-          <>
-            <p className="muted">{t('Excluir o evento? Ele some para todo mundo, junto com as confirmações, os comentários, os flashes e o álbum. Não dá para desfazer.')}</p>
-            <Button full variant="danger" loading={deleting} onClick={() => void remove()}>
-              <TrashIcon /> {t('Excluir evento')}
-            </Button>
-            <Button full variant="quiet" disabled={deleting} onClick={() => setAskDelete(false)}>
-              {t('Cancelar')}
-            </Button>
-          </>
-        ) : (
-          <Button full variant="secondary" onClick={() => setAskDelete(true)}>
-            <TrashIcon /> {t('Excluir evento')}
-          </Button>
-        )
+        <Button full variant="secondary" onClick={() => { setMessage(undefined); setAskDelete(true); }}>
+          <TrashIcon /> {t('Excluir evento')}
+        </Button>
       ) : null}
       </div>
+      {askDelete ? (
+        <ConfirmDialog
+          title={t('Excluir evento')}
+          message={t('Excluir o evento? Ele some para todo mundo, junto com as confirmações, os comentários, os flashes e o álbum. Não dá para desfazer.')}
+          confirmLabel={<><TrashIcon /> {t('Excluir evento')}</>}
+          danger
+          busy={deleting}
+          error={message}
+          onConfirm={() => void remove()}
+          onCancel={() => { setMessage(undefined); setAskDelete(false); }}
+        />
+      ) : null}
     </Sheet>
   );
 }
@@ -503,10 +505,15 @@ export function EventScreen({ eventId }: { eventId: string }) {
   // Capa em vídeo: segurar a capa toca o vídeo; soltar volta para a foto.
   const coverVideo = e?.coverVideoPath ? api.assetUrl(e.coverVideoPath) : null;
   const [playingCover, setPlayingCover] = useState(false);
-  const holdCover = useHoldPreview(() => setPlayingCover(true), () => setPlayingCover(false));
-  // Segurar os botões da capa (voltar, ⋯) não toca o vídeo.
+  // Capa só com foto: segurar abre a foto em tela cheia (fica aberta depois de soltar; fecha no X, arrastando ou no voltar).
+  const [viewingCover, setViewingCover] = useState(false);
+  const holdCover = useHoldPreview(
+    () => (coverVideo ? setPlayingCover(true) : setViewingCover(true)),
+    () => setPlayingCover(false),
+  );
+  // Segurar os botões da capa (voltar, ⋯) e os links não toca o vídeo nem abre a foto.
   const onControl = (target: EventTarget) => target instanceof Element && target.closest('button, a') !== null;
-  const coverPress = coverVideo
+  const coverPress = coverVideo || cover
     ? {
         ...holdCover,
         onTouchStart: (event: TouchEvent<HTMLElement>) => {
@@ -558,7 +565,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
       {e && date && time && strip ? (
         <PullRefresh onRefresh={pullRefresh}>
         <article className="evpage">
-          <section {...coverPress} className={`evhero evhero--${e.kind.toLowerCase()} evtone evtone-${eventTone(e.id)}${coverVideo ? ' evhero--video' : ''}`} aria-label={t('Capa do evento')}>
+          <section {...coverPress} className={`evhero evhero--${e.kind.toLowerCase()} evtone evtone-${eventTone(e.id)}${coverVideo ? ' evhero--video' : ''}${cover ? ' evhero--hold' : ''}`} aria-label={t('Capa do evento')}>
             {/* Fundo desfocado da capa: só aparece no computador (no celular fica display: none). */}
             {cover ? <img className="evhero__backdrop" src={cover} alt="" aria-hidden="true" referrerPolicy="no-referrer" /> : null}
             {cover ? <img className="evhero__img" src={cover} alt="" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} /> : null}
@@ -612,6 +619,9 @@ export function EventScreen({ eventId }: { eventId: string }) {
               ) : null}
             </div>
           </section>
+          {viewingCover && cover ? (
+            <PhotoViewer images={[{ id: `cover-${e.id}`, kind: 'UPLOAD', path: cover, photoAuthor: null }]} start={0} onClose={() => setViewingCover(false)} />
+          ) : null}
 
           {/* No celular estes invólucros são transparentes (display: contents); no computador viram as colunas embaixo da capa:
               à esquerda quem organiza, grupo, abas e informações; à direita (presa ao rolar) números, presença, ações e quem vai. */}

@@ -2994,6 +2994,12 @@ export class InMemoryPostRepository implements PostRepository {
     this.images.set(newId, { id: newId, postId, position: first?.position ?? 0, mime, data: new Uint8Array(data), placePhotoRef: null, placePhotoAuthor: null, videoMime: null, videoData: null, uploadedById });
   }
 
+  async setPlaceCover(postId: string, newId: string, placePhotoRef: string, placePhotoAuthor: string | null): Promise<void> {
+    const first = [...this.images.values()].filter((i) => i.postId === postId).sort((a, b) => a.position - b.position)[0];
+    if (first) this.images.delete(first.id);
+    this.images.set(newId, { id: newId, postId, position: first?.position ?? 0, mime: null, data: null, placePhotoRef, placePhotoAuthor, videoMime: null, videoData: null, uploadedById: null });
+  }
+
   async hide(postId: string, userId: string): Promise<void> {
     this.hidden.add(`${postId}|${userId}`);
   }
