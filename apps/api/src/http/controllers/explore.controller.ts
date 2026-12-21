@@ -318,14 +318,14 @@ export class ExploreController {
     return { items: await this.core.eventPages.listMyGoing(actor.userId, { recentDays: days }) };
   }
 
-  /** "Eu vou". `{onProfile?: boolean}`: mostrar na aba Eventos do perfil (padrão: não, fica só na aba Participou). */
+  /** "Eu vou". `{onProfile?: boolean}`: mostrar na aba Eventos do perfil (padrão: não, fica só na aba Participa). */
   @Post('events/:id/going')
   @HttpCode(200)
   async go(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
     return this.presentPage(await this.core.eventPages.go(actor.userId, id, asBody(body).onProfile));
   }
 
-  /** `{onProfile: boolean}`: leva a presença para a aba Eventos do perfil ou de volta para a aba Participou. */
+  /** `{onProfile: boolean}`: leva a presença para a aba Eventos do perfil ou de volta para a aba Participa. */
   @Patch('events/:id/going')
   @HttpCode(200)
   async setGoingOnProfile(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {

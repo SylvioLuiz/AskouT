@@ -250,6 +250,12 @@ export class VenuesController {
   }
 
   /** Marca ou tira o "Adiado" do evento: `{postponed: boolean}`. A nova data vem pela edição (que tira o adiado). */
+  @Put('me/venues/:id/events/:eventId/cancelled')
+  setEventCancelled(@CurrentActor() actor: Actor, @Param('id') id: string, @Param('eventId') eventId: string, @Body() body: unknown) {
+    return this.core.venues.setEventCancelled(actor.userId, id, eventId, asBody(body).cancelled);
+  }
+
+  /** Marca ou tira o "Adiado" do evento: `{postponed: boolean}`. A nova data vem pela edição (que tira o adiado). */
   @Put('me/venues/:id/events/:eventId/postponed')
   setEventPostponed(@CurrentActor() actor: Actor, @Param('id') id: string, @Param('eventId') eventId: string, @Body() body: unknown) {
     return this.core.venues.setEventPostponed(actor.userId, id, eventId, asBody(body).postponed, asBody(body).dateSet);

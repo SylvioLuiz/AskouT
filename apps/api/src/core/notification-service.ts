@@ -209,6 +209,16 @@ export class StoredNotifier implements Notifier {
     }
   }
 
+  /** Tira do sino os avisos que levam a essas páginas. Falhas aqui nunca chegam a quem executou a ação. */
+  async forgetPaths(paths: string[]): Promise<void> {
+    if (paths.length === 0) return;
+    try {
+      await this.deps.notifications.deleteByPaths(paths);
+    } catch {
+      // O evento já saiu; um aviso antigo que sobrou só leva a "Evento não encontrado".
+    }
+  }
+
   /**
    * Aviso que se atualiza (chegada do amigo no NOW): só push, nada no sino (seriam dezenas de avisos iguais).
    * Respeita o "silenciar todas". Vai só para o app do celular: o navegador não tem notificação fixa nem barra.

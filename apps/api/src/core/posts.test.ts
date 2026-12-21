@@ -191,7 +191,7 @@ test('Publicações marcadas: lista o que aparece e o que está oculto; ocultar 
     attended: (await w.core.eventPages.listAttended(bia, 'bia')).items.map((e) => e.id),
   });
   assert.deepEqual(await shown(), { events: [ev.id], going: [], attended: [] }, 'aceito: vem uma vez só, como post');
-  // Ocultar o evento: some do perfil da própria Bia (nem pela presença, nem no Participou).
+  // Ocultar o evento: some do perfil da própria Bia (nem pela presença, nem no Participa).
   await w.core.posts.respondTag(bia, ev.id, 'decline');
   assert.deepEqual(await shown(), { events: [], going: [], attended: [] });
   assert.equal(await w.eventRoom.isGoing({ source: 'USER', id: ev.id }, bia), true, 'a presença continua valendo');

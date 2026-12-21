@@ -364,6 +364,7 @@ export class PrismaConversationRepository implements ConversationRepository {
           unread,
           pinnedAt: p.pinnedAt,
           muted: p.muted,
+          archivedAt: p.archivedAt,
           clearedAt: p.clearedAt,
           leftAt: p.leftAt,
         };
@@ -452,18 +453,18 @@ export class PrismaConversationRepository implements ConversationRepository {
     return rows.map((r) => ({ messageId: r.messageId, userId: r.userId, emoji: r.emoji }));
   }
 
-  async setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null }): Promise<void> {
+  async setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null; archivedAt?: Date | null }): Promise<void> {
     if (!isUuid(conversationId) || !isUuid(userId)) return;
     await this.prisma.conversationParticipant.updateMany({
       where: { conversationId, userId },
-      data: { ...(patch.pinnedAt !== undefined ? { pinnedAt: patch.pinnedAt } : {}), ...(patch.muted !== undefined ? { muted: patch.muted } : {}), ...(patch.color !== undefined ? { color: patch.color } : {}) },
+      data: { ...(patch.pinnedAt !== undefined ? { pinnedAt: patch.pinnedAt } : {}), ...(patch.muted !== undefined ? { muted: patch.muted } : {}), ...(patch.color !== undefined ? { color: patch.color } : {}), ...(patch.archivedAt !== undefined ? { archivedAt: patch.archivedAt } : {}) },
     });
   }
 
   async getPrefs(conversationId: string, userId: string): Promise<ConversationPrefsRecord> {
-    if (!isUuid(conversationId) || !isUuid(userId)) return { pinnedAt: null, muted: false, color: null };
-    const row = await this.prisma.conversationParticipant.findUnique({ where: { conversationId_userId: { conversationId, userId } }, select: { pinnedAt: true, muted: true, color: true } });
-    return { pinnedAt: row?.pinnedAt ?? null, muted: row?.muted ?? false, color: row?.color ?? null };
+    if (!isUuid(conversationId) || !isUuid(userId)) return { pinnedAt: null, muted: false, color: null, archivedAt: null };
+    const row = await this.prisma.conversationParticipant.findUnique({ where: { conversationId_userId: { conversationId, userId } }, select: { pinnedAt: true, muted: true, color: true, archivedAt: true } });
+    return { pinnedAt: row?.pinnedAt ?? null, muted: row?.muted ?? false, color: row?.color ?? null, archivedAt: row?.archivedAt ?? null };
   }
 
   async countPinned(userId: string): Promise<number> {

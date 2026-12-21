@@ -539,8 +539,8 @@ export interface ConversationRepository {
   /** Define a reação da pessoa à mensagem; `emoji` nulo remove. Uma por pessoa. */
   setReaction(messageId: string, userId: string, emoji: string | null, at: Date): Promise<void>;
   listReactions(messageIds: readonly string[]): Promise<MessageReactionRecord[]>;
-  /** Fixar, silenciar e a cor da conversa são só de quem pediu. */
-  setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null }): Promise<void>;
+  /** Fixar, silenciar, arquivar e a cor da conversa são só de quem pediu. */
+  setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null; archivedAt?: Date | null }): Promise<void>;
   getPrefs(conversationId: string, userId: string): Promise<ConversationPrefsRecord>;
   countPinned(userId: string): Promise<number>;
   /** Quem silenciou a conversa (não recebe aviso das mensagens dela). */
@@ -704,6 +704,8 @@ export interface PostRepository {
   isEventAdmin(postId: string, userId: string): Promise<boolean>;
   /** Grava o adiado do evento (`at` nulo tira), sem contar como edição. Devolve false se o post não existe. */
   setEventPostponed(postId: string, state: PostponedState): Promise<boolean>;
+  /** Marca (`at`) ou tira (nulo) o cancelado do evento, sem contar como edição. Devolve false se o post não é evento. */
+  setEventCancelled(postId: string, at: Date | null): Promise<boolean>;
   /** Torna `userId` admin do evento. Devolve false se já era. */
   addEventAdmin(postId: string, userId: string, addedById: string, at: Date): Promise<boolean>;
   /** Tira `userId` dos admins do evento. Devolve false se não era. */
@@ -809,6 +811,8 @@ export interface PlaceRepository {
   updateEvent(venueId: string, event: PlaceEventRecord): Promise<boolean>;
   /** Grava o adiado do evento do local (`at` nulo tira). Devolve false se o evento não é do local. */
   setEventPostponed(venueId: string, eventId: string, state: PostponedState): Promise<boolean>;
+  /** Marca (`at`) ou tira (nulo) o cancelado do evento do local. Devolve false se o evento não é do local. */
+  setEventCancelled(venueId: string, eventId: string, at: Date | null): Promise<boolean>;
   deleteEvent(venueId: string, eventId: string): Promise<boolean>;
   /** Capa enviada pelo dono do local (bytes no banco). */
   setEventCover(eventId: string, mime: string, data: Uint8Array): Promise<void>;
@@ -1253,6 +1257,11 @@ export interface NotificationRepository {
   hasUnread(userId: string, dedupeKey: string): Promise<boolean>;
   /** Apaga os avisos da pessoa com essa chave (o motivo deixou de existir, como um convite cancelado). Devolve quantos saíram. */
   deleteByKey(userId: string, dedupeKey: string): Promise<number>;
+  /**
+   * Apaga, de todo mundo, os avisos que levam a uma dessas páginas (`/eventos/<id>`, também com `?aba=...` ou `/...`),
+   * porque ela deixou de existir (evento excluído). Devolve quantos saíram.
+   */
+  deleteByPaths(paths: string[]): Promise<number>;
   /** Marca como lidos (todos se `ids` for omitido). Devolve quantos mudaram. */
   markRead(userId: string, now: Date, ids?: string[]): Promise<number>;
   /** O que a pessoa silenciou (tudo falso se nunca mexeu). */
@@ -1504,6 +1513,8 @@ export interface Notifier {
   notify(input: { userId: string; type: NotificationType; title: string; body: string; url: string; dedupeKey?: string; actorId?: string }): Promise<void>;
   /** Tira do sino os avisos com essa chave (o convite foi cancelado). Opcional nos dublês de teste. */
   withdraw?(userId: string, dedupeKey: string): Promise<void>;
+  /** Tira do sino de todo mundo os avisos que levam a essas páginas (o evento foi excluído). Opcional nos dublês de teste. */
+  forgetPaths?(paths: string[]): Promise<void>;
   /** Só push, sem guardar no sino: avisos que se atualizam (chegada do amigo). Opcional nos dublês de teste. */
   live?(input: { userId: string; type: NotificationType; title: string; body: string; url: string; tag: string; live: PushLive; who?: { name: string; image?: string }; reopen?: boolean; iphoneOnly?: boolean }): Promise<void>;
 }
@@ -1512,7 +1523,7 @@ export interface Notifier {
 export interface EventRoomRepository {
   /** Confirma presença. Devolve false se já estava confirmada. */
   addGoing(ref: EventRef, userId: string, at: Date, onProfile?: boolean): Promise<boolean>;
-  /** Muda se a presença aparece na aba Eventos do perfil (true) ou só na aba Participou, que só a pessoa vê (false). Devolve false se ela não confirmou. */
+  /** Muda se a presença aparece na aba Eventos do perfil (true) ou só na aba Participa, que só a pessoa vê (false). Devolve false se ela não confirmou. */
   setGoingOnProfile(ref: EventRef, userId: string, onProfile: boolean): Promise<boolean>;
   /** A presença da pessoa aparece na aba Eventos do perfil? `undefined` se ela não confirmou. */
   goingOnProfile(ref: EventRef, userId: string): Promise<boolean | undefined>;

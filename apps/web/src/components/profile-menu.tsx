@@ -13,7 +13,6 @@ export const PROFILE_MENU: { to: string; label: string }[] = [
   { to: '/perfil/editar', label: t('Editar perfil') },
   { to: '/configuracao', label: t('Configurações e privacidade') },
   { to: '/amigos', label: t('Amigos') },
-  { to: '/amigos/contatos', label: t('Achar amigos') },
   { to: '/interacoes', label: t('Suas interações') },
   { to: '/quero-ir', label: t('Lugares que quero ir') },
   { to: '/descobrir', label: t('Descobrir um lugar') },

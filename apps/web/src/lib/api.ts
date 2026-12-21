@@ -506,6 +506,8 @@ export function createApi(deps: ApiDeps) {
     /** O dono torna admin do evento quem vai ou aceitou o convite. */
     /** Marca ou tira o "Adiado" do evento (dono ou admin). A nova data vem pela edição, que tira o adiado. */
     setEventPostponed: (postId: string, postponed: boolean, dateSet?: boolean) => request<PostView>('PUT', `/posts/${id(postId)}/postponed`, { body: { postponed, ...(dateSet === undefined ? {} : { dateSet }) } }),
+    /** Cancela ou desfaz o cancelamento do evento (só quem criou). O evento não é excluído. */
+    setEventCancelled: (postId: string, cancelled: boolean) => request<PostView>('PUT', `/posts/${id(postId)}/cancelled`, { body: { cancelled } }),
     addEventAdmin: (postId: string, userId: string) => request<{ admins: PublicProfile[] }>('POST', `/posts/${id(postId)}/admins`, { body: { userId } }),
     /** O dono tira um admin; o próprio admin também pode sair. */
     removeEventAdmin: (postId: string, userId: string) => request<{ admins: PublicProfile[] }>('DELETE', `/posts/${id(postId)}/admins/${id(userId)}`),
@@ -1047,6 +1049,7 @@ export function createApi(deps: ApiDeps) {
     cloakroomReceive: (venueId: string, eventId: string, code: string) => request<CloakroomStaffTicket>('POST', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom/receive`, { body: { code } }),
     cloakroomReturn: (venueId: string, eventId: string, code: string) => request<CloakroomStaffTicket>('POST', `/me/venues/${id(venueId)}/events/${id(eventId)}/cloakroom/return`, { body: { code } }),
     setVenueEventPostponed: (venueId: string, eventId: string, postponed: boolean, dateSet?: boolean) => request<VenueEvent>('PUT', `/me/venues/${id(venueId)}/events/${id(eventId)}/postponed`, { body: { postponed, ...(dateSet === undefined ? {} : { dateSet }) } }),
+    setVenueEventCancelled: (venueId: string, eventId: string, cancelled: boolean) => request<VenueEvent>('PUT', `/me/venues/${id(venueId)}/events/${id(eventId)}/cancelled`, { body: { cancelled } }),
     deleteVenueEvent: (venueId: string, eventId: string) => request<{ deleted: true }>('DELETE', `/me/venues/${id(venueId)}/events/${id(eventId)}`),
 
     // Conversas
@@ -1136,8 +1139,8 @@ export function createApi(deps: ApiDeps) {
     /** Apaga a própria mensagem para todos. */
     deleteMessage: (conversationId: string, messageId: string) => request<ChatMessage>('DELETE', `/conversations/${id(conversationId)}/messages/${id(messageId)}`),
     /** Fixar no topo, silenciar os avisos e a cor da conversa (só para você). */
-    setChatPrefs: (conversationId: string, prefs: { pinned?: boolean; muted?: boolean; color?: string | null }) =>
-      request<{ pinned: boolean; muted: boolean; color: string | null }>('PUT', `/conversations/${id(conversationId)}/preferences`, { body: prefs }),
+    setChatPrefs: (conversationId: string, prefs: { pinned?: boolean; muted?: boolean; color?: string | null; archived?: boolean }) =>
+      request<{ pinned: boolean; muted: boolean; color: string | null; archived?: boolean }>('PUT', `/conversations/${id(conversationId)}/preferences`, { body: prefs }),
     /** Sinal de "digitando…". */
     sendTyping: (conversationId: string) => request<{ ok: true }>('POST', `/conversations/${id(conversationId)}/typing`),
     /** Baixa o áudio de uma mensagem de voz (a rota exige o token, então não dá para usar <audio src>). */

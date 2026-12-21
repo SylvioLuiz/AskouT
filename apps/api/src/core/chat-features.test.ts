@@ -191,7 +191,7 @@ test('fixar: sobe para o topo só para quem fixou, com limite', async () => {
   // Ordem natural: a mais recente primeiro (p6 ... p1)
   assert.equal((await w.core.conversations.list(ana))[0]!.id, convs[5]);
   const pinned = await w.core.conversations.setPreferences(ana, convs[0]!, { pinned: true });
-  assert.deepEqual(pinned, { pinned: true, muted: false, color: null });
+  assert.deepEqual(pinned, { pinned: true, muted: false, color: null, archived: false });
   let list = await w.core.conversations.list(ana);
   assert.equal(list[0]!.id, convs[0]);
   assert.equal(list[0]!.pinned, true);
@@ -218,7 +218,7 @@ test('fixar: sobe para o topo só para quem fixou, com limite', async () => {
 test('cor da conversa: só para quem escolheu, só cores da lista, nula volta ao padrão', async () => {
   const { w, ana, bia, id } = await setup();
   assert.equal((await w.core.conversations.messages(ana, id)).color, null);
-  assert.deepEqual(await w.core.conversations.setPreferences(ana, id, { color: 'blue' }), { pinned: false, muted: false, color: 'blue' });
+  assert.deepEqual(await w.core.conversations.setPreferences(ana, id, { color: 'blue' }), { pinned: false, muted: false, color: 'blue', archived: false });
   assert.equal((await w.core.conversations.messages(ana, id)).color, 'blue');
   assert.equal((await w.core.conversations.messages(bia, id)).color, null, 'a outra pessoa continua com a cor dela');
   await rejectsWith(w.core.conversations.setPreferences(ana, id, { color: '#ff0000' }), 'VALIDATION');
@@ -228,9 +228,25 @@ test('cor da conversa: só para quem escolheu, só cores da lista, nula volta ao
   assert.equal((await w.core.conversations.setPreferences(ana, id, { color: null })).color, null);
 });
 
+test('arquivar: só para quem arquivou, solta do topo, fixar traz de volta, fica fora do widget', async () => {
+  const { w, ana, bia, id } = await setup();
+  await w.core.conversations.setPreferences(ana, id, { pinned: true });
+  assert.deepEqual(await w.core.conversations.setPreferences(ana, id, { archived: true }), { pinned: false, muted: false, color: null, archived: true });
+  assert.equal((await w.core.conversations.list(ana))[0]!.archived, true);
+  assert.equal((await w.core.conversations.list(bia))[0]!.archived, false, 'a outra pessoa não vê arquivada');
+  assert.equal((await w.core.widgets.chats(ana)).chats.length, 0, 'arquivada não aparece no widget');
+  // Mensagem nova não desarquiva (como no WhatsApp hoje).
+  await w.core.conversations.send(bia, id, { body: 'oi de novo' });
+  assert.equal((await w.core.conversations.list(ana))[0]!.archived, true);
+  assert.deepEqual(await w.core.conversations.setPreferences(ana, id, { pinned: true }), { pinned: true, muted: false, color: null, archived: false });
+  await w.core.conversations.setPreferences(ana, id, { archived: true });
+  assert.equal((await w.core.conversations.setPreferences(ana, id, { archived: false })).archived, false);
+  await rejectsWith(w.core.conversations.setPreferences(ana, id, { archived: 'sim' }), 'VALIDATION');
+});
+
 test('silenciar: sem aviso para quem silenciou, mas a mensagem e o contador continuam', async () => {
   const { w, ana, bia, id } = await setup();
-  assert.deepEqual(await w.core.conversations.setPreferences(bia, id, { muted: true }), { pinned: false, muted: true, color: null });
+  assert.deepEqual(await w.core.conversations.setPreferences(bia, id, { muted: true }), { pinned: false, muted: true, color: null, archived: false });
   await w.core.conversations.send(ana, id, { body: 'oi' });
   const messageNotices = async (u: string) => (await w.core.notifications.list(u, 'messages')).items.filter((n) => n.type === 'MESSAGE');
   assert.equal((await messageNotices(bia)).length, 0);

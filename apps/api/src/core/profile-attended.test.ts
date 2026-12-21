@@ -29,7 +29,7 @@ async function setup() {
 
 const titles = (page: { items: { title: string }[] }) => page.items.map((e) => e.title).sort();
 
-test('"Eu vou" guarda a escolha: mostrar na aba Eventos ou só na aba Participou (padrão)', async () => {
+test('"Eu vou" guarda a escolha: mostrar na aba Eventos ou só na aba Participa (padrão)', async () => {
   const { w, bia, aberto, secreto } = await setup();
   assert.equal((await w.core.eventPages.go(bia, 'show', true)).goingOnProfile, true);
   assert.equal((await w.core.eventPages.go(bia, 'feira')).goingOnProfile, false, 'sem escolha: fica fora do perfil');
@@ -40,7 +40,7 @@ test('"Eu vou" guarda a escolha: mostrar na aba Eventos ou só na aba Participou
   await rejectsWith(w.core.eventPages.go(bia, 'show', 'sim'), 'VALIDATION');
 });
 
-test('a aba Participou é só da própria pessoa', async () => {
+test('a aba Participa é só da própria pessoa', async () => {
   const { w, bia, ana, duda } = await setup();
   await w.core.eventPages.go(bia, 'feira');
   await rejectsWith(w.core.eventPages.listAttended(ana, 'bia'), 'FORBIDDEN');
@@ -82,7 +82,7 @@ test('confirmar de novo só troca a escolha; eventos criados pela pessoa não en
   assert.equal((await w.core.eventPages.listAttended(ana, 'ana')).total, 0);
 });
 
-test('quem criou o evento pode tirá-lo da aba Eventos e deixar só no Participou (e trazer de volta)', async () => {
+test('quem criou o evento pode tirá-lo da aba Eventos e deixar só no Participa (e trazer de volta)', async () => {
   const { w, ana, bia, caio, aberto } = await setup();
   // caio é amigo de ana sem convite para o evento privado: só vê a Corrida.
   const eventTitles = async (viewer: string) => (await w.core.posts.listByUsername(viewer, 'ana', { kind: 'event' })).items.map((p) => p.event?.title).sort();
@@ -92,7 +92,7 @@ test('quem criou o evento pode tirá-lo da aba Eventos e deixar só no Participo
   await w.core.eventPages.setGoingOnProfile(ana, aberto.id, false);
   assert.deepEqual(await eventTitles(caio), [], 'some da aba Eventos para quem visita');
   assert.equal((await w.core.posts.listByUsername(ana, 'ana', { kind: 'event' })).total, 1, 'só o evento privado (que só ela vê) continua');
-  assert.deepEqual(titles(await w.core.eventPages.listAttended(ana, 'ana')), ['Corrida'], 'fica no Participou');
+  assert.deepEqual(titles(await w.core.eventPages.listAttended(ana, 'ana')), ['Corrida'], 'fica no Participa');
   assert.equal((await w.core.eventPages.get(bia, aberto.id)).confirmedCount, before, 'o dono não conta duas vezes');
 
   await w.core.eventPages.setGoingOnProfile(ana, aberto.id, true);
@@ -100,7 +100,7 @@ test('quem criou o evento pode tirá-lo da aba Eventos e deixar só no Participo
   assert.deepEqual(titles(await w.core.eventPages.listAttended(ana, 'ana')), []);
 });
 
-test('cada evento das abas Eventos e Participou diz de onde veio: criou, convite ou público', async () => {
+test('cada evento das abas Eventos e Participa diz de onde veio: criou, convite ou público', async () => {
   const { w, ana, bia, caio, aberto, secreto } = await setup();
   const outro = await w.core.posts.create(ana, { images: [JPEG], placeName: 'Bar', event: { title: 'Happy hour', startsAt: new Date(w.clock.now().getTime() + 5 * H).toISOString() } });
   // ana manda o cartão do Happy hour para caio: vira convite. Corrida, caio abre por conta própria.
@@ -111,7 +111,7 @@ test('cada evento das abas Eventos e Participou diz de onde veio: criou, convite
   const origins = (page: { items: { title: string; origin?: string }[] }) => Object.fromEntries(page.items.map((e) => [e.title, e.origin]));
   assert.deepEqual(origins(await w.core.eventPages.listShownGoing(bia, 'caio')), { Show: 'PUBLIC', Corrida: 'PUBLIC', 'Happy hour': 'INVITED' });
   assert.deepEqual(origins(await w.core.eventPages.listShownGoing(bia, 'bia')), { 'Festa secreta': 'INVITED' });
-  // Evento da própria ana tirado da aba Eventos aparece no Participou como criado por ela.
+  // Evento da própria ana tirado da aba Eventos aparece no Participa como criado por ela.
   await w.core.eventPages.setGoingOnProfile(ana, aberto.id, false);
   assert.deepEqual(origins(await w.core.eventPages.listAttended(ana, 'ana')), { Corrida: 'CREATED' });
   // Evento repostado do Explorar também traz a origem.

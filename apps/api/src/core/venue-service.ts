@@ -5,13 +5,14 @@ import { dailySession, isDailyEvent } from './daily-session.ts';
 import { decodeImageDataUrl } from './image.ts';
 import { DomainError, conflict, forbidden, notFound, rateLimited, validationError } from './errors.ts';
 import { fold, normalizeTag } from './explore-match.ts';
-import { decidePostponed, notifyEventChange, samePostponed, type PostponedState } from './event-changes.ts';
+import { decidePostponed, notifyEventChange, samePostponed, type EventChange, type PostponedState } from './event-changes.ts';
 import { distanceMeters } from './geo.ts';
 import type { CoreDeps } from './ports.ts';
 import type { ClaimDocumentMime, ClaimStatus, EventKind, EventRef, ExternalPlace, PlaceEventRecord, Profile, PublicProfile, VenueClaimRecord, VenueHours, VenueRecord } from './types.ts';
 import { toPublicProfile } from './types.ts';
 import { assertEventKind, isEventKindKey } from './event-types.ts';
 import { canManageVenue, venueRoleOf, type VenueRole } from './venue-access.ts';
+import { afterEventDeleted, goingBeforeDelete } from './event-deletion.ts';
 
 export const CLAIM_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 export const CLAIM_NOTE_MAX = 300;
@@ -165,6 +166,8 @@ export interface VenueEventView {
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom: string | null;
+  /** Cancelado por quem administra o local: continua na lista, marcado como cancelado. */
+  cancelled: boolean;
   sample: boolean;
 }
 
@@ -616,6 +619,26 @@ export class VenueService {
     return this.eventView(event);
   }
 
+  /**
+   * Cancela (ou desfaz o cancelamento de) um evento do local sem excluir (quem administra). A página continua no ar
+   * marcada como cancelada, o evento sai das listas de descoberta e os lembretes param. Avisa quem vai.
+   */
+  async setEventCancelled(userId: string, venueId: unknown, eventId: unknown, cancelled: unknown): Promise<VenueEventView> {
+    const venue = await this.managedOrThrow(userId, venueId);
+    const current = typeof eventId === 'string' && eventId.length <= 64 ? await this.deps.places.findEvent(eventId) : undefined;
+    if (!current || current.event.venueId !== venue.id) throw notFound('Evento não encontrado');
+    if (typeof cancelled !== 'boolean') throw validationError('Escolha se o evento está cancelado', { cancelled: 'Use true ou false' });
+    const event = current.event;
+    if (Boolean(event.cancelledAt) !== cancelled) {
+      const at = cancelled ? this.deps.clock.now() : null;
+      if (!(await this.deps.places.setEventCancelled(venue.id, event.id, at))) throw notFound('Evento não encontrado');
+      event.cancelledAt = at;
+      const change: EventChange = cancelled ? { kind: 'CANCELLED' } : { kind: 'UNCANCELLED', startsAt: event.postponedAt && !event.postponedFrom ? null : event.startsAt };
+      await notifyEventChange(this.deps, { ref: { source: 'PLACE', id: event.id }, title: event.title, ownerId: null, actorId: userId, change });
+    }
+    return this.eventView(event);
+  }
+
   /** Gestão: edita qualquer evento de local, com as mesmas regras de quem administra. Devolve o antes e o depois. */
   async adminUpdateEvent(eventId: unknown, input: VenueEventInput): Promise<{ before: PlaceEventRecord; after: PlaceEventRecord }> {
     const current = typeof eventId === 'string' && eventId.length > 0 && eventId.length <= 64 ? await this.deps.places.findEvent(eventId) : undefined;
@@ -648,7 +671,13 @@ export class VenueService {
 
   async deleteEvent(userId: string, venueId: unknown, eventId: unknown): Promise<{ deleted: true }> {
     const venue = await this.managedOrThrow(userId, venueId);
-    if (typeof eventId !== 'string' || eventId.length > 64 || !(await this.deps.places.deleteEvent(venue.id, eventId))) throw notFound('Evento não encontrado');
+    if (typeof eventId !== 'string' || eventId.length > 64) throw notFound('Evento não encontrado');
+    const found = await this.deps.places.findEvent(eventId);
+    const event = found && found.venue.id === venue.id ? found.event : null;
+    const ref = { source: 'PLACE' as const, id: eventId };
+    const going = event ? await goingBeforeDelete(this.deps, ref) : [];
+    if (!(await this.deps.places.deleteEvent(venue.id, eventId))) throw notFound('Evento não encontrado');
+    if (event) await afterEventDeleted(this.deps, { ref, title: event.title, startsAt: event.startsAt, endsAt: event.endsAt }, going, userId);
     return { deleted: true };
   }
 
@@ -1139,7 +1168,7 @@ export class VenueService {
     // Todo dia entre duas datas: "agora" só durante a sessão do dia; entre uma sessão e outra, "vai acontecer".
     const session = dailySession(e.startsAt, e.endsAt, at);
     const phase = e.endsAt.getTime() <= now ? 'PAST' : session.startsAt.getTime() <= now ? 'LIVE' : 'UPCOMING';
-    return { id: e.id, title: e.title, description: e.description, kind: e.kind, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString(), ...(daily ? { session: { startsAt: session.startsAt.toISOString(), endsAt: session.endsAt.toISOString() } } : {}), isFree: e.isFree, imageUrl: e.imageUrl, tags: e.tags, ticketUrl: e.ticketUrl ?? null, phase, postponed: Boolean(e.postponedAt), postponedFrom: e.postponedAt && e.postponedFrom ? e.postponedFrom.toISOString() : null, sample: e.isSample };
+    return { id: e.id, title: e.title, description: e.description, kind: e.kind, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString(), ...(daily ? { session: { startsAt: session.startsAt.toISOString(), endsAt: session.endsAt.toISOString() } } : {}), isFree: e.isFree, imageUrl: e.imageUrl, tags: e.tags, ticketUrl: e.ticketUrl ?? null, phase, postponed: Boolean(e.postponedAt), postponedFrom: e.postponedAt && e.postponedFrom ? e.postponedFrom.toISOString() : null, cancelled: Boolean(e.cancelledAt), sample: e.isSample };
   }
 
   private parseEvent(input: VenueEventInput, keepStart?: Date, current?: PlaceEventRecord): Omit<PlaceEventRecord, 'id' | 'venueId' | 'isSample' | 'imageUrl'> & { cover: CoverChange } {

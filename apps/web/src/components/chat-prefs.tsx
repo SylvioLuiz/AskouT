@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Sheet } from './agenda.tsx';
-import { BellOffIcon, PinIcon, TrashIcon } from './icons.tsx';
+import { ArchiveIcon, BellOffIcon, PinIcon, TrashIcon } from './icons.tsx';
 import { Confirm, Notice } from './ui.tsx';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -10,15 +10,15 @@ import { t } from '../lib/i18n/index.ts';
  * Fixar no topo da lista e silenciar os avisos de uma conversa. Vale só para você.
  * Com `remove` (na lista de conversas), também apaga a conversa da sua lista (1 a 1) ou sai do grupo.
  */
-export function ChatPrefsSheet({ conversationId, title, pinned, muted, onClose, onChanged, remove }: { conversationId: string; title: string; pinned: boolean; muted: boolean; onClose: () => void; onChanged: (prefs: { pinned: boolean; muted: boolean }) => void; remove?: { group: boolean; community?: boolean; left?: boolean; onRemoved: () => void } }) {
+export function ChatPrefsSheet({ conversationId, title, pinned, muted, archived, onClose, onChanged, remove, confirmRemove = false }: { conversationId: string; title: string; pinned: boolean; muted: boolean; archived?: boolean; onClose: () => void; onChanged: (prefs: { pinned: boolean; muted: boolean }) => void; remove?: { group: boolean; community?: boolean; left?: boolean; onRemoved: () => void }; /** Abre direto na confirmação de apagar/sair (vindo do menu ao segurar a conversa). */ confirmRemove?: boolean }) {
   const [busy, setBusy] = useState(false);
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState(confirmRemove);
   /** Grupo de amigos: sair e já excluir a conversa (senão ela fica na lista só para ler, como no WhatsApp). */
   const [alsoDelete, setAlsoDelete] = useState(false);
   const leftGroup = remove?.group === true && remove.left === true;
   const [problem, setProblem] = useState<string | undefined>();
 
-  async function change(patch: { pinned?: boolean; muted?: boolean }) {
+  async function change(patch: { pinned?: boolean; muted?: boolean; archived?: boolean }) {
     setBusy(true);
     setProblem(undefined);
     try {
@@ -73,7 +73,7 @@ export function ChatPrefsSheet({ conversationId, title, pinned, muted, onClose, 
           }
           confirmLabel={leftGroup ? t('Excluir conversa') : remove.group ? (remove.community && alsoDelete ? t('Sair e excluir') : t('Sair do grupo')) : t('Apagar conversa')}
           busy={busy}
-          onCancel={() => setConfirming(false)}
+          onCancel={() => (confirmRemove ? onClose() : setConfirming(false))}
           onConfirm={() => void removeIt()}
         />
       </Sheet>
@@ -96,6 +96,14 @@ export function ChatPrefsSheet({ conversationId, title, pinned, muted, onClose, 
             <strong>{muted ? t('Reativar avisos') : t('Silenciar avisos')}</strong>
           </button>
         </li>
+        {remove && archived !== undefined ? (
+          <li>
+            <button type="button" className="sharelist__item sharelist__item--icon" disabled={busy} onClick={() => void change({ archived: !archived })}>
+              <ArchiveIcon />
+              <strong>{archived ? t('Desarquivar') : t('Arquivar')}</strong>
+            </button>
+          </li>
+        ) : null}
         {remove ? (
           <li>
             <button type="button" className="sharelist__item sharelist__item--icon sharelist__item--danger" disabled={busy} onClick={() => setConfirming(true)}>

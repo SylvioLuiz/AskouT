@@ -28,6 +28,7 @@ import type { EventExtraAnswer } from './event-extras.ts';
 import { parseEventPlaylistUrl } from './event-playlist.ts';
 import { parseTicketUrl } from './venue-service.ts';
 import { keptEntryUntil, parseEventEntryUntil } from './event-entry.ts';
+import { afterEventDeleted, goingBeforeDelete } from './event-deletion.ts';
 
 export const POST_IMAGES_MAX = 5;
 export const POST_CAPTION_MAX = 500;
@@ -108,6 +109,8 @@ export interface PostEventView {
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom: string | null;
+  /** Cancelado por quem criou: a página continua no ar, marcada como cancelada. */
+  cancelled: boolean;
 }
 
 export interface PostTagView {
@@ -687,6 +690,24 @@ export class PostService {
   }
 
   /**
+   * Cancela (ou desfaz o cancelamento de) um evento sem excluir: só quem criou. A página continua no ar marcada como
+   * cancelada, o evento sai das listas de descoberta e os lembretes param. Avisa quem vai nas duas direções.
+   */
+  async setCancelled(actorId: string, postId: unknown, cancelled: unknown): Promise<PostView> {
+    const { post } = await this.seeable(actorId, postId);
+    if (!post.eventTitle) throw notFound('Evento não encontrado');
+    if (post.authorId !== actorId) throw forbidden('Só quem criou o evento pode cancelar');
+    if (typeof cancelled !== 'boolean') throw validationError('Escolha se o evento está cancelado', { cancelled: 'Use true ou false' });
+    const was = Boolean(post.eventCancelledAt);
+    if (was !== cancelled) {
+      if (!(await this.deps.posts.setEventCancelled(post.id, cancelled ? this.deps.clock.now() : null))) throw notFound('Evento não encontrado');
+      const change: EventChange = cancelled ? { kind: 'CANCELLED' } : { kind: 'UNCANCELLED', startsAt: post.eventPostponedAt && !post.eventPostponedFrom ? null : post.eventStartsAt };
+      await notifyEventChange(this.deps, { ref: { source: 'USER', id: post.id }, title: post.eventTitle, ownerId: post.authorId, actorId, change });
+    }
+    return this.get(actorId, post.id);
+  }
+
+  /**
    * Convidar mais amigos para o próprio evento depois de criado: como marcar na criação (convite, marcação e aviso).
    * Quem já foi convidado (na criação, pelo cartão numa conversa ou antes) não é convidado de novo nem recebe outro aviso,
    * a não ser que tenha recusado: aí o convite volta a ficar pendente e a pessoa é avisada de novo.
@@ -698,6 +719,7 @@ export class PostService {
     // Depois que o evento acabou, só com "Entrar depois que acabar" ligado: o convite vira "Você foi?" e a pessoa marca Eu fui.
     const ended = post.eventEndsAt !== null && post.eventEndsAt.getTime() <= this.deps.clock.now().getTime() && !(post.eventPostponedAt && !post.eventPostponedFrom);
     if (ended && post.eventLateJoin !== true) throw conflict('Esse evento já terminou');
+    if (post.eventCancelledAt) throw conflict('Esse evento foi cancelado');
     const ids = await this.validTags(actorId, userIds, 'inviteUserIds');
     return { invited: await this.inviteFriends(actorId, post.id, post.eventTitle, ids, ended) };
   }
@@ -869,7 +891,12 @@ export class PostService {
 
   async delete(actorId: string, postId: unknown): Promise<{ deleted: true }> {
     if (typeof postId !== 'string' || postId === '' || postId.length > 64) throw notFound('Post não encontrado');
+    const found = await this.deps.posts.findById(postId);
+    const event = found && found.post.authorId === actorId && found.post.eventTitle !== null ? found.post : null;
+    const ref = { source: 'USER' as const, id: postId };
+    const going = event ? await goingBeforeDelete(this.deps, ref) : [];
     if (!(await this.deps.posts.delete(postId, actorId))) throw notFound('Post não encontrado');
+    if (event) await afterEventDeleted(this.deps, { ref, title: event.eventTitle!, startsAt: event.eventStartsAt, endsAt: event.eventEndsAt }, going, actorId);
     return { deleted: true };
   }
 
@@ -882,7 +909,7 @@ export class PostService {
     const page = parsePage(query);
     const { posts } = this.deps;
     const [all, count] = await Promise.all([posts.listFor([view.profile.userId], [view.profile.userId], { limit: page.limit + 1, offset: page.offset }, only), posts.countFor(view.profile.userId, only)]);
-    // Aba Eventos: sem os eventos que a pessoa deixou só no Participou.
+    // Aba Eventos: sem os eventos que a pessoa deixou só no Participa.
     const hidden = only === 'EVENT' ? await this.eventsOnlyAttended(view.profile.userId) : new Set<string>();
     const rows = all.filter((r) => !hidden.has(r.post.id));
     const total = Math.max(0, count - hidden.size);
@@ -891,7 +918,7 @@ export class PostService {
     return { items: await this.views(viewerId, visible), total, ...page, hasMore };
   }
 
-  /** Eventos criados pela pessoa que ela tirou da aba Eventos (ficam só no Participou, que só ela vê). */
+  /** Eventos criados pela pessoa que ela tirou da aba Eventos (ficam só no Participa, que só ela vê). */
   private async eventsOnlyAttended(userId: string): Promise<Set<string>> {
     const rows = await this.deps.eventRoom.listGoingByUser(userId, 500);
     const out = new Set<string>();
@@ -1364,7 +1391,7 @@ export class PostService {
           placeName: post.placeName,
           placeVenueId: post.venueId ? post.venueId : post.placeVenueId ? post.placeVenueId : post.placeName ? (placeVenues.get(post.placeName.trim().toLowerCase()) ?? null) : null,
           placeAddress: post.placeAddress,
-          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, ticketUrl: post.eventTicketUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null } : null,
+          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, ticketUrl: post.eventTicketUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null, cancelled: Boolean(post.eventCancelledAt) } : null,
           linkedEvent: (post.linkedEventId && !post.eventTitle ? linked.get(post.linkedEventId) : undefined) ?? null,
           createdAt: post.createdAt.toISOString(),
           mine: post.authorId === viewerId,

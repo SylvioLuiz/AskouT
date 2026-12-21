@@ -73,6 +73,7 @@ import type {
 import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
 import { compareFor, compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
+import { urlLeadsTo } from '../event-deletion.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
 import { DEFAULT_SOUNDS, type NotificationSoundSettings } from '../notification-sounds.ts';
 import type {
@@ -1594,7 +1595,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
       const lastRead = p.get(userId) ?? null;
       const unread = msgs.filter((m) => m.senderId !== userId && (lastRead === null || m.createdAt > lastRead)).length;
       const pref = this.prefs.get(`${id}|${userId}`);
-      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...p.keys()], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, clearedAt });
+      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...p.keys()], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, archivedAt: pref?.archivedAt ?? null, clearedAt });
     }
     for (const [key, left] of this.former) {
       const [id, who] = key.split('|') as [string, string];
@@ -1603,7 +1604,7 @@ export class InMemoryConversationRepository implements ConversationRepository {
       const msgs = this.messages.filter((m) => m.conversationId === id && m.createdAt <= left.at && !hiddenSenderIds.includes(m.senderId) && (clearedAt === null || m.createdAt > clearedAt));
       const unread = msgs.filter((m) => m.senderId !== userId && (left.lastRead === null || m.createdAt > left.lastRead)).length;
       const pref = this.prefs.get(key);
-      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...(this.participants.get(id)?.keys() ?? [])], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, clearedAt, leftAt: left.at });
+      out.push({ conversation: { ...this.conversations.get(id)! }, participantIds: [...(this.participants.get(id)?.keys() ?? [])], lastMessage: msgs.at(-1) ?? null, unread, pinnedAt: pref?.pinnedAt ?? null, muted: pref?.muted ?? false, archivedAt: pref?.archivedAt ?? null, clearedAt, leftAt: left.at });
     }
     const stamp = (s: ConversationSummaryRecord) => (s.lastMessage ?? s.conversation).createdAt.getTime();
     return out.sort((a, b) => stamp(b) - stamp(a));
@@ -1657,15 +1658,15 @@ export class InMemoryConversationRepository implements ConversationRepository {
     return [...this.reactions.values()].filter((r) => wanted.has(r.messageId)).map((r) => ({ ...r })).sort((a, b) => (a.userId < b.userId ? -1 : a.userId > b.userId ? 1 : 0));
   }
 
-  async setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null }): Promise<void> {
+  async setPrefs(conversationId: string, userId: string, patch: { pinnedAt?: Date | null; muted?: boolean; color?: string | null; archivedAt?: Date | null }): Promise<void> {
     if (!this.participants.get(conversationId)?.has(userId)) return;
     const key = `${conversationId}|${userId}`;
-    const current = this.prefs.get(key) ?? { pinnedAt: null, muted: false, color: null };
-    this.prefs.set(key, { pinnedAt: patch.pinnedAt === undefined ? current.pinnedAt : patch.pinnedAt, muted: patch.muted ?? current.muted, color: patch.color === undefined ? current.color : patch.color });
+    const current = this.prefs.get(key) ?? { pinnedAt: null, muted: false, color: null, archivedAt: null };
+    this.prefs.set(key, { pinnedAt: patch.pinnedAt === undefined ? current.pinnedAt : patch.pinnedAt, muted: patch.muted ?? current.muted, color: patch.color === undefined ? current.color : patch.color, archivedAt: patch.archivedAt === undefined ? current.archivedAt : patch.archivedAt });
   }
 
   async getPrefs(conversationId: string, userId: string): Promise<ConversationPrefsRecord> {
-    return { ...(this.prefs.get(`${conversationId}|${userId}`) ?? { pinnedAt: null, muted: false, color: null }) };
+    return { ...(this.prefs.get(`${conversationId}|${userId}`) ?? { pinnedAt: null, muted: false, color: null, archivedAt: null }) };
   }
 
   async countPinned(userId: string): Promise<number> {
@@ -2059,7 +2060,7 @@ export class InMemoryPlaceRepository implements PlaceRepository {
   async updateEvent(venueId: string, event: PlaceEventRecord) {
     const current = this.events.get(event.id);
     if (!current || current.venueId !== venueId) return false;
-    this.events.set(event.id, { ...event, venueId, isSample: current.isSample, postponedAt: event.postponedAt === undefined ? (current.postponedAt ?? null) : event.postponedAt, postponedFrom: event.postponedFrom === undefined ? (current.postponedFrom ?? null) : event.postponedFrom, tags: [...event.tags] });
+    this.events.set(event.id, { ...event, venueId, isSample: current.isSample, cancelledAt: current.cancelledAt ?? null, postponedAt: event.postponedAt === undefined ? (current.postponedAt ?? null) : event.postponedAt, postponedFrom: event.postponedFrom === undefined ? (current.postponedFrom ?? null) : event.postponedFrom, tags: [...event.tags] });
     return true;
   }
 
@@ -2068,6 +2069,13 @@ export class InMemoryPlaceRepository implements PlaceRepository {
     if (!current || current.venueId !== venueId) return false;
     current.postponedAt = state.at;
     current.postponedFrom = state.at ? state.from : null;
+    return true;
+  }
+
+  async setEventCancelled(venueId: string, eventId: string, at: Date | null) {
+    const current = this.events.get(eventId);
+    if (!current || current.venueId !== venueId) return false;
+    current.cancelledAt = at;
     return true;
   }
 
@@ -2606,6 +2614,17 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     return removed;
   }
 
+  async deleteByPaths(paths: string[]): Promise<number> {
+    let removed = 0;
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      if (urlLeadsTo(this.rows[i]!.url, paths)) {
+        this.rows.splice(i, 1);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
   async markRead(userId: string, now: Date, ids?: string[]): Promise<number> {
     let changed = 0;
     for (const n of this.rows) {
@@ -2773,7 +2792,7 @@ export class InMemoryPostRepository implements PostRepository {
   async listUpcomingEventsByAuthors(authorIds: string[], from: Date, to: Date, limit: number): Promise<PostWithImages[]> {
     const ids = new Set(authorIds);
     return [...this.posts.values()]
-      .filter((p) => ids.has(p.authorId) && p.archivedAt === null && !p.eventPrivate && p.eventTitle !== null && p.eventStartsAt !== null && p.eventEndsAt !== null && p.eventEndsAt > from && p.eventStartsAt <= to)
+      .filter((p) => ids.has(p.authorId) && p.archivedAt === null && !p.eventCancelledAt && !p.eventPrivate && p.eventTitle !== null && p.eventStartsAt !== null && p.eventEndsAt !== null && p.eventEndsAt > from && p.eventStartsAt <= to)
       .sort((a, b) => (a.eventStartsAt as Date).getTime() - (b.eventStartsAt as Date).getTime() || (a.id < b.id ? -1 : 1))
       .slice(0, limit)
       .map((p) => this.withImages(p));
@@ -2923,6 +2942,13 @@ export class InMemoryPostRepository implements PostRepository {
     if (!post) return false;
     post.eventPostponedAt = state.at;
     post.eventPostponedFrom = state.at ? state.from : null;
+    return true;
+  }
+
+  async setEventCancelled(postId: string, at: Date | null): Promise<boolean> {
+    const post = this.posts.get(postId);
+    if (!post || !post.eventTitle) return false;
+    post.eventCancelledAt = at;
     return true;
   }
 
@@ -3165,10 +3191,10 @@ export class InMemoryEventRoomRepository implements EventRoomRepository {
       let startsAt: Date | null | undefined;
       if (g.ref.source === 'PLACE') {
         const event = this.placesRepo?.events.get(g.ref.id);
-        startsAt = event && !(event.postponedAt && !event.postponedFrom) ? event.startsAt : null;
+        startsAt = event && !event.cancelledAt && !(event.postponedAt && !event.postponedFrom) ? event.startsAt : null;
       } else {
         const post = this.postsRepo.posts.get(g.ref.id);
-        startsAt = post && post.archivedAt === null && !(post.eventPostponedAt && !post.eventPostponedFrom) ? post.eventStartsAt : null;
+        startsAt = post && post.archivedAt === null && !post.eventCancelledAt && !(post.eventPostponedAt && !post.eventPostponedFrom) ? post.eventStartsAt : null;
       }
       if (startsAt && startsAt > from && startsAt <= to) out.push({ ref: { ...g.ref }, userId: g.userId, createdAt: g.createdAt, startsAt });
     }

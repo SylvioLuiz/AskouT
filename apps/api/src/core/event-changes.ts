@@ -8,6 +8,8 @@ import type { EventRef } from './types.ts';
  *   antes riscada; os lembretes seguem pela nova data.
  * - Mudar a data sem ser adiamento só muda a data (e tira o adiado, se havia).
  * - Tirar o adiado sem mudar a data: o evento segue na data guardada.
+ * - Cancelar (quem criou o evento ou quem administra o local): a página continua no ar marcada como cancelada, sai das
+ *   listas de descoberta e os lembretes param. Desfazer o cancelamento volta tudo ao normal.
  * Quem recebe: quem confirmou "Eu vou" e, no evento de pessoa, quem aceitou o convite e o dono (se quem mudou foi um admin).
  * Quem fez a mudança não recebe.
  */
@@ -22,7 +24,7 @@ export interface PostponedState {
 }
 
 /** POSTPONED com `startsAt` nulo: adiado sem nova data. */
-export type EventChange = { kind: 'POSTPONED'; startsAt: Date | null } | { kind: 'RESCHEDULED'; startsAt: Date } | { kind: 'UNPOSTPONED'; startsAt: Date };
+export type EventChange = { kind: 'POSTPONED'; startsAt: Date | null } | { kind: 'RESCHEDULED'; startsAt: Date } | { kind: 'UNPOSTPONED'; startsAt: Date } | { kind: 'CANCELLED' } | { kind: 'UNCANCELLED'; startsAt: Date | null };
 
 /**
  * Novo estado do adiado e o que avisar.
@@ -86,6 +88,10 @@ export function changeMessage(title: string, change: EventChange): { title: stri
       return { title: `${name} não está mais adiado`, body: `Continua em ${formatEventWhen(change.startsAt)}` };
     case 'RESCHEDULED':
       return { title: `${name} mudou de data`, body: `Nova data: ${formatEventWhen(change.startsAt)}` };
+    case 'CANCELLED':
+      return { title: `${name} foi cancelado`, body: 'Quem organiza cancelou o evento.' };
+    case 'UNCANCELLED':
+      return { title: `${name} não está mais cancelado`, body: change.startsAt ? `O evento continua em ${formatEventWhen(change.startsAt)}` : 'O evento voltou a acontecer.' };
   }
 }
 
