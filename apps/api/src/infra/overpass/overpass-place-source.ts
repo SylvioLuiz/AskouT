@@ -1,4 +1,4 @@
-import type { PlaceSource } from '../../core/ports.ts';
+import type { PlaceKind, PlaceSource } from '../../core/ports.ts';
 import type { ExternalPlace } from '../../core/types.ts';
 
 const DEFAULT_ENDPOINT = 'https://overpass-api.de/api/interpreter';
@@ -73,6 +73,28 @@ interface OverpassElement {
  * Nunca lança: qualquer falha vira `available: false` e o app segue só com os eventos do AskouT.
  * O servidor público é para desenvolvimento; em produção, usar instância própria ou um provedor contratado.
  */
+/** Etiquetas do OpenStreetMap para cada tipo de lugar pedido. Sem pedido: bares, baladas, restaurantes e cafés. */
+const DEFAULT_OSM_FILTER = { amenity: 'bar|pub|nightclub|cafe|restaurant|biergarten', leisure: '' };
+const KIND_OSM: Record<PlaceKind, { amenity?: string[]; leisure?: string[] }> = {
+  BAR: { amenity: ['bar', 'pub', 'biergarten'] },
+  NIGHT: { amenity: ['nightclub'] },
+  FOOD: { amenity: ['restaurant'] },
+  CAFE: { amenity: ['cafe', 'ice_cream'] },
+  CULTURE: { amenity: ['cinema', 'theatre', 'arts_centre'] },
+  GAMES: { leisure: ['bowling_alley', 'amusement_arcade'] },
+  OUTDOOR: { leisure: ['park'] },
+  SPORT: { leisure: ['stadium', 'sports_centre'] },
+};
+
+/** Filtro da consulta do OpenStreetMap para os tipos pedidos, ou o de sempre. */
+export function osmFilterFor(kinds: readonly PlaceKind[] | undefined): { amenity: string; leisure: string } {
+  const picked = (kinds ?? []).map((k) => KIND_OSM[k]).filter(Boolean);
+  if (picked.length === 0) return DEFAULT_OSM_FILTER;
+  const amenity = [...new Set(picked.flatMap((p) => p.amenity ?? []))].sort().join('|');
+  const leisure = [...new Set(picked.flatMap((p) => p.leisure ?? []))].sort().join('|');
+  return { amenity, leisure };
+}
+
 export class OverpassPlaceSource implements PlaceSource {
   private readonly endpoint: string;
   private readonly searchEndpoint: string;
@@ -100,16 +122,19 @@ export class OverpassPlaceSource implements PlaceSource {
     this.now = options.now ?? Date.now;
   }
 
-  async nearby(center: { lat: number; lng: number }, radiusM: number, limit: number): Promise<{ available: boolean; places: ExternalPlace[] }> {
+  async nearby(center: { lat: number; lng: number }, radiusM: number, limit: number, opts?: { kinds?: readonly PlaceKind[] }): Promise<{ available: boolean; places: ExternalPlace[] }> {
     // Arredondar a ~110 m deixa vários pedidos próximos compartilharem o cache e não expõe o ponto exato ao serviço externo.
     const lat = Math.round(center.lat * 1000) / 1000;
     const lng = Math.round(center.lng * 1000) / 1000;
-    const key = `${lat},${lng},${radiusM}`;
+    const filter = osmFilterFor(opts?.kinds);
+    const key = `${lat},${lng},${radiusM}${filter === DEFAULT_OSM_FILTER ? '' : `|${filter.amenity}|${filter.leisure}`}`;
     const hit = this.cache.get(key);
     if (hit && this.now() - hit.at < CACHE_TTL_MS) return { available: true, places: hit.places.slice(0, limit) };
 
     try {
-      const query = `[out:json][timeout:6];nwr(around:${Math.round(radiusM)},${lat},${lng})[amenity~"^(bar|pub|nightclub|cafe|restaurant|biergarten)$"][name];out center ${Math.max(1, Math.min(limit, 60))};`;
+      const around = `nwr(around:${Math.round(radiusM)},${lat},${lng})`;
+      const parts = [filter.amenity ? `${around}[amenity~"^(${filter.amenity})$"][name];` : '', filter.leisure ? `${around}[leisure~"^(${filter.leisure})$"][name];` : ''].join('');
+      const query = `[out:json][timeout:6];(${parts});out center ${Math.max(1, Math.min(limit, 60))};`;
       const response = await this.fetchImpl(this.endpoint, {
         method: 'POST',
         headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': `AskouT/0.1 (${this.contact})` },

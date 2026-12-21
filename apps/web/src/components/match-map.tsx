@@ -44,6 +44,8 @@ interface Props {
   /** Lugar escolhido pelos dois. */
   destination?: (MapPin & { name: string }) | undefined;
   routes?: { me?: RouteLine | undefined; them?: RouteLine | undefined } | undefined;
+  /** Enquadra também os lugares sugeridos junto com o destino (sugestões do grupo do evento). */
+  framePlaces?: boolean;
   onFail: () => void;
 }
 
@@ -73,7 +75,7 @@ function personPin(className: string, text: string, photo: string | null | undef
   return el;
 }
 
-export default function MatchMap({ me, mePhoto, others, places = [], selectedKey, onPick, destination, routes, onFail }: Props) {
+export default function MatchMap({ me, mePhoto, others, places = [], selectedKey, onPick, destination, routes, framePlaces = false, onFail }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef<{ map: MapEngine; me?: EngineMarker; others: Map<string, EngineMarker>; places: Map<string, EngineMarker>; dest?: EngineMarker; peopleKey: string; destKey: string } | undefined>(undefined);
   const destRef = useRef(destination);
@@ -220,13 +222,14 @@ export default function MatchMap({ me, mePhoto, others, places = [], selectedKey
   useEffect(() => {
     const state = live.current;
     if (!ready || !state || !destination) return;
-    const key = `${destination.lat},${destination.lng}`;
+    const framed = framePlaces ? places : [];
+    const key = `${destination.lat},${destination.lng}|${framed.map((p) => p.key).join(',')}`;
     if (state.destKey === key) return;
     state.destKey = key;
-    const points: MapPin[] = [destination, ...(me ? [me] : []), ...others];
+    const points: MapPin[] = [destination, ...(me ? [me] : []), ...others, ...framed];
     state.map.fit(points, 64, 17, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready, destination]);
+  }, [ready, destination, framePlaces ? places : undefined]);
 
   return <div ref={box} className="matchmap" role="region" aria-label={t('Mapa com a posição de vocês dois')} />;
 }

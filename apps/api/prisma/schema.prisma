@@ -248,6 +248,7 @@ model User {
   posts             Post[]
   eventAttendances  EventAttendance[]
   eventsMissed      EventMissed[]
+  eventPlacePositions EventPlacePosition[]
   albumMembers      AlbumMember[]
   albumPhotos       AlbumPhoto[]
   albumPhotoTags    AlbumPhotoTag[]  @relation("AlbumPhotoTags")
@@ -1462,6 +1463,21 @@ model EventMissed {
 
   @@id([userId, source, eventId])
   @@index([userId, createdAt])
+}
+
+// "Lugares bons para todos" do evento: localização aproximada (arredondada a ~1 km) que cada participante compartilhou.
+model EventPlacePosition {
+  source    String
+  eventId   String   @db.Uuid
+  userId    String   @db.Uuid
+  lat       Float
+  lng       Float
+  updatedAt DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([source, eventId, userId])
+  @@index([userId])
 }
 
 model EventAttendance {

@@ -70,6 +70,7 @@ const WishListScreen = lazyWithReload(() => discovery().then((m) => ({ default: 
 const VenuePageScreen = lazyWithReload(() => import('./screens/venue-page.tsx').then((m) => ({ default: m.VenuePageScreen })));
 const VenuesScreen = lazyWithReload(() => import('./screens/venues.tsx').then((m) => ({ default: m.VenuesScreen })));
 const EventScreen = lazyWithReload(() => import('./screens/event.tsx').then((m) => ({ default: m.EventScreen })));
+const EventPlacesScreen = lazyWithReload(() => import('./screens/event-places.tsx').then((m) => ({ default: m.EventPlacesScreen })));
 const ExploreScreen = lazyWithReload(() => import('./screens/explore.tsx').then((m) => ({ default: m.ExploreScreen })));
 const EventsMapScreen = lazyWithReload(() => import('./screens/events-map.tsx').then((m) => ({ default: m.EventsMapScreen })));
 const ContactsScreen = lazyWithReload(() => import('./screens/contacts.tsx').then((m) => ({ default: m.ContactsScreen })));
@@ -177,6 +178,7 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/explorar', render: () => <ExploreScreen /> },
   { path: '/explorar/mapa', render: () => <EventsMapScreen /> },
   { path: '/eventos/:id', render: (p) => <EventScreen key={p['id']} eventId={p['id'] ?? ''} /> },
+  { path: '/eventos/:id/lugares', render: (p) => <EventPlacesScreen key={p['id']} eventId={p['id'] ?? ''} /> },
   { path: '/conversas', render: () => <ConversationsRoute /> },
   { path: '/conversas/solicitacoes', render: () => <MessageRequestsScreen /> },
   { path: '/conversas/:id/info', render: (p) => <ChatInfoScreen key={p['id']} conversationId={p['id'] ?? ''} /> },
