@@ -335,7 +335,7 @@
     };
     const go = (y) => { target = clamp(y, 0, maxY()); if (!running) { cur = scrollY; running = true; requestAnimationFrame(step); } };
     addEventListener("wheel", (e) => {
-      if (e.ctrlKey || document.body.classList.contains("menu-open")) return;
+      if (e.ctrlKey || document.body.classList.contains("menu-open") || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; // deslize para o lado fica com os carrosséis
       e.preventDefault();
       go((running ? target : scrollY) + e.deltaY * SPEED * (e.deltaMode === 1 ? 40 : 1));
     }, { passive: false });
@@ -461,7 +461,24 @@
     menu.setAttribute("aria-hidden", !open);
   };
   burger.addEventListener("click", () => setMenu(!document.body.classList.contains("menu-open")));
-  $$("a", menu).forEach((a) => a.addEventListener("click", () => setMenu(false)));
+  // Toque: pula direto para a seção por trás do menu e só então ele fecha (sem atravessar a página inteira rolando)
+  $$("a", menu).forEach((a) => a.addEventListener("click", (e) => {
+    const el = !finePointer && $(a.getAttribute("href"));
+    if (el) {
+      e.preventDefault();
+      document.body.classList.remove("menu-open");
+      scrollTo({ top: el.getBoundingClientRect().top + scrollY - 16, behavior: "instant" });
+      history.replaceState(null, "", a.getAttribute("href"));
+    }
+    setMenu(false);
+  }));
+  // Seção atual marcada no menu (na abertura nenhuma)
+  const menuLinks = $$("a", menu);
+  const secObs = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) menuLinks.forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === `#${e.target.id}` ? "true" : "false"));
+  }, { rootMargin: "-50% 0px -50% 0px" });
+  menuLinks.forEach((a) => { const el = $(a.getAttribute("href")); if (el) secObs.observe(el); });
+  if ($("#intro")) secObs.observe($("#intro"));
   addEventListener("keydown", (e) => { if (e.key === "Escape") { setMenu(false); } });
 
   /* ---------------- Cursor, ímã e inclinação ---------------- */
@@ -869,6 +886,90 @@
     }
     new IntersectionObserver((e, obs) => { if (e[0].isIntersecting) { play(); obs.disconnect(); } }, { threshold: 0.4 }).observe(body);
     replay.addEventListener("click", play);
+  })();
+
+  /* ---------------- Demo: Selos e check-in por QR ---------------- */
+  (() => {
+    const demo = $("#badgesDemo");
+    if (!demo) return;
+    const ic = {
+      users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16 14.2c3 .2 5 2.6 5 5.8"/>',
+      cal: '<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+      ticket: '<path d="M4 7h16v3a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4V7Z"/><path d="M14 7v10" stroke-dasharray="2 2"/>',
+      bolt: '<path d="M13.5 2 4 14h6.5L9.5 22 20 9.5h-6.6L13.5 2Z"/>',
+      map: '<path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5V4l-6 2.5L9 4Z"/><path d="M9 4v13M15 6.5v13"/>',
+      moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/>',
+      pin: '<path d="M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21Z"/><circle cx="12" cy="10.5" r="2.2"/>',
+      cam: '<path d="M4 8h3l2-2.5h6L17 8h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/>',
+    };
+    const BADGES = [
+      { id: "explorer", name: "Explorador", icon: "map", rule: "Faça check-in pelo QR code em 5 rolês diferentes. Voltar ao mesmo lugar não conta de novo." },
+      { id: "org", name: "Organizador", icon: "cal", won: true, rule: "Crie 3 eventos com mais de 2 pessoas confirmadas." },
+      { id: "now", name: "Bora agora", icon: "bolt", won: true, rule: "Encontre 5 pessoas diferentes pelo NOW." },
+      { id: "photo", name: "Fotógrafo do rolê", icon: "cam", won: true, rule: "Mande fotos para o álbum de 5 rolês diferentes." },
+      { id: "regular", name: "Figurinha carimbada", icon: "ticket", rule: "Vá a 10 eventos de organizadores diferentes." },
+      { id: "owl", name: "Corujão", icon: "moon", rule: "Vá a 5 eventos que começam depois das 22 h." },
+      { id: "home", name: "De casa", icon: "pin", rule: "Vá a 5 eventos no mesmo lugar." },
+      { id: "ref", name: "Trouxe a galera", icon: "users", rule: "Convide amigos que entram e voltam ao app em outro dia." },
+    ];
+    const list = $("#badges"), status = $("#badgeStatus");
+    list.innerHTML = BADGES.map((b) => `<li><button class="badge-b${b.won ? " is-won" : ""}" data-id="${b.id}" aria-pressed="false"><i><svg viewBox="0 0 24 24" aria-hidden="true">${ic[b.icon]}</svg></i>${b.name}</button></li>`).join("");
+    const btnOf = (id) => $(`[data-id="${id}"]`, list);
+    list.addEventListener("click", (e) => {
+      const el = e.target.closest(".badge-b");
+      if (!el) return;
+      const b = BADGES.find((x) => x.id === el.dataset.id);
+      $$(".badge-b", list).forEach((x) => { x.classList.toggle("is-sel", x === el); x.setAttribute("aria-pressed", x === el); });
+      status.innerHTML = `<b>${b.name}</b>${el.classList.contains("is-won") ? " · conquistado" : ""}. ${b.rule}`;
+      status.classList.add("is-hot");
+    });
+
+    // QR desenhado na hora: três quadrados de canto e módulos sorteados
+    const qr = $(".scan__qr", demo);
+    const N = 21, finder = (x, y) => [[0, 0], [N - 7, 0], [0, N - 7]].some(([fx, fy]) => x >= fx && x < fx + 7 && y >= fy && y < fy + 7);
+    const drawQR = (seed) => {
+      let r = seed, out = "";
+      const rnd = () => ((r = (r * 9301 + 49297) % 233280) / 233280);
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        let on;
+        if (finder(x, y)) { const lx = x < 7 ? x : x - (N - 7), ly = y < 7 ? y : y - (N - 7); on = lx === 0 || lx === 6 || ly === 0 || ly === 6 || (lx >= 2 && lx <= 4 && ly >= 2 && ly <= 4); }
+        else on = rnd() > 0.52;
+        if (on) out += `<rect x="${x}" y="${y}" width="1" height="1"/>`;
+      }
+      qr.innerHTML = out;
+    };
+    drawQR(7);
+
+    const places = ["Bar do Zé", "Galpão 22", "Feira da Praça", "Boteco 13", "Rooftop Aurora"];
+    const scan = $(".scan", demo), place = $("#scanPlace"), nEl = $("#scanN"), barEl = $("#scanBar"), btn = $("#scanBtn");
+    let n = 3, busy = false;
+    btn.addEventListener("click", () => {
+      if (busy) return;
+      if (n >= 5) { // recomeça a demo
+        n = 3; nEl.textContent = n; barEl.style.width = "60%"; btnOf("explorer").classList.remove("is-won", "is-new");
+        btn.textContent = "Ler QR"; status.textContent = "Já tem 3 selos. Falta pouco para o Explorador."; status.classList.remove("is-hot");
+        return;
+      }
+      busy = true;
+      place.textContent = places[n - 3] || places[0];
+      scan.classList.add("is-hit");
+      setTimeout(() => {
+        n++;
+        nEl.textContent = n; barEl.style.width = `${(n / 5) * 100}%`;
+        if (n >= 5) {
+          const b = btnOf("explorer");
+          b.classList.add("is-won", "is-new");
+          status.innerHTML = "<b>Selo novo: Explorador!</b> Ele já aparece no seu perfil.";
+          status.classList.add("is-hot");
+          btn.textContent = "Recomeçar";
+          confetti(b);
+        } else {
+          status.innerHTML = `Check-in feito no <b>${place.textContent}</b>. Falta ${5 - n} lugar para o Explorador.`;
+          status.classList.add("is-hot");
+        }
+        setTimeout(() => { scan.classList.remove("is-hit"); drawQR(n * 31 + 5); busy = false; }, 700);
+      }, 650);
+    });
   })();
 
 })();
