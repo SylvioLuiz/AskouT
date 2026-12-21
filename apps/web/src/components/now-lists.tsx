@@ -73,20 +73,22 @@ export function NowListsSheet({ active, onClose, onFeedback }: { active: boolean
         <ul className="nowlists" role="radiogroup" aria-label={t('Escolha a lista')}>
           {items.map((l) => (
             <li key={l.id} className="nowlists__row">
-              <button type="button" role="radio" aria-checked={selected?.id === l.id} className="nowlists__item" onClick={() => setChosen(l.id)}>
-                <span className="nowlists__faces" aria-hidden="true">
+              <span className="nowlists__main">
+                <span className="nowlists__faces">
                   {l.members.slice(0, 3).map((m) => (
-                    <NowFace key={m.userId} profile={m} size={28} />
+                    <NowFace key={m.userId} profile={m} size={28} link />
                   ))}
                 </span>
-                <span className="nowpick__name">
-                  <strong>{l.name}</strong>
-                  <span>{l.members.length === 1 ? t('1 amigo') : t('{count} amigos', { count: l.members.length })}</span>
-                </span>
-                <span className="nowpick__check" aria-hidden="true">
-                  {selected?.id === l.id ? <CheckIcon /> : null}
-                </span>
-              </button>
+                <button type="button" role="radio" aria-checked={selected?.id === l.id} className="nowlists__item" onClick={() => setChosen(l.id)}>
+                  <span className="nowpick__name">
+                    <strong>{l.name}</strong>
+                    <span>{l.members.length === 1 ? t('1 amigo') : t('{count} amigos', { count: l.members.length })}</span>
+                  </span>
+                  <span className="nowpick__check" aria-hidden="true">
+                    {selected?.id === l.id ? <CheckIcon /> : null}
+                  </span>
+                </button>
+              </span>
               <button type="button" className="nowlists__edit" aria-label={t('Editar a lista {name}', { name: l.name })} onClick={() => setEditing(l)}>
                 <EditIcon />
               </button>
@@ -199,9 +201,9 @@ function ListEditor({ list, onBack, onSaved }: { list?: FlashBroadcastList; onBa
       {friends.data && all.length === 0 ? <EmptyState compact title={t('Você ainda não tem amigos no AskouT.')} /> : null}
       <ul className="nowpick">
         {shown.map((p) => (
-          <li key={p.userId}>
+          <li key={p.userId} className="nowpick__row">
+            <NowFace profile={p} size={40} link />
             <button type="button" className="nowpick__item" aria-pressed={picked.has(p.userId)} onClick={() => toggle(p.userId)}>
-              <NowFace profile={p} size={40} />
               <span className="nowpick__name">
                 <strong>{p.username}</strong>
                 <span>{p.displayName}</span>

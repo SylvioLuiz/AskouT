@@ -274,7 +274,7 @@ export function ActivityScreen() {
     navigate(item.url);
   }
 
-  // Seleção (como no Gmail/Instagram): "Selecionar" ou segurar um aviso; tocar marca/desmarca; "Marcar como vistas" lê só os escolhidos.
+  // Seleção (como no Gmail/Instagram): segurar um aviso começa a seleção; tocar marca/desmarca; "Marcar como vistas" lê só os escolhidos.
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [markingSelected, setMarkingSelected] = useState(false);
@@ -450,18 +450,13 @@ export function ActivityScreen() {
                 {t('Marcar como vistas')}
               </Button>
             </div>
-          ) : (
+          ) : news.data.unread > 0 ? (
             <div className="newshead">
-              <Button small variant="quiet" onClick={() => setSelecting(true)}>
-                {t('Selecionar')}
+              <Button small variant="quiet" onClick={() => readAll()}>
+                {t('Marcar tudo como lido')}
               </Button>
-              {news.data.unread > 0 ? (
-                <Button small variant="quiet" onClick={() => readAll()}>
-                  {t('Marcar tudo como lido')}
-                </Button>
-              ) : null}
             </div>
-          )}
+          ) : null}
           <ul className="newslist">
             {groups.map((group) => {
               const n = group.items[0] as NotificationItem;

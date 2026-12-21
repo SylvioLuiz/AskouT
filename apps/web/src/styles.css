@@ -3841,6 +3841,7 @@ button.avatarbtn__badge:focus-visible { outline: 2px solid var(--ink); outline-o
 .soundpicker { margin-top: 10px; }
 .soundpicker .chip { min-height: 40px; padding: 0 14px; }
 .newshead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.newshead:not(.newshead--select) { justify-content: flex-end; }
 .newslist { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; }
 .newsrow { display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 0; background: none; border: 0; border-bottom: 1px solid var(--line, #d9dcec); text-align: left; color: inherit; font: inherit; cursor: pointer; }
 .newsrow__dot { flex: none; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: transparent; }
@@ -8506,6 +8507,22 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .sentplace__icon svg { width: 26px; height: 26px; }
 .sentplace__title { margin: 0; font-size: 1.0625rem; font-weight: 700; }
 .nowface-wrap { position: relative; display: inline-grid; flex: none; }
+/* Foto do NOW que abre o perfil: o link só envolve a foto, sem mudar o tamanho nem o formato. */
+.nowface-link { display: inline-grid; flex: none; border-radius: 50%; color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+.nowface-link:focus-visible { outline: 2px solid var(--now-pink); outline-offset: 2px; }
+.nowfriend__open { display: grid; justify-items: center; gap: 4px; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.nowtoast__open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.nowpick__row { display: flex; align-items: center; gap: 12px; padding-left: 4px; border-radius: 12px; }
+.nowpick__row:has(.nowpick__item[aria-pressed='true']) { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
+.nowpick__row .nowpick__item { flex: 1; min-width: 0; padding-left: 0; }
+.nowpick__row .nowpick__item[aria-pressed='true'] { background: transparent; }
+.herocard__row { display: flex; align-items: center; gap: 12px; }
+.herocard__row .herocard__who { flex: 1; min-width: 0; }
+.whereis__face { display: inline-grid; border-radius: 50%; }
+.nowlists__main { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; padding-left: 4px; border-radius: 12px; }
+.nowlists__main:has(.nowlists__item[aria-checked='true']) { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
+.nowlists__main .nowlists__item { padding-left: 0; }
+.nowlists__main .nowlists__item[aria-checked='true'] { background: transparent; }
 .livebadge { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px; background: var(--brand-soft); color: var(--brand-text); font-size: 0.75rem; font-weight: 700; }
 .livebadge__dot { width: 8px; height: 8px; border-radius: 50%; background: var(--brand); animation: livepulse 1.4s infinite; }
 @keyframes livepulse { 50% { opacity: 0.25; } }
