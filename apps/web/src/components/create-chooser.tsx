@@ -24,8 +24,8 @@ function liveLabel(event: GoingEvent): string {
 }
 
 /**
- * Folha do botão +: escolher entre criar uma postagem, um evento ou um grupo, ou fazer check-in lendo o QR de um local; embaixo, local e organização para quem administra.
- * Se algum evento que você vai está acontecendo agora, aparece também "Flash": com um evento só, já abre a câmera dele;
+ * Folha do botão +: no topo, local e organização (pouco usados); no meio, postagem e grupo; depois, check-in pelo QR de um local; embaixo, perto do polegar, criar evento.
+ * Se algum evento que você vai está acontecendo agora, aparece também "Flash", logo acima de criar evento: com um evento só, já abre a câmera dele;
  * com mais de um, pergunta em qual primeiro.
  */
 export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFlash?: (eventId: string) => void }) {
@@ -119,37 +119,35 @@ export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFla
     );
   }
 
-  const options = [
-    { to: CREATE_POST_PATH, icon: <PhotoIcon />, title: t('Postagem'), text: t('Fotos ou vídeo de um evento ou de um local onde você foi.') },
-    { to: CREATE_EVENT_PATH, icon: <CalendarPlusIcon />, title: t('Evento'), text: t('Marque um rolê com dia e hora e chame a galera.') },
-    { to: CREATE_GROUP_PATH, icon: <UsersIcon />, title: t('Grupo'), text: t('Convide amigos para uma turma e crie eventos que já chegam para todos.') },
+  const secondary = [
+    { to: CREATE_POST_PATH, icon: <PhotoIcon />, title: t('Postagem'), text: t('Fotos ou vídeo de onde você foi.') },
+    { to: CREATE_GROUP_PATH, icon: <UsersIcon />, title: t('Grupo'), text: t('Sua turma recebe os eventos juntos.') },
   ];
   const business = [
-    { to: CREATE_VENUE_PATH, icon: <LocationIcon />, title: t('Local'), text: t('Seu bar, balada ou casa de shows no AskouT.') },
-    { to: CREATE_ORG_PATH, icon: <PartyIcon />, title: t('Atlética ou organização'), text: t('Página de atlética, coletivo ou produtora.') },
+    { to: CREATE_VENUE_PATH, icon: <LocationIcon />, title: t('Local') },
+    { to: CREATE_ORG_PATH, icon: <PartyIcon />, title: t('Atlética ou organização') },
   ];
+  // De cima para baixo, do menos ao mais usado: o que se cria toda hora (evento e, quando há, flash) fica embaixo, perto do polegar.
   return (
     <Sheet title={t('O que você quer criar?')} onClose={onClose}>
-      <ul className="createpick">
-        {live.length > 0 ? (
-          <li>
-            <button type="button" className="createpick__item" onClick={startFlash}>
-              <span className="createpick__icon" aria-hidden="true">
-                <CameraIcon />
+      <div className="createpick__biz">
+        <p className="createpick__lead muted">{t('Tem um bar ou organiza rolês? Crie a página:')}</p>
+        <div className="createpick__chips">
+          {business.map((o) => (
+            <button key={o.to} type="button" className="createpick__chip" onClick={() => go(o.to)}>
+              <span className="createpick__chipicon" aria-hidden="true">
+                {o.icon}
               </span>
-              <span className="createpick__text">
-                <strong>{t('Flash')}</strong>
-                <span className="muted">{live.length === 1 && live[0] ? t('Foto ou vídeo agora em {title}.', { title: live[0].title }) : t('Foto ou vídeo agora num dos {count} eventos acontecendo.', { count: live.length })}</span>
-              </span>
-              <span className="createpick__chev" aria-hidden="true">
-                <ChevronRightIcon />
-              </span>
+              {o.title}
             </button>
-          </li>
-        ) : null}
-        {options.map((o) => (
+          ))}
+        </div>
+        <p className="createpick__note muted">{t('Um administrador do AskouT analisa cada pedido antes de a página ir ao ar.')}</p>
+      </div>
+      <ul className="createpick createpick--tiles">
+        {secondary.map((o) => (
           <li key={o.to}>
-            <button type="button" className="createpick__item" onClick={() => go(o.to)}>
+            <button type="button" className="createpick__tile" onClick={() => go(o.to)}>
               <span className="createpick__icon" aria-hidden="true">
                 {o.icon}
               </span>
@@ -157,12 +155,11 @@ export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFla
                 <strong>{o.title}</strong>
                 <span className="muted">{o.text}</span>
               </span>
-              <span className="createpick__chev" aria-hidden="true">
-                <ChevronRightIcon />
-              </span>
             </button>
           </li>
         ))}
+      </ul>
+      <ul className="createpick">
         <li>
           <button type="button" className="createpick__item" onClick={() => setScanning(true)}>
             <span className="createpick__icon" aria-hidden="true">
@@ -177,27 +174,37 @@ export function CreateChooser({ onClose, onFlash }: { onClose: () => void; onFla
             </span>
           </button>
         </li>
-      </ul>
-      <h3 className="createpick__section">{t('Para donos e organizadores')}</h3>
-      <ul className="createpick createpick--compact">
-        {business.map((o) => (
-          <li key={o.to}>
-            <button type="button" className="createpick__item" onClick={() => go(o.to)}>
-              <span className="createpick__icon" aria-hidden="true">
-                {o.icon}
+        {live.length > 0 ? (
+          <li>
+            <button type="button" className="createpick__item" onClick={startFlash}>
+              <span className="createpick__icon createpick__icon--live" aria-hidden="true">
+                <CameraIcon />
               </span>
               <span className="createpick__text">
-                <strong>{o.title}</strong>
-                <span className="muted">{o.text}</span>
+                <strong>{t('Flash')}</strong>
+                <span className="muted">{live.length === 1 && live[0] ? t('Foto ou vídeo agora em {title}.', { title: live[0].title }) : t('Foto ou vídeo agora num dos {count} eventos acontecendo.', { count: live.length })}</span>
               </span>
               <span className="createpick__chev" aria-hidden="true">
                 <ChevronRightIcon />
               </span>
             </button>
           </li>
-        ))}
+        ) : null}
+        <li>
+          <button type="button" className="createpick__item createpick__item--main" onClick={() => go(CREATE_EVENT_PATH)}>
+            <span className="createpick__icon" aria-hidden="true">
+              <CalendarPlusIcon />
+            </span>
+            <span className="createpick__text">
+              <strong>{t('Criar evento')}</strong>
+              <span className="muted">{t('Marque um rolê com dia e hora e chame a galera.')}</span>
+            </span>
+            <span className="createpick__chev" aria-hidden="true">
+              <ChevronRightIcon />
+            </span>
+          </button>
+        </li>
       </ul>
-      <p className="createpick__note muted">{t('Um administrador do AskouT analisa cada pedido antes de a página ir ao ar.')}</p>
     </Sheet>
   );
 }
