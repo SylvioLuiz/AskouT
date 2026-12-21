@@ -109,6 +109,8 @@ export interface PostEventView {
   postponed: boolean;
   /** Adiado com nova data: o início de antes. */
   postponedFrom: string | null;
+  /** Cancelado por quem criou: a página continua no ar, marcada como cancelada. */
+  cancelled: boolean;
 }
 
 export interface PostTagView {
@@ -688,6 +690,24 @@ export class PostService {
   }
 
   /**
+   * Cancela (ou desfaz o cancelamento de) um evento sem excluir: só quem criou. A página continua no ar marcada como
+   * cancelada, o evento sai das listas de descoberta e os lembretes param. Avisa quem vai nas duas direções.
+   */
+  async setCancelled(actorId: string, postId: unknown, cancelled: unknown): Promise<PostView> {
+    const { post } = await this.seeable(actorId, postId);
+    if (!post.eventTitle) throw notFound('Evento não encontrado');
+    if (post.authorId !== actorId) throw forbidden('Só quem criou o evento pode cancelar');
+    if (typeof cancelled !== 'boolean') throw validationError('Escolha se o evento está cancelado', { cancelled: 'Use true ou false' });
+    const was = Boolean(post.eventCancelledAt);
+    if (was !== cancelled) {
+      if (!(await this.deps.posts.setEventCancelled(post.id, cancelled ? this.deps.clock.now() : null))) throw notFound('Evento não encontrado');
+      const change: EventChange = cancelled ? { kind: 'CANCELLED' } : { kind: 'UNCANCELLED', startsAt: post.eventPostponedAt && !post.eventPostponedFrom ? null : post.eventStartsAt };
+      await notifyEventChange(this.deps, { ref: { source: 'USER', id: post.id }, title: post.eventTitle, ownerId: post.authorId, actorId, change });
+    }
+    return this.get(actorId, post.id);
+  }
+
+  /**
    * Convidar mais amigos para o próprio evento depois de criado: como marcar na criação (convite, marcação e aviso).
    * Quem já foi convidado (na criação, pelo cartão numa conversa ou antes) não é convidado de novo nem recebe outro aviso,
    * a não ser que tenha recusado: aí o convite volta a ficar pendente e a pessoa é avisada de novo.
@@ -699,6 +719,7 @@ export class PostService {
     // Depois que o evento acabou, só com "Entrar depois que acabar" ligado: o convite vira "Você foi?" e a pessoa marca Eu fui.
     const ended = post.eventEndsAt !== null && post.eventEndsAt.getTime() <= this.deps.clock.now().getTime() && !(post.eventPostponedAt && !post.eventPostponedFrom);
     if (ended && post.eventLateJoin !== true) throw conflict('Esse evento já terminou');
+    if (post.eventCancelledAt) throw conflict('Esse evento foi cancelado');
     const ids = await this.validTags(actorId, userIds, 'inviteUserIds');
     return { invited: await this.inviteFriends(actorId, post.id, post.eventTitle, ids, ended) };
   }
@@ -1370,7 +1391,7 @@ export class PostService {
           placeName: post.placeName,
           placeVenueId: post.venueId ? post.venueId : post.placeVenueId ? post.placeVenueId : post.placeName ? (placeVenues.get(post.placeName.trim().toLowerCase()) ?? null) : null,
           placeAddress: post.placeAddress,
-          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, ticketUrl: post.eventTicketUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null } : null,
+          event: post.eventTitle ? { title: post.eventTitle, kind: post.eventKind, startsAt: post.eventStartsAt ? post.eventStartsAt.toISOString() : null, endsAt: post.eventEndsAt ? post.eventEndsAt.toISOString() : null, private: post.eventPrivate === true, extras: post.eventExtras ?? [], playlistUrl: post.eventPlaylistUrl ?? null, ticketUrl: post.eventTicketUrl ?? null, entryUntil: post.eventEntryUntil ? post.eventEntryUntil.toISOString() : null, lateJoin: post.eventLateJoin === true, postponed: Boolean(post.eventPostponedAt), postponedFrom: post.eventPostponedAt && post.eventPostponedFrom ? post.eventPostponedFrom.toISOString() : null, cancelled: Boolean(post.eventCancelledAt) } : null,
           linkedEvent: (post.linkedEventId && !post.eventTitle ? linked.get(post.linkedEventId) : undefined) ?? null,
           createdAt: post.createdAt.toISOString(),
           mine: post.authorId === viewerId,

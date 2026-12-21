@@ -34,6 +34,7 @@ export class PrismaPostRepository implements PostRepository {
         eventLateJoin: post.eventLateJoin ?? false,
         eventPostponedAt: post.eventPostponedAt ?? null,
         eventPostponedFrom: post.eventPostponedFrom ?? null,
+        eventCancelledAt: post.eventCancelledAt ?? null,
         archivedAt: post.archivedAt,
         editedAt: post.editedAt,
         createdAt: post.createdAt,
@@ -75,6 +76,7 @@ export class PrismaPostRepository implements PostRepository {
     eventLateJoin?: boolean;
     eventPostponedAt?: Date | null;
     eventPostponedFrom?: Date | null;
+    eventCancelledAt?: Date | null;
     archivedAt: Date | null;
     editedAt: Date | null;
     createdAt: Date;
@@ -85,7 +87,7 @@ export class PrismaPostRepository implements PostRepository {
     images: { id: string; position: number; mime: string | null; placePhotoRef: string | null; placePhotoAuthor: string | null; videoMime: string | null; uploadedById?: string | null }[];
   }): PostWithImages {
     return {
-      post: { id: row.id, authorId: row.authorId, caption: row.caption, placeName: row.placeName, placeAddress: row.placeAddress, eventTitle: row.eventTitle, eventStartsAt: row.eventStartsAt, eventEndsAt: row.eventEndsAt, eventKind: row.eventKind, eventPrivate: row.eventPrivate, eventExtras: storedEventExtraAnswers(row.eventExtras), eventPlaylistUrl: row.eventPlaylistUrl ?? null, eventTicketUrl: row.eventTicketUrl ?? null, eventEntryUntil: row.eventEntryUntil ?? null, eventLateJoin: row.eventLateJoin ?? false, eventPostponedAt: row.eventPostponedAt ?? null, eventPostponedFrom: row.eventPostponedFrom ?? null, archivedAt: row.archivedAt, editedAt: row.editedAt, createdAt: row.createdAt, venueId: row.venueId ?? null, placeVenueId: row.placeVenueId ?? null, linkedEventId: row.linkedEventId ?? null, originGroupId: row.originGroupId ?? null },
+      post: { id: row.id, authorId: row.authorId, caption: row.caption, placeName: row.placeName, placeAddress: row.placeAddress, eventTitle: row.eventTitle, eventStartsAt: row.eventStartsAt, eventEndsAt: row.eventEndsAt, eventKind: row.eventKind, eventPrivate: row.eventPrivate, eventExtras: storedEventExtraAnswers(row.eventExtras), eventPlaylistUrl: row.eventPlaylistUrl ?? null, eventTicketUrl: row.eventTicketUrl ?? null, eventEntryUntil: row.eventEntryUntil ?? null, eventLateJoin: row.eventLateJoin ?? false, eventPostponedAt: row.eventPostponedAt ?? null, eventPostponedFrom: row.eventPostponedFrom ?? null, eventCancelledAt: row.eventCancelledAt ?? null, archivedAt: row.archivedAt, editedAt: row.editedAt, createdAt: row.createdAt, venueId: row.venueId ?? null, placeVenueId: row.placeVenueId ?? null, linkedEventId: row.linkedEventId ?? null, originGroupId: row.originGroupId ?? null },
       images: row.images.map((i) => ({ id: i.id, position: i.position, isUpload: i.mime !== null, placePhotoRef: i.placePhotoRef, placePhotoAuthor: i.placePhotoAuthor, videoMime: i.videoMime, uploadedById: i.uploadedById ?? null })),
     };
   }
@@ -167,7 +169,7 @@ export class PrismaPostRepository implements PostRepository {
     if (ids.length === 0 || limit <= 0) return [];
     // Filtra pelo autor primeiro (índice authorId+createdAt): só os posts dos amigos são lidos, não a tabela toda.
     const rows = await this.prisma.post.findMany({
-      where: { authorId: { in: ids }, archivedAt: null, eventPrivate: false, eventTitle: { not: null }, eventEndsAt: { gt: from }, eventStartsAt: { lte: to } },
+      where: { authorId: { in: ids }, archivedAt: null, eventCancelledAt: null, eventPrivate: false, eventTitle: { not: null }, eventEndsAt: { gt: from }, eventStartsAt: { lte: to } },
       orderBy: [{ eventStartsAt: 'asc' }, { id: 'asc' }],
       take: limit,
       include: PrismaPostRepository.include,
@@ -270,6 +272,12 @@ export class PrismaPostRepository implements PostRepository {
   async setEventPostponed(postId: string, state: PostponedState): Promise<boolean> {
     if (!isUuid(postId)) return false;
     const result = await this.prisma.post.updateMany({ where: { id: postId }, data: { eventPostponedAt: state.at, eventPostponedFrom: state.at ? state.from : null } });
+    return result.count > 0;
+  }
+
+  async setEventCancelled(postId: string, at: Date | null): Promise<boolean> {
+    if (!isUuid(postId)) return false;
+    const result = await this.prisma.post.updateMany({ where: { id: postId, eventTitle: { not: null } }, data: { eventCancelledAt: at } });
     return result.count > 0;
   }
 

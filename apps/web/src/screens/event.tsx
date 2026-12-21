@@ -17,7 +17,7 @@ import { EventExtrasList } from '../components/event-extras.tsx';
 import { EventPlaylistPlayer } from '../components/event-playlist.tsx';
 import { PostponeChoice } from '../components/event-dates.tsx';
 import { CheckinButton, VenueDetailsLink, WhoWasThereSection } from './discovery.tsx';
-import { CalendarIcon, CalendarPlusIcon, ChatIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, EventKindIcon, LocationIcon, LockIcon, MapIcon, MoreIcon, PlusIcon, RouteIcon, ShareIcon, TicketIcon, TrashIcon, UsersIcon } from '../components/icons.tsx';
+import { CalendarIcon, CalendarPlusIcon, ChatIcon, CheckIcon, ChevronLeftIcon, ChevronRightIcon, EditIcon, EventKindIcon, LocationIcon, LockIcon, MapIcon, MoreIcon, PlusIcon, RefreshIcon, RouteIcon, ShareIcon, TicketIcon, TrashIcon, UsersIcon, XIcon } from '../components/icons.tsx';
 import { ShareEventSheet } from '../components/share-event.tsx';
 import { SampleBadge } from '../components/suggestions.tsx';
 import { Avatar, Button, ConfirmDialog, EmptyState, ErrorState, Field, Loading, Notice } from '../components/ui.tsx';
@@ -107,7 +107,7 @@ function goBack() {
   routerGoBack(session.get() === undefined ? '/' : '/explorar');
 }
 
-/** Menu ⋯ do evento: editar e adiar (quem criou o evento ou é admin dele), excluir (só quem criou), compartilhar e adicionar à agenda. */
+/** Menu ⋯ do evento: editar e adiar (quem criou o evento ou é admin dele), cancelar e excluir (só quem criou), compartilhar e adicionar à agenda. */
 function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }: { page: EventPage; onShare: () => void; onEdit: (post: PostView) => void; onChanged: () => void; onDeleted: () => void; onClose: () => void }) {
   const [message, setMessage] = useState<string | undefined>();
   const [opening, setOpening] = useState(false);
@@ -115,10 +115,13 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
   const [postponing, setPostponing] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const [askCancel, setAskCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const cancelled = page.cancelled === true;
   // O evento criado por uma pessoa é um post: edita pelo mesmo formulário de "Editar" do post.
   const canEdit = (page.isOwner || page.isAdmin === true) && page.source === 'USER';
   // Adiar só vale para evento com data (o que está em votação já está sem data).
-  const canPostpone = canEdit && page.startsAt !== null;
+  const canPostpone = canEdit && page.startsAt !== null && !cancelled;
   // Excluir é só de quem criou o evento (admin edita, mas não apaga). O evento é um post: apaga pelo mesmo caminho do post.
   const canDelete = page.isOwner && page.source === 'USER';
 
@@ -131,6 +134,20 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
     } catch (failure) {
       setMessage(toApiError(failure).message);
       setDeleting(false);
+    }
+  }
+
+  // Cancelar não exclui: a página continua no ar, marcada como cancelada, e quem vai recebe um aviso.
+  async function setCancelled(next: boolean) {
+    setMessage(undefined);
+    setCancelling(true);
+    try {
+      await api.setEventCancelled(page.id, next);
+      onChanged();
+      onClose();
+    } catch (failure) {
+      setMessage(toApiError(failure).message);
+      setCancelling(false);
     }
   }
 
@@ -160,8 +177,8 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
 
   return (
     <Sheet title={t('Opções do evento')} onClose={onClose}>
-      {/* Erro ao excluir aparece no popup de confirmação, não aqui. */}
-      {message && !askDelete ? <Notice tone="error">{message}</Notice> : null}
+      {/* Erro ao excluir ou cancelar aparece no popup de confirmação, não aqui. */}
+      {message && !askDelete && !askCancel ? <Notice tone="error">{message}</Notice> : null}
       <div className="sheetactions">
       {canEdit ? (
         <Button full variant="secondary" loading={opening} onClick={() => edit()}>
@@ -207,12 +224,35 @@ function EventMenuSheet({ page, onShare, onEdit, onChanged, onDeleted, onClose }
       >
         <CalendarIcon /> {t('Adicionar à agenda')}
       </Button>
+      {canDelete && cancelled ? (
+        <Button full variant="secondary" loading={cancelling} onClick={() => void setCancelled(false)}>
+          <RefreshIcon /> {t('Desfazer cancelamento')}
+        </Button>
+      ) : null}
+      {canDelete && !cancelled ? (
+        <Button full variant="secondary" onClick={() => { setMessage(undefined); setAskCancel(true); }}>
+          <XIcon /> {t('Cancelar evento')}
+        </Button>
+      ) : null}
       {canDelete ? (
         <Button full variant="secondary" onClick={() => { setMessage(undefined); setAskDelete(true); }}>
           <TrashIcon /> {t('Excluir evento')}
         </Button>
       ) : null}
       </div>
+      {askCancel ? (
+        <ConfirmDialog
+          title={t('Cancelar evento')}
+          message={t('Cancelar o evento? Ele continua no ar, marcado como cancelado, e quem vai recebe um aviso. Ninguém mais confirma presença. Dá para desfazer depois.')}
+          confirmLabel={t('Cancelar evento')}
+          cancelLabel={t('Voltar')}
+          danger
+          busy={cancelling}
+          error={message}
+          onConfirm={() => void setCancelled(true)}
+          onCancel={() => { setMessage(undefined); setAskCancel(false); }}
+        />
+      ) : null}
       {askDelete ? (
         <ConfirmDialog
           title={t('Excluir evento')}
@@ -555,7 +595,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const isPosted = posted ?? e?.postedByMe ?? false;
   // Quem criou o evento (ou é admin dele) chama mais amigos direto da lista de quem vai (o mesmo seletor da criação).
   // Depois que o evento acabou, só com "Entrar depois que acabar" ligado: quem foi e não tinha marcado recebe o convite e marca Eu fui.
-  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER' && (!ended || e.lateJoin === true);
+  const canInviteFriends = !visitor && (e?.isOwner === true || e?.isAdmin === true) && e.source === 'USER' && e.cancelled !== true && (!ended || e.lateJoin === true);
   const adminIds = new Set((e?.admins ?? []).map((a) => a.userId));
 
   return (
@@ -597,8 +637,9 @@ export function EventScreen({ eventId }: { eventId: string }) {
                 <span className="visually-hidden">{kindLabel(e.kind)}</span>
               </span>
               <div className="evhero__pills">
-                {!dateTbd && e.startsAt && e.endsAt && isLiveNow(e.startsAt, e.endsAt) ? <LiveTag /> : null}
-                {postponed ? <span className="evhero__pill evhero__pill--postponed">{t('Adiado')}</span> : null}
+                {!dateTbd && !e.cancelled && e.startsAt && e.endsAt && isLiveNow(e.startsAt, e.endsAt) ? <LiveTag /> : null}
+                {e.cancelled ? <span className="evhero__pill evhero__pill--cancelled">{t('Cancelado')}</span> : null}
+                {postponed && !e.cancelled ? <span className="evhero__pill evhero__pill--postponed">{t('Adiado')}</span> : null}
                 <span className="evhero__pill">{kindLabel(e.kind)}</span>
                 {e.isFree ? <span className="evhero__pill">{t('Grátis')}</span> : null}
                 {e.isPrivate ? (
@@ -747,7 +788,13 @@ export function EventScreen({ eventId }: { eventId: string }) {
           </dl>
 
           <section className="evgoing" aria-label={t('Presença')}>
-            {e.isOwner ? (
+            {e.cancelled ? (
+              // Cancelado: a página continua no ar, mas ninguém confirma presença nem convida.
+              <div className="evcancelled" role="status">
+                <strong>{t('Evento cancelado')}</strong>
+                <p>{e.isOwner ? t('Você cancelou este evento. Para desfazer, use o menu ⋯.') : t('Quem organiza cancelou este evento.')}</p>
+              </div>
+            ) : e.isOwner ? (
               ended ? (
                 // Acabou: o dono ainda chama quem foi e não estava na lista (a pessoa recebe "Você foi?" e marca Eu fui).
                 canInviteFriends ? (

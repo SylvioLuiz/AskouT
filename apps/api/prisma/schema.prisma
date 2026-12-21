@@ -1201,6 +1201,8 @@ model PlaceEvent {
   postponedAt DateTime?
   /// Adiado com nova data: a data de antes (o início antigo). Nulo com `postponedAt`: nova data ainda a definir.
   postponedFrom DateTime?
+  /// Evento cancelado por quem administra o local: quando foi cancelado. A página continua no ar, marcada como cancelada.
+  cancelledAt DateTime?
   isSample    Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
@@ -1255,6 +1257,8 @@ model Post {
   eventPostponedAt DateTime?
   /// Adiado com nova data: a data de antes (o início antigo). Nulo com `eventPostponedAt`: nova data ainda a definir.
   eventPostponedFrom DateTime?
+  /// Evento cancelado por quem criou: quando foi cancelado. A página continua no ar, marcada como cancelada; desfazer volta ao normal.
+  eventCancelledAt DateTime?
   archivedAt    DateTime?
   editedAt      DateTime?
   createdAt    DateTime @default(now())
