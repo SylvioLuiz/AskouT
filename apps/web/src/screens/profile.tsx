@@ -33,6 +33,7 @@ import { t } from '../lib/i18n/index.ts';
 import { ProfileSkeleton } from '../components/skeletons.tsx';
 import { useMediaQuery } from '../lib/use-desktop.ts';
 import { useSwipeTabs } from '../components/swipe-tabs.ts';
+import { setTopbarTitle } from '../components/topbar-title.tsx';
 
 type Pending = 'unfollow' | undefined;
 
@@ -90,6 +91,13 @@ export function ProfileScreen({ username }: { username: string }) {
     io.observe(el);
     return () => io.disconnect();
   }, [loaded, username]);
+  // Como no Instagram: ao rolar, o nome da pessoa toma o lugar da marca do app na barra do topo;
+  // ao voltar ao começo da página, a marca reaparece.
+  const stuckName = stuck && data ? data.profile.displayName || data.profile.username : undefined;
+  useEffect(() => {
+    setTopbarTitle(stuckName);
+  }, [stuckName]);
+  useEffect(() => () => setTopbarTitle(undefined), []);
   const [eventTotal, setEventTotal] = useState<number | undefined>();
   const [storyOpen, setStoryOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
@@ -370,7 +378,7 @@ export function ProfileScreen({ username }: { username: string }) {
         </EmptyState>
       ) : (
         <>
-          {/* Como no Instagram: ao rolar, o nome (compacto) e as abas ficam presos no topo. */}
+          {/* Ao rolar, as abas ficam presas no topo. No celular o nome sobe para a barra do topo; no computador (sem essa barra) aparece aqui, compacto. */}
           <div className={`profile__sticky${stuck ? ' profile__sticky--on' : ''}`}>
           {stuck ? (
             <div className="profile__mini" aria-hidden="true">
