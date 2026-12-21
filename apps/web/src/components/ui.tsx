@@ -590,6 +590,57 @@ export function Confirm({ question, confirmLabel, cancelLabel, onConfirm, onCanc
   );
 }
 
+/**
+ * Confirmação em popup: caixa no centro da tela, por cima de tudo (inclusive de uma folha aberta). Esc ou tocar fora
+ * cancela, menos enquanto a ação roda. Vai direto no <body> para não ficar presa dentro da folha.
+ */
+export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger, error }: { title: string; message?: ReactNode; confirmLabel: ReactNode; cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean; error?: string | undefined }) {
+  const titleId = useId();
+  const cancelRef = useRef(onCancel);
+  cancelRef.current = onCancel;
+  const busyRef = useRef(busy);
+  busyRef.current = busy;
+  useEffect(() => {
+    // Captura antes da folha de baixo: Esc fecha só o popup, não a folha junto.
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      event.stopImmediatePropagation();
+      if (!busyRef.current) cancelRef.current();
+    }
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, []);
+  if (typeof document === 'undefined') return null;
+  return createPortal(
+    <div
+      className="confirmdialog"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
+      onMouseDown={(event) => {
+        event.stopPropagation();
+        if (event.target === event.currentTarget && !busy) onCancel();
+      }}
+      onPointerDown={(event) => event.stopPropagation()}
+    >
+      <div className="confirmdialog__box">
+        <strong id={titleId} className="confirmdialog__title">{title}</strong>
+        {message ? <p className="confirmdialog__message">{message}</p> : null}
+        {error ? <Notice tone="error">{error}</Notice> : null}
+        <div className="confirmdialog__actions">
+          <Button full variant={danger ? 'danger' : 'primary'} loading={busy} onClick={onConfirm}>
+            {confirmLabel}
+          </Button>
+          <Button full variant="quiet" disabled={busy} onClick={onCancel} autoFocus>
+            {cancelLabel ?? t('Cancelar')}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 /** Círculo do grupo: a inicial do nome sobre uma cor fixa (ainda não há foto de grupo). */
 export function GroupAvatar({ name, size = 44, imageUrl }: { name: string; size?: number; imageUrl?: string | null }) {
   const letter = Array.from(name.trim())[0]?.toUpperCase() ?? '#';
