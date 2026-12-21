@@ -73,6 +73,7 @@ import type {
 import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
 import { compareFor, compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
+import { urlLeadsTo } from '../event-deletion.ts';
 import { matchesNotificationFilter, type NotificationFilter } from '../notification-categories.ts';
 import { DEFAULT_SOUNDS, type NotificationSoundSettings } from '../notification-sounds.ts';
 import type {
@@ -2606,6 +2607,17 @@ export class InMemoryNotificationRepository implements NotificationRepository {
     for (let i = this.rows.length - 1; i >= 0; i--) {
       const n = this.rows[i]!;
       if (n.userId === userId && n.dedupeKey === dedupeKey) {
+        this.rows.splice(i, 1);
+        removed++;
+      }
+    }
+    return removed;
+  }
+
+  async deleteByPaths(paths: string[]): Promise<number> {
+    let removed = 0;
+    for (let i = this.rows.length - 1; i >= 0; i--) {
+      if (urlLeadsTo(this.rows[i]!.url, paths)) {
         this.rows.splice(i, 1);
         removed++;
       }
