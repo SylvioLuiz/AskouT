@@ -1253,6 +1253,11 @@ export interface NotificationRepository {
   hasUnread(userId: string, dedupeKey: string): Promise<boolean>;
   /** Apaga os avisos da pessoa com essa chave (o motivo deixou de existir, como um convite cancelado). Devolve quantos saíram. */
   deleteByKey(userId: string, dedupeKey: string): Promise<number>;
+  /**
+   * Apaga, de todo mundo, os avisos que levam a uma dessas páginas (`/eventos/<id>`, também com `?aba=...` ou `/...`),
+   * porque ela deixou de existir (evento excluído). Devolve quantos saíram.
+   */
+  deleteByPaths(paths: string[]): Promise<number>;
   /** Marca como lidos (todos se `ids` for omitido). Devolve quantos mudaram. */
   markRead(userId: string, now: Date, ids?: string[]): Promise<number>;
   /** O que a pessoa silenciou (tudo falso se nunca mexeu). */
@@ -1504,6 +1509,8 @@ export interface Notifier {
   notify(input: { userId: string; type: NotificationType; title: string; body: string; url: string; dedupeKey?: string; actorId?: string }): Promise<void>;
   /** Tira do sino os avisos com essa chave (o convite foi cancelado). Opcional nos dublês de teste. */
   withdraw?(userId: string, dedupeKey: string): Promise<void>;
+  /** Tira do sino de todo mundo os avisos que levam a essas páginas (o evento foi excluído). Opcional nos dublês de teste. */
+  forgetPaths?(paths: string[]): Promise<void>;
   /** Só push, sem guardar no sino: avisos que se atualizam (chegada do amigo). Opcional nos dublês de teste. */
   live?(input: { userId: string; type: NotificationType; title: string; body: string; url: string; tag: string; live: PushLive; who?: { name: string; image?: string }; reopen?: boolean; iphoneOnly?: boolean }): Promise<void>;
 }

@@ -60,6 +60,15 @@ export class PrismaNotificationRepository implements NotificationRepository {
     return result.count;
   }
 
+  async deleteByPaths(paths: string[]): Promise<number> {
+    const clean = paths.filter((p) => p.startsWith('/') && p.length > 1);
+    if (clean.length === 0) return 0;
+    const url = (c: Prisma.JsonFilter<'Notification'>) => ({ payload: { path: ['url'], ...c } });
+    const OR = clean.flatMap((p) => [url({ equals: p }), url({ string_starts_with: `${p}?` }), url({ string_starts_with: `${p}/` }), url({ string_starts_with: `${p}#` })]);
+    const result = await this.prisma.notification.deleteMany({ where: { OR } });
+    return result.count;
+  }
+
   async getMuteSettings(userId: string): Promise<NotificationMuteSettings> {
     if (!isUuid(userId)) return { all: false, chats: false, events: false, nudges: false };
     const row = await this.prisma.notificationSetting.findUnique({ where: { userId } });

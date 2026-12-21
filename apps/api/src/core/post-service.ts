@@ -28,6 +28,7 @@ import type { EventExtraAnswer } from './event-extras.ts';
 import { parseEventPlaylistUrl } from './event-playlist.ts';
 import { parseTicketUrl } from './venue-service.ts';
 import { keptEntryUntil, parseEventEntryUntil } from './event-entry.ts';
+import { afterEventDeleted, goingBeforeDelete } from './event-deletion.ts';
 
 export const POST_IMAGES_MAX = 5;
 export const POST_CAPTION_MAX = 500;
@@ -869,7 +870,12 @@ export class PostService {
 
   async delete(actorId: string, postId: unknown): Promise<{ deleted: true }> {
     if (typeof postId !== 'string' || postId === '' || postId.length > 64) throw notFound('Post não encontrado');
+    const found = await this.deps.posts.findById(postId);
+    const event = found && found.post.authorId === actorId && found.post.eventTitle !== null ? found.post : null;
+    const ref = { source: 'USER' as const, id: postId };
+    const going = event ? await goingBeforeDelete(this.deps, ref) : [];
     if (!(await this.deps.posts.delete(postId, actorId))) throw notFound('Post não encontrado');
+    if (event) await afterEventDeleted(this.deps, { ref, title: event.eventTitle!, startsAt: event.eventStartsAt, endsAt: event.eventEndsAt }, going, actorId);
     return { deleted: true };
   }
 

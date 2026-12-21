@@ -12,6 +12,7 @@ import type { ClaimDocumentMime, ClaimStatus, EventKind, EventRef, ExternalPlace
 import { toPublicProfile } from './types.ts';
 import { assertEventKind, isEventKindKey } from './event-types.ts';
 import { canManageVenue, venueRoleOf, type VenueRole } from './venue-access.ts';
+import { afterEventDeleted, goingBeforeDelete } from './event-deletion.ts';
 
 export const CLAIM_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 export const CLAIM_NOTE_MAX = 300;
@@ -648,7 +649,13 @@ export class VenueService {
 
   async deleteEvent(userId: string, venueId: unknown, eventId: unknown): Promise<{ deleted: true }> {
     const venue = await this.managedOrThrow(userId, venueId);
-    if (typeof eventId !== 'string' || eventId.length > 64 || !(await this.deps.places.deleteEvent(venue.id, eventId))) throw notFound('Evento não encontrado');
+    if (typeof eventId !== 'string' || eventId.length > 64) throw notFound('Evento não encontrado');
+    const found = await this.deps.places.findEvent(eventId);
+    const event = found && found.venue.id === venue.id ? found.event : null;
+    const ref = { source: 'PLACE' as const, id: eventId };
+    const going = event ? await goingBeforeDelete(this.deps, ref) : [];
+    if (!(await this.deps.places.deleteEvent(venue.id, eventId))) throw notFound('Evento não encontrado');
+    if (event) await afterEventDeleted(this.deps, { ref, title: event.title, startsAt: event.startsAt, endsAt: event.endsAt }, going, userId);
     return { deleted: true };
   }
 
