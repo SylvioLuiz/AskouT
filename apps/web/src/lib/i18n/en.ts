@@ -1660,6 +1660,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Seguindo": "Following",
   "Seguir": "Follow",
   "Seguir de volta": "Follow back",
+  "Seguiu você": "Followed you",
   "Seguir {label}": "Follow {label}",
   "Seja o primeiro a confirmar": "Be the first to confirm",
   "Selecionado": "Selected",
