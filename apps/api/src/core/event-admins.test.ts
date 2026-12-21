@@ -107,3 +107,20 @@ test('capa trocada por outro admin fica com o nome de quem enviou, não do dono'
   const byAna = await w.core.posts.setCover(ana, post.id, JPEG);
   assert.equal(byAna.images[0]!.uploadedBy, undefined, 'o dono trocou: a capa é dele');
 });
+
+test('capa do evento pode virar a foto de um local, com o crédito, e voltar para uma foto enviada', async () => {
+  const { w, ana, bia, post } = await setup();
+  const placed = await w.core.posts.setCover(ana, post.id, { placePhotoRef: 'places/abc/photos/1', placePhotoAuthor: 'Fulano' });
+  assert.equal(placed.images[0]!.kind, 'PLACE');
+  assert.equal(placed.images[0]!.photoAuthor, 'Fulano');
+  await rejectsWith(w.core.posts.setCover(ana, post.id, { placePhotoRef: '' }), 'VALIDATION');
+  await rejectsWith(w.core.posts.setCover(bia, post.id, { placePhotoRef: 'places/abc/photos/1' }), 'FORBIDDEN');
+});
+
+test('evento com data pode voltar para a votação na edição', async () => {
+  const { w, ana, post } = await setup();
+  assert.notEqual(post.event?.startsAt, null);
+  const edited = await w.core.posts.update(ana, post.id, { event: { title: post.event!.title, startsAt: null, dateByPoll: true } });
+  assert.equal(edited.event?.startsAt, null);
+  assert.equal(edited.event?.endsAt, null);
+});

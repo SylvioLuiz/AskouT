@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { CalendarIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, UsersIcon, XIcon } from './icons.tsx';
+import type { ChangeEvent } from 'react';
+import { CalendarIcon, CameraIcon, CarouselIcon, ChevronDownIcon, CropIcon, EventKindIcon, GlobeIcon, LocationIcon, LockIcon, PhotoIcon, PlusIcon, UsersIcon, XIcon } from './icons.tsx';
 import { EventAudienceSheet, EventKindSheet, EventRow, EventWhenSheet } from './event-compose.tsx';
 import { EventExtrasFields } from './event-extras.tsx';
 import { EventPlaylistRow } from './event-playlist.tsx';
@@ -7,8 +8,11 @@ import { EventTicketRow } from './event-ticket.tsx';
 import { EventEntryRow, EventLateJoinRow } from './event-entry.tsx';
 import { EventInviteSheet } from './event-invite-picker.tsx';
 import { LinkPlaceSheet } from './link-place-sheet.tsx';
+import { PlacePhotoGrid } from './place-photo-grid.tsx';
+import { Sheet } from './agenda.tsx';
+import { useAlbumPhoto } from './album-photo.tsx';
 import { PostponeQuestion } from './event-dates.tsx';
-import { Button, Notice } from './ui.tsx';
+import { Button, EmptyState, ErrorState, Loading, Notice } from './ui.tsx';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -21,10 +25,68 @@ import { whenLabel } from '../lib/event-when.ts';
 import { kindLabel as labelOfKind } from '../lib/event-types.ts';
 import { entryUntilIso, entryUntilTime, eventProblem, isoToLocalInput, localToIso, POST_CAPTION_MAX } from '../lib/post-draft.ts';
 import type { LinkedPlace } from '../lib/post-draft.ts';
-import type { EventKind, PostView } from '../lib/types.ts';
+import type { EventKind, ExplorePlace, PostView } from '../lib/types.ts';
 import { t } from '../lib/i18n/index.ts';
 
-type SheetName = 'when' | 'kind' | 'audience' | 'place' | 'invite';
+type SheetName = 'when' | 'kind' | 'audience' | 'place' | 'invite' | 'cover' | 'placePhoto' | 'album';
+
+/** Capa nova: foto enviada (galeria, câmera, web ou álbum, já ajustada) ou a foto de um local do Google, com o crédito. */
+type NewCover =
+  | { kind: 'UPLOAD'; file: File; dataUrl: string; /** Veio do álbum do evento: não oferece pôr no álbum de novo. */ fromAlbum: boolean }
+  | { kind: 'PLACE'; photoPath: string; author: string | null; placeName: string };
+
+/** Uma foto do álbum do evento na grade de escolher a capa. */
+function AlbumPick({ albumId, photoId, onPick, busy }: { albumId: string; photoId: string; onPick: () => void; busy: boolean }) {
+  const { url } = useAlbumPhoto(albumId, photoId);
+  return (
+    <button type="button" className="placegrid__item" onClick={onPick} disabled={busy || !url} aria-busy={busy || undefined}>
+      {url ? <img src={url} alt={t('Foto do álbum')} loading="lazy" /> : null}
+    </button>
+  );
+}
+
+/** Folha "Do álbum": as fotos do álbum do evento que você pode ver. */
+function AlbumCoverSheet({ eventId, onPick, onClose }: { eventId: string; onPick: (file: File) => void; onClose: () => void }) {
+  const album = useAsync(() => api.eventAlbum(eventId), [eventId]);
+  const [loading, setLoading] = useState<string | undefined>();
+  const [failed, setFailed] = useState(false);
+  const open = album.data?.state === 'OPEN' ? album.data.album : null;
+  const photos = open?.photos ?? [];
+
+  async function pick(photoId: string) {
+    if (!open) return;
+    setLoading(photoId);
+    setFailed(false);
+    try {
+      const blob = await api.albumPhoto(open.id, photoId, true).catch(() => api.albumPhoto(open.id, photoId));
+      onPick(new File([blob], 'capa.jpg', { type: blob.type || 'image/jpeg' }));
+    } catch {
+      setFailed(true);
+      setLoading(undefined);
+    }
+  }
+
+  return (
+    <Sheet title={t('Foto do álbum')} onClose={onClose}>
+      {album.loading && !album.data ? <Loading shape="grid" rows={6} /> : null}
+      {album.error ? <ErrorState message={album.error.message} onRetry={album.reload} /> : null}
+      {failed ? <Notice tone="error">{t('Não foi possível abrir essa foto. Tente outra.')}</Notice> : null}
+      {album.data && photos.length === 0 ? <EmptyState compact title={t('Ainda não tem fotos no álbum que você possa ver.')} /> : null}
+      {open && photos.length > 0 ? (
+        <>
+          <ul className="placegrid" aria-label={t('Fotos do álbum')}>
+            {photos.map((p) => (
+              <li key={p.id}>
+                <AlbumPick albumId={open.id} photoId={p.id} busy={loading === p.id} onPick={() => void pick(p.id)} />
+              </li>
+            ))}
+          </ul>
+          <p className="muted">{t('A capa aparece para todo mundo que vê o evento.')}</p>
+        </>
+      ) : null}
+    </Sheet>
+  );
+}
 
 /**
  * Editar um evento com a mesma cara da criação: capa no topo, nome grande, descrição e as linhas Quando / Onde / Tipo /
@@ -62,9 +124,11 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const [message, setMessage] = useState<string | undefined>();
   // Capa nova escolhida da galeria: vai junto ao salvar (a foto do lugar ou o vídeo que era a capa sai; as outras fotos ficam).
   // Antes de virar capa, a foto passa pela tela de ajuste (pinça para zoom, arrasta para enquadrar).
-  const [newCover, setNewCover] = useState<{ file: File; dataUrl: string } | undefined>();
-  const [adjusting, setAdjusting] = useState<File | undefined>();
+  const [newCover, setNewCover] = useState<NewCover | undefined>();
+  const [adjusting, setAdjusting] = useState<{ file: File; fromAlbum: boolean } | undefined>();
   const coverInput = useRef<HTMLInputElement>(null);
+  // Android só oferece a câmera quando o campo pede captura; a galeria fica no outro campo.
+  const cameraInput = useRef<HTMLInputElement>(null);
 
   // A página de trás não rola junto enquanto a edição está aberta.
   useEffect(() => {
@@ -88,14 +152,44 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
   const missing = [title.trim() ? null : t('nome'), starts || dateByPoll ? null : t('data')].filter((m): m is string => m !== null);
   const when = dateByPoll ? t('Por votação') : whenLabel(starts, ends, new Date());
   const dateMoved = event.startsAt !== null && !dateByPoll && starts !== '' && starts !== isoToLocalInput(event.startsAt);
+  // Tinha data e agora vai para a votação: a data sai ao salvar.
+  const toPoll = event.startsAt !== null && dateByPoll;
   const kindLabel = labelOfKind(kind);
   const cover = post.images.find((i) => i.path);
+  const coverPreview = newCover ? (newCover.kind === 'UPLOAD' ? newCover.dataUrl : api.assetUrl(newCover.photoPath)) : cover?.path ? api.assetUrl(cover.path) : undefined;
+  // Escolheu um local com foto: oferece usar a foto dele como capa (como na criação).
+  const linkedPhoto = placeChanged && place?.photo && !(newCover?.kind === 'PLACE' && newCover.photoPath === place.photo.photoPath) ? place.photo : null;
   const answered = extrasFromDraft(extras, extraOptions.data ?? []).length;
 
   // Foto da busca na web: abre direto na tela de ajuste, como uma foto da galeria.
   function fromWeb(file: File) {
     setMessage(undefined);
-    setAdjusting(file);
+    setSheet(undefined);
+    setAdjusting({ file, fromAlbum: false });
+  }
+
+  function placeCover(photoPath: string, author: string | null, placeName: string) {
+    setMessage(undefined);
+    setNewCover({ kind: 'PLACE', photoPath, author, placeName });
+  }
+
+  function pickPlacePhoto(p: ExplorePlace) {
+    if (!p.photoPath) return;
+    placeCover(p.photoPath, p.photoAuthor ?? null, p.name);
+    setSheet(undefined);
+  }
+
+  function onFile(ev: ChangeEvent<HTMLInputElement>) {
+    const file = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!file) return;
+    if (!looksLikeImage(file)) {
+      setMessage(t('Escolha um arquivo de imagem'));
+      return;
+    }
+    setMessage(undefined);
+    setSheet(undefined);
+    setAdjusting({ file, fromAlbum: false });
   }
 
   // Ajustar a capa que já está no evento: baixa a foto e abre na tela de ajuste.
@@ -105,7 +199,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
       const response = await fetch(api.assetUrl(cover.path));
       if (!response.ok) throw new Error('fetch');
       const blob = await response.blob();
-      setAdjusting(new File([blob], 'capa.jpg', { type: blob.type || 'image/jpeg' }));
+      setAdjusting({ file: new File([blob], 'capa.jpg', { type: blob.type || 'image/jpeg' }), fromAlbum: true });
     } catch {
       setMessage(t('Não foi possível abrir a capa para ajustar. Escolha a foto de novo em Trocar capa.'));
     }
@@ -136,6 +230,7 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           title: title.trim(),
           kind,
           startsAt: dateByPoll ? null : localToIso(starts),
+          ...(toPoll ? { dateByPoll: true } : {}),
           endsAt: !dateByPoll && ends ? localToIso(ends) : null,
           ...(canChangeAudience ? { private: isPrivate } : {}),
           ...(dateMoved && postponed !== undefined ? { postponed } : {}),
@@ -148,7 +243,8 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
         },
         ...(invitees.length > 0 ? { inviteUserIds: invitees } : {}),
       });
-      onSaved(newCover ? await api.setPostCover(post.id, newCover.dataUrl) : updated, newCover?.file);
+      const saved = !newCover ? updated : newCover.kind === 'UPLOAD' ? await api.setPostCover(post.id, newCover.dataUrl) : await api.setPostPlaceCover(post.id, newCover.photoPath, newCover.author);
+      onSaved(saved, newCover?.kind === 'UPLOAD' && !newCover.fromAlbum ? newCover.file : undefined);
     } catch (failure) {
       setMessage(toApiError(failure).message);
       setBusy(false);
@@ -170,42 +266,29 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
         {message ? <Notice tone="error">{message}</Notice> : null}
         {event.postponed && !dateMoved ? <Notice>{event.postponedFrom ? t('Este evento está adiado.') : t('Este evento está adiado, sem nova data. Escolha a nova data em Quando.')}</Notice> : null}
 
-        <input
-          ref={coverInput}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(ev) => {
-            const file = ev.target.files?.[0];
-            ev.target.value = '';
-            if (!file) return;
-            if (!looksLikeImage(file)) {
-              setMessage(t('Escolha um arquivo de imagem'));
-              return;
-            }
-            setMessage(undefined);
-            setAdjusting(file);
-          }}
-        />
+        <input ref={coverInput} type="file" accept="image/*" hidden onChange={onFile} />
+        <input ref={cameraInput} type="file" accept="image/*" capture="environment" hidden tabIndex={-1} onChange={onFile} />
         {adjusting ? (
           <CoverCropper
-            source={adjusting}
+            source={adjusting.file}
             crop={cropPostPhoto}
             onCancel={() => setAdjusting(undefined)}
             onDone={(dataUrl) => {
-              setNewCover({ file: adjusting, dataUrl });
+              setNewCover({ kind: 'UPLOAD', file: adjusting.file, dataUrl, fromAlbum: adjusting.fromAlbum });
               setAdjusting(undefined);
             }}
           />
         ) : null}
-        {newCover || cover?.path ? (
+        {coverPreview ? (
           <div className="evcover evcover--compose">
-            <img src={newCover ? newCover.dataUrl : api.assetUrl(cover!.path!)} alt={t('Capa do evento')} referrerPolicy="no-referrer" />
+            <img src={coverPreview} alt={t('Capa do evento')} referrerPolicy="no-referrer" />
             <span className="evcover__tools">
-              <button type="button" className="evcover__change" onClick={() => (newCover ? setAdjusting(newCover.file) : void adjustCurrent())} disabled={busy}>
-                <CropIcon /> {t('Ajustar')}
-              </button>
-              <button type="button" className="evcover__change" onClick={() => coverInput.current?.click()} disabled={busy}>
+              {newCover?.kind === 'PLACE' ? null : (
+                <button type="button" className="evcover__change" onClick={() => (newCover?.kind === 'UPLOAD' ? setAdjusting({ file: newCover.file, fromAlbum: newCover.fromAlbum }) : void adjustCurrent())} disabled={busy}>
+                  <CropIcon /> {t('Ajustar')}
+                </button>
+              )}
+              <button type="button" className="evcover__change" onClick={() => setSheet('cover')} disabled={busy}>
                 <PhotoIcon /> {t('Trocar capa')}
               </button>
               <WebImageButton chip label={t('Da web')} disabled={busy} onPick={fromWeb} />
@@ -222,10 +305,30 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
               <Button small variant="secondary" onClick={() => coverInput.current?.click()} disabled={busy}>
                 <PhotoIcon /> {t('Galeria')}
               </Button>
+              <Button small variant="secondary" onClick={() => cameraInput.current?.click()} disabled={busy}>
+                <CameraIcon /> {t('Câmera')}
+              </Button>
+              <Button small variant="secondary" onClick={() => setSheet('placePhoto')} disabled={busy}>
+                <LocationIcon /> {t('Foto de um local')}
+              </Button>
+              {event.startsAt !== null ? (
+                <Button small variant="secondary" onClick={() => setSheet('album')} disabled={busy}>
+                  <CarouselIcon /> {t('Do álbum')}
+                </Button>
+              ) : null}
               <WebImageButton disabled={busy} onPick={fromWeb} />
             </div>
           </div>
         )}
+        {linkedPhoto && place ? (
+          <div className="evphotohint">
+            <img src={api.assetUrl(linkedPhoto.photoPath)} alt="" referrerPolicy="no-referrer" />
+            <span>{coverPreview ? t('Trocar a capa pela foto do {place}?', { place: place.name }) : t('Usar a foto do {place} como capa?', { place: place.name })}</span>
+            <Button small variant="quiet" onClick={() => placeCover(linkedPhoto.photoPath, linkedPhoto.author, place.name)}>
+              {t('Usar')}
+            </Button>
+          </div>
+        ) : null}
 
         <input className="evtitle" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder={t('Nome do evento')} aria-label={t('Nome do evento')} disabled={busy} />
         <textarea
@@ -250,6 +353,11 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           {dateMoved ? (
             <li className="evrows__extra">
               <PostponeQuestion value={postponed} onChange={setPostponed} />
+            </li>
+          ) : null}
+          {toPoll ? (
+            <li className="evrows__extra">
+              <Notice>{t('Ao salvar, o evento fica sem data. Depois abra a votação na página do evento: o dia escolhido vira a nova data.')}</Notice>
             </li>
           ) : null}
           <EventRow
@@ -331,8 +439,8 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           starts={starts}
           ends={ends}
           dateByPoll={dateByPoll}
-          // Só um evento que já nasceu sem data pode voltar para a votação.
-          allowPoll={event.startsAt === null}
+          // Como na criação: a data pode ir (ou voltar) para a votação.
+          allowPoll
           onDone={(s, e, poll) => {
             setByPoll(poll);
             setStarts(poll ? '' : s);
@@ -369,6 +477,43 @@ export function EditEventSheet({ post, onClose, onSaved }: { post: PostView; onC
           onDone={(ids) => {
             setInvitees(ids);
             setSheet(undefined);
+          }}
+          onClose={() => setSheet(undefined)}
+        />
+      ) : null}
+      {sheet === 'cover' ? (
+        <Sheet title={t('Trocar capa')} onClose={() => setSheet(undefined)}>
+          <div className="evcover__actions">
+            <Button small variant="secondary" onClick={() => coverInput.current?.click()}>
+              <PhotoIcon /> {t('Galeria')}
+            </Button>
+            <Button small variant="secondary" onClick={() => cameraInput.current?.click()}>
+              <CameraIcon /> {t('Câmera')}
+            </Button>
+            <Button small variant="secondary" onClick={() => setSheet('placePhoto')}>
+              <LocationIcon /> {t('Foto de um local')}
+            </Button>
+            {event.startsAt !== null ? (
+              <Button small variant="secondary" onClick={() => setSheet('album')}>
+                <CarouselIcon /> {t('Do álbum')}
+              </Button>
+            ) : null}
+            <WebImageButton onPick={fromWeb} />
+          </div>
+        </Sheet>
+      ) : null}
+      {sheet === 'placePhoto' ? (
+        <Sheet title={t('Foto de um local')} onClose={() => setSheet(undefined)}>
+          <PlacePhotoGrid picked={newCover?.kind === 'PLACE' ? newCover.placeName : undefined} onPick={pickPlacePhoto} />
+        </Sheet>
+      ) : null}
+      {sheet === 'album' ? (
+        <AlbumCoverSheet
+          eventId={post.id}
+          onPick={(file) => {
+            setSheet(undefined);
+            setMessage(undefined);
+            setAdjusting({ file, fromAlbum: true });
           }}
           onClose={() => setSheet(undefined)}
         />
