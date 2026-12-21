@@ -46,6 +46,7 @@ import { VenueInsightsService } from './venue-insights-service.ts';
 import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
 import { AppReleaseService, loadAppVersion } from './app-version.ts';
+import { StoreAnalyticsService } from './store-analytics.ts';
 import { TastesCatalog } from './tastes.ts';
 import { EventTypesCatalog } from './event-types.ts';
 import { ConsentService } from './consent-service.ts';
@@ -171,6 +172,8 @@ export function createCore(input: CoreInput) {
     appVersion: { get: () => loadAppVersion(deps) },
     /** Automações das lojas (GitHub Actions e aviso da Apple) que atualizam a versão mais recente. */
     appReleases: new AppReleaseService(deps),
+    /** Análise das lojas (Gestão › Relatórios › Lojas): notas, avaliações, downloads e falhas. */
+    storeAnalytics: new StoreAnalyticsService(deps),
     tastes: new TastesCatalog(deps),
     eventTypes: new EventTypesCatalog(deps),
     albums,

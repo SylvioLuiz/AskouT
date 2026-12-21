@@ -577,3 +577,11 @@ O que entrou para o app ter uso de segunda a quarta, quando quase não tem event
 - **Busca:** palavras soltas (título, local, #, tipo e endereço), ordem por relevância, sugestões enquanto digita, atalhos, "hoje"/"grátis"/"perto" viram filtros removíveis, busca vazia tira os filtros sozinha, cartão "Pra onde hoje?" e, no mapa, os pins mudam enquanto digita (Enter e "Ver na lista" levam para a lista). Tolerância a erro de digitação ficou de fora: precisa de mudança no banco, a decidir com o Sylvio.
 
 Banco: as migrations novas e o SQL `028_venue_discovery_constraints.sql` rodam sozinhos no deploy (`prisma migrate deploy` e `apply-sql.mjs` no Dockerfile).
+
+## Gestão: página Lojas (21/12/2026)
+- **Relatórios › Lojas** (`/lojas`): nota e versão da App Store, avaliações das duas lojas (filtro por loja, nota e "sem resposta"), downloads do iPhone por dia e por país, instalações/desinstalações e nota do Android, falhas e ANR do Android contra o limite do Google, e cadastros/logins feitos pelo app por sistema (dados do próprio AskouT, da tabela `LoginEvent`). API: `GET /admin/stores?days=7|30|90`, guardado 30 min no servidor.
+- Cada bloco liga sozinho com a credencial dele; sem ela a página mostra "O que falta ligar" com o passo a passo:
+  - **App Store, nota e versão:** busca pública da Apple, sem chave (já funciona).
+  - **App Store, avaliações e downloads:** `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (os mesmos segredos das Actions do iPhone) e, para downloads, `ASC_VENDOR_NUMBER`. `ASC_APP_ID` é opcional.
+  - **Google Play:** a conta de serviço de `GOOGLE_SERVICE_ACCOUNT_JSON` convidada no Play Console (ver informações do app e baixar relatórios; responder avaliações), com a Android Developer API e a Play Developer Reporting API ativas no Google Cloud. Instalações e nota precisam também de `GOOGLE_PLAY_REPORTS_BUCKET` (gs://pubsite_prod_…).
+- Avaliações do Google Play pela API vêm só dos últimos 7 dias (limite do Google). **As chamadas reais às lojas não foram testadas** (feitas pela documentação, testadas com respostas simuladas); a consulta de cadastros foi testada num Postgres local.

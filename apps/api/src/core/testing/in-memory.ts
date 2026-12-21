@@ -72,7 +72,8 @@ import type {
   IdentityVerifier,
   UserRepository,
   EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository, AutoPushFilter, AutoPushRecord, AutoPushRepository } from '../ports.ts';
-import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
+import { appPlatformOf } from '../login-log.ts';
+import type { AppPlatformDay, LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
 import { compareFor, compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { urlLeadsTo } from '../event-deletion.ts';
@@ -5182,6 +5183,26 @@ export class InMemoryLoginEventRepository implements LoginEventRepository {
 
   async recent(userId: string, limit: number): Promise<LoginEventRecord[]> {
     return this.rows.filter((r) => r.userId === userId).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
+  }
+
+  async appActivity(since: Date, until: Date): Promise<AppPlatformDay[]> {
+    const days = new Map<string, { row: AppPlatformDay; ios: Set<string>; android: Set<string> }>();
+    for (const r of this.rows) {
+      if (r.surface !== 'APP' || r.at < since || r.at >= until) continue;
+      const platform = appPlatformOf(r.device);
+      if (!platform) continue;
+      const day = new Date(r.at.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+      const d = days.get(day) ?? { row: { day, iosSignups: 0, androidSignups: 0, iosUsers: 0, androidUsers: 0 }, ios: new Set<string>(), android: new Set<string>() };
+      days.set(day, d);
+      if (platform === 'IOS') {
+        d.ios.add(r.userId);
+        if (r.method === 'SIGNUP') d.row.iosSignups += 1;
+      } else {
+        d.android.add(r.userId);
+        if (r.method === 'SIGNUP') d.row.androidSignups += 1;
+      }
+    }
+    return [...days.values()].map((d) => ({ ...d.row, iosUsers: d.ios.size, androidUsers: d.android.size })).sort((a, b) => a.day.localeCompare(b.day));
   }
 }
 

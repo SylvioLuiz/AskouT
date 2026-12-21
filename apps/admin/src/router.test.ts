@@ -8,6 +8,7 @@ test('matchRoute: reconhece páginas, ignora barra final e cai no painel', () =>
   assert.equal(matchRoute('/pedidos/'), '/pedidos');
   assert.equal(matchRoute('/auditoria'), '/auditoria');
   assert.equal(matchRoute('/retencao'), '/retencao');
+  assert.equal(matchRoute('/lojas'), '/lojas');
   assert.equal(matchRoute('/convites'), '/convites');
   assert.equal(matchRoute('/notificacoes-automaticas'), '/notificacoes-automaticas');
   assert.equal(matchRoute('/nada'), '/');

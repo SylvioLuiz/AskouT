@@ -31,12 +31,31 @@ export interface LoginSummary {
   lastSurface: LoginSurface | null;
 }
 
+/** Um dia de uso do app nativo por sistema: cadastros confirmados e pessoas diferentes que entraram (dia de Brasília). */
+export interface AppPlatformDay {
+  day: string;
+  iosSignups: number;
+  androidSignups: number;
+  iosUsers: number;
+  androidUsers: number;
+}
+
+/** Sistema do app nativo pelo aparelho gravado no login ("App · iPhone (iOS 18.1)", "App · Android 14 · SM-S918B"). */
+export function appPlatformOf(device: string): 'IOS' | 'ANDROID' | undefined {
+  if (!device.startsWith('App ·')) return undefined;
+  if (/\b(iPhone|iPad|iPod)\b/.test(device)) return 'IOS';
+  if (/\bAndroid\b/.test(device)) return 'ANDROID';
+  return undefined;
+}
+
 export interface LoginEventRepository {
   add(record: LoginEventRecord): Promise<void>;
   /** Resumo por pessoa (só as que têm login registrado aparecem no mapa). */
   summaries(userIds: string[]): Promise<Map<string, LoginSummary>>;
   /** Os últimos logins da pessoa, mais recentes primeiro. */
   recent(userId: string, limit: number): Promise<LoginEventRecord[]>;
+  /** Logins no app nativo (iPhone e Android) de `since` até antes de `until`, somados por dia de Brasília. Dias sem nada ficam de fora. */
+  appActivity(since: Date, until: Date): Promise<AppPlatformDay[]>;
 }
 
 /** Origens do app nativo (Capacitor): iPhone e Android. Ver apps/mobile/capacitor.config.ts. */

@@ -14,6 +14,7 @@ export const ROUTES = [
   { path: '/posts', label: 'Posts' },
   { path: '/feed', label: 'Feed' },
   { path: '/retencao', label: 'Retenção' },
+  { path: '/lojas', label: 'Lojas' },
   { path: '/convites', label: 'Convites' },
   { path: '/notificacoes', label: 'Notificações' },
   { path: '/notificacoes-automaticas', label: 'Notificações automáticas' },
@@ -43,7 +44,7 @@ export const MENU_GROUPS: readonly { id: string; label: string; items: readonly 
   { id: 'locais-eventos', label: 'Locais e eventos', items: ['/locais', '/eventos', '/top-locais', '/hunter'] },
   { id: 'conteudo', label: 'Conteúdo', items: ['/posts', '/feed', '/gostos'] },
   { id: 'comunicacao', label: 'Comunicação', items: ['/notificacoes', '/notificacoes-automaticas', '/quem-topa-hoje'] },
-  { id: 'relatorios', label: 'Relatórios', items: ['/retencao', '/pagamentos'] },
+  { id: 'relatorios', label: 'Relatórios', items: ['/retencao', '/lojas', '/pagamentos'] },
   { id: 'configuracoes', label: 'Configurações', items: ['/tipos-evento', '/config-eventos', '/versao-app', '/auditoria'] },
 ];
 

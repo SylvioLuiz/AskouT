@@ -69,6 +69,13 @@ export interface AppConfig {
   fcmProjectId: string | undefined;
   /** Nome do pacote do app no Google Play. */
   googlePlayPackage: string;
+  /**
+   * Chave de API do App Store Connect (ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8; a mesma das Actions do iPhone) para avaliações
+   * e, com ASC_VENDOR_NUMBER, downloads na página Lojas da gestão. ASC_APP_ID é opcional (o id é achado pelo bundle id).
+   */
+  appStoreConnect: { keyId: string; issuerId: string; privateKey: string; vendorNumber?: string; appId?: string } | undefined;
+  /** Bucket dos relatórios do Play Console (GOOGLE_PLAY_REPORTS_BUCKET, ex.: pubsite_prod_rev_0123…), para instalações e nota. */
+  googlePlayReportsBucket: string | undefined;
   /** Provedor de pagamento do impulsionamento. “sandbox” é só de teste (não cobra); “stripe” cobra de verdade; sem valor, recusa criar pedidos. */
   paymentProvider: 'sandbox' | 'stripe' | undefined;
   /** Dados da Stripe, só quando `paymentProvider` é “stripe”. */
@@ -232,6 +239,29 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   if (fcmProjectId !== undefined && !/^[a-z][a-z0-9-]{4,28}[a-z0-9]$/.test(fcmProjectId)) problems.push('FCM_PROJECT_ID deve ser o ID do projeto do Firebase (ex.: askout-2cdcd), como aparece em Configurações do projeto');
   const googlePlayPackage = env.GOOGLE_PLAY_PACKAGE_NAME?.trim() || 'br.com.askout';
 
+  // Página Lojas da gestão: chave do App Store Connect e bucket dos relatórios do Play Console (opcionais).
+  const ascKeyId = env.ASC_KEY_ID?.trim() ?? '';
+  const ascIssuerId = env.ASC_ISSUER_ID?.trim() ?? '';
+  const ascKey = env.ASC_KEY_P8?.trim() ?? '';
+  const ascVendor = env.ASC_VENDOR_NUMBER?.trim() ?? '';
+  const ascAppId = env.ASC_APP_ID?.trim() ?? '';
+  let appStoreConnect: AppConfig['appStoreConnect'];
+  if (ascKeyId !== '' || ascIssuerId !== '' || ascKey !== '') {
+    if (ascKeyId === '' || ascIssuerId === '' || ascKey === '') problems.push('ASC_KEY_ID, ASC_ISSUER_ID e ASC_KEY_P8 devem ser definidas juntas');
+    else if (!/^[A-Z0-9]{10}$/.test(ascKeyId)) problems.push('ASC_KEY_ID deve ter 10 letras/números (Key ID da chave de API do App Store Connect)');
+    else if (!/^[0-9a-f-]{36}$/i.test(ascIssuerId)) problems.push('ASC_ISSUER_ID deve ser o Issuer ID (UUID) mostrado em App Store Connect › Usuários e acesso › Integrações');
+    else if (!apnsKeyIsValid(ascKey)) problems.push('ASC_KEY_P8 não é uma chave .p8 válida (cole o conteúdo inteiro do arquivo, com BEGIN/END PRIVATE KEY)');
+    else if (ascVendor !== '' && !/^\d{5,12}$/.test(ascVendor)) problems.push('ASC_VENDOR_NUMBER deve ter só números (Pagamentos e relatórios financeiros, no App Store Connect)');
+    else if (ascAppId !== '' && !/^\d{6,12}$/.test(ascAppId)) problems.push('ASC_APP_ID deve ter só números (Apple ID do app, em Informações do app)');
+    else appStoreConnect = { keyId: ascKeyId, issuerId: ascIssuerId, privateKey: ascKey, ...(ascVendor ? { vendorNumber: ascVendor } : {}), ...(ascAppId ? { appId: ascAppId } : {}) };
+  }
+  const bucketRaw = (env.GOOGLE_PLAY_REPORTS_BUCKET?.trim() ?? '').replace(/^gs:\/\//, '').replace(/\/.*$/, '');
+  let googlePlayReportsBucket: string | undefined;
+  if (bucketRaw !== '') {
+    if (!/^pubsite_prod_[a-z0-9_]+$/i.test(bucketRaw)) problems.push('GOOGLE_PLAY_REPORTS_BUCKET deve ser o bucket do Play Console (ex.: pubsite_prod_rev_01234567890123456789 ou gs://pubsite_prod_…)');
+    else googlePlayReportsBucket = bucketRaw;
+  }
+
   const enabledRaw = env.PAYMENTS_ENABLED?.trim().toLowerCase() ?? '';
   let paymentsEnabled = false;
   if (enabledRaw === 'true' || enabledRaw === '1') paymentsEnabled = true;
@@ -309,5 +339,5 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     throw new Error(`Configuração inválida:\n - ${problems.join('\n - ')}`);
   }
 
-  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
+  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, appStoreConnect, googlePlayReportsBucket, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
 }
