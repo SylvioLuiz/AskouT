@@ -12,7 +12,7 @@ import { recentNowFix, rememberNowFix } from '../lib/now-fix.ts';
 import { ChatButton } from '../components/chat-button.tsx';
 import { InviteSheet } from '../components/invite.tsx';
 import { NowListsSheet } from '../components/now-lists.tsx';
-import { Avatar, Button, Confirm, ConfirmDialog, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PageHeadSkeleton } from '../components/ui.tsx';
+import { Avatar, Button, Confirm, ConfirmDialog, Dialog, EmptyState, ErrorState, Field, Loading, Notice, PageHead, PageHeadSkeleton } from '../components/ui.tsx';
 import { OfferBanner } from '../components/offer-banner.tsx';
 import { api, apiBaseUrl, session } from '../client.ts';
 import { backgroundLocationBridge, backgroundProblem, locationPermissionBridge, ownArrivalStep, shouldSendFix, type BackgroundProblem } from '../lib/background-arrival.ts';
@@ -74,6 +74,7 @@ const NowMap = lazyWithReload(() => import('../components/now-map.tsx'));
 
 const ORDER_KEY = 'askout.now.order';
 const NOW_CARD_KEY = 'askout.now.card-open';
+const NOW_MAP_KEY = 'askout.now.friends-map-open';
 
 /** Posição do aparelho para ordenar "mais perto". Se a pessoa negar ou demorar, o NOW liga sem ela. */
 function approxPosition(): Promise<{ lat: number; lng: number } | undefined> {
@@ -185,6 +186,17 @@ function FlashContent() {
     setNowCardOpen(next);
     try {
       safeStorage()?.setItem(NOW_CARD_KEY, next ? '1' : '0');
+    } catch {
+      // sem armazenamento: vale só nesta visita
+    }
+  }
+  // Com encontro em andamento, o mapa de você e os amigos também vira uma barra fina (o encontro já tem o mapa dele),
+  // para não ficarem dois mapas na tela; quem quiser abre (e a escolha fica).
+  const [friendsMapOpen, setFriendsMapOpen] = useState(() => safeStorage()?.getItem(NOW_MAP_KEY) === '1');
+  function openFriendsMap(next: boolean) {
+    setFriendsMapOpen(next);
+    try {
+      safeStorage()?.setItem(NOW_MAP_KEY, next ? '1' : '0');
     } catch {
       // sem armazenamento: vale só nesta visita
     }
@@ -371,7 +383,7 @@ function FlashContent() {
   if (status.error && !status.data) return <ErrorState message={status.error.message} onRetry={status.reload} />;
 
   const howSheet = infoOpen ? <HowItWorks onClose={() => setInfoOpen(false)} /> : null;
-  const askSheet = asking ? <AskSheet onClose={() => setAsking(false)} onFeedback={setFeedback} /> : null;
+  const askSheet = asking ? <AskSheet onClose={() => setAsking(false)} onFeedback={setFeedback} nowOn={new Set((available.data ?? []).map((f) => f.profile.userId))} /> : null;
   const listsSheet = listsOpen ? <NowListsSheet active={active} onClose={() => setListsOpen(false)} onFeedback={setFeedback} /> : null;
   const feedbackLine = feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null;
 
@@ -745,6 +757,15 @@ function FlashContent() {
         />
       ) : null}
 
+      {matches.length > 0 && (share.mine || friends.some((f) => exactById.has(f.profile.userId) || f.point)) ? (
+        <button type="button" className={`nowfold${friendsMapOpen ? ' nowfold--open' : ''}`} aria-expanded={friendsMapOpen} aria-controls="mapa-amigos" onClick={() => openFriendsMap(!friendsMapOpen)}>
+          <MapIcon />
+          <span>{t('Você e seus amigos agora')}</span>
+          <ChevronDownIcon />
+        </button>
+      ) : null}
+      {matches.length > 0 && !friendsMapOpen ? null : (
+      <div id="mapa-amigos" className={matches.length > 0 ? 'nowinline-fold' : undefined}>
       <NowPageMap
         sectionRef={mapRef}
         friends={friends}
@@ -758,6 +779,8 @@ function FlashContent() {
         onChanged={reloadAll}
         onFeedback={setFeedback}
       />
+      </div>
+      )}
 
       <section className="nowfree" aria-labelledby="livres-titulo">
         <div className="nowfree__row">
@@ -789,24 +812,24 @@ function FlashContent() {
                 return (
                   // Entram em cascata (e quem fica livre depois entra sozinho), como gente chegando.
                   <li key={f.profile.userId} className="nowfriends__in" style={{ '--i': Math.min(i, 8) } as CSSProperties}>
-                    <div className="nowfriend">
+                    <button
+                      type="button"
+                      className="nowfriend"
+                      onClick={() => {
+                        setMapFriend(f.profile.userId);
+                        setMapExpanded(true);
+                        if (matches.length > 0 && !friendsMapOpen) openFriendsMap(true);
+                        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                        // Espera o mapa abrir (quando estava recolhido) para rolar até ele.
+                        requestAnimationFrame(() => mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }));
+                      }}
+                    >
                       <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
-                      <NowFace profile={f.profile} size={52} link />
-                      <button
-                        type="button"
-                        className="nowfriend__open"
-                        onClick={() => {
-                          setMapFriend(f.profile.userId);
-                          setMapExpanded(true);
-                          const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-                          mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-                        }}
-                      >
-                        <span className="nowfriend__name">{f.profile.username}</span>
-                        <span className="nowfriend__detail">{[distanceOf(f), state].filter(Boolean).join(' · ') || ' '}</span>
-                        <span className="visually-hidden">{t('Livre agora. Toque para convidar ou conversar.')}</span>
-                      </button>
-                    </div>
+                      <NowFace profile={f.profile} size={52} />
+                      <span className="nowfriend__name">{f.profile.username}</span>
+                      <span className="nowfriend__detail">{[distanceOf(f), state].filter(Boolean).join(' · ') || ' '}</span>
+                      <span className="visually-hidden">{t('Livre agora. Toque para convidar ou conversar.')}</span>
+                    </button>
                   </li>
                 );
               })}
@@ -910,19 +933,22 @@ function HowItWorks({ onClose }: { onClose: () => void }) {
 }
 
 /** "Perguntar se está livre": escolhe amigos e manda um aviso que abre o NOW deles. */
-function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f: Feedback) => void }) {
+/** `nowOn`: amigos que já estão com o NOW ligado (e deixam você ver isso). Aparecem no fim, marcados, sem poder escolher. */
+function AskSheet({ onClose, onFeedback, nowOn }: { onClose: () => void; onFeedback: (f: Feedback) => void; nowOn: ReadonlySet<string> }) {
   const friends = useAsync(() => api.friends(), []);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const list = (friends.data ?? []).filter((p) => p.username.toLowerCase().includes(query.trim().toLowerCase()) || p.displayName.toLowerCase().includes(query.trim().toLowerCase()));
+  const list = (friends.data ?? [])
+    .filter((p) => p.username.toLowerCase().includes(query.trim().toLowerCase()) || p.displayName.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => Number(nowOn.has(a.userId)) - Number(nowOn.has(b.userId)));
 
   function toggle(id: string) {
     setPicked((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
-      else if (next.size < 20) next.add(id);
+      else if (next.size < 20 && !nowOn.has(id)) next.add(id);
       return next;
     });
   }
@@ -953,20 +979,36 @@ function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f
       {friends.error && !friends.data ? <ErrorState message={friends.error.message} onRetry={friends.reload} /> : null}
       {friends.data && friends.data.length === 0 ? <EmptyState compact title={t('Você ainda não tem amigos no AskouT.')} /> : null}
       <ul className="nowpick">
-        {list.map((p) => (
-          <li key={p.userId} className="nowpick__row">
-            <NowFace profile={p} size={40} link />
-            <button type="button" className="nowpick__item" aria-pressed={picked.has(p.userId)} onClick={() => toggle(p.userId)}>
-              <span className="nowpick__name">
-                <strong>{p.username}</strong>
-                <span>{p.displayName}</span>
+        {list.map((p) =>
+          nowOn.has(p.userId) ? (
+            <li key={p.userId} className="nowpick__row nowpick__row--on">
+              <NowFace profile={p} size={40} link />
+              <span className="nowpick__item" aria-disabled="true">
+                <span className="nowpick__name">
+                  <strong>{p.username}</strong>
+                  <span>{p.displayName}</span>
+                </span>
+                <span className="nowpick__on">
+                  <BoltIcon filled />
+                  {t('NOW ligado')}
+                </span>
               </span>
-              <span className="nowpick__check" aria-hidden="true">
-                {picked.has(p.userId) ? <CheckIcon /> : null}
-              </span>
-            </button>
-          </li>
-        ))}
+            </li>
+          ) : (
+            <li key={p.userId} className="nowpick__row">
+              <NowFace profile={p} size={40} link />
+              <button type="button" className="nowpick__item" aria-pressed={picked.has(p.userId)} onClick={() => toggle(p.userId)}>
+                <span className="nowpick__name">
+                  <strong>{p.username}</strong>
+                  <span>{p.displayName}</span>
+                </span>
+                <span className="nowpick__check" aria-hidden="true">
+                  {picked.has(p.userId) ? <CheckIcon /> : null}
+                </span>
+              </button>
+            </li>
+          ),
+        )}
       </ul>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button full loading={busy} disabled={picked.size === 0} onClick={() => void send()}>
@@ -1544,16 +1586,23 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
         </div>
       ) : null}
       {ending ? (
-        <>
-          {problem ? <Notice tone="error">{problem}</Notice> : null}
-          {groupMembers ? (
-            <LeaveGroupConfirm onLeave={(album) => void end(album)} onCancel={() => setEnding(false)} busy={busy} />
-          ) : ending === 'cancel' ? (
-            <Confirm question={t('Cancelar o encontro com {name}? {name} recebe um aviso e a localização dos dois deixa de ser compartilhada.', { name })} confirmLabel={t('Cancelar encontro')} cancelLabel={t('Voltar')} onConfirm={() => void end(false, true)} onCancel={() => setEnding(false)} busy={busy} danger />
-          ) : (
-            <EndMeetupConfirm name={name} onEnd={(album) => void end(album)} onCancel={() => setEnding(false)} busy={busy} />
-          )}
-        </>
+        groupMembers ? (
+          <LeaveGroupConfirm onLeave={(album) => void end(album)} onCancel={() => setEnding(false)} busy={busy} error={problem} />
+        ) : ending === 'cancel' ? (
+          <ConfirmDialog
+            title={t('Cancelar o encontro com {name}?', { name })}
+            message={t('{name} recebe um aviso e a localização dos dois deixa de ser compartilhada.', { name })}
+            confirmLabel={t('Cancelar encontro')}
+            cancelLabel={t('Voltar')}
+            onConfirm={() => void end(false, true)}
+            onCancel={() => setEnding(false)}
+            busy={busy}
+            danger
+            error={problem}
+          />
+        ) : (
+          <EndMeetupConfirm name={name} onEnd={(album) => void end(album)} onCancel={() => setEnding(false)} busy={busy} error={problem} />
+        )
       ) : null}
     </li>
   );
@@ -1563,64 +1612,50 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
  * "Encerrar o encontro?" e, junto, se quer um álbum para as fotos. Por padrão, sem álbum: o botão principal encerra sem
  * criar; "Encerrar e criar álbum" cria o álbum dos dois (fica em Álbuns, na aba Encontros).
  */
-function EndMeetupConfirm({ name, onEnd, onCancel, busy }: { name: string; onEnd: (album: boolean) => void; onCancel: () => void; busy: boolean }) {
+function EndMeetupConfirm({ name, onEnd, onCancel, busy, error }: { name: string; onEnd: (album: boolean) => void; onCancel: () => void; busy: boolean; error?: string | undefined }) {
   const [picked, setPicked] = useState<boolean | undefined>();
   return (
-    <div className="confirm endmeet" role="group" aria-label={t('Encerrar o encontro com {name}?', { name })}>
-      <p className="confirm__question">{t('Encerrar o encontro com {name}? A localização dos dois deixa de ser compartilhada.', { name })}</p>
-      <p className="muted endmeet__ask">{t('Quer criar um álbum para as fotos deste encontro? Só vocês dois veem.')}</p>
-      <div className="endmeet__actions">
-        <Button
-          variant="danger"
-          small
-          loading={busy && picked === false}
-          disabled={busy}
-          onClick={() => {
-            setPicked(false);
-            onEnd(false);
-          }}
-        >
-          {t('Encerrar sem álbum')}
-        </Button>
-        <Button
-          variant="secondary"
-          small
-          loading={busy && picked === true}
-          disabled={busy}
-          onClick={() => {
-            setPicked(true);
-            onEnd(true);
-          }}
-        >
-          {t('Encerrar e criar álbum')}
-        </Button>
-        <Button variant="quiet" small onClick={onCancel} disabled={busy}>
-          {t('Cancelar')}
-        </Button>
-      </div>
-    </div>
+    <Dialog
+      title={t('Encerrar o encontro com {name}?', { name })}
+      message={`${t('A localização dos dois deixa de ser compartilhada.')} ${t('Quer criar um álbum para as fotos deste encontro? Só vocês dois veem.')}`}
+      onCancel={onCancel}
+      busy={busy}
+      error={error}
+    >
+      <Button full variant="danger" loading={busy && picked === false} disabled={busy} onClick={() => { setPicked(false); onEnd(false); }}>
+        {t('Encerrar sem álbum')}
+      </Button>
+      <Button full variant="secondary" loading={busy && picked === true} disabled={busy} onClick={() => { setPicked(true); onEnd(true); }}>
+        {t('Encerrar e criar álbum')}
+      </Button>
+      <Button full variant="quiet" onClick={onCancel} disabled={busy} autoFocus>
+        {t('Cancelar')}
+      </Button>
+    </Dialog>
   );
 }
 
 /** Sair de um encontro em grupo: os outros continuam. Dá para criar o álbum com todo mundo que participou. */
-function LeaveGroupConfirm({ onLeave, onCancel, busy }: { onLeave: (album: boolean) => void; onCancel: () => void; busy: boolean }) {
+function LeaveGroupConfirm({ onLeave, onCancel, busy, error }: { onLeave: (album: boolean) => void; onCancel: () => void; busy: boolean; error?: string | undefined }) {
   const [picked, setPicked] = useState<boolean | undefined>();
   return (
-    <div className="confirm endmeet" role="group" aria-label={t('Sair do encontro?')}>
-      <p className="confirm__question">{t('Sair do encontro? Sua localização deixa de ser compartilhada e os outros continuam.')}</p>
-      <p className="muted endmeet__ask">{t('Quer criar um álbum para as fotos deste encontro? Só quem participou vê.')}</p>
-      <div className="endmeet__actions">
-        <Button variant="danger" small loading={busy && picked === false} disabled={busy} onClick={() => { setPicked(false); onLeave(false); }}>
-          {t('Sair sem álbum')}
-        </Button>
-        <Button variant="secondary" small loading={busy && picked === true} disabled={busy} onClick={() => { setPicked(true); onLeave(true); }}>
-          {t('Sair e criar álbum')}
-        </Button>
-        <Button variant="quiet" small onClick={onCancel} disabled={busy}>
-          {t('Cancelar')}
-        </Button>
-      </div>
-    </div>
+    <Dialog
+      title={t('Sair do encontro?')}
+      message={`${t('Sua localização deixa de ser compartilhada e os outros continuam.')} ${t('Quer criar um álbum para as fotos deste encontro? Só quem participou vê.')}`}
+      onCancel={onCancel}
+      busy={busy}
+      error={error}
+    >
+      <Button full variant="danger" loading={busy && picked === false} disabled={busy} onClick={() => { setPicked(false); onLeave(false); }}>
+        {t('Sair sem álbum')}
+      </Button>
+      <Button full variant="secondary" loading={busy && picked === true} disabled={busy} onClick={() => { setPicked(true); onLeave(true); }}>
+        {t('Sair e criar álbum')}
+      </Button>
+      <Button full variant="quiet" onClick={onCancel} disabled={busy} autoFocus>
+        {t('Cancelar')}
+      </Button>
+    </Dialog>
   );
 }
 
@@ -2394,6 +2429,7 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
 
   async function endMatch(album: boolean) {
     setBusy(true);
+    setFeedback(undefined);
     try {
       share.stop();
       const done = await api.flashEnd(inviteId, album);
@@ -2524,7 +2560,6 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
               className="matchend"
               onClick={() => {
                 setConfirmEnd(true);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
             >
               {group ? t('Sair') : t('Encerrar')}
@@ -2534,9 +2569,9 @@ export function MatchScreen({ inviteId }: { inviteId: string }) {
       />
       {confirmEnd ? (
         group ? (
-          <LeaveGroupConfirm onLeave={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} />
+          <LeaveGroupConfirm onLeave={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} error={feedback?.tone === 'error' ? feedback.text : undefined} />
         ) : (
-          <EndMeetupConfirm name={name} onEnd={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} />
+          <EndMeetupConfirm name={name} onEnd={(album) => void endMatch(album)} onCancel={() => setConfirmEnd(false)} busy={busy} error={feedback?.tone === 'error' ? feedback.text : undefined} />
         )
       ) : null}
       {feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null}

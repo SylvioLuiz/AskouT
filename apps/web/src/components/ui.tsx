@@ -619,10 +619,11 @@ export function Confirm({ question, confirmLabel, cancelLabel, onConfirm, onCanc
 }
 
 /**
- * Confirmação em popup: caixa no centro da tela, por cima de tudo (inclusive de uma folha aberta). Esc ou tocar fora
- * cancela, menos enquanto a ação roda. Vai direto no <body> para não ficar presa dentro da folha.
+ * Popup no centro da tela, por cima de tudo (inclusive de uma folha aberta), com título, texto e os botões que vierem
+ * em `children`. Esc ou tocar fora cancela, menos enquanto a ação roda. Vai direto no <body> para não ficar presa
+ * dentro da folha.
  */
-export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger, error }: { title: string; message?: ReactNode; confirmLabel: ReactNode; cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean; error?: string | undefined }) {
+export function Dialog({ title, message, onCancel, busy, error, children }: { title: string; message?: ReactNode; onCancel: () => void; busy?: boolean | undefined; error?: string | undefined; children: ReactNode }) {
   const titleId = useId();
   const cancelRef = useRef(onCancel);
   cancelRef.current = onCancel;
@@ -655,17 +656,24 @@ export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, onCon
         <strong id={titleId} className="confirmdialog__title">{title}</strong>
         {message ? <p className="confirmdialog__message">{message}</p> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
-        <div className="confirmdialog__actions">
-          <Button full variant={danger ? 'danger' : 'primary'} loading={busy} onClick={onConfirm}>
-            {confirmLabel}
-          </Button>
-          <Button full variant="quiet" disabled={busy} onClick={onCancel} autoFocus>
-            {cancelLabel ?? t('Cancelar')}
-          </Button>
-        </div>
+        <div className="confirmdialog__actions">{children}</div>
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** Confirmação em popup (ver `Dialog`): um botão para confirmar e um para desistir. */
+export function ConfirmDialog({ title, message, confirmLabel, cancelLabel, onConfirm, onCancel, busy, danger, error }: { title: string; message?: ReactNode; confirmLabel: ReactNode; cancelLabel?: string; onConfirm: () => void; onCancel: () => void; busy?: boolean; danger?: boolean; error?: string | undefined }) {
+  return (
+    <Dialog title={title} message={message} onCancel={onCancel} busy={busy} error={error}>
+      <Button full variant={danger ? 'danger' : 'primary'} loading={busy} onClick={onConfirm}>
+        {confirmLabel}
+      </Button>
+      <Button full variant="quiet" disabled={busy} onClick={onCancel} autoFocus>
+        {cancelLabel ?? t('Cancelar')}
+      </Button>
+    </Dialog>
   );
 }
 
