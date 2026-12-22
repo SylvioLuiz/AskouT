@@ -371,7 +371,7 @@ function FlashContent() {
   if (status.error && !status.data) return <ErrorState message={status.error.message} onRetry={status.reload} />;
 
   const howSheet = infoOpen ? <HowItWorks onClose={() => setInfoOpen(false)} /> : null;
-  const askSheet = asking ? <AskSheet onClose={() => setAsking(false)} onFeedback={setFeedback} /> : null;
+  const askSheet = asking ? <AskSheet onClose={() => setAsking(false)} onFeedback={setFeedback} nowOn={new Set((available.data ?? []).map((f) => f.profile.userId))} /> : null;
   const listsSheet = listsOpen ? <NowListsSheet active={active} onClose={() => setListsOpen(false)} onFeedback={setFeedback} /> : null;
   const feedbackLine = feedback ? <Notice tone={feedback.tone}>{feedback.text}</Notice> : null;
 
@@ -910,19 +910,22 @@ function HowItWorks({ onClose }: { onClose: () => void }) {
 }
 
 /** "Perguntar se está livre": escolhe amigos e manda um aviso que abre o NOW deles. */
-function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f: Feedback) => void }) {
+/** `nowOn`: amigos que já estão com o NOW ligado (e deixam você ver isso). Aparecem no fim, marcados, sem poder escolher. */
+function AskSheet({ onClose, onFeedback, nowOn }: { onClose: () => void; onFeedback: (f: Feedback) => void; nowOn: ReadonlySet<string> }) {
   const friends = useAsync(() => api.friends(), []);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const list = (friends.data ?? []).filter((p) => p.username.toLowerCase().includes(query.trim().toLowerCase()) || p.displayName.toLowerCase().includes(query.trim().toLowerCase()));
+  const list = (friends.data ?? [])
+    .filter((p) => p.username.toLowerCase().includes(query.trim().toLowerCase()) || p.displayName.toLowerCase().includes(query.trim().toLowerCase()))
+    .sort((a, b) => Number(nowOn.has(a.userId)) - Number(nowOn.has(b.userId)));
 
   function toggle(id: string) {
     setPicked((current) => {
       const next = new Set(current);
       if (next.has(id)) next.delete(id);
-      else if (next.size < 20) next.add(id);
+      else if (next.size < 20 && !nowOn.has(id)) next.add(id);
       return next;
     });
   }
@@ -953,20 +956,36 @@ function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f
       {friends.error && !friends.data ? <ErrorState message={friends.error.message} onRetry={friends.reload} /> : null}
       {friends.data && friends.data.length === 0 ? <EmptyState compact title={t('Você ainda não tem amigos no AskouT.')} /> : null}
       <ul className="nowpick">
-        {list.map((p) => (
-          <li key={p.userId} className="nowpick__row">
-            <NowFace profile={p} size={40} link />
-            <button type="button" className="nowpick__item" aria-pressed={picked.has(p.userId)} onClick={() => toggle(p.userId)}>
-              <span className="nowpick__name">
-                <strong>{p.username}</strong>
-                <span>{p.displayName}</span>
+        {list.map((p) =>
+          nowOn.has(p.userId) ? (
+            <li key={p.userId} className="nowpick__row nowpick__row--on">
+              <NowFace profile={p} size={40} link />
+              <span className="nowpick__item" aria-disabled="true">
+                <span className="nowpick__name">
+                  <strong>{p.username}</strong>
+                  <span>{p.displayName}</span>
+                </span>
+                <span className="nowpick__on">
+                  <BoltIcon filled />
+                  {t('NOW ligado')}
+                </span>
               </span>
-              <span className="nowpick__check" aria-hidden="true">
-                {picked.has(p.userId) ? <CheckIcon /> : null}
-              </span>
-            </button>
-          </li>
-        ))}
+            </li>
+          ) : (
+            <li key={p.userId} className="nowpick__row">
+              <NowFace profile={p} size={40} link />
+              <button type="button" className="nowpick__item" aria-pressed={picked.has(p.userId)} onClick={() => toggle(p.userId)}>
+                <span className="nowpick__name">
+                  <strong>{p.username}</strong>
+                  <span>{p.displayName}</span>
+                </span>
+                <span className="nowpick__check" aria-hidden="true">
+                  {picked.has(p.userId) ? <CheckIcon /> : null}
+                </span>
+              </button>
+            </li>
+          ),
+        )}
       </ul>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button full loading={busy} disabled={picked.size === 0} onClick={() => void send()}>
