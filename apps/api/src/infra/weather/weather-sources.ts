@@ -1,4 +1,5 @@
 import { createPrivateKey, sign } from 'node:crypto';
+import { worstCondition } from '../../core/weather.ts';
 import type { WeatherCondition, WeatherDay, WeatherForecast, WeatherHour, WeatherSource } from '../../core/weather.ts';
 
 const H = 3_600_000;
@@ -184,7 +185,7 @@ export function parseWeatherKit(body: unknown): WeatherForecast | undefined {
   return days.length > 0 ? { provider: 'WEATHERKIT', days, hours } : undefined;
 }
 
-// ---------------------------------------------------------------- Open-Meteo (reserva gratuita)
+// ---------------------------------------------------------------- Open-Meteo (só com o plano pago, ou ligado à mão)
 
 /** Códigos WMO do Open-Meteo (`weather_code`) para as nossas condições. */
 export function wmoCondition(code: unknown): WeatherCondition {
@@ -277,20 +278,170 @@ export function parseOpenMeteo(body: unknown): WeatherForecast | undefined {
   return days.length > 0 ? { provider: 'OPEN_METEO', days, hours } : undefined;
 }
 
-// ---------------------------------------------------------------- Reserva e memória
+// ---------------------------------------------------------------- MET Norway (reserva gratuita, uso comercial permitido)
 
-/** Tenta a primeira fonte; se ela falhar, a segunda. */
-export class FallbackWeatherSource implements WeatherSource {
-  private readonly primary: WeatherSource;
-  private readonly secondary: WeatherSource;
+/** Meia-noite local (em UTC) do dia em que cai `ms`, no fuso dado. */
+export function localMidnight(ms: number, timeZone: string): number {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
+  const asUtc = Date.UTC(Number(parts['year']), Number(parts['month']) - 1, Number(parts['day']), Number(parts['hour']), Number(parts['minute']), Number(parts['second']));
+  const offset = asUtc - Math.floor(ms / 1000) * 1000;
+  return Date.UTC(Number(parts['year']), Number(parts['month']) - 1, Number(parts['day'])) - offset;
+}
 
-  constructor(primary: WeatherSource, secondary: WeatherSource) {
-    this.primary = primary;
-    this.secondary = secondary;
+/** Símbolos do MET Norway (`clearsky_day`, `lightrainshowersandthunder_night`…) para as nossas condições. */
+export function metSymbolCondition(symbol: unknown): WeatherCondition {
+  const s = typeof symbol === 'string' ? symbol.replace(/_(day|night|polartwilight)$/, '') : '';
+  if (s.includes('thunder')) return 'THUNDERSTORM';
+  if (s.includes('snow')) return 'SNOW';
+  if (s.startsWith('heavyrain') || s.startsWith('heavysleet')) return 'HEAVY_RAIN';
+  if (s.startsWith('lightrain') || s.startsWith('lightsleet')) return 'DRIZZLE';
+  if (s.includes('rain') || s.includes('sleet')) return 'RAIN';
+  if (s === 'fog') return 'FOG';
+  if (s === 'clearsky' || s === 'fair') return 'CLEAR';
+  if (s === 'partlycloudy') return 'PARTLY_CLOUDY';
+  return 'CLOUDY';
+}
+
+interface MetPeriod {
+  summary?: { symbol_code?: unknown };
+  details?: { probability_of_precipitation?: unknown; air_temperature_max?: unknown; air_temperature_min?: unknown };
+}
+
+interface MetStep {
+  time?: unknown;
+  data?: { instant?: { details?: { air_temperature?: unknown } }; next_1_hours?: MetPeriod; next_6_hours?: MetPeriod; next_12_hours?: MetPeriod };
+}
+
+/**
+ * Lê o `complete.json` do Locationforecast 2.0. Hora a hora só nos primeiros dias (o resto vem de 6 em 6 horas); os dias
+ * são montados juntando os passos de cada dia no fuso dado. Fora da Escandinávia não há chance de chuva: fica `null`.
+ */
+export function parseMetNorway(body: unknown, timeZone = 'America/Sao_Paulo'): WeatherForecast | undefined {
+  const steps = ((body as { properties?: { timeseries?: unknown[] } } | null)?.properties?.timeseries ?? []) as MetStep[];
+  const hours: WeatherHour[] = [];
+  const byDay = new Map<number, { conditions: WeatherCondition[]; temps: number[]; chances: number[] }>();
+  for (const step of steps) {
+    const at = Date.parse(String(step.time));
+    const temp = num(step.data?.instant?.details?.air_temperature);
+    if (!Number.isFinite(at) || temp === undefined) continue;
+    const period = step.data?.next_1_hours ?? step.data?.next_6_hours ?? step.data?.next_12_hours;
+    const symbol = period?.summary?.symbol_code;
+    const chance = num(period?.details?.probability_of_precipitation);
+    if (step.data?.next_1_hours) {
+      hours.push({ start: new Date(at), condition: metSymbolCondition(symbol), temp, precipChance: chance === undefined ? null : chance / 100, daylight: !(typeof symbol === 'string' && symbol.endsWith('_night')) });
+    }
+    const midnight = localMidnight(at, timeZone);
+    const day = byDay.get(midnight) ?? { conditions: [], temps: [], chances: [] };
+    day.temps.push(temp);
+    const six = step.data?.next_6_hours?.details;
+    for (const v of [num(six?.air_temperature_max), num(six?.air_temperature_min)]) if (v !== undefined) day.temps.push(v);
+    if (chance !== undefined) day.chances.push(chance);
+    // Condição do dia: só o que acontece das 6h às 22h conta (madrugada não estraga o dia).
+    const localHour = Math.floor((at - midnight) / H);
+    if (symbol !== undefined && localHour >= 6 && localHour < 22) day.conditions.push(metSymbolCondition(symbol));
+    byDay.set(midnight, day);
+  }
+  const days: WeatherDay[] = [];
+  for (const [start, d] of [...byDay.entries()].sort((a, b) => a[0] - b[0])) {
+    // Último dia com um passo só (a previsão acaba no começo dele): incompleto demais para resumir.
+    if (d.temps.length < 2 || d.conditions.length === 0) continue;
+    days.push({ start: new Date(start), end: new Date(localMidnight(start + 30 * H, timeZone)), condition: dayCondition(d.conditions), tempMax: Math.max(...d.temps), tempMin: Math.min(...d.temps), precipChance: d.chances.length > 0 ? Math.max(...d.chances) / 100 : null });
+  }
+  return days.length > 0 ? { provider: 'MET_NORWAY', days, hours } : undefined;
+}
+
+/** A condição mais comum do dia; mas se chuva ou tempestade aparece em pelo menos 1/4 do dia, ela vence. */
+function dayCondition(conditions: WeatherCondition[]): WeatherCondition {
+  const wet = conditions.filter((c) => c === 'DRIZZLE' || c === 'RAIN' || c === 'HEAVY_RAIN' || c === 'THUNDERSTORM' || c === 'SNOW');
+  if (wet.length * 4 >= conditions.length && wet.length > 0) return worstCondition(wet);
+  const counts = new Map<WeatherCondition, number>();
+  for (const c of conditions) counts.set(c, (counts.get(c) ?? 0) + 1);
+  return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]![0];
+}
+
+export interface MetNorwayOptions {
+  /** Identificação exigida pelos termos: nome do app e um contato (site ou e-mail). */
+  userAgent: string;
+  timeZone?: string;
+  baseUrl?: string;
+  fetchFn?: typeof fetch;
+  timeoutMs?: number;
+  now?: () => number;
+  log?: (line: string) => void;
+}
+
+/**
+ * Previsão pelo MET Norway (Instituto Meteorológico da Noruega), Locationforecast 2.0: grátis, sem cadastro, mundo
+ * inteiro, até 10 dias, e o uso comercial é permitido (CC BY 4.0 / NLOD). Exige crédito "MET Norway" com link para a
+ * licença, User-Agent que identifique o app, posição com até 4 casas e respeitar o `Expires` (não pedir de novo antes).
+ */
+export class MetNorwaySource implements WeatherSource {
+  private readonly userAgent: string;
+  private readonly timeZone: string;
+  private readonly baseUrl: string;
+  private readonly fetchFn: typeof fetch;
+  private readonly timeoutMs: number;
+  private readonly now: () => number;
+  private readonly log: (line: string) => void;
+  private readonly cache = new Map<string, { body: unknown; expires: number; lastModified: string | null }>();
+
+  constructor(options: MetNorwayOptions) {
+    this.userAgent = options.userAgent;
+    this.timeZone = options.timeZone ?? 'America/Sao_Paulo';
+    this.baseUrl = (options.baseUrl ?? 'https://api.met.no/weatherapi/locationforecast/2.0').replace(/\/+$/, '');
+    this.fetchFn = options.fetchFn ?? fetch;
+    this.timeoutMs = options.timeoutMs ?? 5000;
+    this.now = options.now ?? Date.now;
+    this.log = options.log ?? ((line) => console.warn(line));
   }
 
   async forecast(point: { lat: number; lng: number }): Promise<WeatherForecast | undefined> {
-    return (await this.primary.forecast(point).catch(() => undefined)) ?? this.secondary.forecast(point);
+    const trunc = (v: number) => (Math.trunc(v * 10_000) / 10_000).toString();
+    const key = `${trunc(point.lat)},${trunc(point.lng)}`;
+    const kept = this.cache.get(key);
+    if (kept && kept.expires > this.now()) return parseMetNorway(kept.body, this.timeZone);
+    try {
+      const headers: Record<string, string> = { 'User-Agent': this.userAgent, Accept: 'application/json' };
+      if (kept?.lastModified) headers['If-Modified-Since'] = kept.lastModified;
+      const res = await this.fetchFn(`${this.baseUrl}/complete?lat=${trunc(point.lat)}&lon=${trunc(point.lng)}`, { headers, signal: AbortSignal.timeout(this.timeoutMs) });
+      const expiresAt = Date.parse(res.headers.get('expires') ?? '');
+      const expires = Number.isFinite(expiresAt) ? expiresAt : this.now() + 30 * 60_000;
+      if (res.status === 304 && kept) {
+        kept.expires = expires;
+        return parseMetNorway(kept.body, this.timeZone);
+      }
+      if (!res.ok) {
+        this.log(`[weather] MET Norway respondeu ${res.status}`);
+        return undefined;
+      }
+      const body: unknown = await res.json();
+      this.cache.delete(key);
+      if (this.cache.size >= 1000) this.cache.delete(this.cache.keys().next().value as string);
+      this.cache.set(key, { body, expires, lastModified: res.headers.get('last-modified') });
+      return parseMetNorway(body, this.timeZone);
+    } catch (e) {
+      this.log(`[weather] MET Norway falhou: ${(e as Error).message}`);
+      return undefined;
+    }
+  }
+}
+
+// ---------------------------------------------------------------- Reserva e memória
+
+/** Tenta as fontes em ordem: se uma falhar (sem chave, fora do ar, sem resposta), vale a próxima. */
+export class FallbackWeatherSource implements WeatherSource {
+  private readonly sources: WeatherSource[];
+
+  constructor(...sources: WeatherSource[]) {
+    this.sources = sources;
+  }
+
+  async forecast(point: { lat: number; lng: number }): Promise<WeatherForecast | undefined> {
+    for (const source of this.sources) {
+      const found = await source.forecast(point).catch(() => undefined);
+      if (found) return found;
+    }
+    return undefined;
   }
 }
 

@@ -57,7 +57,8 @@ import { FallbackPlaceSource } from '../infra/places/fallback-place-source.ts';
 import { OverpassPlaceSource } from '../infra/overpass/overpass-place-source.ts';
 import { OsrmRouteSource } from '../infra/routing/osrm-route-source.ts';
 import { GiphyGifSource } from '../infra/giphy/giphy-gif-source.ts';
-import { CachedWeatherSource, FallbackWeatherSource, OpenMeteoSource, WeatherKitSource } from '../infra/weather/weather-sources.ts';
+import { CachedWeatherSource, FallbackWeatherSource, MetNorwaySource, OpenMeteoSource, WeatherKitSource } from '../infra/weather/weather-sources.ts';
+import type { WeatherSource } from '../core/weather.ts';
 import { PexelsImageSource } from '../infra/pexels/pexels-image-source.ts';
 import { SandboxPaymentGateway, UnconfiguredPaymentGateway } from '../infra/payments/sandbox-payment-gateway.ts';
 import { StripePaymentGateway } from '../infra/payments/stripe-payment-gateway.ts';
@@ -102,12 +103,17 @@ function contentAlertMailer(config: AppConfig, prisma: PrismaClient) {
   };
 }
 
-/** Previsão do tempo: WeatherKit (com o Open-Meteo de reserva quando ligado), ou só o Open-Meteo; guardada por 30 min por lugar. */
+/**
+ * Previsão do tempo, em ordem: WeatherKit (com chave), Open-Meteo (só no plano pago) e MET Norway (grátis, uso comercial
+ * permitido). Se uma não tem chave ou falha, vale a próxima. Guardada por 30 min por lugar.
+ */
 function weatherDeps(config: AppConfig) {
-  const apple = config.weatherKit ? new WeatherKitSource({ config: config.weatherKit }) : undefined;
-  const meteo = config.openMeteo ? new OpenMeteoSource({ apiKey: config.openMeteo.apiKey }) : undefined;
-  const source = apple && meteo ? new FallbackWeatherSource(apple, meteo) : (apple ?? meteo);
-  return source ? { weather: new CachedWeatherSource(source) } : {};
+  const sources: WeatherSource[] = [];
+  if (config.weatherKit) sources.push(new WeatherKitSource({ config: config.weatherKit }));
+  if (config.openMeteo) sources.push(new OpenMeteoSource({ apiKey: config.openMeteo.apiKey }));
+  if (config.metNorway) sources.push(new MetNorwaySource({ userAgent: `AskouT/1.0 ${config.osmContact ?? config.webBaseUrl}` }));
+  if (sources.length === 0) return {};
+  return { weather: new CachedWeatherSource(sources.length === 1 ? sources[0]! : new FallbackWeatherSource(...sources)) };
 }
 
 /** Monta o núcleo com os adaptadores reais (Postgres via Prisma, scrypt, JWT, relógio e UUID do sistema). */

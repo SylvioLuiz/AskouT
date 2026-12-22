@@ -13,7 +13,8 @@ export interface WeatherDay {
   condition: WeatherCondition;
   tempMax: number;
   tempMin: number;
-  precipChance: number;
+  /** `null` quando a fonte não dá a chance de chuva (MET Norway fora da Escandinávia). */
+  precipChance: number | null;
 }
 
 /** Uma hora da previsão, começando em `start`. */
@@ -21,12 +22,12 @@ export interface WeatherHour {
   start: Date;
   condition: WeatherCondition;
   temp: number;
-  precipChance: number;
+  precipChance: number | null;
   daylight: boolean;
 }
 
 /** Quem forneceu a previsão. As duas fontes pedem crédito visível com link. */
-export type WeatherProvider = 'WEATHERKIT' | 'OPEN_METEO';
+export type WeatherProvider = 'WEATHERKIT' | 'OPEN_METEO' | 'MET_NORWAY';
 
 export interface WeatherForecast {
   provider: WeatherProvider;
@@ -45,6 +46,8 @@ export interface WeatherSource {
 export const WEATHER_ATTRIBUTION: Record<WeatherProvider, { name: string; url: string }> = {
   WEATHERKIT: { name: ' Weather', url: 'https://developer.apple.com/weatherkit/data-source-attribution/' },
   OPEN_METEO: { name: 'Open-Meteo.com', url: 'https://open-meteo.com/' },
+  /** CC BY 4.0: crédito ao MET Norway com link para a licença. */
+  MET_NORWAY: { name: 'MET Norway (CC BY 4.0)', url: 'https://api.met.no/doc/License' },
 };
 
 export type WeatherUnavailableReason = 'DISABLED' | 'NO_DATE' | 'NO_LOCATION' | 'ENDED' | 'CANCELLED' | 'TOO_FAR' | 'UNAVAILABLE';
@@ -54,15 +57,15 @@ export interface WeatherSummary {
   /** °C, arredondado. */
   tempMax: number;
   tempMin: number;
-  /** Chance de chuva de 0 a 100. */
-  precipChance: number;
+  /** Chance de chuva de 0 a 100; `null` quando a fonte não informa. */
+  precipChance: number | null;
 }
 
 export interface EventWeatherHourView {
   at: string;
   condition: WeatherCondition;
   temp: number;
-  precipChance: number;
+  precipChance: number | null;
   daylight: boolean;
 }
 
@@ -91,7 +94,9 @@ export function worstCondition(conditions: readonly WeatherCondition[]): Weather
   return conditions.reduce<WeatherCondition>((worst, c) => (SEVERITY[c] > SEVERITY[worst] ? c : worst), conditions[0] ?? 'CLEAR');
 }
 
-const pct = (chance: number): number => Math.round(Math.min(Math.max(chance, 0), 1) * 100);
+const pct = (chance: number | null): number | null => (chance === null ? null : Math.round(Math.min(Math.max(chance, 0), 1) * 100));
+/** A maior chance entre as horas que informam; `null` se nenhuma informa. */
+const maxPct = (chances: (number | null)[]): number | null => chances.reduce<number | null>((m, c) => (c === null ? m : Math.max(m ?? 0, c)), null);
 
 /**
  * Escolhe o pedaço da previsão que vale para o evento. `at` é o momento de referência (começo do evento, ou agora se
@@ -110,7 +115,7 @@ export function pickEventWeather(forecast: WeatherForecast, at: Date, until: Dat
         condition: worstCondition(hours.map((h) => h.condition)),
         tempMax: Math.round(Math.max(...hours.map((h) => h.temp))),
         tempMin: Math.round(Math.min(...hours.map((h) => h.temp))),
-        precipChance: Math.max(...hours.map((h) => pct(h.precipChance))),
+        precipChance: maxPct(hours.map((h) => pct(h.precipChance))),
         hours: hours.map((h) => ({ at: h.start.toISOString(), condition: h.condition, temp: Math.round(h.temp), precipChance: pct(h.precipChance), daylight: h.daylight })),
       }
     : null;
