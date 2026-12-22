@@ -4,10 +4,14 @@
  * O site é estático: ao publicar, a API pede ao Render um novo build, que baixa as postagens e gera o HTML.
  */
 
-/** Um site de notícias da lista da gestão: nome para mostrar e o endereço do feed RSS ou Atom. */
+export type BlogSourceKind = 'SITE' | 'NEWSLETTER';
+
+/** Um site ou newsletter da lista da gestão: nome para mostrar e o endereço do feed RSS ou Atom. */
 export interface BlogSource {
   name: string;
   feedUrl: string;
+  /** Site de notícias ou newsletter (só muda o rótulo e o filtro na gestão). Sem valor, é site. */
+  kind?: BlogSourceKind;
 }
 
 /** Uma notícia achada nos feeds. `summary` é o resumo do próprio feed, sem HTML. */
@@ -17,6 +21,25 @@ export interface NewsItem {
   source: string;
   publishedAt: string | null;
   summary: string;
+}
+
+/**
+ * Notícia gravada pela coleta automática (a cada 5 horas). Só o que o feed publica para ser distribuído:
+ * título, resumo curto, link e data. Some depois de 30 dias.
+ */
+export interface StoredNewsItem extends NewsItem {
+  kind: BlogSourceKind;
+  collectedAt: Date;
+}
+
+export interface BlogNewsRepository {
+  /** Grava as novas; as que já existem (mesmo link) ficam como estão. Devolve quantas eram novas. */
+  save(items: StoredNewsItem[]): Promise<number>;
+  /** Coletadas desde `since`, mais recentes primeiro. */
+  recent(since: Date, limit: number): Promise<StoredNewsItem[]>;
+  /** Apaga as coletadas antes de `before`. Devolve quantas apagou. */
+  purge(before: Date): Promise<number>;
+  count(): Promise<number>;
 }
 
 /** Lê os feeds. Deve aguentar feed fora do ar (devolve o erro dele e segue com os outros). */

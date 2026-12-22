@@ -28,7 +28,14 @@ export class BlogController {
     return this.core.blog.setSources(actor, asBody(body));
   }
 
-  /** `{query?, days?, sources?: feedUrl[]}` */
+  /** Busca agora nos sites e newsletters da lista e grava as novas (a coleta automática roda a cada 5 horas). */
+  @Post('admin/blog/collect')
+  @HttpCode(200)
+  collect(@CurrentActor() actor: Actor) {
+    return this.core.blog.collectNow(actor);
+  }
+
+  /** `{query?, days?, sources?: nomes[], kind?: 'SITE'|'NEWSLETTER'}` (pesquisa nas notícias gravadas) */
   @Post('admin/blog/search')
   @HttpCode(200)
   search(@CurrentActor() actor: Actor, @Body() body: unknown) {
