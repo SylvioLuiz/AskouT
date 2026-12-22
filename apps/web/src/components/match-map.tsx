@@ -46,6 +46,8 @@ interface Props {
   routes?: { me?: RouteLine | undefined; them?: RouteLine | undefined } | undefined;
   /** Enquadra também os lugares sugeridos junto com o destino (sugestões do grupo do evento). */
   framePlaces?: boolean;
+  /** Muda a cada toque em "Centralizar": o mapa volta a enquadrar vocês, o lugar combinado e os lugares sugeridos. */
+  recenter?: number;
   onFail: () => void;
 }
 
@@ -75,7 +77,7 @@ function personPin(className: string, text: string, photo: string | null | undef
   return el;
 }
 
-export default function MatchMap({ me, mePhoto, others, places = [], selectedKey, onPick, destination, routes, framePlaces = false, onFail }: Props) {
+export default function MatchMap({ me, mePhoto, others, places = [], selectedKey, onPick, destination, routes, framePlaces = false, recenter = 0, onFail }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const live = useRef<{ map: MapEngine; me?: EngineMarker; others: Map<string, EngineMarker>; places: Map<string, EngineMarker>; dest?: EngineMarker; peopleKey: string; destKey: string } | undefined>(undefined);
   const destRef = useRef(destination);
@@ -230,6 +232,18 @@ export default function MatchMap({ me, mePhoto, others, places = [], selectedKey
     state.map.fit(points, 64, 17, true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, destination, framePlaces ? places : undefined]);
+
+  // "Centralizar": reenquadra tudo o que está no mapa, só no toque do botão.
+  useEffect(() => {
+    const state = live.current;
+    if (!ready || !state || recenter === 0) return;
+    const points: MapPin[] = [...(destination ? [destination] : []), ...(me ? [me] : []), ...others, ...places];
+    const first = points[0];
+    if (!first) return;
+    if (points.length === 1) state.map.moveTo(first, { zoom: 16, animate: true });
+    else state.map.fit(points, 64, 17, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, recenter]);
 
   return <div ref={box} className="matchmap" role="region" aria-label={t('Mapa com a posição de vocês dois')} />;
 }

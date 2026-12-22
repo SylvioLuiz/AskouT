@@ -1307,6 +1307,23 @@ function MatchList({ matches, views, after, following, sharing = false, onEnded,
 
 const HERO_PLACES = 3;
 
+/** Moldura do mapa do encontro, com os mesmos botões de expandir e centralizar do mapa de você e os amigos. */
+function HeroMapBox({ open, onOpen, onRecenter, children }: { open: boolean; onOpen: (open: boolean) => void; onRecenter: () => void; children: ReactNode }) {
+  return (
+    <div className={`herocard__map${open ? ' herocard__map--open' : ''}`}>
+      {children}
+      <div className="nowinline__tools">
+        <button type="button" className="nowinline__toggle" aria-expanded={open} aria-label={open ? t('Recolher o mapa') : t('Expandir o mapa')} onClick={() => onOpen(!open)}>
+          {open ? <CollapseIcon /> : <ExpandIcon />}
+        </button>
+        <button type="button" className="nowinline__toggle nowinline__center" aria-label={t('Centralizar o mapa')} onClick={onRecenter}>
+          <CenterIcon />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /** Um encontro em andamento: vocês dois, as etapas, os lugares entre vocês (ou a rota até o lugar combinado) e a chegada. */
 function MeetupHero({ invite, view, after, following, sharing, compact, onEnded, onFeedback }: { invite: FlashInvite; view: FlashMatch | undefined; after: boolean; following: boolean; sharing: boolean; compact: boolean; onEnded: () => void; onFeedback: (f: Feedback) => void }) {
   const viewer = useUser();
@@ -1325,6 +1342,9 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | undefined>();
   const [mapFailed, setMapFailed] = useState(false);
+  // Mapa do card: começa pequeno; os botões do canto ampliam e recentralizam, como no mapa de você e os amigos.
+  const [mapOpen, setMapOpen] = useState(false);
+  const [recenter, setRecenter] = useState(0);
 
   const dest = view?.destination ?? null;
   const bothShared = Boolean(view?.me && view?.them);
@@ -1410,8 +1430,9 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
         <>
           {!mapFailed && (me || them) ? (
             <Suspense fallback={<div className="matchmap matchmap--loading" />}>
-              <div className="herocard__map">
+              <HeroMapBox open={mapOpen} onOpen={setMapOpen} onRecenter={() => setRecenter((n) => n + 1)}>
                 <MatchMap
+                  recenter={recenter}
                   me={me}
                   mePhoto={viewer.profile.avatarUrl}
                   others={them && view ? [{ id: invite.id, lat: them.lat, lng: them.lng, stale: view.them?.stale ?? false, initials: initials(name), photoUrl: invite.other.avatarUrl }] : []}
@@ -1422,7 +1443,7 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
                   }}
                   onFail={() => setMapFailed(true)}
                 />
-              </div>
+              </HeroMapBox>
             </Suspense>
           ) : null}
           {myLeg || theirLeg ? (
@@ -1455,8 +1476,9 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
           <p className="herocard__h">{t('Lugares entre vocês')}</p>
           {!mapFailed ? (
             <Suspense fallback={<div className="matchmap matchmap--loading" />}>
-              <div className="herocard__map">
+              <HeroMapBox open={mapOpen} onOpen={setMapOpen} onRecenter={() => setRecenter((n) => n + 1)}>
                 <MatchMap
+                  recenter={recenter}
                   me={me}
                   mePhoto={viewer.profile.avatarUrl}
                   others={them && view ? [{ id: invite.id, lat: them.lat, lng: them.lng, stale: view.them?.stale ?? false, initials: initials(name), photoUrl: invite.other.avatarUrl }] : []}
@@ -1464,7 +1486,7 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
                   onPick={() => navigate(`/now/encontro/${invite.id}`)}
                   onFail={() => setMapFailed(true)}
                 />
-              </div>
+              </HeroMapBox>
             </Suspense>
           ) : null}
           <ol className="herocard__list">
