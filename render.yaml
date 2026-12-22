@@ -76,7 +76,9 @@ services:
   - type: web
     name: askout-site
     runtime: static
-    buildCommand: echo "site estático, sem build"
+    # Gera o blog (site/blog/, sitemap e llms.txt) com as postagens publicadas na Gestão > Blog do site.
+    # A API chama o Deploy Hook deste serviço (BLOG_SITE_DEPLOY_HOOK) a cada publicação.
+    buildCommand: node site/build-blog.mjs
     staticPublishPath: ./site
     buildFilter:
       paths:

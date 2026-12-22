@@ -10,3 +10,6 @@ dist
 *.keystore
 keystore.properties
 local.properties
+
+# Blog do site: gerado no build do Render (node site/build-blog.mjs), não versionar
+site/blog/

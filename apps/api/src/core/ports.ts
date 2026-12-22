@@ -2008,6 +2008,8 @@ export interface DiscoveryRepository {
 export interface CoreDeps {
   /** Instagram e LinkedIn da marca (Gestão > Redes sociais). Sem isto, a página mostra que não está configurado. */
   social?: import('./social-service.ts').SocialDeps;
+  /** Blog do site de apresentação (Gestão > Blog do site). Sem isto, a página mostra que não está configurado. */
+  blog?: import('./blog-service.ts').BlogDeps;
   /** Retenção legal, registros de acesso e dados para ordem judicial. Sem isto, a proteção judicial fica desligada. */
   judicial?: JudicialRepository;
   /** Notificações da gestão (agendador). Sem isto, o agendador fica indisponível. */

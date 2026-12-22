@@ -61,6 +61,17 @@ export interface AppConfig {
     instagram: { appId: string; appSecret: string; redirectUri: string } | undefined;
     linkedin: { clientId: string; clientSecret: string; redirectUri: string; postAs: 'organization' | 'person'; apiVersion: string; organizationId?: string } | undefined;
   };
+  /**
+   * Blog do site de apresentação (Gestão > Blog do site). `gemini` liga a escrita com IA (GEMINI_API_KEY, plano
+   * gratuito do AI Studio; GEMINI_MODEL troca o modelo). `deployHookUrl` (BLOG_SITE_DEPLOY_HOOK, o "Deploy Hook" do
+   * serviço askout-site no Render) faz o site atualizar sozinho ao publicar.
+   */
+  blog: {
+    siteUrl: string;
+    gemini: { apiKey: string; model: string } | undefined;
+    deployHookUrl: string | undefined;
+    indexNowKey: string | undefined;
+  };
   /** ID de serviço da Apple (Services ID) para "Entrar com a Apple". Sem ele, o botão não aparece. */
   appleClientId: string | undefined;
   /** Bundle id do app nativo na Apple (aceito como público do token de "Entrar com a Apple"). */
@@ -332,6 +343,17 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
   // Redes sociais da marca: Instagram (app da Meta com "Instagram API with Instagram Login") e LinkedIn (app no LinkedIn Developers).
   const publicApiBase = (env.PUBLIC_API_URL?.trim() || 'https://api.askout.com.br').replace(/\/+$/, '');
   if (!/^https?:\/\/[^\s/]+$/.test(publicApiBase)) problems.push('PUBLIC_API_URL deve ser o endereço público da API, sem barra no fim (ex.: https://api.askout.com.br)');
+  const blogSiteUrl = (env.BLOG_SITE_URL?.trim() || 'https://askout-site.onrender.com').replace(/\/+$/, '');
+  if (!/^https?:\/\/[^\s/]+$/.test(blogSiteUrl)) problems.push('BLOG_SITE_URL deve ser o endereço do site, sem barra no fim (ex.: https://askout-site.onrender.com)');
+  const geminiKey = env.GEMINI_API_KEY?.trim() || '';
+  const deployHook = env.BLOG_SITE_DEPLOY_HOOK?.trim() || '';
+  if (deployHook !== '' && !/^https:\/\/\S+$/.test(deployHook)) problems.push('BLOG_SITE_DEPLOY_HOOK deve ser o endereço https do Deploy Hook do site no Render');
+  const blog: AppConfig['blog'] = {
+    siteUrl: blogSiteUrl,
+    gemini: geminiKey ? { apiKey: geminiKey, model: env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash' } : undefined,
+    deployHookUrl: deployHook || undefined,
+    indexNowKey: env.INDEXNOW_KEY?.trim() || '0e49ad17e1484194af157d94891730e6',
+  };
   let instagram: AppConfig['social']['instagram'];
   const igId = env.INSTAGRAM_APP_ID?.trim() ?? '';
   const igSecret = env.INSTAGRAM_APP_SECRET?.trim() ?? '';
@@ -374,5 +396,5 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     throw new Error(`Configuração inválida:\n - ${problems.join('\n - ')}`);
   }
 
-  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, metNorway, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), social: { publicApiBase, instagram, linkedin }, appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, appStoreConnect, googlePlayReportsBucket, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
+  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, metNorway, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), social: { publicApiBase, instagram, linkedin }, blog, appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, appStoreConnect, googlePlayReportsBucket, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
 }

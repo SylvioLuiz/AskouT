@@ -5,7 +5,7 @@ import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
   VenueFilter,
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SocialAccount, SocialNetwork, SocialPost, SocialPostInput } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SocialAccount, SocialNetwork, SocialPost, SocialPostInput, BlogNewsItem, BlogOverview, BlogPost, BlogPostInput, BlogSiteUpdate, BlogSource } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -118,6 +118,15 @@ export const api = {
   },
   login: (identifier: string, password: string) => request<AuthResult | MfaChallenge>('POST', '/admin/login', { identifier, password }, false),
   mfaVerify: (mfaToken: string, code: string) => request<AuthResult>('POST', '/admin/mfa/verify', { mfaToken, code }, false),
+  blogOverview: () => request<BlogOverview>('GET', '/admin/blog'),
+  blogSetSources: (sources: BlogSource[]) => request<{ sources: BlogSource[] }>('PUT', '/admin/blog/sources', { sources }),
+  blogSearch: (input: { query: string; days: number; sources?: string[] }) => request<{ items: BlogNewsItem[]; failures: { source: string; error: string }[] }>('POST', '/admin/blog/search', input),
+  blogGenerate: (input: { items: BlogNewsItem[]; angle: string; notes: string }) => request<BlogPost>('POST', '/admin/blog/generate', input),
+  blogPosts: () => request<{ posts: BlogPost[] }>('GET', '/admin/blog/posts'),
+  blogSave: (id: string | null, input: BlogPostInput) => request<{ post: BlogPost; siteUpdate: BlogSiteUpdate }>(id ? 'PUT' : 'POST', id ? `/admin/blog/posts/${encodeURIComponent(id)}` : '/admin/blog/posts', input),
+  blogPublish: (id: string) => request<{ post: BlogPost; siteUpdate: BlogSiteUpdate }>('POST', `/admin/blog/posts/${encodeURIComponent(id)}/publish`),
+  blogUnpublish: (id: string) => request<{ post: BlogPost; siteUpdate: BlogSiteUpdate }>('POST', `/admin/blog/posts/${encodeURIComponent(id)}/unpublish`),
+  blogDelete: (id: string) => request<{ siteUpdate: BlogSiteUpdate }>('DELETE', `/admin/blog/posts/${encodeURIComponent(id)}`),
   socialProviders: () => request<{ items: { provider: string; clientId: string }[] }>('GET', '/auth/providers', undefined, false),
   appleLogin: (idToken: string) => request<AuthResult | MfaChallenge>('POST', '/admin/social', { provider: 'APPLE', idToken }, false),
   /** Os outros aparelhos saem; este recebe um token novo e continua logado. */

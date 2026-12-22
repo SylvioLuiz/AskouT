@@ -29,6 +29,7 @@ import { PushesPage } from './pages/pushes.tsx';
 import { AutoPushesPage } from './pages/auto-pushes.tsx';
 import { NowNudgePage } from './pages/now-nudge.tsx';
 import { SocialPage } from './pages/social.tsx';
+import { BlogPage } from './pages/blog.tsx';
 import { VenueTopPage } from './pages/venue-top.tsx';
 import { ReportsPage } from './pages/reports.tsx';
 import { UsersPage } from './pages/users.tsx';
@@ -323,6 +324,8 @@ function Page({ route }: { route: RoutePath }) {
       return <NowNudgePage />;
     case '/redes-sociais':
       return <SocialPage />;
+    case '/blog':
+      return <BlogPage />;
     case '/pagamentos':
       return <PaymentsPage />;
     case '/hunter':

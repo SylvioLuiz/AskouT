@@ -1186,3 +1186,60 @@ export interface StoreReport {
   };
   app: StorePiece<{ day: string; iosSignups: number; androidSignups: number; iosUsers: number; androidUsers: number }[]>;
 }
+
+/** Blog do site (Gestão > Blog do site). */
+export interface BlogSource {
+  name: string;
+  feedUrl: string;
+}
+
+export interface BlogNewsItem {
+  title: string;
+  url: string;
+  source: string;
+  publishedAt: string | null;
+  summary: string;
+}
+
+export interface BlogPostSource {
+  title: string;
+  url: string;
+  source: string;
+}
+
+export interface BlogPost {
+  id: string;
+  slug: string;
+  title: string;
+  summary: string;
+  body: string;
+  html: string;
+  sources: BlogPostSource[];
+  angle: string | null;
+  status: 'DRAFT' | 'PUBLISHED';
+  aiModel: string | null;
+  words: number;
+  url: string;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt: string | null;
+}
+
+export type BlogSiteUpdate = 'REQUESTED' | 'NOT_CONFIGURED' | 'FAILED' | 'NONE';
+
+export interface BlogOverview {
+  available: boolean;
+  writer: { model: string } | null;
+  siteRebuild: boolean;
+  siteUrl: string | null;
+  sources: BlogSource[];
+  limits: { titleMin: number; titleMax: number; summaryMin: number; summaryMax: number; bodyMin: number; bodyMax: number; angleMin: number; angleMax: number; notesMax: number };
+}
+
+export interface BlogPostInput {
+  title: string;
+  summary: string;
+  body: string;
+  slug?: string;
+  sources?: BlogPostSource[];
+}

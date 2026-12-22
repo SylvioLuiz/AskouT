@@ -1628,6 +1628,32 @@ model EventStoryReport {
 }
 
 /// Posts da gestão para o Instagram e o LinkedIn da marca (Gestão > Redes sociais). A conexão (tokens cifrados) fica em AppSetting `social.<REDE>`.
+/// Postagens do blog do site de apresentação (Gestão > Blog do site). O build do site baixa as publicadas.
+model BlogPost {
+  id          String    @id @db.Uuid
+  /// Endereço /blog/<slug>/. Fica fixo depois da primeira publicação.
+  slug        String    @unique
+  title       String
+  /// Resumo (meta description e chamada na lista).
+  summary     String
+  /// Markdown simples.
+  body        String
+  /// Matérias usadas: [{ title, url, source }].
+  sources     Json      @default("[]")
+  /// Ponto de vista escrito na gestão antes de gerar com a IA.
+  angle       String?
+  /// DRAFT ou PUBLISHED.
+  status      String    @default("DRAFT")
+  aiModel     String?
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime
+  publishedAt DateTime?
+
+  @@index([status, publishedAt])
+  @@index([createdAt])
+}
+
 model SocialPost {
   id          String    @id @db.Uuid
   text        String
