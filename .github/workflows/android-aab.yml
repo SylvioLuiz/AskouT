@@ -65,6 +65,10 @@ jobs:
     env:
       VITE_API_URL: https://api.askout.com.br
       VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY }}
+      # Relatório de falhas (Sentry): sem SENTRY_DSN fica desligado. Ver "Relatório de falhas" em apps/mobile/README.md.
+      SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
     steps:
       - uses: actions/checkout@v5
 
@@ -106,6 +110,8 @@ jobs:
 
       - name: Gerar o site e copiar para o Android
         working-directory: apps/mobile
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build:web && npx cap sync android
 
       - name: Preparar a chave de assinatura
@@ -137,6 +143,10 @@ jobs:
           case "$code" in (*[!0-9]*|'') echo "::error::versionCode precisa ser um número inteiro"; exit 1;; esac
           echo "versionCode=$code versionName=$name"
           chmod +x gradlew
+          # Liga as falhas deste build ao mapping do R8 enviado ao Sentry mais abaixo.
+          uuid=$(python3 -c 'import uuid; print(uuid.uuid4())')
+          echo "io.sentry.ProguardUuids=$uuid" > app/src/main/assets/sentry-debug-meta.properties
+          echo "SENTRY_MAPPING_UUID=$uuid" >> "$GITHUB_ENV"
           ./gradlew bundleRelease --no-daemon -PversionCode="$code" -PversionName="$name"
           aab=app/build/outputs/bundle/release/app-release.aab
           mapping=app/build/outputs/mapping/release/mapping.txt
@@ -156,6 +166,16 @@ jobs:
             echo "### AAB pronto: askout-$name-$code.aab ($size, versionCode $code, versionName $name)"
             echo "Assinatura conferida. Envie também \`mapping-$name-$code.txt\` como arquivo de desofuscação no Play Console."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Enviar o mapping do R8 ao Sentry
+        # Para a falha nativa mostrar o nome das classes. Se falhar, o envio ao Google Play segue.
+        if: env.SENTRY_DSN != ''
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then echo "::warning::Sem o segredo SENTRY_AUTH_TOKEN: as falhas do Android chegam com os nomes embaralhados."; exit 0; fi
+          npx -y --package @sentry/cli@4.9.0 sentry debug-file proguard upload "$SENTRY_ORG/$SENTRY_PROJECT" "$MAPPING" --uuid "$SENTRY_MAPPING_UUID"
 
       - name: Texto de novidades
         if: inputs.track != 'nenhuma' && inputs.notes != ''

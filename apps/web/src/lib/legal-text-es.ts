@@ -62,6 +62,7 @@ export function buildPrivacyEs(email: string): LegalDoc {
           'Mapa: el proveedor de mapas recibe tu IP y el área del mapa que estás viendo.',
           'Pagos (Stripe, y las tiendas de Apple y Google en la aplicación): procesan el cobro del impulso.',
           'Entrar con Google o Apple: ellos saben que entraste en AskouT.',
+          'Informe de fallos (Sentry), solo en la aplicación del móvil: cuando la app se cierra sola, se bloquea o da error, recibe la IP de la conexión, el modelo del dispositivo, la versión del sistema y de la app, la pantalla y los últimos pasos técnicos antes del fallo, y el código interno de tu cuenta. No recibe tu nombre, tu correo, tus mensajes ni tu ubicación.',
           'Autoridades, cuando haya orden legal.',
         ],
       },

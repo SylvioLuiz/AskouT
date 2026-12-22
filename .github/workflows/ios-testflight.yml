@@ -33,6 +33,10 @@ jobs:
       VITE_API_URL: https://api.askout.com.br
       # Chave do Google Maps (de navegador, restrita por site no Google Cloud). Cadastrar em GitHub → Settings → Secrets and variables → Actions → Variables.
       VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY }}
+      # Relatório de falhas (Sentry): sem SENTRY_DSN fica desligado. Ver "Relatório de falhas" em apps/mobile/README.md.
+      SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
       TEAM_ID: 359NDWACC5
     steps:
       - uses: actions/checkout@v4
@@ -67,6 +71,8 @@ jobs:
 
       - name: Gerar o site e copiar para o iOS
         working-directory: apps/mobile
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build:web && npx cap sync ios
 
       - name: Certificado fixo (sempre o mesmo .p12)
@@ -192,6 +198,16 @@ jobs:
             -archivePath "$RUNNER_TEMP/App.xcarchive" \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER"
+
+      - name: Enviar os símbolos do iPhone ao Sentry
+        # Para a falha nativa mostrar o arquivo e a linha. Se falhar, o envio à Apple segue.
+        if: env.SENTRY_DSN != ''
+        continue-on-error: true
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+        run: |
+          if [ -z "$SENTRY_AUTH_TOKEN" ]; then echo "::warning::Sem o segredo SENTRY_AUTH_TOKEN: as falhas do iPhone chegam sem o nome das funções."; exit 0; fi
+          npx -y --package @sentry/cli@4.9.0 sentry debug-file upload "$SENTRY_ORG/$SENTRY_PROJECT" "$RUNNER_TEMP/App.xcarchive/dSYMs"
 
       - name: Enviar ao App Store Connect
         run: |

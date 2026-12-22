@@ -1,5 +1,5 @@
 /**
- * Blog do site de apresentação (askout-site.onrender.com/blog/): a gestão pesquisa notícias nos sites de tecnologia
+ * Blog do site de apresentação (askout-site.onrender.com/blog/): a gestão pesquisa notícias de eventos nos sites
  * que escolheu (feeds RSS), escreve com a ajuda da IA a partir do ponto de vista dela, revisa e publica.
  * O site é estático: ao publicar, a API pede ao Render um novo build, que baixa as postagens e gera o HTML.
  */

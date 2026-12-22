@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { makeWorld } from './testing/world.ts';
 import { DEFAULT_BLOG_SOURCES } from './blog-service.ts';
+import { isEventNews } from './blog-topic.ts';
 import { renderMarkdown, slugify } from './blog-markdown.ts';
 
 const FEED = DEFAULT_BLOG_SOURCES[0]!.feedUrl;
@@ -15,16 +16,16 @@ async function setup(options: { noBlog?: boolean; noBlogWriter?: boolean; noBlog
   const admin = { userId: ana!, role: 'ADMIN' as const };
   const now = w.clock.now().toISOString();
   w.blogFeeds.items.set(FEED, [
-    { title: 'WhatsApp lança enquetes com data para grupos', url: 'https://tecnoblog.net/whatsapp-enquetes', source: '', publishedAt: now, summary: 'Nova função ajuda a marcar encontros' },
-    { title: 'Inteligência artificial no celular', url: 'https://tecnoblog.net/ia-celular', source: '', publishedAt: now, summary: 'Os novos modelos rodam offline' },
-    { title: 'Notícia velha', url: 'https://tecnoblog.net/velha', source: '', publishedAt: new Date(w.clock.now().getTime() - 60 * 86_400_000).toISOString(), summary: 'grupos' },
+    { title: 'Lollapalooza abre venda de ingressos para grupos', url: 'https://site-a.exemplo/lolla', source: '', publishedAt: now, summary: 'Lote ajuda a marcar com os amigos' },
+    { title: 'Réveillon da Paulista terá shows de graça', url: 'https://site-a.exemplo/reveillon', source: '', publishedAt: now, summary: 'Veja a programação' },
+    { title: 'Festival velho', url: 'https://site-a.exemplo/velha', source: '', publishedAt: new Date(w.clock.now().getTime() - 60 * 86_400_000).toISOString(), summary: 'grupos' },
   ]);
-  w.blogFeeds.items.set(FEED2, [{ title: 'Apps para sair com amigos crescem', url: 'https://canaltech.com.br/apps-sair', source: '', publishedAt: now, summary: 'Grupos de amigos usam apps para marcar' }]);
+  w.blogFeeds.items.set(FEED2, [{ title: 'Blocos de rua do Carnaval saem com amigos', url: 'https://site-b.exemplo/blocos', source: '', publishedAt: now, summary: 'Grupos de amigos já montam a agenda' }]);
   return { w, admin, bia: { userId: bia!, role: 'USER' as const } };
 }
 
 async function draft(s: Awaited<ReturnType<typeof setup>>) {
-  return s.w.core.blog.generate(s.admin, { items: [{ title: 'WhatsApp lança enquetes', url: 'https://tecnoblog.net/whatsapp-enquetes', source: 'Tecnoblog', summary: 'resumo do feed' }], angle: ANGLE });
+  return s.w.core.blog.generate(s.admin, { items: [{ title: 'Lollapalooza abre venda', url: 'https://site-a.exemplo/lolla', source: 'Site A', summary: 'resumo do feed' }], angle: ANGLE });
 }
 
 test('blog: só a gestão mexe; o público só vê as publicadas', async () => {
@@ -46,12 +47,12 @@ test('blog: só a gestão mexe; o público só vê as publicadas', async () => {
 test('blog: primeira pesquisa coleta e grava; depois pesquisa no que foi gravado, sem acento e só recentes', async () => {
   const s = await setup();
   const r = await s.w.core.blog.search(s.admin, { query: 'grupos' });
-  assert.deepEqual(r.items.map((i) => i.url).sort(), ['https://canaltech.com.br/apps-sair', 'https://tecnoblog.net/whatsapp-enquetes']);
+  assert.deepEqual(r.items.map((i) => i.url).sort(), ['https://site-a.exemplo/lolla', 'https://site-b.exemplo/blocos']);
   assert.equal(s.w.blogNews.rows.size, 3, 'a notícia de 60 dias atrás não é gravada');
   assert.equal(r.collect!.added, 3);
-  assert.equal((await s.w.core.blog.search(s.admin, { query: 'inteligencia' })).items[0]!.source, 'Tecnoblog');
+  assert.equal((await s.w.core.blog.search(s.admin, { query: 'reveillon' })).items[0]!.source, DEFAULT_BLOG_SOURCES[0]!.name);
   assert.equal((await s.w.core.blog.search(s.admin, {})).items.length, 3, 'sem termo traz as recentes');
-  assert.equal((await s.w.core.blog.search(s.admin, { sources: ['Canaltech'] })).items.length, 1);
+  assert.equal((await s.w.core.blog.search(s.admin, { sources: [DEFAULT_BLOG_SOURCES[1]!.name] })).items.length, 1);
   const reads = s.w.blogFeeds.reads;
   await s.w.core.blog.search(s.admin, { query: 'grupos' });
   assert.equal(s.w.blogFeeds.reads, reads, 'pesquisar não lê os feeds de novo');
@@ -63,16 +64,17 @@ test('blog: coleta a cada 5 horas, sem repetir link, com newsletters, falhas reg
   assert.equal(first!.added, 3);
   assert.equal(await s.w.core.blog.collectIfDue(), null, 'ainda não deu 5 horas');
   s.w.clock.tick(5 * 3_600_000);
-  const nl = DEFAULT_BLOG_SOURCES.find((x) => x.kind === 'NEWSLETTER')!;
-  s.w.blogFeeds.items.set(nl.feedUrl, [{ title: 'Edição da semana: apps sociais', url: 'https://news.exemplo/edicao-1', source: '', publishedAt: s.w.clock.now().toISOString(), summary: 'apps' }]);
+  const nl = { name: 'Newsletter', feedUrl: 'https://news.exemplo/feed', kind: 'NEWSLETTER' as const };
+  await s.w.core.blog.setSources(s.admin, { sources: [...DEFAULT_BLOG_SOURCES, nl] });
+  s.w.blogFeeds.items.set(nl.feedUrl, [{ title: 'Edição da semana: festas e shows', url: 'https://news.exemplo/edicao-1', source: '', publishedAt: s.w.clock.now().toISOString(), summary: 'agenda' }]);
   s.w.blogFeeds.failing.add(FEED2);
   const second = await s.w.core.blog.collectIfDue();
   assert.equal(second!.added, 1, 'só a edição nova da newsletter');
   assert.equal(second!.total, 4);
-  assert.deepEqual(second!.failures.map((f) => f.source), ['Canaltech']);
+  assert.deepEqual(second!.failures.map((f) => f.source), [DEFAULT_BLOG_SOURCES[1]!.name]);
   assert.equal(s.w.blogNews.rows.get('https://news.exemplo/edicao-1')!.kind, 'NEWSLETTER');
   assert.equal((await s.w.core.blog.search(s.admin, { kind: 'NEWSLETTER' })).items.length, 1);
-  assert.deepEqual((await s.w.core.blog.overview(s.admin)).collect!.failures.map((f) => f.source), ['Canaltech']);
+  assert.deepEqual((await s.w.core.blog.overview(s.admin)).collect!.failures.map((f) => f.source), [DEFAULT_BLOG_SOURCES[1]!.name]);
   s.w.clock.tick(31 * 86_400_000);
   s.w.blogFeeds.items.clear();
   const later = await s.w.core.blog.collectIfDue();
@@ -88,21 +90,21 @@ test('blog: "buscar agora" só para a gestão', async () => {
 
 test('blog: gerar exige o ponto de vista, usa o texto da matéria e salva como rascunho', async () => {
   const s = await setup();
-  await assert.rejects(s.w.core.blog.generate(s.admin, { items: [{ url: 'https://tecnoblog.net/x' }], angle: 'curto' }), /ponto de vista/);
+  await assert.rejects(s.w.core.blog.generate(s.admin, { items: [{ url: 'https://site-a.exemplo/x' }], angle: 'curto' }), /ponto de vista/);
   await assert.rejects(s.w.core.blog.generate(s.admin, { items: [], angle: ANGLE }), /Escolha as notícias/);
-  s.w.blogArticles.texts.set('https://tecnoblog.net/whatsapp-enquetes', 'Texto completo da matéria');
+  s.w.blogArticles.texts.set('https://site-a.exemplo/lolla', 'Texto completo da matéria');
   const d = await draft(s);
   assert.equal(d.status, 'DRAFT');
   assert.equal(d.aiModel, 'gemini-teste');
   assert.equal(d.angle, ANGLE);
   assert.equal(d.slug, 'apps-de-encontro-com-amigos-estao-mudando-o-role');
   assert.equal(d.url, 'https://site.exemplo.com/blog/apps-de-encontro-com-amigos-estao-mudando-o-role/');
-  assert.deepEqual(d.sources, [{ title: 'WhatsApp lança enquetes', url: 'https://tecnoblog.net/whatsapp-enquetes', source: 'Tecnoblog', publishedAt: null }]);
+  assert.deepEqual(d.sources, [{ title: 'Lollapalooza abre venda', url: 'https://site-a.exemplo/lolla', source: 'Site A', publishedAt: null }]);
   const req = s.w.blogWriter.requests[0]!;
   assert.equal(req.articles[0]!.text, 'Texto completo da matéria');
   assert.equal(req.angle, ANGLE);
   // Sem o texto da matéria, vai o resumo do feed. Título repetido ganha -2 no endereço.
-  const d2 = await s.w.core.blog.generate(s.admin, { items: [{ title: 'Outra', url: 'https://tecnoblog.net/sem-texto', source: 'Tecnoblog', summary: 'resumo do feed' }], angle: ANGLE });
+  const d2 = await s.w.core.blog.generate(s.admin, { items: [{ title: 'Outra', url: 'https://site-a.exemplo/sem-texto', source: 'Site A', summary: 'resumo do feed' }], angle: ANGLE });
   assert.equal(s.w.blogWriter.requests[1]!.articles[0]!.text, 'resumo do feed');
   assert.equal(d2.slug, `${d.slug}-2`);
 });
@@ -256,4 +258,40 @@ test('blog: depois da coleta o job deixa uma sugestão pronta, só se não houve
   assert.equal(await s.w.core.blog.suggestIfEmpty(), null);
   const off = await setup({ noBlogWriter: true });
   assert.equal(await off.w.core.blog.suggestIfEmpty(), null);
+});
+
+test('blog: só notícia de evento; tecnologia fica de fora', () => {
+  const ok = (title: string, summary = '') => isEventNews({ title, summary });
+  for (const t of ['Réveillon da Paulista terá shows de Joelma e Alcione', 'C6 FEST 2027 anuncia lineup da quinta edição', 'Carlos Santana no Brasil: Ingressos à venda', 'Tuiuti já começa a planejar o Carnaval de 2028', 'Feira de vinil toma o centro no domingo']) assert.ok(ok(t), t);
+  for (const t of ['Apple anuncia evento do novo iPhone', 'Inteligência artificial domina feira de Las Vegas', 'Mais um BBB vem aí: as marcas do reality show', 'Banco abre na segunda-feira', 'Concurso da Receita Federal abre inscrições', 'Os 15 melhores discos de rock']) assert.ok(!ok(t), t);
+  assert.ok(ok('Joelma confirma data em Belém', 'O show terá ingressos a partir de R$ 40'));
+  assert.ok(!ok('Cantora lança disco novo', 'Ela fala do último show'), 'uma palavra solta no resumo não basta');
+});
+
+test('blog: coleta descarta o que não é evento e o que sobrou de tecnologia no banco não aparece', async () => {
+  const s = await setup();
+  const at = s.w.clock.now();
+  s.w.blogFeeds.items.get(FEED)!.push({ title: 'Novo celular dobrável chega ao Brasil', url: 'https://site-a.exemplo/celular', source: '', publishedAt: at.toISOString(), summary: 'Preço e ficha técnica' });
+  await s.w.blogNews.save([{ title: 'Chip novo da Nvidia', url: 'https://tecnoblog.net/chip', source: 'Tecnoblog', publishedAt: at.toISOString(), summary: '', kind: 'SITE', collectedAt: at }]);
+  assert.equal((await s.w.core.blog.collectNow(s.admin)).added, 3);
+  assert.equal(s.w.blogNews.rows.has('https://site-a.exemplo/celular'), false);
+  assert.ok((await s.w.core.blog.search(s.admin, {})).items.every((i) => i.source !== 'Tecnoblog'));
+});
+
+test('blog: lista guardada na época de tecnologia vira a de eventos e mantém o que a gestão acrescentou', async () => {
+  const s = await setup();
+  const old = [{ name: 'Tecnoblog', feedUrl: 'https://tecnoblog.net/feed/' }, { name: 'Meu site', feedUrl: 'https://meusite.com/feed' }];
+  await s.w.core.blog.overview(s.admin);
+  await s.w.settings.set({ key: 'blog.sources', value: JSON.stringify(old), updatedAt: s.w.clock.now(), updatedBy: null });
+  assert.deepEqual((await s.w.core.blog.overview(s.admin)).sources, [...DEFAULT_BLOG_SOURCES, old[1]]);
+});
+
+test('blog: sugestão antiga só de tecnologia some e abre vaga para uma de evento', async () => {
+  const s = await setup();
+  await s.w.core.blog.collectNow(s.admin);
+  const first = (await s.w.core.blog.suggestMore(s.admin, { want: 1 })).suggestion!;
+  const row = s.w.blogPosts.rows.get(first.id)!;
+  s.w.blogPosts.rows.set(row.id, { ...row, sources: [{ title: 'Chip novo da Nvidia', url: 'https://tecnoblog.net/chip', source: 'Tecnoblog', publishedAt: null }] });
+  assert.deepEqual((await s.w.core.blog.suggestions(s.admin)).suggestions, []);
+  assert.equal((await s.w.core.blog.suggestMore(s.admin, { want: 1 })).reason, 'CREATED');
 });

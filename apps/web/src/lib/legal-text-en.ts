@@ -62,6 +62,7 @@ export function buildPrivacyEn(email: string): LegalDoc {
           'Map: the map provider receives your IP and the map area you are viewing.',
           'Payments (Stripe, and the Apple and Google stores in the app): process the boost charge.',
           'Sign in with Google or Apple: they know you signed in to AskouT.',
+          'Crash reports (Sentry), only in the mobile app: when the app closes by itself, freezes or fails, it receives the connection’s IP, the device model, the system and app version, the screen and the last technical steps before the failure, and the internal code of your account. It does not receive your name, your email, your messages or your location.',
           'Authorities, when there is a legal order.',
         ],
       },

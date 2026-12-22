@@ -114,6 +114,8 @@ export const ES: Readonly<Record<string, string>> = {
   "Ajuda": "Ayuda",
   "Ajuda com o AskouT": "Ayuda con AskouT",
   "Algo deu errado. Tente de novo.": "Algo salió mal. Inténtalo de nuevo.",
+  "Algo deu errado nesta tela": "Algo salió mal en esta pantalla",
+  "Tente de novo. Se continuar, feche e abra o AskouT.": "Inténtalo de nuevo. Si continúa, cierra y abre AskouT.",
   "Alta compatibilidade": "Alta compatibilidad",
   "Alterações salvas.": "Cambios guardados.",
   "Amanhã": "Mañana",

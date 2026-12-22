@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from 'react';
 import { api, session, setUnauthorizedHandler } from './client.ts';
 import { clearScreenCache, setCacheOwner } from './lib/screen-cache.ts';
+import { setCrashUser } from './lib/crash-report.ts';
 import { toApiError } from './lib/errors.ts';
 import { forgetNativePush } from './lib/push.ts';
 import type { AuthResult, MfaChallenge, PublicProfile, SessionUser } from './lib/types.ts';
@@ -51,6 +52,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [challenge, setChallenge] = useState<MfaChallenge | undefined>();
   // O cache das telas é desta conta (outra conta no mesmo aparelho não vê o dela).
   if (state.status === 'user') setCacheOwner(state.user.profile.userId);
+
+  // Relatório de falhas do app: liga a falha à conta só pelo id interno.
+  const userId = state.status === 'user' ? state.user.profile.userId : undefined;
+  useEffect(() => setCrashUser(userId), [userId]);
 
   const signOut = useCallback(() => {
     // Antes de apagar a sessão (o pedido precisa dela): o aparelho para de receber os avisos dessa conta, e o

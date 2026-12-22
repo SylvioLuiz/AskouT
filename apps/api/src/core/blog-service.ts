@@ -1,3 +1,4 @@
+import { fold, isEventNews } from './blog-topic.ts';
 import { recordAudit } from './audit.ts';
 import { renderMarkdown, plainText, slugify } from './blog-markdown.ts';
 import { BlogWriterError } from './blog-ports.ts';
@@ -7,13 +8,16 @@ import type { CoreDeps } from './ports.ts';
 import type { Actor } from './types.ts';
 
 /**
- * Gestão > Blog do site: pesquisar notícias nos sites de tecnologia da lista, gerar o rascunho com a IA a partir do
+ * Gestão > Blog do site: pesquisar notícias de eventos nos sites da lista, gerar o rascunho com a IA a partir do
  * ponto de vista de quem escreve, revisar e publicar em askout-site.onrender.com/blog/.
  * A IA só recebe texto público das matérias e o que a gestão escreveu, nunca dado de usuário do app.
  */
 
-const SOURCES_KEY = 'blog.sources';
-const COLLECT_KEY = 'blog.collect';
+const SOURCES_KEY = 'blog.sources.events';
+/** Lista guardada quando o blog era de tecnologia: só aproveita os sites que a gestão acrescentou. */
+const OLD_SOURCES_KEY = 'blog.sources';
+/** Chave nova junto com a lista de eventos: a primeira coleta roda logo depois do deploy. */
+const COLLECT_KEY = 'blog.collect.events';
 const DAY_MS = 86_400_000;
 /** De quanto em quanto tempo a coleta automática roda (o job confere a cada 10 minutos). */
 export const BLOG_COLLECT_EVERY_MS = 5 * 3_600_000;
@@ -33,23 +37,40 @@ const ARTICLE_CHARS = 6000;
 const LIST_LIMIT = 100;
 export const BLOG_LIMITS = { titleMin: 10, titleMax: 110, summaryMin: 50, summaryMax: 300, bodyMin: 600, bodyMax: 40_000, angleMin: 40, angleMax: 3000, notesMax: 2000 } as const;
 
-/** Sites de tecnologia para começar. A gestão troca a lista quando quiser (Gestão > Blog do site > Sites). */
+/** Sites de shows, festas e festivais para começar. A gestão troca a lista quando quiser (Gestão > Blog do site > Sites). */
 export const DEFAULT_BLOG_SOURCES: BlogSource[] = [
-  { name: 'Tecnoblog', feedUrl: 'https://tecnoblog.net/feed/' },
-  { name: 'Canaltech', feedUrl: 'https://canaltech.com.br/rss/' },
-  { name: 'Olhar Digital', feedUrl: 'https://olhardigital.com.br/feed/' },
-  { name: 'TecMundo', feedUrl: 'https://rss.tecmundo.com.br/feed' },
-  { name: 'Mobile Time', feedUrl: 'https://www.mobiletime.com.br/feed/' },
-  { name: 'Startups', feedUrl: 'https://startups.com.br/feed/' },
-  { name: 'The Verge', feedUrl: 'https://www.theverge.com/rss/index.xml' },
-  { name: 'TechCrunch', feedUrl: 'https://techcrunch.com/feed/' },
-  { name: 'Engadget', feedUrl: 'https://www.engadget.com/rss.xml' },
-  // Newsletters com feed público (o mesmo texto que vai por e-mail).
-  { name: 'Manual do Usuário', feedUrl: 'https://manualdousuario.net/feed/', kind: 'NEWSLETTER' },
-  { name: 'Platformer', feedUrl: 'https://www.platformer.news/rss/', kind: 'NEWSLETTER' },
-  { name: 'Stratechery', feedUrl: 'https://stratechery.com/feed/', kind: 'NEWSLETTER' },
-  { name: 'Garbage Day', feedUrl: 'https://www.garbageday.email/feed', kind: 'NEWSLETTER' },
+  { name: 'Tenho Mais Discos Que Amigos', feedUrl: 'https://www.tenhomaisdiscosqueamigos.com/feed/' },
+  { name: 'POPline', feedUrl: 'https://portalpopline.com.br/feed/' },
+  { name: 'Wikimetal', feedUrl: 'https://www.wikimetal.com.br/feed/' },
+  { name: 'Igor Miranda', feedUrl: 'https://igormiranda.com.br/feed/' },
+  { name: 'Rolling Stone Brasil', feedUrl: 'https://rollingstone.com.br/feed/' },
+  { name: 'Agência Brasil (Cultura)', feedUrl: 'https://agenciabrasil.ebc.com.br/rss/cultura/feed.xml' },
+  { name: 'Sopa Cultural', feedUrl: 'https://sopacultural.com/feed/' },
+  { name: 'Promoview', feedUrl: 'https://www.promoview.com.br/feed/' },
 ];
+
+/** A lista de tecnologia com que o blog começou. Sai da lista guardada antes da mudança para eventos. */
+const OLD_TECH_FEEDS = new Set([
+  'https://tecnoblog.net/feed/',
+  'https://canaltech.com.br/rss/',
+  'https://olhardigital.com.br/feed/',
+  'https://rss.tecmundo.com.br/feed',
+  'https://www.mobiletime.com.br/feed/',
+  'https://startups.com.br/feed/',
+  'https://www.theverge.com/rss/index.xml',
+  'https://techcrunch.com/feed/',
+  'https://www.engadget.com/rss.xml',
+  'https://manualdousuario.net/feed/',
+  'https://www.platformer.news/rss/',
+  'https://stratechery.com/feed/',
+  'https://www.garbageday.email/feed',
+]);
+const OLD_TECH_NAMES = new Set(['Tecnoblog', 'Canaltech', 'Olhar Digital', 'TecMundo', 'Mobile Time', 'Startups', 'The Verge', 'TechCrunch', 'Engadget', 'Manual do Usuário', 'Platformer', 'Stratechery', 'Garbage Day']);
+
+/** Sugestão feita antes da mudança, só com notícia de site de tecnologia: não aparece nem ocupa vaga. */
+function isOldTechSuggestion(p: BlogPostRecord): boolean {
+  return p.sources.length > 0 && p.sources.every((s) => OLD_TECH_NAMES.has(s.source)) && !p.sources.some((s) => isEventNews({ title: s.title, summary: '' }));
+}
 
 /** Resultado da última coleta (guardado nas configurações, mostrado na gestão). */
 export interface BlogCollectState {
@@ -119,11 +140,6 @@ function isHttpUrl(value: string): boolean {
   } catch {
     return false;
   }
-}
-
-/** Minúsculas e sem acento, para a busca achar "inteligencia" em "Inteligência". */
-function fold(value: string): string {
-  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 }
 
 function countWords(body: string): number {
@@ -211,16 +227,24 @@ export class BlogService {
     };
   }
 
-  private async sources(): Promise<BlogSource[]> {
-    const row = await this.deps.settings.get(SOURCES_KEY);
-    if (!row || row.value === '') return DEFAULT_BLOG_SOURCES;
+  private async storedSources(key: string): Promise<BlogSource[] | null> {
+    const row = await this.deps.settings.get(key);
+    if (!row || row.value === '') return null;
     try {
       const parsed = JSON.parse(row.value) as unknown;
       if (Array.isArray(parsed)) return parsed.filter((s): s is BlogSource => typeof s?.name === 'string' && typeof s?.feedUrl === 'string');
     } catch {
       // valor estragado: volta para a lista padrão
     }
-    return DEFAULT_BLOG_SOURCES;
+    return null;
+  }
+
+  private async sources(): Promise<BlogSource[]> {
+    const saved = await this.storedSources(SOURCES_KEY);
+    if (saved) return saved;
+    const known = new Set([...OLD_TECH_FEEDS, ...DEFAULT_BLOG_SOURCES.map((s) => s.feedUrl)]);
+    const added = ((await this.storedSources(OLD_SOURCES_KEY)) ?? []).filter((s) => !known.has(s.feedUrl));
+    return [...DEFAULT_BLOG_SOURCES, ...added].slice(0, MAX_SOURCES);
   }
 
   /** Estado da página: IA ligada? site atualiza sozinho? lista de sites. */
@@ -273,8 +297,8 @@ export class BlogService {
   }
 
   /**
-   * Coleta: lê todos os feeds da lista e grava as notícias novas (só título, resumo, link e data), sem repetir
-   * link. Apaga as gravadas há mais de 30 dias. Roda a cada 5 horas pelo job e quando a gestão pede.
+   * Coleta: lê todos os feeds da lista e grava as notícias novas de eventos (só título, resumo, link e data), sem
+   * repetir link. Apaga as gravadas há mais de 30 dias. Roda a cada 5 horas pelo job e quando a gestão pede.
    */
   async collect(): Promise<BlogCollectState> {
     // Duas chamadas ao mesmo tempo (job e botão) usam a mesma coleta.
@@ -296,6 +320,7 @@ export class BlogService {
           try {
             for (const it of await blog.feeds.read(s)) {
               if (it.publishedAt && new Date(it.publishedAt).getTime() < oldest) continue;
+              if (!isEventNews(it)) continue;
               found.push({ ...it, source: s.name, kind: s.kind ?? 'SITE', collectedAt: now });
             }
           } catch (error) {
@@ -346,6 +371,8 @@ export class BlogService {
     const stored = await blog.news.recent(new Date(since), 5000);
     const items = stored
       .filter((it) => {
+        // As gravadas antes da mudança para eventos ficam no banco até vencer, mas não aparecem.
+        if (!isEventNews(it)) return false;
         if (sourceFilter.length && !sourceFilter.includes(it.source)) return false;
         if (kind && it.kind !== kind) return false;
         if (new Date(it.publishedAt ?? it.collectedAt).getTime() < since) return false;
@@ -458,7 +485,7 @@ export class BlogService {
   }
 
   private pendingOf(all: BlogPostRecord[], now: Date): { visible: BlogPostRecord[]; snoozed: BlogPostRecord[] } {
-    const suggested = all.filter((p) => p.status === 'SUGGESTED').sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    const suggested = all.filter((p) => p.status === 'SUGGESTED' && !isOldTechSuggestion(p)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
     return {
       visible: suggested.filter((p) => !p.snoozedUntil || p.snoozedUntil.getTime() <= now.getTime()),
       snoozed: suggested.filter((p) => p.snoozedUntil && p.snoozedUntil.getTime() > now.getTime()),
@@ -512,7 +539,7 @@ export class BlogService {
     const { visible, snoozed } = this.pendingOf(all, now);
     if (visible.length >= want || visible.length + snoozed.length >= SUGGESTION_MAX_STORED) return { suggestion: null, reason: 'ENOUGH' };
     const used = new Set(all.flatMap((p) => p.sources.map((s) => s.url)));
-    const news = (await blog.news.recent(new Date(now.getTime() - SUGGESTION_NEWS_DAYS * DAY_MS), 3000)).filter((n) => !used.has(n.url));
+    const news = (await blog.news.recent(new Date(now.getTime() - SUGGESTION_NEWS_DAYS * DAY_MS), 3000)).filter((n) => !used.has(n.url) && isEventNews(n));
     const picked = pickTopic(news);
     if (!picked.length) return { suggestion: null, reason: 'NO_NEWS' };
     const summaries = new Map(picked.map((n) => [n.url, n.summary]));

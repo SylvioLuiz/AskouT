@@ -22,6 +22,7 @@ dependencies {
     implementation project(':capgo-capacitor-social-login')
     implementation project(':capgo-native-purchases')
     implementation project(':ebarooni-capacitor-calendar')
+    implementation project(':sentry-capacitor')
     implementation project(':capacitor-native-video-compressor')
 
 }

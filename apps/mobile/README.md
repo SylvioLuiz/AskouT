@@ -42,3 +42,20 @@ Ponte `window.AskouTDeviceCalendar` (`src/device-calendar-bridge.ts`, plugin `@e
 - Android: `READ_CALENDAR` no `AndroidManifest.xml`.
 - iPhone: `NSCalendarsFullAccessUsageDescription` e `NSCalendarsUsageDescription` no `Info.plist` (no iOS 17+ ler a agenda exige o acesso completo).
 - Depois de `npm install`, rode `npm run sync` para o plugin entrar nos projetos nativos (o `CapApp-SPM/Package.swift` e o Gradle são atualizados pelo Capacitor).
+
+## Relatório de falhas (Sentry)
+
+Registra quando o app fecha sozinho, trava ou uma tela dá erro, no Android e no iPhone (`@sentry/capacitor`, ligado em `src/crash-bridge.ts`). A falha que fecha o app é enviada na próxima vez que ele abre. Não vale para o site.
+
+Fica **desligado** até existir o projeto no Sentry. Em GitHub → Settings → Secrets and variables → Actions:
+
+| Onde | Nome | O que é |
+|---|---|---|
+| Variables | `SENTRY_DSN` | endereço de envio do projeto (Settings → Client Keys). É público, vai dentro do app |
+| Variables | `SENTRY_ORG`, `SENTRY_PROJECT` | nomes curtos (slug) da organização e do projeto |
+| Secrets | `SENTRY_AUTH_TOKEN` | token da organização, para enviar os mapas do código. Sem ele as falhas chegam, mas ilegíveis |
+
+- O APK de teste aparece no Sentry com o ambiente `teste`; as versões das lojas, com `production`.
+- Privacidade: vai só o id interno da conta. Endereços sem busca, posição e @usuário; toques sem o texto dos botões; console de fora.
+- Falhas antes de o WebView carregar (logo ao tocar no ícone) não chegam ao Sentry; no Android, aparecem no Android vitals (Gestão › Lojas).
+- Nas lojas, declarar **dados de falha** (App Privacy da Apple e Segurança dos dados do Google Play), ligados à conta e sem rastreamento.
