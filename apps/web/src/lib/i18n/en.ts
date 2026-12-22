@@ -5084,4 +5084,5 @@ export const EN: Readonly<Record<string, string>> = {
   "+{n} datas": "+{n} dates",
   "{label}: ver outras datas deste evento": "{label}: see other dates for this event",
   "Outras datas": "Other dates",
+  "Suas listas": "Your lists",
 };
