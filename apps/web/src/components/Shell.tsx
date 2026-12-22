@@ -367,7 +367,7 @@ function MainShell({ children }: { children: ReactNode }) {
       <nav className="tabbar" aria-label={t('Principal')}>
         <NavLink item={HOME} pathname={pathname} tour="home" />
         <NavLink item={EXPLORE} pathname={pathname} tour="explore" />
-        <button type="button" className={`tabbar__create${inCompose ? ' tabbar__create--active' : ''}`} aria-label={t('Criar postagem ou evento')} aria-haspopup="dialog" onClick={() => setChoosing(true)} data-tour="create">
+        <button type="button" className={`tabbar__create${inCompose ? ' tabbar__create--active' : ''}${choosing ? ' tabbar__create--open' : ''}`} aria-label={t('Criar postagem ou evento')} aria-haspopup="dialog" onClick={() => setChoosing(true)} data-tour="create">
           <PlusBigIcon />
         </button>
         <NavLink item={CHATS} pathname={pathname} badge={hasUnread} tour="chats" />

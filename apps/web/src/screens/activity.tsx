@@ -416,7 +416,8 @@ export function ActivityScreen() {
       {!news.data && !news.error ? <Loading /> : null}
       {news.data && news.data.items.length > 0 ? (
         <>
-          <ul className="newslist">
+          {/* Trocar o filtro troca a lista com um fade curto (a chave muda), em vez de piscar. */}
+          <ul key={filter} className="newslist newslist--swap">
             {groups.map((group) => {
               const n = group.items[0] as NotificationItem;
               const ids = group.items.map((i) => i.id);

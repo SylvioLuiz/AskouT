@@ -241,11 +241,13 @@ export function PlanCard({ located, onDone }: { located: boolean; onDone: (choic
         </button>
       </div>
       <ol className="plancard__steps" aria-label={t('Passos')}>
-        <li className={step === 0 ? 'is-on' : 'is-done'}>{step > 0 ? rangeLabel(range) : t('Quando')}</li>
-        <li className={step === 1 ? 'is-on' : step > 1 ? 'is-done' : ''}>{step > 1 ? (kind ? kindLabel(kind) : t('Qualquer coisa')) : t('O quê')}</li>
+        {/* A resposta entra no passo com um pequeno salto (a chave muda quando o passo é respondido). */}
+        <li key={step > 0 ? `r-${range}` : 'r'} className={step === 0 ? 'is-on' : 'is-done'}>{step > 0 ? rangeLabel(range) : t('Quando')}</li>
+        <li key={step > 1 ? `k-${kind ?? 'any'}` : 'k'} className={step === 1 ? 'is-on' : step > 1 ? 'is-done' : ''}>{step > 1 ? (kind ? kindLabel(kind) : t('Qualquer coisa')) : t('O quê')}</li>
         <li className={step === 2 ? 'is-on' : ''}>{t('Onde')}</li>
       </ol>
-      <div className="chips plancard__chips" role="group">
+      {/* Opções do passo novo entram pela direita, uma a uma. */}
+      <div key={step} className="chips plancard__chips" role="group">
         {step === 0
           ? whenOptions.map((o) => (
               <button

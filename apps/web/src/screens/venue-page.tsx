@@ -1,3 +1,4 @@
+import { CompactBar } from '../components/compact-bar.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { shareOrigin } from '../lib/public-origin.ts';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -194,6 +195,7 @@ export function VenueHero({ venue, now, onShare, preview = false }: { venue: Ven
   const days = daysSummary(venue.hours);
   const place = venue.address ?? venue.category;
   return (
+    <>
     <header className="vhero">
       {bg ? <img className="vhero__bg" src={bg} alt="" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} /> : null}
       <div className="vhero__shade" />
@@ -260,6 +262,8 @@ export function VenueHero({ venue, now, onShare, preview = false }: { venue: Ven
       </dl>
       {google && !coverFailed ? <p className="vhero__credit">{t('Foto:')} {venue.photoAuthor ? `${venue.photoAuthor} · ` : ''}Google</p> : null}
     </header>
+    {preview ? null : <CompactBar title={venue.name} onBack={goBack} action={<button type="button" className="evbar__btn" onClick={onShare} aria-label={t('Compartilhar página do local')}><ShareIcon /></button>} />}
+    </>
   );
 }
 

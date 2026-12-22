@@ -61,11 +61,100 @@
 .evbar__btn:focus-visible { outline: 3px solid var(--brand); outline-offset: -3px; }
 @media (min-width: 900px) { .evbar { display: none; } }
 
+/* ---------- Segunda rodada ---------- */
+
+/* Encontro do NOW aceito (primeira vez neste aparelho): os dois rostos deslizam e se encontram, e sai um anel rosa. */
+.herocard--met .herocard__faces { position: relative; }
+.herocard--met .herocard__faces > :first-child { animation: met-left 700ms var(--motion-spring) both; }
+.herocard--met .herocard__faces > :last-child { animation: met-right 700ms var(--motion-spring) both; }
+.herocard--met .herocard__faces::after { content: ''; position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; border: 3px solid var(--now-pink); opacity: 0; pointer-events: none; animation: met-ring 800ms 480ms var(--motion-ease); }
+@keyframes met-left { from { transform: translateX(-36px); opacity: 0; } 70% { transform: translateX(3px); opacity: 1; } }
+@keyframes met-right { from { transform: translateX(36px); opacity: 0; } 70% { transform: translateX(-3px); opacity: 1; } }
+@keyframes met-ring { from { opacity: 0.9; transform: scale(0.6); } to { opacity: 0; transform: scale(2.4); } }
+
+/* Lista de conversas: o contador de não lidas estoura quando muda (o deslize da linha é feito em lib/flip.ts). */
+.convrow__count { animation: motion-pop 360ms var(--motion-spring); }
+
+/* Abertura: o anel encolhe e o fundo some por cima da primeira tela. */
+.splash--out { position: fixed; inset: 0; z-index: 2000; pointer-events: none; animation: splash-out 400ms var(--motion-ease) forwards; }
+.splash--out .ringloader { animation: splash-ring-out 320ms var(--motion-ease) forwards; }
+@keyframes splash-out { 0%, 30% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes splash-ring-out { to { transform: scale(0.35); opacity: 0; } }
+
+/* Lista de compras: o risco atravessa o nome da esquerda para a direita, a caixinha estoura e o check se desenha. */
+.evshop__item--done .evshop__itemtitle { text-decoration: none; }
+.evshop__itemtitle { background: linear-gradient(currentColor, currentColor) no-repeat 0 55% / 0% 1.5px; transition: background-size 320ms 80ms var(--motion-ease), color 200ms; }
+.evshop__item--done .evshop__itemtitle { background-size: 100% 1.5px; }
+.evshop__check[aria-checked='true'] { animation: motion-bump 360ms var(--motion-spring); }
+.evshop__check[aria-checked='true'] .icon path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: motion-draw 280ms 60ms var(--motion-ease) forwards; }
+@keyframes motion-bump { 0% { transform: scale(0.7); } 60% { transform: scale(1.18); } 100% { transform: none; } }
+
+/* Botão + da barra: gira para virar × enquanto a folha de criar está aberta; o conteúdo da folha entra em cascata. */
+.tabbar__create svg { transition: transform 300ms var(--motion-spring); }
+.tabbar__create--open svg { transform: rotate(45deg); }
+.sheet .createpick__biz, .sheet .createpick > li { animation: motion-rise 360ms var(--motion-spring) both; }
+.sheet .createpick__biz { animation-delay: 60ms; }
+.sheet .createpick--tiles > li:nth-child(1) { animation-delay: 110ms; }
+.sheet .createpick--tiles > li:nth-child(2) { animation-delay: 150ms; }
+.sheet .createpick:not(.createpick--tiles) > li:nth-child(1) { animation-delay: 190ms; }
+.sheet .createpick:not(.createpick--tiles) > li:nth-child(2) { animation-delay: 230ms; }
+.sheet .createpick:not(.createpick--tiles) > li:nth-child(3) { animation-delay: 270ms; }
+@keyframes motion-rise { from { opacity: 0; transform: translateY(16px); } }
+
+/* "Pra onde hoje?": a resposta salta no passo, e as opções do passo novo entram pela direita, uma a uma. */
+.plancard__steps li.is-done { animation: motion-pop 320ms var(--motion-spring); }
+.plancard__chips > .chip { animation: plan-in 300ms var(--motion-ease) both; }
+.plancard__chips > .chip:nth-child(2) { animation-delay: 35ms; }
+.plancard__chips > .chip:nth-child(3) { animation-delay: 70ms; }
+.plancard__chips > .chip:nth-child(4) { animation-delay: 105ms; }
+.plancard__chips > .chip:nth-child(5) { animation-delay: 140ms; }
+.plancard__chips > .chip:nth-child(n + 6) { animation-delay: 175ms; }
+@keyframes plan-in { from { opacity: 0; transform: translateX(22px); } }
+
+/* NOW nos últimos 10 minutos: o cartão da Home e a barra do NOW respiram devagar, e o + de estender se destaca. */
+.flashcta--ending { animation: now-breathe 2.4s ease-in-out infinite; }
+.nowcard--ending .nowcard__bar i { animation: now-bar-pulse 2.4s ease-in-out infinite; }
+.nowcard--ending .nowcard__plus { animation: now-plus 2.4s ease-in-out infinite; }
+@keyframes now-breathe { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--now-pink) 22%, transparent); } }
+@keyframes now-bar-pulse { 50% { opacity: 0.45; } }
+@keyframes now-plus { 50% { transform: scale(1.15); } }
+
+/* Notificações: trocar o filtro faz um fade curto; o grupo aberto mostra os itens em cascata. */
+.newslist--swap { animation: seen-in 180ms var(--motion-ease); }
+.newslist--sheet > li, .sheet .likers > li { animation: motion-rise 320ms var(--motion-ease) both; }
+.newslist--sheet > li:nth-child(2), .sheet .likers > li:nth-child(2) { animation-delay: 50ms; }
+.newslist--sheet > li:nth-child(3), .sheet .likers > li:nth-child(3) { animation-delay: 100ms; }
+.newslist--sheet > li:nth-child(4), .sheet .likers > li:nth-child(4) { animation-delay: 150ms; }
+.newslist--sheet > li:nth-child(n + 5), .sheet .likers > li:nth-child(n + 5) { animation-delay: 200ms; }
+
+/* "Quero ir" e "Já fui": o ícone de marcado entra com um salto. */
+.popicon { display: inline-flex; animation: motion-bump 380ms var(--motion-spring); }
+
+/* Ranking do local: o pódio aparece em ordem (3º, 2º, 1º) e o número do 1º estoura por último. */
+.vrank__row { animation: motion-rise 380ms var(--motion-ease) both; animation-delay: 380ms; }
+.vrank__row:nth-child(3) { animation-delay: 0ms; }
+.vrank__row:nth-child(2) { animation-delay: 120ms; }
+.vrank__row:nth-child(1) { animation-delay: 240ms; }
+.vrank__row:nth-child(1) .vrank__pos { animation: motion-bump 420ms 520ms var(--motion-spring) both; }
+
+/* Previsão do tempo: o ícone se mexe uma vez ao aparecer (sol gira, chuva cai, nuvem desliza). */
+.evweather__icon svg { animation: wx-cloud 900ms var(--motion-ease); }
+.evweather__icon--clear svg, .evweather__icon--partly-cloudy svg { animation: wx-sun 1.1s var(--motion-ease); }
+.evweather__icon--rain svg, .evweather__icon--heavy-rain svg, .evweather__icon--drizzle svg, .evweather__icon--thunderstorm svg { animation: wx-rain 500ms ease-in-out 2; }
+@keyframes wx-sun { from { transform: rotate(-90deg) scale(0.8); } }
+@keyframes wx-rain { 50% { transform: translateY(3px); } }
+@keyframes wx-cloud { from { transform: translateX(-6px); opacity: 0.4; } }
+
 @media (prefers-reduced-motion: reduce) {
   .evgo--went > .btn[aria-pressed='true'], .evstats__main--bump, .nowcard--fresh .nowcard__ring::before, .nowcard--fresh .nowcard__ring::after,
   .nowcard--fresh .nowcard__time, .nowfriends__in, .nowfriends__in .nownote, .msg--sent, .chat__seen, .drawncheck circle { animation: none; }
   .evgo--went > .btn[aria-pressed='true'] .icon path, .checkflood svg, .drawncheck path { animation: none; stroke-dashoffset: 0; }
   .checkflood { animation: none; clip-path: none; }
   .evcard, .foryou__card, .nowask, .evbar { transition: none; }
+  .herocard--met .herocard__faces > *, .herocard--met .herocard__faces::after, .convrow__count, .splash--out .ringloader, .evshop__check[aria-checked='true'],
+  .sheet .createpick__biz, .sheet .createpick > li, .plancard__steps li.is-done, .plancard__chips > .chip, .flashcta--ending, .nowcard--ending .nowcard__bar i,
+  .nowcard--ending .nowcard__plus, .newslist--swap, .newslist--sheet > li, .sheet .likers > li, .popicon, .vrank__row, .vrank__row .vrank__pos, .evweather__icon svg { animation: none; }
+  .evshop__check[aria-checked='true'] .icon path { animation: none; stroke-dashoffset: 0; }
+  .evshop__itemtitle, .tabbar__create svg { transition: none; }
   .evcard:has(.evcard__link:active), .foryou__card:has(.foryou__link:active), .nowask:active { scale: none; }
 }

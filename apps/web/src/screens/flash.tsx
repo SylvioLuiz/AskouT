@@ -39,6 +39,7 @@ import {
 } from '../lib/flash.ts';
 import { initials } from '../lib/avatar.ts';
 import { toApiError } from '../lib/errors.ts';
+import { firstTime } from '../lib/celebrate.ts';
 import { FLASH_PRIVACY_POINTS, flashNoticeSeen, markFlashNoticeSeen, safeStorage } from '../lib/hints.ts';
 import type { PlacePin, RouteLine } from '../components/match-map.tsx';
 import { MatchDestination, MatchPlaces } from '../components/match-destination.tsx';
@@ -622,7 +623,7 @@ function FlashContent() {
         </button>
       ) : null}
       {matches.length > 0 && !nowCardOpen ? null : (
-      <section className={`nowcard${matches.length > 0 ? ' nowcard--folded' : ''}${started ? ' nowcard--fresh' : ''}`} id="seu-now" aria-label={t('Seu NOW')}>
+      <section className={`nowcard${matches.length > 0 ? ' nowcard--folded' : ''}${started ? ' nowcard--fresh' : ''}${expiresAt && left <= 10 ? ' nowcard--ending' : ''}`} id="seu-now" aria-label={t('Seu NOW')}>
         <button type="button" className="nowcard__plus" aria-haspopup="menu" aria-expanded={plusOpen} aria-label={t('Estender o NOW')} disabled={left >= 179} onClick={() => setPlusOpen((o) => !o)}>
           <PlusIcon />
         </button>
@@ -1314,6 +1315,11 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
   const name = groupMembers ? joinNames(groupMembers.map((p) => p.username)) : invite.other.username;
   const online = useOnline(invite.other.userId);
   const background = useBackgroundArrival(view, onEnded, sharing);
+  // Primeira vez que este encontro aparece neste aparelho: os rostos se encontram (uma vez só por encontro).
+  const [met] = useState(() => !after && firstTime('match', invite.id, safeStorage()));
+  useEffect(() => {
+    if (met) haptic('success');
+  }, [met]);
   /** Confirmando: encerrar (o encontro aconteceu, com ou sem álbum) ou cancelar (não aconteceu, o amigo é avisado). */
   const [ending, setEnding] = useState<false | 'end' | 'cancel'>(false);
   const [busy, setBusy] = useState(false);
@@ -1372,7 +1378,7 @@ function MeetupHero({ invite, view, after, following, sharing, compact, onEnded,
   const subtitle = online ? t('Online · {where}', { where }) : where;
 
   return (
-    <li className="herocard">
+    <li className={`herocard${met ? ' herocard--met' : ''}`}>
       <div className="herocard__top">
         <LiveBadge />
         {view?.meetAt && minutesUntil(view.meetAt.at) > 0 ? (
