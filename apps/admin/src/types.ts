@@ -1247,6 +1247,7 @@ export interface GrowthReport {
   topPages: ({ key: string } & VisitTotals)[];
   topSources: ({ key: string } & VisitTotals)[];
   signups: { current: number; previous: number; daily: { day: string; count: number }[] };
+}
 
 /** Blog do site (Gestão > Blog do site). */
 export interface BlogSource {
