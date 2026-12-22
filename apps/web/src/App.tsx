@@ -15,6 +15,7 @@ import { ReportReplyPrompt } from './components/report-reply-prompt.tsx';
 import { PositionAutoAsk } from './components/position-auto-ask.tsx';
 import { RingLoader } from './components/ring-loader.tsx';
 import { VisitorHomeScreen, VisitorShell } from './components/visitor.tsx';
+import { BirthDateGate } from './components/birth-date-gate.tsx';
 import { takeLoginReturn } from './lib/visitor-city.ts';
 import { ErrorBoundary } from './components/error-boundary.tsx';
 import { Button, EmptyState } from './components/ui.tsx';
@@ -349,11 +350,13 @@ function AppRoutes() {
     <FlashPresenceProvider>
       <OnlinePresenceProvider>
       <TermsGate>
+        <BirthDateGate>
         <Shell>
           <ErrorBoundary resetKey={pathname}>
             <Suspense fallback={<ScreenFallback />}>{priv ? priv.route.render(priv.params) : <NotFoundScreen />}</Suspense>
           </ErrorBoundary>
         </Shell>
+        </BirthDateGate>
         <Onboarding />
         <PositionAutoAsk />
         <PushAutoAsk />

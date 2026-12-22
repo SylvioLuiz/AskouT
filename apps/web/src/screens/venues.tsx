@@ -723,6 +723,12 @@ export function VenueEventSheet({ venueId, event, onClose, onSaved, custom }: { 
           <input type="checkbox" checked={draft.isFree} onChange={(e) => set('isFree', e.target.checked)} />
           <span>{t('Entrada grátis')}</span>
         </label>
+        {custom ? null : (
+        <label className="check">
+          <input type="checkbox" checked={draft.adultOnly === true} onChange={(e) => set('adultOnly', e.target.checked)} />
+          <span>{t('Só para maiores de 18')}</span>
+        </label>
+        )}
         <Field label={t('Descrição (opcional)')} value={draft.description} onChange={(v) => set('description', v)} multiline maxLength={VENUE_EVENT_DESCRIPTION_MAX} />
         <Field label={t('Hashtags (opcional)')} value={draft.tags} onChange={(v) => set('tags', v)} placeholder="#samba #happyhour" hint={t('Até 5, separadas por espaço')} />
         <Field

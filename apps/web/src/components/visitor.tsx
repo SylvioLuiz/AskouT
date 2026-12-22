@@ -7,6 +7,8 @@ import { safeStorage } from '../lib/hints.ts';
 import { requestPosition } from '../lib/position.ts';
 import { HERE_ID, VISITOR_CITIES, VISITOR_CITY_EVENT, readVisitorCity, rememberLoginReturn, saveVisitorCity } from '../lib/visitor-city.ts';
 import type { VisitorCity } from '../lib/visitor-city.ts';
+import { readVisitorAge, saveVisitorAge } from '../lib/visitor-age.ts';
+import type { VisitorAge } from '../lib/visitor-age.ts';
 import { t } from '../lib/i18n/index.ts';
 import { TopbarBrand } from './topbar-title.tsx';
 import { Sheet } from './agenda.tsx';
@@ -158,6 +160,40 @@ export function VisitorCityGate({ children }: { children: ReactNode }) {
   );
 }
 
+// ---------- Pergunta de idade ----------
+
+/**
+ * Antes de mostrar qualquer evento, pergunta se a pessoa tem 18 anos ou mais. "Não" esconde os eventos +18
+ * (a API tira da resposta); a resposta fica guardada neste aparelho e a pergunta não volta.
+ */
+export function VisitorAgeGate({ children }: { children: ReactNode }) {
+  const [answer, setAnswer] = useState(() => readVisitorAge(safeStorage()));
+  if (answer) return <>{children}</>;
+  const choose = (value: VisitorAge) => {
+    saveVisitorAge(safeStorage(), value);
+    setAnswer(value);
+  };
+  return (
+    <div className="visitorgate">
+      <EmptyState
+        title={t('Você tem 18 anos ou mais?')}
+        action={
+          <div className="visitorgate__actions">
+            <Button full onClick={() => choose('ADULT')}>
+              {t('Sim, tenho 18 ou mais')}
+            </Button>
+            <Button full variant="secondary" onClick={() => choose('MINOR')}>
+              {t('Não')}
+            </Button>
+          </div>
+        }
+      >
+        {t('Alguns eventos são só para maiores de 18. Se você tiver menos, a gente mostra só os outros.')}
+      </EmptyState>
+    </div>
+  );
+}
+
 // ---------- Home do visitante ----------
 
 const VISITOR_RADIUS_KM = 30;
@@ -301,7 +337,7 @@ export function VisitorShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
       <main id="conteudo" className="content" tabIndex={-1}>
-        {children}
+        <VisitorAgeGate>{children}</VisitorAgeGate>
       </main>
       <nav className="tabbar tabbar--visitor" aria-label={t('Principal')}>
         {navItems}

@@ -13,6 +13,7 @@ import { toPublicProfile } from './types.ts';
 import { assertEventKind, isEventKindKey } from './event-types.ts';
 import { canManageVenue, venueRoleOf, type VenueRole } from './venue-access.ts';
 import { afterEventDeleted, goingBeforeDelete } from './event-deletion.ts';
+import { isAdultEvent } from './adult-content.ts';
 
 export const CLAIM_DOCUMENT_MAX_BYTES = 2 * 1024 * 1024;
 export const CLAIM_NOTE_MAX = 300;
@@ -169,6 +170,10 @@ export interface VenueEventView {
   /** Cancelado por quem administra o local: continua na lista, marcado como cancelado. */
   cancelled: boolean;
   sample: boolean;
+  /** Quem organiza marcou "Só para maiores de 18". */
+  adultMarked: boolean;
+  /** Nas listas públicas (página do local): o evento é +18 (marcado ou local com idade mínima 18+). Some para quem não pode ver. */
+  adultOnly?: boolean;
 }
 
 export const VENUE_NAME_MAX = 80;
@@ -385,6 +390,8 @@ export interface VenueEventInput {
   tags?: unknown;
   /** Link https para comprar ingresso; vazio/nulo remove; ausente mantém o atual. */
   ticketUrl?: unknown;
+  /** Só para maiores de 18 (true/false); ausente mantém o atual (num evento novo, não). */
+  adultOnly?: unknown;
   /** Só na edição: a mudança de data é um adiamento (true), não é (false) ou ausente (mudar a data tira o adiado). */
   postponed?: unknown;
 }
@@ -733,7 +740,7 @@ export class VenueService {
       .filter((e) => e.endsAt.getTime() > now)
       .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime() || (a.id < b.id ? -1 : 1))
       .slice(0, VENUE_UPCOMING_LIMIT)
-      .map((e) => this.eventView(e));
+      .map((e) => this.eventView(e, venue));
     const past = events
       .filter((e) => e.endsAt.getTime() <= now)
       .sort((a, b) => b.startsAt.getTime() - a.startsAt.getTime() || (a.id < b.id ? -1 : 1))
@@ -764,7 +771,7 @@ export class VenueService {
       followerCount,
       rating: ratingView(rating),
       upcomingEvents: upcoming,
-      pastEvents: past.map((e) => ({ ...this.eventView(e), goingCount: pastGoing.get(e.id) ?? 0 })),
+      pastEvents: past.map((e) => ({ ...this.eventView(e, venue), goingCount: pastGoing.get(e.id) ?? 0 })),
       ...(opts.withVisitors === false ? { regulars: [], friendsWent: { count: 0, sample: [] } } : await this.visitors(viewerId, venue.id, events, now)),
     };
   }
@@ -1161,14 +1168,15 @@ export class VenueService {
     return venue;
   }
 
-  private eventView(e: PlaceEventRecord): VenueEventView {
+  /** `venue` só nas listas públicas: aí vai `adultOnly`, que esconde o evento de quem não pode ver +18. */
+  private eventView(e: PlaceEventRecord, venue?: VenueRecord): VenueEventView {
     const at = this.deps.clock.now();
     const now = at.getTime();
     const daily = isDailyEvent(e.startsAt, e.endsAt);
     // Todo dia entre duas datas: "agora" só durante a sessão do dia; entre uma sessão e outra, "vai acontecer".
     const session = dailySession(e.startsAt, e.endsAt, at);
     const phase = e.endsAt.getTime() <= now ? 'PAST' : session.startsAt.getTime() <= now ? 'LIVE' : 'UPCOMING';
-    return { id: e.id, title: e.title, description: e.description, kind: e.kind, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString(), ...(daily ? { session: { startsAt: session.startsAt.toISOString(), endsAt: session.endsAt.toISOString() } } : {}), isFree: e.isFree, imageUrl: e.imageUrl, tags: e.tags, ticketUrl: e.ticketUrl ?? null, phase, postponed: Boolean(e.postponedAt), postponedFrom: e.postponedAt && e.postponedFrom ? e.postponedFrom.toISOString() : null, cancelled: Boolean(e.cancelledAt), sample: e.isSample };
+    return { id: e.id, title: e.title, description: e.description, kind: e.kind, startsAt: e.startsAt.toISOString(), endsAt: e.endsAt.toISOString(), ...(daily ? { session: { startsAt: session.startsAt.toISOString(), endsAt: session.endsAt.toISOString() } } : {}), isFree: e.isFree, imageUrl: e.imageUrl, tags: e.tags, ticketUrl: e.ticketUrl ?? null, phase, postponed: Boolean(e.postponedAt), postponedFrom: e.postponedAt && e.postponedFrom ? e.postponedFrom.toISOString() : null, cancelled: Boolean(e.cancelledAt), sample: e.isSample, adultMarked: e.adultOnly === true, ...(venue && isAdultEvent(e, venue) ? { adultOnly: true } : {}) };
   }
 
   private parseEvent(input: VenueEventInput, keepStart?: Date, current?: PlaceEventRecord): Omit<PlaceEventRecord, 'id' | 'venueId' | 'isSample' | 'imageUrl'> & { cover: CoverChange } {
@@ -1214,7 +1222,9 @@ export class VenueService {
     if (endsAt.getTime() <= startsAt.getTime()) throw validationError('Evento inválido', { endsAt: 'O fim precisa ser depois do início' });
     if (endsAt.getTime() - startsAt.getTime() > VENUE_EVENT_MAX_DAYS * 24 * 3_600_000) throw validationError('Evento inválido', { endsAt: `O evento pode durar até ${VENUE_EVENT_MAX_DAYS} dias` });
     const ticketUrl = parseTicketUrl(input.ticketUrl, current?.ticketUrl ?? null);
-    return { title, description, kind, startsAt, endsAt, isFree, tags, ticketUrl, cover };
+    if (input.adultOnly !== undefined && input.adultOnly !== null && typeof input.adultOnly !== 'boolean') throw validationError('Evento inválido', { adultOnly: 'Informe se é só para maiores de 18' });
+    const adultOnly = typeof input.adultOnly === 'boolean' ? input.adultOnly : current?.adultOnly === true;
+    return { title, description, kind, startsAt, endsAt, isFree, tags, ticketUrl, adultOnly, cover };
   }
 }
 

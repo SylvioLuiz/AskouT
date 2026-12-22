@@ -1,4 +1,5 @@
 import { originGroupFor } from './community-service.ts';
+import { isAdultEvent } from './adult-content.ts';
 import { dailySession, isDailyEvent } from './daily-session.ts';
 import { canOpenByInvite } from './event-invites.ts';
 import { VISITOR_ID } from './visitor.ts';
@@ -166,6 +167,8 @@ export interface EventPageView {
   tags: string[];
   /** Link https para comprar ingresso, quando o local ou quem criou o evento informou. */
   ticketUrl: string | null;
+  /** Só para maiores de 18 (ver adult-content.ts). Quem não pode ver recebe "não encontrado". */
+  adultOnly?: boolean;
   distanceM: number | null;
   /** Só em evento do local: o visitante já postou no próprio perfil. */
   postedByMe: boolean;
@@ -562,6 +565,7 @@ export class EventPageService {
           venue: { id: venue.id, name: venue.name, address: venue.address, lat: venue.lat, lng: venue.lng },
           tags: [...event.tags],
           ticketUrl: event.ticketUrl ?? null,
+          ...(isAdultEvent(event, venue) ? { adultOnly: true } : {}),
           distanceM: distance,
           postedByMe: await this.deps.profileEvents.has(viewerId, event.id),
           isPrivate: false,

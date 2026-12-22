@@ -1256,6 +1256,9 @@ model PlaceEvent {
   tags        String[]  @default([])
   /// Link https para comprar ingresso (informado por quem criou o evento).
   ticketUrl   String?
+  /// Evento só para maiores de 18 anos: some para visitante que disse ter menos de 18 e para conta de menor.
+  /// Local com idade mínima 18 ou 21 na ficha deixa todos os eventos dele assim, mesmo sem esta marca.
+  adultOnly   Boolean   @default(false)
   /// Quem pode publicar no feed do evento (o moderador é quem administra o local).
   feedPolicy  FeedPolicy @default(OWNER_ONLY)
   /// Adiado sem nova data: quando foi marcado. A data antiga fica guardada; marcar uma nova data tira o adiado.

@@ -38,6 +38,7 @@ export class AuthGuard implements CanActivate {
       if (!allowed) throw forbidden('Complete seu cadastro para continuar');
     }
     request.actor = { userId: actor.userId, role: actor.role };
+    request.adultContent = actor.adultContent;
     // Marco Civil, art. 15: data, hora e IP de uso da aplicação. Não espera nem derruba a requisição.
     const agent = request.headers['user-agent'];
     void this.core.judicial
