@@ -5068,4 +5068,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Ícones: previsão do tempo no lugar do evento.": "Icons: weather forecast at the event location.",
   "no horário": "at that time",
   "no dia": "for the day",
+  "+1 data": "+1 date",
+  "+{n} datas": "+{n} dates",
+  "{label}: ver outras datas deste evento": "{label}: see other dates for this event",
+  "Outras datas": "Other dates",
 };

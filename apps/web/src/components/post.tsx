@@ -10,6 +10,7 @@ import { AdjustSheet, CommentsSheet, EditPostSheet, PostMenuSheet, ReportSheet, 
 import type { PostGone } from './post-actions.tsx';
 import { VenueLogo } from './venue-logo.tsx';
 import { PosterEvent } from './poster.tsx';
+import { OtherDates } from './other-dates.tsx';
 import { ShareEventPostSheet } from './share-event.tsx';
 import { VenueLink } from './venue-link.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Loading } from './ui.tsx';
@@ -224,6 +225,7 @@ function EventPostCard({ post, event, onShare }: { post: PostView; event: NonNul
       image={first?.path ? api.assetUrl(first.path) : null}
       fallback={<span className="poster__kind" aria-hidden="true">{t('Evento')}</span>}
       hideGoing={post.mine}
+      otherDates={post.otherDates}
       {...(onShare ? { onShare } : {})}
     />
   );
@@ -607,6 +609,7 @@ function PlaceEventFeedCard({ item }: { item: PlaceEventFeedItem }) {
           <p className="evcard__when">{eventWhen(e.startsAt)}</p>
         </div>
       </Link>
+      <OtherDates dates={item.otherDates} className="evcard__dates evcard__dates--post" />
     </article>
   );
 }
@@ -615,6 +618,7 @@ function PlaceEventFeedCard({ item }: { item: PlaceEventFeedItem }) {
 /** `inject`: bloco que entra depois de `after` posts (ou no fim, se houver menos). */
 /** Data em que o item entrou no feed (o repost conta pela data do repost). */
 function feedAt(item: HomeFeedItem): string {
+  if (item.feedAt) return item.feedAt;
   if ('type' in item) return item.repostedAt;
   return item.repostedAt ?? item.createdAt;
 }
@@ -665,12 +669,12 @@ export function PostList({ load, emptyTitle, emptyHint, emptyIcon, intro, reload
   const extras = jump ? undefined : extraFeed;
   const openedAt = useRef(Date.now());
   const merged = useMemo(() => {
-    const postIds = new Set(items.flatMap((p) => ('type' in p ? [] : [p.id])));
+    const postIds = new Set(items.flatMap((p) => ('type' in p ? [] : [p.id, ...(p.otherDates ?? []).map((d) => d.id)])));
     return mergeByDate(
       { items, hasMore: page?.hasMore === true, at: (p: HomeFeedItem) => publishedTime(feedAt(p), openedAt.current) },
       {
-        // Evento de pessoa que já veio como post não aparece duas vezes.
-        items: extras ? extras.events.filter((e) => !postIds.has(e.id)) : [],
+        // Evento de pessoa que já veio como post não aparece duas vezes, nem em outra data.
+        items: extras ? extras.events.filter((e) => !postIds.has(e.id) && !e.otherDates?.some((d) => postIds.has(d.id))) : [],
         hasMore: extras ? extras.hasMore || !extras.ready : false,
         at: (e: ExploreEvent) => publishedTime(e.publishedAt, openedAt.current),
       },

@@ -358,7 +358,8 @@ function EventPick({ onPick, onBack }: { onPick: (event: ExploreEvent) => void; 
   const [query, setQuery] = useState('');
   const q = useDebounced(query.trim(), 350);
   const list = useAsync(async () => (q.length >= 2 ? (await api.explore({ q })).events : (await api.followedEvents()).events), [q]);
-  const events = list.data ?? [];
+  // Aqui se escolhe o dia: as datas do evento que se repete voltam a ser uma linha cada.
+  const events = (list.data ?? []).flatMap((e) => [e, ...(e.otherDates ?? []).map((d): ExploreEvent => ({ ...e, ...d }))]);
   return (
     <>
       <Field label={t('Buscar evento')} value={query} onChange={setQuery} placeholder={t('Nome do evento')} autoFocus />

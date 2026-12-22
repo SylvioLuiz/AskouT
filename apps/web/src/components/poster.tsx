@@ -9,6 +9,8 @@ import { t } from '../lib/i18n/index.ts';
 import { useIsVisitor } from '../auth.tsx';
 import { askLogin } from './visitor.tsx';
 import { ShareIcon } from './icons.tsx';
+import { OtherDates } from './other-dates.tsx';
+import type { EventDateRef } from '../lib/types.ts';
 
 /** Termina em outro dia do calendário (e passa de 12 h: festa das 22h às 4h segue com um dia só). */
 function isMultiDay(startsAt: string, endsAt: string): boolean {
@@ -65,6 +67,7 @@ export function PosterEvent({
   className,
   hideGoing = false,
   onShare,
+  otherDates,
 }: {
   eventId: string;
   title: string;
@@ -83,6 +86,8 @@ export function PosterEvent({
   hideGoing?: boolean;
   /** Botão de compartilhar ao lado do "Eu vou" (manda o evento sem abrir a página). */
   onShare?: () => void;
+  /** Evento que se repete: as outras datas, no botão "+3 datas". */
+  otherDates?: readonly EventDateRef[] | undefined;
 }) {
   const [failed, setFailed] = useState(false);
   const [going, setGoing] = useState(false);
@@ -155,7 +160,10 @@ export function PosterEvent({
         </h3>
         {problem ? <p className="poster__problem" role="alert">{problem}</p> : null}
         <div className="poster__row">
-          {label ? <span className="poster__glass">{label}</span> : <span />}
+          <span className="poster__acts">
+            {label ? <span className="poster__glass">{label}</span> : null}
+            <OtherDates dates={otherDates} className="poster__glass poster__dates" />
+          </span>
           <span className="poster__acts">
             {over || hideGoing ? null : (
               <button type="button" className="poster__cta" onClick={() => void toggle()} aria-pressed={going} disabled={busy}>

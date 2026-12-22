@@ -1,3 +1,4 @@
+import { seriesKey } from './event-series.ts';
 import { buildEventCards } from './event-card.ts';
 import type { EventCardView } from './event-card.ts';
 import { fold, normalizeTag } from './explore-match.ts';
@@ -339,6 +340,14 @@ export class RecommendationService {
       if (!eventCache.has(id)) eventCache.set(id, await places.findEvent(id));
       return eventCache.get(id);
     };
+    const seriesOf = async (c: Candidate): Promise<string | null> => {
+      if (c.type === 'EVENT') {
+        const e = await eventOf(c.id);
+        return e ? seriesKey({ title: e.event.title, venueId: e.venue.id }) : null;
+      }
+      const p = (await postOf(c.id))?.post;
+      return p?.eventTitle ? seriesKey({ title: p.eventTitle, venueId: p.placeVenueId ?? null, placeName: p.placeName, authorId: p.authorId }) : null;
+    };
     // Aquece os caches em paralelo (em lotes): os laços abaixo leem do cache e deixam de ir ao banco um por vez.
     const warm = async (ids: Iterable<string>, load: (id: string) => Promise<unknown>) => {
       const list = [...new Set(ids)];
@@ -587,13 +596,18 @@ export class RecommendationService {
 
     const perSource = new Map<string, number>();
     const picked: typeof scored = [];
+    // O mesmo evento em outro dia não ocupa outro lugar no bloco: fica a data de nota maior.
+    const pickedSeries = new Set<string>();
     for (const row of scored) {
+      const series = await seriesOf(row.c);
+      if (series && pickedSeries.has(series)) continue;
       const source = row.c.features.venueId ?? row.c.features.authorId ?? row.c.id;
       if ((perSource.get(source) ?? 0) >= RECO_MAX_PER_SOURCE) continue;
       // Posts precisam ser visíveis para quem está vendo (perfil privado, evento privado, bloqueio).
       if (row.c.type === 'POST' && (await this.postService.viewsByIds(viewerId, [row.c.id])).length === 0) continue;
       perSource.set(source, (perSource.get(source) ?? 0) + 1);
       picked.push(row);
+      if (series) pickedSeries.add(series);
       if (picked.length >= limit) break;
     }
 
