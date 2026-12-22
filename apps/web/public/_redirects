@@ -1,1 +1,4 @@
+# O site de apresentação fica separado do app (askout-site.onrender.com). /sobre chegou a ser publicado aqui.
+/sobre https://askout-site.onrender.com/ 301
+/sobre/* https://askout-site.onrender.com/:splat 301
 /* /index.html 200

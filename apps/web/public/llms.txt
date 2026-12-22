@@ -16,11 +16,11 @@ O AskouT é brasileiro, feito pela Thunderbolt LTDA (São Paulo, SP). Baixar e u
 
 ## Links
 
-- [Site de apresentação](https://askout.com.br/sobre/): o que o app faz, com perguntas frequentes
+- [Site de apresentação](https://askout-site.onrender.com/): o que o app faz, com perguntas frequentes
 - [Usar no navegador](https://askout.com.br/)
 - [App Store (iPhone)](https://apps.apple.com/br/app/askout/id6826608065)
 - [Google Play (Android)](https://play.google.com/store/apps/details?id=br.com.askout)
-- [Cadastrar um bar](https://askout.com.br/sobre/#locais)
+- [Cadastrar um bar](https://askout-site.onrender.com/#locais)
 - [Suporte](https://askout.com.br/suporte)
 - [Política de privacidade](https://askout.com.br/politica-de-privacidade)
 - [Termos de uso](https://askout.com.br/termos-de-uso)
