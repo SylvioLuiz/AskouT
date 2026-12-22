@@ -284,3 +284,48 @@ test('reserva: sem a Apple (fora do ar), cai na próxima fonte que responder', a
   assert.equal((await chain.forecast({ lat: 0, lng: 0 }))!.provider, 'MET_NORWAY');
   assert.equal(down.calls.length, 1);
 });
+
+test('votação de data: previsão de cada dia e horário no lugar do evento, só enquanto está aberta', async () => {
+  const source = new FakeWeather(undefined);
+  const w = makeWorld({ weather: source });
+  source.value = fakeForecast(w.clock.now(), 10, 48); // hoje: 2026-10-13, 9h em Brasília
+  const u = await w.signUpMany('ana', 'bia', 'caio');
+  const ana = u['ana']!, bia = u['bia']!, caio = u['caio']!;
+  await w.core.follows.follow(bia, ana);
+  await w.core.follows.follow(ana, bia);
+  w.placeSource.searchable = [{ externalId: 'osm:2', source: 'OSM', name: 'Parque Villa-Lobos', category: 'park', lat: -23.547, lng: -46.722 }];
+  const post = await w.core.posts.create(ana, { images: [JPEG], caption: 'Bora', placeName: 'Parque Villa-Lobos', event: { title: 'Piquenique', dateByPoll: true } });
+  const withBia = await w.core.conversations.open(ana, bia);
+  await w.core.conversations.send(ana, withBia.id, { eventId: post.id });
+
+  // O evento ainda sem data não mostra o quadro (a previsão fica na votação).
+  assert.deepEqual(await w.core.weather.forEvent(ana, post.id), { available: false, reason: 'NO_DATE' });
+
+  const poll = await w.core.scheduling.create(ana, undefined, { title: 'Piquenique', rangeStart: '2026-10-14', rangeEnd: '2026-10-30', eventPostId: post.id });
+  const view = await w.core.weather.forPoll(bia, poll.id);
+  assert.equal(view.available, true);
+  if (view.available) {
+    assert.deepEqual(source.calls.at(-1), { lat: -23.547, lng: -46.722 }, 'no lugar do evento');
+    assert.deepEqual(Object.keys(view.days), ['2026-10-14', '2026-10-15', '2026-10-16', '2026-10-17', '2026-10-18', '2026-10-19', '2026-10-20', '2026-10-21', '2026-10-22'], 'só os dias que a previsão alcança (10 dias a partir de hoje)');
+    assert.equal(view.days['2026-10-14']!.scope, 'TIME', 'amanhã às 19h: dentro da previsão hora a hora');
+    assert.equal(view.days['2026-10-20']!.scope, 'DAY', 'mais longe: só o resumo do dia');
+    assert.deepEqual(view.times, {});
+  }
+  await rejectsWith(w.core.weather.forPoll(caio, poll.id), 'NOT_FOUND', 'quem não participa não vê');
+
+  // Votação de horários de um dia só: previsão de cada horário.
+  const post2 = await w.core.posts.create(ana, { images: [JPEG], caption: 'Bora', placeName: 'Parque Villa-Lobos', event: { title: 'Pizza', dateByPoll: true } });
+  await w.core.conversations.send(ana, withBia.id, { eventId: post2.id });
+  const poll2 = await w.core.scheduling.create(ana, undefined, { title: 'Pizza', rangeStart: '2026-10-14', rangeEnd: '2026-10-14', mode: 'BEST_TIME', candidateTimes: ['19:00', '21:00'], durationMinutes: 120, eventPostId: post2.id });
+  const v2 = await w.core.weather.forPoll(ana, poll2.id);
+  assert.ok(v2.available);
+  if (v2.available) {
+    assert.deepEqual(Object.keys(v2.times).sort(), ['19:00', '21:00']);
+    assert.equal(v2.times['19:00']!.scope, 'TIME');
+    assert.ok(v2.days['2026-10-14']);
+  }
+
+  // Fechou (cancelada ou decidida): a previsão sai da votação.
+  await w.core.scheduling.cancel(ana, poll.id);
+  assert.deepEqual(await w.core.weather.forPoll(ana, poll.id), { available: false, reason: 'CLOSED' });
+});

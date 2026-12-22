@@ -5062,4 +5062,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Encontro apagado": "Meetup deleted",
   "Apagar este encontro de vez? Ele some da sua lista e da conversa. O evento continua no ar.": "Delete this meetup for good? It disappears from your list and from the chat. The event stays up.",
   "Apagar este encontro de vez? Quem foi convidado recebe um aviso e o cartão some da conversa. O evento continua no ar.": "Delete this meetup for good? Invited people get a notice and the card disappears from the chat. The event stays up.",
+  "previsão: {weather}": "forecast: {weather}",
+  "Ícones: previsão do tempo no lugar do evento.": "Icons: weather forecast at the event location.",
+  "no horário": "at that time",
+  "no dia": "for the day",
 };

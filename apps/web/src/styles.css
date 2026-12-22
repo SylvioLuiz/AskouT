@@ -9555,3 +9555,11 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .mymeetups__icon:hover { background: var(--brand-soft); }
 .mymeetups__icon--danger { color: var(--danger); }
 .mymeetups__icon svg { width: 20px; height: 20px; }
+/* Previsão do tempo na votação de data */
+.dpcal__wx { display: flex; order: -1; margin-bottom: -2px; opacity: 0.8; }
+.dpcal__wx .icon { width: 14px; height: 14px; }
+.dptimes__wx { display: inline-flex; flex: none; align-items: center; gap: 3px; font-size: 0.8125rem; font-weight: 600; }
+.dptimes__wx .icon { width: 18px; height: 18px; }
+.dpoll__wxline { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.dpoll__wxline .icon { flex: none; width: 22px; height: 22px; }
+.dpoll__wxcredit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

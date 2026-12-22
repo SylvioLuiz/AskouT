@@ -5,7 +5,7 @@ import { errorFromResponse, networkError } from './errors.ts';
 import type { ConfirmationAnswer, PollInput, PollSummary, PollView, VoteStatus } from './date-poll.ts';
 import type { BusyBlock, CalendarChoice, CalendarConnection, CalendarOverview } from './calendar-sync.ts';
 import type { DwellEntry } from './dwell.ts';
-import type { EventWeather } from './weather.ts';
+import type { EventWeather, PollWeather } from './weather.ts';
 import type { BoostStatEntry } from './boost-stats.ts';
 import type { ActivityFilter, ActivityPage } from './activity-log.ts';
 import type { PastFlashPage } from './past-flashes.ts';
@@ -770,6 +770,8 @@ export function createApi(deps: ApiDeps) {
     eventPage: (eventId: string, position?: { lat: number; lng: number }) =>
       request<EventPage>('GET', `${visitor() ? '/public' : ''}/events/${id(eventId)}${position ? `?lat=${position.lat}&lng=${position.lng}` : ''}`, visitor() ? { auth: false } : {}),
     /** Previsão do tempo para o dia e o lugar do evento (só quando a data já está no alcance da previsão). */
+    /** Previsão do tempo de cada dia/horário de uma votação de data, no lugar do evento (só com a votação aberta). */
+    pollWeather: (pollId: string) => request<PollWeather>('GET', `/date-polls/${id(pollId)}/weather`),
     eventWeather: (eventId: string) => request<EventWeather>('GET', `/events/${id(eventId)}/weather`),
     /** Quem já foi convidado para o evento (marcado ou recebeu o cartão). O dono vê todos; os demais, quem eles convidaram. */
     eventInvites: (eventId: string) => request<{ invites: EventInvite[] }>('GET', `/events/${id(eventId)}/invites`),

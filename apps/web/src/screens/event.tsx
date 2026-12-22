@@ -346,6 +346,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
 
   const [coverFailed, setCoverFailed] = useState(false);
   const [planning, setPlanning] = useState(false);
+  // O encontro vive na conversa (grupo ou 1 a 1) de quem participa: "Ver encontro" abre ela.
+  const openMeetup = (conversationId: string) => navigate(`/conversas/${encodeURIComponent(conversationId)}`);
   const [sharing, setSharing] = useState(false);
   const [menu, setMenu] = useState(false);
   const [editing, setEditing] = useState<PostView | undefined>();
@@ -905,7 +907,11 @@ export function EventScreen({ eventId }: { eventId: string }) {
                       t('Eu vou')
                     )}
                   </Button>
-                  {e.source === 'PLACE' ? (
+                  {e.source === 'PLACE' && e.meetup ? (
+                    <Button full variant="secondary" onClick={() => openMeetup(e.meetup!.conversationId)}>
+                      {t('Ver encontro')}
+                    </Button>
+                  ) : e.source === 'PLACE' ? (
                     <Button full variant="secondary" onClick={() => (visitor ? askLogin(t('Entre para combinar um encontro com seus amigos.')) : setPlanning(true))}>
                       {MEETUP_ACTION_LABEL}
                     </Button>
@@ -1258,9 +1264,15 @@ export function EventScreen({ eventId }: { eventId: string }) {
               ) : null}
               {e.source === 'PLACE' && !ended && e.isOwner ? (
                 <div className="evactions">
-                  <Button full variant="secondary" onClick={() => setPlanning(true)}>
-                    {MEETUP_ACTION_LABEL}
-                  </Button>
+                  {e.meetup ? (
+                    <Button full variant="secondary" onClick={() => openMeetup(e.meetup!.conversationId)}>
+                      {t('Ver encontro')}
+                    </Button>
+                  ) : (
+                    <Button full variant="secondary" onClick={() => setPlanning(true)}>
+                      {MEETUP_ACTION_LABEL}
+                    </Button>
+                  )}
                 </div>
               ) : null}
               {e.source === 'PLACE' && !ended && !visitor ? <CloakroomCard eventId={e.id} /> : null}
