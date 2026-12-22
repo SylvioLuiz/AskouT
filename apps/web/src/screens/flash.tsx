@@ -789,24 +789,22 @@ function FlashContent() {
                 return (
                   // Entram em cascata (e quem fica livre depois entra sozinho), como gente chegando.
                   <li key={f.profile.userId} className="nowfriends__in" style={{ '--i': Math.min(i, 8) } as CSSProperties}>
-                    <div className="nowfriend">
+                    <button
+                      type="button"
+                      className="nowfriend"
+                      onClick={() => {
+                        setMapFriend(f.profile.userId);
+                        setMapExpanded(true);
+                        const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+                        mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+                      }}
+                    >
                       <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
-                      <NowFace profile={f.profile} size={52} link />
-                      <button
-                        type="button"
-                        className="nowfriend__open"
-                        onClick={() => {
-                          setMapFriend(f.profile.userId);
-                          setMapExpanded(true);
-                          const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-                          mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-                        }}
-                      >
-                        <span className="nowfriend__name">{f.profile.username}</span>
-                        <span className="nowfriend__detail">{[distanceOf(f), state].filter(Boolean).join(' · ') || ' '}</span>
-                        <span className="visually-hidden">{t('Livre agora. Toque para convidar ou conversar.')}</span>
-                      </button>
-                    </div>
+                      <NowFace profile={f.profile} size={52} />
+                      <span className="nowfriend__name">{f.profile.username}</span>
+                      <span className="nowfriend__detail">{[distanceOf(f), state].filter(Boolean).join(' · ') || ' '}</span>
+                      <span className="visually-hidden">{t('Livre agora. Toque para convidar ou conversar.')}</span>
+                    </button>
                   </li>
                 );
               })}
