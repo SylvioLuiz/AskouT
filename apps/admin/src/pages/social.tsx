@@ -6,12 +6,12 @@ import { formatDate, formatDateTime } from '../labels.ts';
 import { WEEKDAYS, dayKey, dayLabel, monthGrid, monthLabel, moveToDay, postDate, sameDay, shiftMonth, startOfDay, suggestedTime, timeLabel } from '../social-calendar.ts';
 import type { SocialAccount, SocialNetwork, SocialPost, SocialPostInput, SocialPostStatus } from '../types.ts';
 import { Badge, Loadable, Modal, PageHead } from '../ui.tsx';
+import { NetworkLabel, NetworkMark } from './social-brand.tsx';
 
 const TEXT_MAX = 2200;
 const NETWORKS: SocialNetwork[] = ['INSTAGRAM', 'LINKEDIN'];
 const NAME: Record<SocialNetwork, string> = { INSTAGRAM: 'Instagram', LINKEDIN: 'LinkedIn' };
 /** Sigla da rede nos cartões da agenda. */
-const SHORT: Record<SocialNetwork, string> = { INSTAGRAM: 'IG', LINKEDIN: 'in' };
 /** Variáveis do servidor que ligam cada rede (para o aviso "não configurado"). */
 const ENV_HINT: Record<SocialNetwork, string> = { INSTAGRAM: 'INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET', LINKEDIN: 'LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET' };
 
@@ -84,8 +84,11 @@ function AccountCard({ account, onChange }: { account: SocialAccount; onChange: 
     <Badge>Não configurado</Badge>;
 
   return (
-    <section className="social__account" aria-label={name}>
+    <section className={`social__account social__account--${account.network.toLowerCase()}`} aria-label={name}>
       <div className="social__accounthead">
+        <span className="social__accountlogo">
+          <NetworkMark network={account.network} size={36} />
+        </span>
         <h3>{name}</h3>
         {badge}
       </div>
@@ -112,7 +115,7 @@ function AccountCard({ account, onChange }: { account: SocialAccount; onChange: 
               Desconectar
             </button>
           ) : (
-            <button type="button" className="btn btn--primary" onClick={() => void connect()} disabled={busy}>
+            <button type="button" className={`btn social__connect social__connect--${account.network.toLowerCase()}`} onClick={() => void connect()} disabled={busy}>
               {busy ? 'Abrindo…' : account.status === 'EXPIRED' ? `Conectar o ${name} de novo` : `Conectar o ${name}`}
             </button>
           )}
@@ -225,7 +228,7 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
           <span className="record__checks">
             {options.map((n) => (
               <label key={n} className="check">
-                <input type="checkbox" checked={d.networks.includes(n)} onChange={() => toggle(n)} /> {NAME[n]}
+                <input type="checkbox" checked={d.networks.includes(n)} onChange={() => toggle(n)} /> <NetworkLabel network={n} name={NAME[n]} />
                 {statusOf(n) !== 'CONNECTED' ? <span className="muted small"> (desconectado)</span> : null}
               </label>
             ))}
@@ -365,7 +368,7 @@ function PostList({ posts, connected, onEdit, onChange, onMessage }: { posts: So
                   const r = p.results[n];
                   return (
                     <li key={n} className="small">
-                      <strong>{NAME[n]}</strong>:{' '}
+                      <strong><NetworkLabel network={n} name={NAME[n]} size={14} /></strong>:{' '}
                       {r?.status === 'PUBLISHED' ? (
                         r.url ? (
                           <a href={r.url} target="_blank" rel="noreferrer">
@@ -503,7 +506,7 @@ function SocialCalendar({ month, posts, loading, selected, onMonth, onSelect, on
                       title={`${POST_STATUS[p.status].label} · ${p.networks.map((n) => NAME[n]).join(' e ')}${movable ? ' · arraste para outro dia' : ''}\n${p.text}`}
                     >
                       <span className="socialcal__time">{timeLabel(postDate(p)!)}</span>
-                      <span className="socialcal__nets">{p.networks.map((n) => SHORT[n]).join(' ')}</span>
+                      <span className="socialcal__nets">{p.networks.map((n) => <NetworkMark key={n} network={n} size={12} />)}</span>
                       <span className="socialcal__snip">{p.text}</span>
                     </li>
                   );

@@ -738,3 +738,20 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 .blog__sugsources { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
 .blog__sugtext { max-height: 420px; }
 .blog__opinion { border-color: var(--brand); }
+
+/* Redes sociais: cada conta com a cara da rede (faixa, logo e botão nas cores dela) */
+.netmark { flex: none; display: inline-block; vertical-align: middle; }
+.netlabel { display: inline-flex; align-items: center; gap: 6px; }
+.social__account { position: relative; overflow: hidden; padding-top: 18px; }
+.social__account::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 5px; }
+.social__account--instagram::before { background: linear-gradient(90deg, #feda75, #fa7e1e 25%, #d62976 50%, #962fbf 75%, #4f5bd5); }
+.social__account--linkedin::before { background: #0a66c2; }
+.social__accounthead { justify-content: flex-start; }
+.social__accounthead h3 { flex: 1; }
+.social__accountlogo { display: inline-flex; }
+.social__connect { color: #fff; border: 0; font-weight: 600; }
+.social__connect--instagram { background: linear-gradient(90deg, #f58529, #dd2a7b 45%, #8134af 75%, #515bd4); }
+.social__connect--linkedin { background: #0a66c2; }
+.social__connect:hover:not(:disabled) { filter: brightness(1.08); }
+.social__connect:disabled { opacity: 0.7; }
+.socialcal__nets { display: inline-flex; gap: 2px; align-items: center; }
