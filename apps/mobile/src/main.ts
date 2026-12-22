@@ -26,6 +26,8 @@ import { createStoreBridge } from './store-bridge.ts';
 import { createVideoBridge } from './video-bridge.ts';
 import { createGalleryBridge, type GalleryPluginLike } from './gallery-bridge.ts';
 import { createAudioBridge, type AudioPluginLike } from './audio-bridge.ts';
+import * as Sentry from '@sentry/capacitor';
+import { createCrashBridge, type CrashSdk } from './crash-bridge.ts';
 import { Haptics, ImpactStyle, NotificationType } from '@capacitor/haptics';
 
 /** Carregado antes do app web (ver scripts/build-web.mjs): o app procura estas pontes na hora de usar. */
@@ -41,6 +43,10 @@ function toBase64(chunk: Blob): Promise<string> {
 }
 
 if (Capacitor.isNativePlatform()) {
+  // Antes de tudo, para pegar também as falhas ao abrir o app. O DSN entra no index.html no build (scripts/build-web.mjs).
+  const sentry = document.querySelector<HTMLMetaElement>('meta[name="askout-sentry"]');
+  const crash = createCrashBridge({ sdk: Sentry as unknown as CrashSdk, dsn: sentry?.content ?? '', environment: sentry?.dataset['environment'] ?? '' });
+  if (crash) w['AskouTCrash'] = crash;
   if (Capacitor.getPlatform() === 'android') {
     installBackButton({
       addListener: (event, cb) => App.addListener(event, cb),

@@ -27,6 +27,7 @@
     "@capgo/capacitor-social-login": "^8.7.5",
     "@capgo/native-purchases": "^8.9.6",
     "@ebarooni/capacitor-calendar": "^8.11.0",
+    "@sentry/capacitor": "4.6.0",
     "capacitor-native-video-compressor": "^1.1.2"
   },
   "devDependencies": {

@@ -16,6 +16,7 @@ import { PositionAutoAsk } from './components/position-auto-ask.tsx';
 import { RingLoader } from './components/ring-loader.tsx';
 import { VisitorHomeScreen, VisitorShell } from './components/visitor.tsx';
 import { takeLoginReturn } from './lib/visitor-city.ts';
+import { ErrorBoundary } from './components/error-boundary.tsx';
 import { Button, EmptyState } from './components/ui.tsx';
 import { useTitle } from './hooks.ts';
 import { Link, navigate, resolveRoute, usePathname } from './router.tsx';
@@ -349,7 +350,9 @@ function AppRoutes() {
       <OnlinePresenceProvider>
       <TermsGate>
         <Shell>
-          <Suspense fallback={<ScreenFallback />}>{priv ? priv.route.render(priv.params) : <NotFoundScreen />}</Suspense>
+          <ErrorBoundary resetKey={pathname}>
+            <Suspense fallback={<ScreenFallback />}>{priv ? priv.route.render(priv.params) : <NotFoundScreen />}</Suspense>
+          </ErrorBoundary>
         </Shell>
         <Onboarding />
         <PositionAutoAsk />
@@ -364,11 +367,13 @@ function AppRoutes() {
 
 export function App() {
   return (
-    <AuthProvider>
-      <AppRoutes />
-      <OpenInAppPrompts />
-      <AppUpdatePrompt />
-      <OutboxFlusher />
-    </AuthProvider>
+    <ErrorBoundary full>
+      <AuthProvider>
+        <AppRoutes />
+        <OpenInAppPrompts />
+        <AppUpdatePrompt />
+        <OutboxFlusher />
+      </AuthProvider>
+    </ErrorBoundary>
   );
 }

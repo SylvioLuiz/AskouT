@@ -22,6 +22,11 @@ jobs:
     env:
       VITE_API_URL: https://api.askout.com.br
       VITE_GOOGLE_MAPS_API_KEY: ${{ vars.VITE_GOOGLE_MAPS_API_KEY }}
+      # Relatório de falhas (Sentry): sem SENTRY_DSN fica desligado. Ver "Relatório de falhas" em apps/mobile/README.md.
+      SENTRY_DSN: ${{ vars.SENTRY_DSN }}
+      SENTRY_ORG: ${{ vars.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ vars.SENTRY_PROJECT }}
+      SENTRY_ENVIRONMENT: teste
     steps:
       - uses: actions/checkout@v4
 
@@ -41,6 +46,8 @@ jobs:
 
       - name: Gerar o site e copiar para o Android
         working-directory: apps/mobile
+        env:
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: npm run build:web && npx cap sync android
 
       - name: Preparar a chave de assinatura

@@ -41,5 +41,8 @@ project(':capgo-native-purchases').projectDir = new File('../../../node_modules/
 include ':ebarooni-capacitor-calendar'
 project(':ebarooni-capacitor-calendar').projectDir = new File('../../../node_modules/@ebarooni/capacitor-calendar/android')
 
+include ':sentry-capacitor'
+project(':sentry-capacitor').projectDir = new File('../../../node_modules/@sentry/capacitor/android')
+
 include ':capacitor-native-video-compressor'
 project(':capacitor-native-video-compressor').projectDir = new File('../../../node_modules/capacitor-native-video-compressor/android')

@@ -125,6 +125,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Ajustar foto": "Adjust photo",
   "Ajustar foto {i}": "Adjust photo {i}",
   "Algo deu errado. Tente de novo.": "Something went wrong. Try again.",
+  "Algo deu errado nesta tela": "Something went wrong on this screen",
+  "Tente de novo. Se continuar, feche e abra o AskouT.": "Try again. If it keeps happening, close and reopen AskouT.",
   "Alta compatibilidade": "High compatibility",
   "Alterações salvas.": "Changes saved.",
   "Amanhã": "Tomorrow",
