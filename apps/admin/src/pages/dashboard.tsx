@@ -35,6 +35,8 @@ const SHORTCUTS: { label: string; to: RoutePath; d: string }[] = [
 
 export function DashboardPage() {
   const stats = useAsync(() => api.stats(), []);
+  // À parte: se as enquetes falharem, o resto do painel aparece igual.
+  const polls = useAsync(() => api.feedPolls(), []);
   return (
     <>
       <PageHead title="Painel" hint="O que precisa de atenção e um retrato do app." />
@@ -72,6 +74,7 @@ export function DashboardPage() {
                 <Metric label="Eventos" value={s.placeEvents + s.userEvents} sub={`${fmt.format(s.placeEvents)} de locais · ${fmt.format(s.userEvents)} de pessoas`} to="/eventos" />
                 <Metric label="Posts" value={s.posts} to="/posts" />
                 <Metric label="Donos de locais aprovados" value={s.approvedClaims} to="/pedidos" />
+                {polls.data ? <Metric label="Amizades por enquetes" value={polls.data.friendships.total} sub={`${fmt.format(polls.data.friendships.last7Days)} nos últimos 7 dias`} to="/enquetes" /> : null}
               </div>
 
               <h2 className="section">Atalhos</h2>

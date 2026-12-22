@@ -293,6 +293,9 @@ model User {
   venueVisits       VenueVisit[]
   reviewedClaims    VenueClaim[]  @relation("ClaimReviewer")
   guestListEntries GuestListEntry[]
+  feedPollVotes       FeedPollVote[]
+  feedPollSuggestions FeedPollSuggestion[] @relation("FeedPollSuggestionViewer")
+  feedPollSuggested   FeedPollSuggestion[] @relation("FeedPollSuggestionTarget")
 }
 
 model Profile {
@@ -3044,4 +3047,57 @@ model SiteVisitCount {
   sessions Int      @default(0)
 
   @@id([site, day, dim, key])
+}
+
+/// Enquete do dia no feed (Gestão > Enquetes). Fica na fila até a primeira pessoa abrir o app num dia sem enquete.
+model FeedPoll {
+  id          String   @id @db.Uuid
+  question    String
+  /// [{ id, label }]
+  options     Json
+  /// Dia em que saiu (AAAA-MM-DD, horário de Brasília); vazio enquanto está na fila. Uma por dia.
+  day         String?  @unique
+  /// Lugar na fila (menor sai antes).
+  position    Int
+  createdById String?  @db.Uuid
+  createdAt   DateTime @default(now())
+
+  votes       FeedPollVote[]
+  suggestions FeedPollSuggestion[]
+
+  @@index([position])
+}
+
+/// Voto na enquete. A região é um quadrado de cerca de 11 km (décimo de grau), nunca a posição, e some depois de 7 dias.
+model FeedPollVote {
+  pollId  String   @db.Uuid
+  userId  String   @db.Uuid
+  option  String
+  latCell Int?
+  lngCell Int?
+  votedAt DateTime
+
+  poll FeedPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, userId])
+  @@index([pollId, option, latCell, lngCell])
+  @@index([votedAt])
+  @@index([userId])
+}
+
+/// Quem a enquete sugeriu para quem, para a gestão contar as amizades que surgiram daí.
+model FeedPollSuggestion {
+  pollId      String   @db.Uuid
+  userId      String   @db.Uuid
+  suggestedId String   @db.Uuid
+  shownAt     DateTime
+
+  poll      FeedPoll @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user      User     @relation("FeedPollSuggestionViewer", fields: [userId], references: [id], onDelete: Cascade)
+  suggested User     @relation("FeedPollSuggestionTarget", fields: [suggestedId], references: [id], onDelete: Cascade)
+
+  @@id([pollId, userId, suggestedId])
+  @@index([userId, suggestedId])
+  @@index([suggestedId])
 }

@@ -34,6 +34,7 @@ import { withMediaType } from '../lib/media-file.ts';
 import { formatWhen } from '../lib/chat.ts';
 import { isVideoFile, POST_VIDEO_MAX_BYTES, uploadProgressText, videoPoster, videoProblem, VIDEO_STILL_TOO_BIG } from '../lib/post-video.ts';
 import { canCompressVideo, prepareProgressText, prepareVideo } from '../lib/video-prepare.ts';
+import { placeFromSearch } from '../lib/feed-fill.ts';
 import type { DraftImage, LinkedEvent, LinkedPlace } from '../lib/post-draft.ts';
 import type { EventKind, ExplorePlace } from '../lib/types.ts';
 import { Link, navigate, useSearch } from '../router.tsx';
@@ -101,7 +102,7 @@ export function CreatePostScreen() {
   const [items, setItems] = useState<DraftImage[]>([]);
   const [focusKey, setFocusKey] = useState<string | undefined>();
   const [caption, setCaption] = useState('');
-  const [linked, setLinked] = useState<LinkedPlace | null>(null);
+  const [linked, setLinked] = useState<LinkedPlace | null>(() => (startAsEvent ? placeFromSearch(prefill) : null));
   // Post comum precisa de um evento ou de um rolê. Vindo da página do evento (`?evento=id&eventoNome=...`), já vem marcado.
   const [linkedEvent, setLinkedEvent] = useState<LinkedEvent | null>(() => {
     const id = prefill.get('evento');

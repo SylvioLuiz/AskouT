@@ -2041,6 +2041,8 @@ export interface CoreDeps {
   social?: import('./social-service.ts').SocialDeps;
   /** Blog do site de apresentação (Gestão > Blog do site). Sem isto, a página mostra que não está configurado. */
   blog?: import('./blog-service.ts').BlogDeps;
+  /** Enquetes do dia no feed. Sem isto, o feed só não mostra enquete. */
+  feedPolls?: import('./feed-poll-ports.ts').FeedPollRepository;
   /** Retenção legal, registros de acesso e dados para ordem judicial. Sem isto, a proteção judicial fica desligada. */
   judicial?: JudicialRepository;
   /** Notificações da gestão (agendador). Sem isto, o agendador fica indisponível. */

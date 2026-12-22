@@ -18,6 +18,7 @@ export const ROUTE_ICONS: Record<RoutePath, string> = {
   '/hunter': 'M12 12l6-6M21 12a9 9 0 11-9-9M17 12a5 5 0 11-5-5',
   '/posts': 'M4 4h16v16H4zM4 16l5-5 4 4 3-3 4 4M15 9.5a1.5 1.5 0 100-3 1.5 1.5 0 000 3z',
   '/feed': 'M5 19a1 1 0 100-2 1 1 0 000 2zM4 11a9 9 0 019 9M4 4a16 16 0 0116 16',
+  '/enquetes': 'M4 5h10v4H4zM4 11h16v4H4zM4 17h7v4H4z',
   '/gostos': 'M12 20s-8-4.5-8-10.5A4.5 4.5 0 0112 7a4.5 4.5 0 018 2.5C20 15.5 12 20 12 20z',
   '/notificacoes': 'M22 2L11 13M22 2l-7 20-4-9-9-4z',
   '/notificacoes-automaticas': 'M13 2L4 14h7l-1 8 9-12h-7z',

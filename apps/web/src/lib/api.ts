@@ -127,6 +127,8 @@ import type {
   ReportReason,
   PostsPage,
   HomeFeedPage,
+  FeedFillItem,
+  FeedPollView,
   PostView,
   ExploreParams,
   ExploreSuggest,
@@ -522,6 +524,9 @@ export function createApi(deps: ApiDeps) {
     archivedPosts: (page?: PageRequest) => request<PostsPage>('GET', `/posts/archived${pageQuery(page)}`),
     postsFeed: (page?: PageRequest) => request<PostsPage>('GET', `/posts/feed${pageQuery(page)}`),
     /** Início com eventos de bares repostados misturados (`type: 'PLACE_EVENT'`). */
+    /** Posts automáticos do AskouT (convite, enquete do dia, lugar e notícia). */
+    feedFill: (place: { lat?: number; lng?: number; radiusKm?: number }) => request<{ enough: boolean; items: FeedFillItem[] }>('GET', `/feed/fill${toQuery(place)}`),
+    voteFeedPoll: (pollId: string, option: string, position?: { lat: number; lng: number }) => request<FeedPollView>('POST', `/feed/polls/${id(pollId)}/vote`, { body: { option, ...(position ? { lat: position.lat, lng: position.lng } : {}) } }),
     homeFeed: (page?: PageRequest, before?: string, rank?: { personalize: boolean; position?: { lat: number; lng: number } }) => request<HomeFeedPage>('GET', `/posts/feed${pageQuery(page)}${pageQuery(page) ? '&' : '?'}mixed=1${before ? `&before=${encodeURIComponent(before)}` : ''}${rank ? `&order=relevance&personalize=${rank.personalize ? 'true' : 'false'}${rank.position ? `&lat=${rank.position.lat}&lng=${rank.position.lng}` : ''}` : ''}`),
     userPosts: (username: string, page?: PageRequest, kind?: 'event' | 'post') => request<PostsPage>('GET', `/profiles/${id(username)}/posts${pageQuery(page)}${kind ? `${page ? '&' : '?'}kind=${kind}` : ''}`),
     myMeetups: () => request<{ items: MeetupView[] }>('GET', '/meetups'),

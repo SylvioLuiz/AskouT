@@ -1532,14 +1532,18 @@ export type AuditAction =
   // Blog do site de apresentação
   | 'BLOG_POST_PUBLISHED'
   | 'BLOG_POST_UNPUBLISHED'
-  | 'BLOG_SOURCES_CHANGED';
+  | 'BLOG_SOURCES_CHANGED'
+  // Enquetes do dia no feed
+  | 'FEED_POLL_CREATED'
+  | 'FEED_POLL_UPDATED'
+  | 'FEED_POLL_REMOVED';
 
 /** Quem fez: alguém da gestão, a própria pessoa no app ou o sistema (pagamento, script). */
 export type AuditActorKind = 'ADMIN' | 'USER' | 'SYSTEM';
 export const AUDIT_ACTOR_KINDS: readonly AuditActorKind[] = ['ADMIN', 'USER', 'SYSTEM'];
 
-export type AuditTargetType = 'USER' | 'CLAIM' | 'VENUE' | 'POST' | 'PLACE_EVENT' | 'POST_REPORT' | 'CONVERSATION_REPORT' | 'USER_REPORT' | 'STORY' | 'STORY_REPORT' | 'VENUE_STORY' | 'VENUE_STORY_REPORT' | 'FEED_POST' | 'FEED_COMMENT' | 'FEED_REPORT' | 'COMMENT' | 'SETTING' | 'BOOST' | 'HUNTER' | 'VENUE_SIGNUP' | 'BLOG_POST';
-export const AUDIT_TARGET_TYPES: readonly AuditTargetType[] = ['USER', 'CLAIM', 'VENUE', 'POST', 'PLACE_EVENT', 'POST_REPORT', 'CONVERSATION_REPORT', 'USER_REPORT', 'STORY', 'STORY_REPORT', 'VENUE_STORY', 'VENUE_STORY_REPORT', 'FEED_POST', 'FEED_COMMENT', 'FEED_REPORT', 'COMMENT', 'SETTING', 'BOOST', 'HUNTER', 'VENUE_SIGNUP', 'BLOG_POST'];
+export type AuditTargetType = 'USER' | 'CLAIM' | 'VENUE' | 'POST' | 'PLACE_EVENT' | 'POST_REPORT' | 'CONVERSATION_REPORT' | 'USER_REPORT' | 'STORY' | 'STORY_REPORT' | 'VENUE_STORY' | 'VENUE_STORY_REPORT' | 'FEED_POST' | 'FEED_COMMENT' | 'FEED_REPORT' | 'COMMENT' | 'SETTING' | 'BOOST' | 'HUNTER' | 'VENUE_SIGNUP' | 'BLOG_POST' | 'FEED_POLL';
+export const AUDIT_TARGET_TYPES: readonly AuditTargetType[] = ['USER', 'CLAIM', 'VENUE', 'POST', 'PLACE_EVENT', 'POST_REPORT', 'CONVERSATION_REPORT', 'USER_REPORT', 'STORY', 'STORY_REPORT', 'VENUE_STORY', 'VENUE_STORY_REPORT', 'FEED_POST', 'FEED_COMMENT', 'FEED_REPORT', 'COMMENT', 'SETTING', 'BOOST', 'HUNTER', 'VENUE_SIGNUP', 'BLOG_POST', 'FEED_POLL'];
 
 /** Um campo que mudou: rótulo, valor antes e depois (já em texto, como a gestão lê). */
 export interface AuditChange {

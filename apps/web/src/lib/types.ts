@@ -2150,3 +2150,21 @@ export interface EventPlacesView {
   placesAvailable: boolean;
   items: EventPlaceItem[];
 }
+
+/** Enquete do dia no feed. */
+export interface FeedPollView {
+  id: string;
+  question: string;
+  /** `percent` só depois de votar, e com votos suficientes. */
+  options: { id: string; label: string; percent: number | null }[];
+  mine: string | null;
+  located: boolean;
+  people: PublicProfile[];
+}
+
+/** Post automático do AskouT, para onde faltam eventos. */
+export type FeedFillItem =
+  | { type: 'INVITE'; area: { name: string; address: string | null } | null }
+  | { type: 'POLL'; poll: FeedPollView }
+  | { type: 'VENUE'; venue: { id: string; name: string; category: string | null; address: string | null; imageUrl: string; distanceM: number | null } }
+  | { type: 'NEWS'; news: { title: string; summary: string; url: string; publishedAt: string } };

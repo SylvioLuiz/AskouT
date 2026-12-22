@@ -24,6 +24,7 @@ import { trackClick, useDwell } from './dwell.tsx';
 import type { DwellSource } from '../lib/dwell.ts';
 import { timeAgo } from '../lib/format.ts';
 import type { ExploreEvent, HomeFeedItem, HomeFeedPage, PlaceEventFeedItem, PostImage, PostView, PostsPage } from '../lib/types.ts';
+import { fillSlots } from '../lib/feed-fill.ts';
 import { mergeByDate, publishedTime } from '../lib/feed-merge.ts';
 import { readCache, refreshFirstPage, writeCache } from '../lib/screen-cache.ts';
 import { replayFirst } from '../hooks.ts';
@@ -648,7 +649,7 @@ const PERSISTED_FEED_ITEMS = 18;
  * busca nova corre por trás e só troca a lista quando chega (sem tela de carregamento). Uma falha nessa hora não
  * aparece: a lista antiga continua.
  */
-export function PostList({ load, emptyTitle, emptyHint, emptyIcon, intro, reloadKey, inject, dateRail, enter, poster = true, extras: extraFeed, cacheKey }: { load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; emptyIcon?: ReactNode; intro?: ReactNode; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean; extras?: FeedExtras; cacheKey?: string }) {
+export function PostList({ load, emptyTitle, emptyHint, emptyIcon, intro, reloadKey, inject, dateRail, enter, poster = true, extras: extraFeed, cacheKey, fill }: { /** Posts automáticos do AskouT, já em ordem: entram espaçados e, se o feed acabar antes, no fim. */ fill?: ReactNode[];  load: (offset: number, before?: string) => Promise<PostsPage | HomeFeedPage>; emptyTitle: string; emptyHint?: string; emptyIcon?: ReactNode; intro?: ReactNode; reloadKey?: string; inject?: { after: number; node: ReactNode } | { after: number; node: ReactNode }[]; dateRail?: boolean; enter?: boolean; poster?: boolean; extras?: FeedExtras; cacheKey?: string }) {
   const [cached] = useState(() => (cacheKey ? readCache<CachedPostList>(cacheKey) : undefined));
   const [page, setPage] = useState<{ hasMore: boolean } | undefined>(cached ? { hasMore: cached.hasMore } : undefined);
   const [items, setItems] = useState<HomeFeedItem[]>(cached?.items ?? []);
@@ -663,6 +664,7 @@ export function PostList({ load, emptyTitle, emptyHint, emptyIcon, intro, reload
   // do início do lote que acabou de chegar, então a próxima página não herda atraso e quem já está na tela não reanima.
   const batchStart = useRef(0);
   const injected = jump || inject === undefined ? [] : Array.isArray(inject) ? inject : [inject];
+  const fills = jump ? [] : (fill ?? []);
   const before = jump ? railBefore(jump) : undefined;
   const months = useMemo(() => (dateRail ? railMonths(new Date(), oldest) : []), [dateRail, oldest]);
   // Depois de um pulo na régua de datas, só os posts (os eventos são do agora).
@@ -798,10 +800,12 @@ export function PostList({ load, emptyTitle, emptyHint, emptyIcon, intro, reload
         {banner}
         <EmptyState title={jump ? t('Nada publicado até aqui') : emptyTitle} icon={jump ? undefined : emptyIcon}>{jump ? null : emptyHint}</EmptyState>
         {injected.map((i) => (<Fragment key={i.after}>{i.node}</Fragment>))}
+        {fills.length > 0 ? <div className="postlist postlist--fill">{fills.slice(0, fillSlots(0, fills.length, false).length)}</div> : null}
         {rail}
       </div>
     );
   }
+  const slots = fillSlots(merged.items.length, fills.length, next !== null);
   return (
     <div className="postlist" ref={top}>
       {intro}
@@ -823,6 +827,7 @@ export function PostList({ load, emptyTitle, emptyHint, emptyIcon, intro, reload
             )}
             {/* Com mais por vir, o bloco espera a lista chegar à posição dele (não fica no fim e depois pula). */}
             {injected.filter((i) => index === (next ? i.after : Math.min(i.after, merged.items.length)) - 1).map((i) => (<Fragment key={i.after}>{i.node}</Fragment>))}
+            {slots.flatMap((after, i) => (after === index + 1 ? [fills[i]] : []))}
           </div>
         );
       })}

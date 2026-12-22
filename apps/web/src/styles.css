@@ -9564,6 +9564,29 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .dpoll__wxline .icon { flex: none; width: 22px; height: 22px; }
 .dpoll__wxcredit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
+/* Posts automáticos do AskouT no feed: convite, enquete do dia, lugar para conhecer e notícia do blog. */
+.fillcard { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-panel); }
+.fillcard__head { display: flex; align-items: center; gap: 10px; }
+.fillcard__head img { border-radius: 10px; }
+.fillcard__head > span { display: flex; flex-direction: column; line-height: 1.25; }
+.fillcard__kind { color: var(--muted); font-size: 0.8125rem; }
+.fillcard__title { margin: 0; color: var(--ink); font-family: var(--font-display); font-weight: 700; font-size: 1.25rem; line-height: 1.25; overflow-wrap: anywhere; }
+.fillcard__text { margin: 0; color: var(--ink-2); }
+.fillcard__note { margin: 0; color: var(--muted); font-size: 0.8125rem; }
+.fillcard__sub { margin: 0; font-weight: 600; }
+.fillcard__chips { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 0; color: var(--ink-2); }
+.fillcard__chips span { display: inline-flex; align-items: center; gap: 6px; }
+.fillcard__chips svg { width: 18px; height: 18px; }
+.fillcard__place { display: flex; flex-direction: column; gap: 4px; color: var(--ink); text-decoration: none; }
+.fillcard__place img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 14px; margin-bottom: 8px; }
+/* Feed vazio: os cartões vêm logo depois do bloco de cima, que não deixa espaço. */
+.postlist--fill { margin-top: 22px; }
+.fillpoll { display: flex; flex-direction: column; gap: 8px; }
+.fillpoll__option { position: relative; display: flex; justify-content: space-between; gap: 12px; min-height: 48px; padding: 12px 14px; overflow: hidden; font: inherit; font-weight: 600; text-align: left; color: var(--ink); background: transparent; border: 1.5px solid var(--line-strong); border-radius: var(--radius-control); cursor: pointer; }
+.fillpoll__option > span { position: relative; }
+.fillpoll__option > .fillpoll__bar { position: absolute; inset: 0 auto 0 0; background: var(--brand-soft); }
+.fillpoll__option--mine { border-color: var(--brand-text); color: var(--brand-text); }
+.fillpoll__option:focus-visible { outline: 2px solid var(--brand-text); outline-offset: 2px; }
 /* Evento que se repete: botão "+3 datas" no cartaz e no card do Explorar; abre a lista das outras datas. */
 .poster__dates { position: relative; z-index: 2; min-height: 44px; border: 0; color: #fff; font-family: inherit; cursor: pointer; white-space: nowrap; }
 .evcard__dates { align-self: flex-start; min-height: 44px; margin: 0 12px 12px; padding: 0 16px; border: 0; border-radius: 999px; background: rgb(255 255 255 / 0.14); color: #fff; font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
