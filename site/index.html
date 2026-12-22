@@ -227,14 +227,6 @@
 </head>
 <body>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="icoGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffc48a"/><stop offset=".45" stop-color="#ff4fb0"/><stop offset=".8" stop-color="#a35cff"/><stop offset="1" stop-color="#5ac8ff"/></linearGradient></defs></svg>
-  <!-- Carregando -->
-  <div class="loader" id="loader" aria-hidden="true">
-    <div class="loader__mark">
-      <img src="assets/logo.webp" alt="" class="loader__fill" id="loaderFill" width="240" height="240" />
-    </div>
-    <p class="loader__line">Menos tempo combinando.</p>
-    <p class="loader__count"><span id="loaderCount">0</span><small>%</small></p>
-  </div>
 
   <div class="ambient" aria-hidden="true"><i></i><i></i></div>
   <div class="grain" aria-hidden="true"></div>
@@ -609,7 +601,7 @@
           <h3 class="signup__title">Quer seu bar<br /><span class="grad">no AskouT?</span></h3>
           <p class="lead">Mande os dados do local. A nossa equipe analisa e fala com você pelo WhatsApp ou e-mail para colocar o bar no mapa.</p>
         </div>
-        <form class="signup__form" id="signupForm" novalidate data-api="https://api.askout.com.br">
+        <form class="signup__form" id="signupForm" novalidate data-api="https://api.askout.com.br" toolname="cadastrar_bar" tooldescription="Pede a inclusão de um bar ou casa noturna no AskouT. Informe nome do local, cidade, nome, e-mail e WhatsApp de quem é responsável; a equipe do AskouT entra em contato.">
           <label class="field"><span>Nome do bar ou casa *</span><input name="venueName" required maxlength="120" autocomplete="organization" /></label>
           <label class="field"><span>Cidade *</span><input name="city" required maxlength="80" autocomplete="address-level2" /></label>
           <label class="field field--wide"><span>Endereço</span><input name="address" maxlength="200" autocomplete="street-address" /></label>

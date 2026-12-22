@@ -33,7 +33,6 @@ body {
   -webkit-font-smoothing: antialiased;
   transition: --c1 1.2s var(--ease), --c2 1.2s var(--ease);
 }
-body.is-loading { overflow: hidden; }
 /* A faixa inclinada (marquee) passa da borda; corta aqui sem quebrar o sticky (clip não cria rolagem) */
 main { overflow-x: clip; }
 img { display: block; max-width: 100%; }
@@ -105,25 +104,6 @@ a { color: inherit; text-decoration: none; }
 .progress span { display: block; height: 100%; width: 100%; transform-origin: 0 50%; transform: scaleX(0); background: var(--grad); }
 
 
-/* Loader */
-/* O logo se enche de cor de baixo para cima; no fim a tela sobe como cortina */
-.loader {
-  position: fixed; inset: 0; z-index: 200; background: #05040f;
-  display: grid; place-items: center;
-  transition: transform 1.1s cubic-bezier(.76, 0, .24, 1), visibility 1.1s;
-}
-.loader.is-done { transform: translateY(-100%); visibility: hidden; }
-.loader__mark { position: relative; width: clamp(150px, 24vmin, 240px); aspect-ratio: 1; transition: transform 1.1s cubic-bezier(.76, 0, .24, 1), opacity .6s; }
-.loader.is-done .loader__mark { transform: translateY(40vh) scale(.9); opacity: 0; }
-.loader__mark img { position: absolute; inset: 0; width: 100%; height: 100%; }
-.loader__fill { clip-path: inset(78% 0 0 0); }
-.loader__line { position: absolute; left: var(--pad); bottom: 6vh; font-size: 12px; font-weight: 700; letter-spacing: .32em; text-transform: uppercase; color: var(--muted); }
-.loader__count {
-  position: absolute; right: var(--pad); bottom: 4vh; line-height: .8;
-  font-family: var(--display); font-weight: 200; font-size: clamp(64px, 11vw, 170px); letter-spacing: -.04em;
-  font-variant-numeric: tabular-nums; color: #fff;
-}
-.loader__count small { font-size: .3em; font-weight: 300; margin-left: .1em; color: var(--brand); }
 @keyframes spin { to { transform: rotate(360deg); } }
 
 /* ---------- Nav e menu ---------- */
@@ -179,6 +159,8 @@ body.menu-open .menu__list a { transform: none; opacity: 1; }
 .intro { height: 420vh; position: relative; }
 .intro__sticky { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
 .intro__scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; will-change: transform; }
+.intro__scene { opacity: 0; transition: opacity 1.2s var(--ease); }
+.intro__scene.is-on { opacity: 1; }
 .intro__brand {
   position: absolute; left: 50%; top: 46%; translate: -50% -50%;
   display: grid; justify-items: center; gap: clamp(14px, 3vh, 30px);
@@ -202,7 +184,8 @@ body.is-ready .ring line { animation: tickIn .6s var(--ease) forwards; animation
 .ring__logo {
   position: absolute; left: 14%; top: 14%; width: 72%; height: 72%; object-fit: contain;
   filter: drop-shadow(0 0 14px rgba(255, 79, 176, .45));
-  opacity: 0; transform: translateY(8%) scale(.86); transition: opacity 1.2s var(--ease) .7s, transform 1.4s var(--ease) .7s;
+  /* Visível desde a primeira pintura (é o maior elemento da abertura, o LCP do PageSpeed); só o movimento anima. */
+  transform: translateY(8%) scale(.86); transition: transform 1.4s var(--ease) .2s;
 }
 body.is-ready .ring__logo { opacity: 1; transform: none; }
 .intro__word {
@@ -212,12 +195,12 @@ body.is-ready .ring__logo { opacity: 1; transform: none; }
 }
 .intro__word span { display: inline-block; opacity: 0; transform: translateY(14px); transition: opacity 1s var(--ease), transform 1.1s var(--ease); }
 body.is-ready .intro__word span { opacity: 1; transform: none; }
-body.is-ready .intro__word span:nth-child(1) { transition-delay: 1.18s; }
-body.is-ready .intro__word span:nth-child(2) { transition-delay: 1.26s; }
-body.is-ready .intro__word span:nth-child(3) { transition-delay: 1.34s; }
-body.is-ready .intro__word span:nth-child(4) { transition-delay: 1.42s; }
-body.is-ready .intro__word span:nth-child(5) { transition-delay: 1.50s; }
-body.is-ready .intro__word span:nth-child(6) { transition-delay: 1.58s; }
+body.is-ready .intro__word span:nth-child(1) { transition-delay: 0.35s; }
+body.is-ready .intro__word span:nth-child(2) { transition-delay: 0.43s; }
+body.is-ready .intro__word span:nth-child(3) { transition-delay: 0.51s; }
+body.is-ready .intro__word span:nth-child(4) { transition-delay: 0.59s; }
+body.is-ready .intro__word span:nth-child(5) { transition-delay: 0.67s; }
+body.is-ready .intro__word span:nth-child(6) { transition-delay: 0.75s; }
 
 .intro__top, .intro__bottom { position: absolute; left: 0; right: 0; text-align: center; padding: 0 var(--pad); will-change: opacity, transform; }
 .intro__top { top: 12vh; }
@@ -786,8 +769,6 @@ body.is-ready .intro__word span:nth-child(6) { transition-delay: 1.58s; }
   .badge-b i { width: 38px; height: 38px; }
   .nav .btn { --h: 38px; padding: 0 16px; font-size: 13px; } /* Baixar sempre à mão no celular */
   .nav__right { gap: 8px; }
-  /* Loader: frase acima do número, sem sobrepor */
-  .loader__line { bottom: calc(4vh + 64px); letter-spacing: .24em; }
   /* Títulos grandes cabem na largura do celular */
   .cardrev__title { font-size: 12.5vw; }
   .menu__list a { font-size: min(6.5vh, 9.6vw); gap: 12px; white-space: nowrap; }
@@ -801,4 +782,20 @@ body.is-ready .intro__word span:nth-child(6) { transition-delay: 1.58s; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   html { scroll-behavior: auto; }
+}
+
+/* ---------- Captura da página inteira ----------
+   O PageSpeed (Lighthouse) e outras ferramentas tiram o print da página toda esticando a janela até a altura do
+   documento. Com isso cada "vh" vira milhares de pixels e as cenas presas na rolagem viram telas vazias. Nenhuma
+   tela de verdade tem 3000 px de altura, então nesse caso o site vira uma página corrida, com tudo já visível. */
+@media (min-height: 3000px) {
+  .intro, .manifesto, .cardrev, .gallery { height: auto !important; }
+  .intro__sticky, .manifesto__sticky, .cardrev__sticky, .gallery__sticky { position: relative; height: 900px; }
+  .intro__top { top: 110px; }
+  .intro__bottom { bottom: 60px; }
+  .cardrev__text { bottom: 100px; }
+  .outro { height: 900px; }
+  .chapter, .venues, .news { padding-block: 120px; }
+  .reveal, .reveal .ln > span { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .manifesto__text .w { color: var(--ink); }
 }
