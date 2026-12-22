@@ -1,0 +1,69 @@
+/* Página Velocidade dos sites (Relatórios › Velocidade dos sites), na régua de cor do PageSpeed Insights. */
+.speed-sites { display: grid; gap: 18px; }
+.speed-site { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.speed-site__head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.speed-site__head > div:first-child { flex: 1 1 220px; min-width: 0; }
+.speed-site__head h2 { margin: 0; }
+.speed-site__head a { color: var(--muted); word-break: break-all; }
+.speed-site__scores { display: flex; gap: 14px; }
+
+.speed-block { border-top: 1px solid var(--line); padding: 14px 0 4px; }
+.speed-block h3 { font-size: 14px; margin: 0 0 8px; }
+
+/* Bolinha (bom), quadrado (precisa melhorar) e triângulo (ruim), como no PageSpeed. */
+.speed-mark { display: inline-block; width: 10px; height: 10px; vertical-align: baseline; margin-right: 2px; }
+.speed-mark--ok { background: var(--ok); border-radius: 50%; }
+.speed-mark--warn { background: var(--warn); }
+.speed-mark--bad { width: 0; height: 0; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 10px solid var(--danger); }
+.speed-mark--neutral { background: var(--line); border-radius: 50%; }
+.speed-ink--ok { color: var(--ok); }
+.speed-ink--warn { color: var(--warn); }
+.speed-ink--bad { color: var(--danger); }
+
+.speed-gauges { display: flex; gap: 18px; flex-wrap: wrap; justify-content: space-around; margin: 6px 0 10px; }
+.speed-gauge { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 90px; }
+.speed-gauge__track { fill: none; stroke-width: 6; }
+.speed-gauge__arc { fill: none; stroke-width: 6; stroke-linecap: round; }
+.speed-gauge__num { font-size: 18px; font-weight: 650; fill: currentColor; font-variant-numeric: tabular-nums; }
+.speed-gauge__label { font-size: 13px; text-align: center; }
+.speed-gauge--ok { color: var(--ok); } .speed-gauge--ok .speed-gauge__track { stroke: var(--ok-bg); } .speed-gauge--ok .speed-gauge__arc { stroke: var(--ok); }
+.speed-gauge--warn { color: var(--warn); } .speed-gauge--warn .speed-gauge__track { stroke: var(--warn-bg); } .speed-gauge--warn .speed-gauge__arc { stroke: var(--warn); }
+.speed-gauge--bad { color: var(--danger); } .speed-gauge--bad .speed-gauge__track { stroke: var(--danger-bg); } .speed-gauge--bad .speed-gauge__arc { stroke: var(--danger); }
+.speed-gauge--neutral { color: var(--muted); } .speed-gauge--neutral .speed-gauge__track { stroke: var(--line); }
+.speed-gauge .speed-gauge__label { color: var(--ink); }
+
+.speed-lab { display: grid; grid-template-columns: 1fr auto; gap: 18px; align-items: start; }
+.speed-metrics, .speed-field, .speed-opps, .speed-rows { list-style: none; margin: 0; padding: 0; }
+.speed-metrics { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 4px 18px; }
+.speed-metrics li { display: flex; flex-direction: column; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.speed-metrics__name { font-size: 13px; }
+.speed-metrics__value { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.speed-shot { width: 140px; max-height: 260px; object-fit: cover; object-position: top; border: 1px solid var(--line); border-radius: 8px; }
+
+.speed-field { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 4px 18px; }
+.speed-field li { display: flex; flex-direction: column; padding: 8px 0; border-bottom: 1px solid var(--line); }
+.speed-field__name { font-size: 13px; }
+.speed-field__value { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+.speed-opps li { display: grid; grid-template-columns: 14px 1fr auto; gap: 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); }
+.speed-opps li:last-child { border-bottom: 0; }
+
+.speed-history__chart { width: 100%; max-width: 560px; height: auto; display: block; }
+.speed-history__grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 3 3; }
+.speed-history__axis { font-size: 10px; fill: var(--muted); }
+.speed-history__line { fill: none; stroke: var(--brand); stroke-width: 2; stroke-linejoin: round; }
+.speed-history__dot { fill: var(--brand); stroke: var(--surface); stroke-width: 2; }
+.speed-history__cross { stroke: var(--muted); stroke-width: 1; }
+.speed-history__tip { margin: 4px 0 8px; }
+.speed-history__table { margin-top: 8px; }
+
+.speed-rows { display: grid; gap: 10px; margin: 12px 0; }
+.speed-row { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 8px; align-items: center; }
+.speed-row__err { grid-column: 1 / -1; }
+
+@media (max-width: 640px) {
+  .speed-lab { grid-template-columns: 1fr; }
+  .speed-shot { width: 120px; }
+  .speed-row { grid-template-columns: 1fr auto; }
+  .speed-row input:nth-of-type(2) { grid-column: 1 / 2; }
+}

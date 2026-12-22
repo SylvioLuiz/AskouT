@@ -301,6 +301,25 @@ export class AdminController {
     return this.core.storeAnalytics.report(actor, q);
   }
 
+  /** Velocidade dos sites (igual ao PageSpeed Insights): lista de sites com a última medição e o histórico. */
+  @Get('site-speed')
+  siteSpeed(@CurrentActor() actor: Actor) {
+    return this.core.siteSpeed.report(actor);
+  }
+
+  /** `{sites: [{id?, name, url}]}`: troca a lista de sites medidos. */
+  @Put('site-speed/sites')
+  setSiteSpeedSites(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.core.siteSpeed.saveSites(actor, asBody(body).sites);
+  }
+
+  /** `{strategy: 'mobile' | 'desktop'}`: mede agora (10 a 60 s) e devolve o site atualizado. */
+  @Post('site-speed/:id/measure')
+  @HttpCode(200)
+  measureSiteSpeed(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.siteSpeed.measure(actor, id, asBody(body).strategy);
+  }
+
   @Get('claims')
   claims(@CurrentActor() actor: Actor, @Query() q: { status?: unknown; limit?: unknown }) {
     return this.core.admin.listClaims(actor, q);
