@@ -52,6 +52,46 @@ test('Instagram: conecta (troca pelo acesso longo), recusa conta pessoal', async
   await assert.rejects(new InstagramClient({ appId: 'a', appSecret: 's', redirectUri: 'r', fetchImpl: personal.impl }).connect('c'), /profissional/);
 });
 
+test('Instagram (login unificado): abre o diálogo da Meta com a configuração, acha a conta e publica pela graph.facebook.com', async () => {
+  const f = fakeFetch([
+    ['GET', 'graph.facebook.com/oauth/access_token', 200, { access_token: 'suat', token_type: 'bearer' }],
+    ['GET', 'graph.facebook.com/me/assigned_instagram_accounts', 200, { data: [{ id: '17841', username: 'askout.app' }] }],
+    ['POST', 'graph.facebook.com/17841/media_publish', 200, { id: 'm1' }],
+    ['POST', 'graph.facebook.com/17841/media', 200, { id: 'c1' }],
+    ['GET', 'graph.facebook.com/c1', 200, { status_code: 'FINISHED' }],
+    ['GET', 'graph.facebook.com/m1', 200, { permalink: 'https://www.instagram.com/p/X/' }],
+  ]);
+  const ig = new InstagramClient({ appId: 'meta', appSecret: 's', redirectUri: 'https://api/cb', configId: 'cfg', fetchImpl: f.impl, sleep: async () => {} });
+  const url = new URL(ig.authorizeUrl('st'));
+  assert.equal(url.origin + url.pathname, 'https://www.facebook.com/dialog/oauth');
+  assert.equal(url.searchParams.get('config_id'), 'cfg');
+  assert.equal(url.searchParams.get('client_id'), 'meta');
+  assert.equal(url.searchParams.get('scope'), null);
+  const c = await ig.connect('code#_');
+  assert.equal(c.accessToken, 'suat');
+  assert.equal(c.expiresAt, null);
+  assert.deepEqual(c.account, { id: '17841', name: 'askout.app', handle: '@askout.app', profileUrl: 'https://www.instagram.com/askout.app/' });
+  assert.match(f.calls[0]!.url, /code=code(&|$)/);
+  assert.equal(await ig.refresh(c), undefined);
+  const r = await ig.publish(c, { text: 'oi', image });
+  assert.deepEqual(r, { externalId: 'm1', url: 'https://www.instagram.com/p/X/' });
+  assert.ok(f.calls.every((x) => !x.url.includes('graph.instagram.com')));
+
+  const viaPage = fakeFetch([
+    ['GET', 'graph.facebook.com/oauth/access_token', 200, { access_token: 't' }],
+    ['GET', 'graph.facebook.com/me/assigned_instagram_accounts', 200, { data: [] }],
+    ['GET', 'graph.facebook.com/me/accounts', 200, { data: [{ id: 'pg' }, { id: 'pg2', instagram_business_account: { id: '99', username: 'askout' } }] }],
+  ]);
+  const c2 = await new InstagramClient({ appId: 'a', appSecret: 's', redirectUri: 'r', configId: 'cfg', fetchImpl: viaPage.impl }).connect('c');
+  assert.equal(c2.account.id, '99');
+  const none = fakeFetch([
+    ['GET', 'graph.facebook.com/oauth/access_token', 200, { access_token: 't' }],
+    ['GET', 'graph.facebook.com/me/assigned_instagram_accounts', 200, { data: [] }],
+    ['GET', 'graph.facebook.com/me/accounts', 200, { data: [] }],
+  ]);
+  await assert.rejects(new InstagramClient({ appId: 'a', appSecret: 's', redirectUri: 'r', configId: 'cfg', fetchImpl: none.impl }).connect('c'), /Nenhuma conta/);
+});
+
 test('Instagram: publica (contêiner, espera, publica, link) e trata erros', async () => {
   const f = fakeFetch([
     ['POST', '/17841/media_publish', 200, { id: 'm1' }],
