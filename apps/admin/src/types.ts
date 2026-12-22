@@ -1186,3 +1186,23 @@ export interface StoreReport {
   };
   app: StorePiece<{ day: string; iosSignups: number; androidSignups: number; iosUsers: number; androidUsers: number }[]>;
 }
+
+export interface VisitTotals {
+  views: number;
+  sessions: number;
+}
+
+/** Gestão > Acessos e cadastros: acessos do site (contagem anônima) e contas novas no app, contra o período anterior. */
+export interface GrowthReport {
+  sites: { key: string; label: string }[];
+  site: string;
+  days: number;
+  from: string;
+  to: string;
+  previousFrom: string;
+  trackingSince: string | null;
+  visits: { current: VisitTotals; previous: VisitTotals; previousIncomplete: boolean; daily: ({ day: string } & VisitTotals)[] };
+  topPages: ({ key: string } & VisitTotals)[];
+  topSources: ({ key: string } & VisitTotals)[];
+  signups: { current: number; previous: number; daily: { day: string; count: number }[] };
+}

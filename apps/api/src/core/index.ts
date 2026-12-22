@@ -68,6 +68,7 @@ import { ProfileService } from './profile-service.ts';
 import { ReferralService } from './referral-service.ts';
 import { BadgeService } from './badge-service.ts';
 import { VenueSignupService } from './venue-signup-service.ts';
+import { SiteStatsService } from './site-stats-service.ts';
 import { ReportInboxService } from './report-inbox.ts';
 
 export type CoreInput = Omit<CoreDeps, 'notifier'> & {
@@ -170,6 +171,8 @@ export function createCore(input: CoreInput) {
     admin: new AdminService(deps, venues, auth, paymentsSwitch, recoExperiment),
     /** Formulário "Cadastre seu bar" do site e a fila de aprovação na gestão. */
     venueSignups: new VenueSignupService(deps),
+    /** Acessos dos sites (contagem anônima) e cadastros no app por período. */
+    siteStats: new SiteStatsService(deps),
     reportInbox: new ReportInboxService(deps),
     meetups,
     /** Widgets da tela inicial e da tela bloqueada (iPhone e Android). */

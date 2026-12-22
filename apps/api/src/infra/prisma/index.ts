@@ -12,6 +12,7 @@ export { PrismaSchedulingRepository } from './prisma-scheduling.repository.ts';
 export { PrismaPlaceRepository } from './prisma-place.repository.ts';
 export { PrismaVenueClaimRepository } from './prisma-venue-claim.repository.ts';
 export { PrismaVenueSignupRepository } from './prisma-venue-signup.repository.ts';
+export { PrismaSiteStatsRepository } from './prisma-site-stats.repository.ts';
 export { PrismaCalendarRepository } from './prisma-calendar.repository.ts';
 export { PrismaNotificationRepository, PrismaPushSubscriptionRepository, PrismaAdminPushRepository } from './prisma-notification.repository.ts';
 export { PrismaProfileEventRepository } from './prisma-profile-event.repository.ts';

@@ -101,6 +101,8 @@ export interface SocialPostRepository {
   get(id: string): Promise<SocialPostRecord | undefined>;
   /** Mais recentes primeiro (sem os bytes da imagem; `hasImage` diz se tem). */
   list(limit: number): Promise<(Omit<SocialPostRecord, 'image'> & { hasImage: boolean })[]>;
+  /** Para a agenda: posts com data marcada (`scheduledAt`) ou de publicação (`publishedAt`) em [from, to). */
+  between(from: Date, to: Date, limit: number): Promise<(Omit<SocialPostRecord, 'image'> & { hasImage: boolean })[]>;
   delete(id: string): Promise<void>;
   /** Só a imagem (para o endereço público que o Instagram busca). */
   image(id: string): Promise<Uint8Array | undefined>;

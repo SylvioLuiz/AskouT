@@ -26,6 +26,15 @@ export class InMemorySocialPostRepository implements SocialPostRepository {
       .map(({ image, ...rest }) => ({ ...rest, networks: [...rest.networks], results: { ...rest.results }, hasImage: image !== null }));
   }
 
+  async between(from: Date, to: Date, limit: number) {
+    const inside = (d: Date | null) => d !== null && d.getTime() >= from.getTime() && d.getTime() < to.getTime();
+    return [...this.rows.values()]
+      .filter((p) => inside(p.scheduledAt) || inside(p.publishedAt))
+      .sort((a, b) => (a.publishedAt ?? a.scheduledAt)!.getTime() - (b.publishedAt ?? b.scheduledAt)!.getTime())
+      .slice(0, limit)
+      .map(({ image, ...rest }) => ({ ...rest, networks: [...rest.networks], results: { ...rest.results }, hasImage: image !== null }));
+  }
+
   async delete(id: string): Promise<void> {
     this.rows.delete(id);
   }
