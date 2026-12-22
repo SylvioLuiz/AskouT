@@ -49,7 +49,7 @@ export function buildPrivacyEs(email: string): LegalDoc {
       {
         title: '4. Quién ve qué',
         text: [
-          'Tu perfil, publicaciones y eventos aparecen a las personas según tu configuración. Con el perfil privado, solo quien apruebas ve los eventos que publicas, tu agenda y tus conexiones. Los mensajes solo llegan a quienes participan en la conversación.',
+          'Tu perfil, publicaciones y eventos aparecen a las personas según tu configuración. Con el perfil privado, solo quien apruebas ve los eventos que publicas, tu agenda y tus conexiones. Los mensajes solo llegan a quienes participan en la conversación. Cuando alguien denuncia una conversación o un mensaje, sus mensajes recientes van al equipo de moderación para que los revise.',
           'No vendemos tus datos personales y no usamos lo que haces en AskouT para anuncios de terceros.',
         ],
       },
