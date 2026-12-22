@@ -613,6 +613,8 @@ export interface MeetupRepository {
   listForUser(userId: string, limit: number): Promise<MeetupRecord[]>;
   /** Quantos encontros a pessoa criou desde `since` (limite de criação). */
   countCreatedSince(userId: string, since: Date): Promise<number>;
+  /** Apaga o encontro de vez (participantes, datas e o cartão dele na conversa vão junto). */
+  remove(meetupId: string): Promise<void>;
 }
 
 /** Votação de datas: votação, participantes, votos, propostas e confirmações. */

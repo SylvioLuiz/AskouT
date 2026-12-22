@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Patch, HttpCode, Inject, Param, ParseUUIDPipe, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Patch, HttpCode, Inject, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import type { Core } from '../../core/index.ts';
 import type { Actor } from '../../core/types.ts';
 import { CurrentActor } from '../decorators.ts';
@@ -56,5 +56,12 @@ export class MeetupsController {
   @HttpCode(200)
   cancel(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.core.meetups.cancel(actor.userId, id);
+  }
+
+  /** Quem organiza apaga o encontro de vez (para limpar encontros repetidos). */
+  @Delete(':id')
+  @HttpCode(200)
+  remove(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.core.meetups.remove(actor.userId, id);
   }
 }
