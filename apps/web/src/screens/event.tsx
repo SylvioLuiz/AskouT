@@ -3,6 +3,7 @@ import { CloakroomCard } from '../components/cloakroom-card.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { shareOrigin } from '../lib/public-origin.ts';
 import { haptic } from '../lib/haptics.ts';
+import { CompactBar } from '../components/compact-bar.tsx';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import type { ChangeEvent, PointerEvent, TouchEvent } from 'react';
@@ -634,17 +635,6 @@ export function EventScreen({ eventId }: { eventId: string }) {
   // O botão de postar flash fica sempre à vista enquanto o evento não acabou; quem ainda não marcou que vai vê um aviso.
   const titleParts = splitEventTitle(e?.title ?? '');
   const titleRef = useRef<HTMLHeadingElement>(null);
-  // Barra compacta: quando a capa sai da tela, o voltar e o título ficam fixos no topo (antes a seta sumia com a capa).
-  const heroEnd = useRef<HTMLSpanElement>(null);
-  const [heroGone, setHeroGone] = useState(false);
-  const hasPage = Boolean(e && date && time && strip);
-  useEffect(() => {
-    const mark = heroEnd.current;
-    if (!mark || typeof IntersectionObserver === 'undefined') return;
-    const watch = new IntersectionObserver(([entry]) => setHeroGone(entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.top < 0));
-    watch.observe(mark);
-    return () => watch.disconnect();
-  }, [hasPage]);
   // Título que ocupa 3 linhas ou mais ganha fonte um pouco menor.
   useLayoutEffect(() => {
     const h = titleRef.current;
@@ -731,16 +721,16 @@ export function EventScreen({ eventId }: { eventId: string }) {
               ) : null}
             </div>
           </section>
-          <span ref={heroEnd} className="evhero__end" aria-hidden="true" />
-          <div className={`evbar${heroGone ? ' evbar--on' : ''}`} aria-hidden={!heroGone} inert={!heroGone}>
-            <button type="button" className="evbar__btn" onClick={goBack} aria-label={t('Voltar')}>
-              <ChevronLeftIcon />
-            </button>
-            <span className="evbar__title">{e.title}</span>
-            <button type="button" className="evbar__btn" onClick={() => setMenu(true)} aria-label={t('Mais opções do evento')} aria-haspopup="dialog">
-              <MoreIcon />
-            </button>
-          </div>
+          {/* Quando a capa sai da tela, o voltar e o título ficam fixos no topo (antes a seta sumia com a capa). */}
+          <CompactBar
+            title={e.title}
+            onBack={goBack}
+            action={
+              <button type="button" className="evbar__btn" onClick={() => setMenu(true)} aria-label={t('Mais opções do evento')} aria-haspopup="dialog">
+                <MoreIcon />
+              </button>
+            }
+          />
           {viewingCover && cover ? (
             <PhotoViewer images={[{ id: `cover-${e.id}`, kind: 'UPLOAD', path: cover, photoAuthor: null }]} start={0} onClose={() => setViewingCover(false)} />
           ) : null}

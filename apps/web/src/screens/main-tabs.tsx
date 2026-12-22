@@ -97,7 +97,7 @@ export function HomeScreen() {
         ) : null}
 
         {showFlashCard(me.data?.counts.following) ? (
-          <Link to="/now" className={`flashcta enter${flashOn ? ' flashcta--on' : ''}`}>
+          <Link to="/now" className={`flashcta enter${flashOn ? ' flashcta--on' : ''}${flashOn && flash.data?.expiresAt && minutesLeft(flash.data.expiresAt, Date.now()) <= 10 ? ' flashcta--ending' : ''}`}>
             <span className="flashcta__icon">
               <BoltIcon filled />
             </span>

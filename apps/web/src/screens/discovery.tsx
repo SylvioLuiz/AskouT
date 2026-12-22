@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent, ReactNode } from 'react';
 import { Sheet } from '../components/agenda.tsx';
 import { CityPicker } from '../components/city-picker.tsx';
-import { CheckIcon } from '../components/icons.tsx';
+import { CheckIcon, HeartIcon } from '../components/icons.tsx';
 import { Avatar, Button, EmptyState, ErrorState, Field, Loading, Notice, PageHead } from '../components/ui.tsx';
 import { api } from '../client.ts';
 import { useAsync, useTitle } from '../hooks.ts';
@@ -430,7 +430,8 @@ export function WishButton({ venueId }: { venueId: string }) {
   return (
     <>
       <Button variant={wanted ? 'secondary' : 'quiet'} loading={busy === 'wish'} disabled={busy === 'been'} aria-pressed={wanted} onClick={flipWish}>
-        {wanted ? t('Na sua lista') : been ? t('Quero voltar') : t('Quero ir')}
+        {/* Marcado: o ícone entra com um pequeno salto, para ficar claro qual dos dois está ligado. */}
+        {wanted ? (<><span className="popicon"><HeartIcon /></span> {t('Na sua lista')}</>) : been ? t('Quero voltar') : t('Quero ir')}
       </Button>
       <Button
         variant={been ? 'secondary' : 'quiet'}
@@ -440,7 +441,7 @@ export function WishButton({ venueId }: { venueId: string }) {
         title={byCheckin ? t('Você fez check-in aqui') : undefined}
         onClick={flipBeen}
       >
-        {been ? (<><CheckIcon /> {t('Já fui')}</>) : t('Já fui')}
+        {been ? (<><span className="popicon"><CheckIcon /></span> {t('Já fui')}</>) : t('Já fui')}
       </Button>
       {friends.length > 0 ? (
         <p className="muted vwish__friends">

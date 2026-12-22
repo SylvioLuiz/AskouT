@@ -1,4 +1,4 @@
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { OpenInAppPrompts } from './components/open-in-app.tsx';
 import { AppUpdatePrompt } from './components/app-update-prompt.tsx';
 import { OutboxFlusher } from './components/outbox-flusher.tsx';
@@ -279,9 +279,39 @@ function NotFoundScreen() {
   );
 }
 
+/** A abertura foi mostrada nesta carga: na saída, ela encolhe e some por cima da tela em vez de cortar seco. */
+let splashShown = false;
+
 function Splash() {
+  splashShown = true;
   return (
     <div className="splash splash--night">
+      <RingLoader size={176} />
+    </div>
+  );
+}
+
+/** Quando a conta termina de carregar, a abertura sai suave (anel encolhe, fundo some) por cima da primeira tela. */
+function SplashExit() {
+  const { state } = useAuthContext();
+  const [phase, setPhase] = useState<'waiting' | 'leaving' | 'gone'>('waiting');
+  useEffect(() => {
+    if (phase !== 'waiting' || state.status === 'loading') return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (!splashShown || reduce) {
+      setPhase('gone');
+      return;
+    }
+    setPhase('leaving');
+  }, [state.status, phase]);
+  useEffect(() => {
+    if (phase !== 'leaving') return;
+    const done = window.setTimeout(() => setPhase('gone'), 420);
+    return () => window.clearTimeout(done);
+  }, [phase]);
+  if (phase !== 'leaving') return null;
+  return (
+    <div className="splash splash--night splash--out" aria-hidden="true">
       <RingLoader size={176} />
     </div>
   );
@@ -373,6 +403,7 @@ export function App() {
     <ErrorBoundary full>
       <AuthProvider>
         <AppRoutes />
+        <SplashExit />
         <OpenInAppPrompts />
         <AppUpdatePrompt />
         <OutboxFlusher />

@@ -6,6 +6,7 @@ import { prepareImage } from '../lib/chat-media.ts';
 import { toApiError } from '../lib/errors.ts';
 import { balanceLabel, centsToInput, EXPENSE_ACCEPT, expenseFileCheck, formatCents, parseMoney, shoppingSummary } from '../lib/event-shopping.ts';
 import { t } from '../lib/i18n/index.ts';
+import { useFlip } from '../lib/flip.ts';
 import { openDocument } from '../lib/save-file.ts';
 import type { EventExpense, EventShoppingView, ShoppingItem } from '../lib/types.ts';
 import { Sheet } from './agenda.tsx';
@@ -193,6 +194,9 @@ function ListTab({ eventId, view, busy, run }: { eventId: string; view: EventSho
   const [title, setTitle] = useState('');
   const [quantity, setQuantity] = useState('');
   const [editing, setEditing] = useState<string | undefined>();
+  // Item comprado desce deslizando para junto dos comprados (e volta subindo ao desmarcar).
+  const itemList = useRef<HTMLUListElement>(null);
+  useFlip(itemList, view.items.map((i) => `${i.id}:${i.boughtAt ? 1 : 0}`).join(','));
 
   async function add(event: FormEvent) {
     event.preventDefault();
@@ -219,14 +223,14 @@ function ListTab({ eventId, view, busy, run }: { eventId: string; view: EventSho
         <p className="muted evshop__hint">{t('Só quem administra o evento acrescenta itens.')}</p>
       )}
       {view.items.length === 0 ? <p className="muted">{t('A lista está vazia.')}</p> : null}
-      <ul className="evshop__items">
+      <ul className="evshop__items" ref={itemList}>
         {[...pending, ...bought].map((item) =>
           editing === item.id ? (
             <ItemEditor key={item.id} item={item} busy={busy} onCancel={() => setEditing(undefined)} onSave={async (patch) => {
               if (await run(() => api.updateShoppingItem(eventId, item.id, patch))) setEditing(undefined);
             }} />
           ) : (
-            <li key={item.id} className={`evshop__item${item.boughtAt ? ' evshop__item--done' : ''}`}>
+            <li key={item.id} data-flip={item.id} className={`evshop__item${item.boughtAt ? ' evshop__item--done' : ''}`}>
               <button
                 type="button"
                 className="evshop__check"

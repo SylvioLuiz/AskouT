@@ -8,6 +8,7 @@ import { Avatar, Button, Confirm, EmptyState, ErrorState, GroupAvatar, Loading, 
 import { VOICE_CANCEL_DX, VOICE_LOCK_DY, VoiceBubble, VoiceRecorderBar } from '../components/voice.tsx';
 import type { VoiceControl } from '../components/voice.tsx';
 import { haptic } from '../lib/haptics.ts';
+import { useFlip } from '../lib/flip.ts';
 import { NewConversationSheet } from '../components/new-conversation.tsx';
 import { AutoFab } from '../components/auto-fab.tsx';
 import { ArchiveIcon, UsersIcon, ArrowUpIcon, BellOffIcon, CameraIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronLeftIcon, CopyIcon, EditIcon, HeartIcon, PlayIcon, ReplyIcon, TrashIcon, MicIcon, MoreIcon, PhotoIcon, PinIcon, PlusIcon, SearchIcon, XIcon } from '../components/icons.tsx';
@@ -120,6 +121,9 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
   // Deslizar uma conversa para a esquerda mostra Arquivar (Desarquivar na tela de arquivadas). Uma aberta por vez.
   const [swipedId, setSwipedId] = useState<string | undefined>();
   const [archiveError, setArchiveError] = useState<string | undefined>();
+  // Conversa que recebeu mensagem sobe deslizando até o topo, em vez de a lista pular.
+  const convList = useRef<HTMLUListElement>(null);
+  useFlip(convList, (list.data?.items ?? []).map((c) => c.id).join(','));
   async function toggleArchive(item: ConversationItem) {
     setSwipedId(undefined);
     setArchiveError(undefined);
@@ -281,9 +285,9 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
           ) : (
             <>
             {archiveError ? <Notice tone="error">{archiveError}</Notice> : null}
-            <ul className="list convlist">
+            <ul className="list convlist" ref={convList}>
               {shown.map((c) => (
-                <li key={c.id} className="convitem">
+                <li key={c.id} className="convitem" data-flip={c.id}>
                   <SwipeToDelete
                     open={swipedId === c.id}
                     onOpenChange={(o) => setSwipedId(o ? c.id : undefined)}
@@ -317,7 +321,7 @@ export function ConversationsScreen({ activeId, split = false, archived = false 
                       <span className="convrow__preview">{previewOf(c.lastMessage)}</span>
                     </span>
                     {c.unread > 0 ? (
-                      <span className={`convrow__count${c.muted ? ' convrow__count--muted' : ''}`} aria-label={c.unread === 1 ? t('1 não lida') : t('{count} não lidas', { count: c.unread })}>
+                      <span key={c.unread} className={`convrow__count${c.muted ? ' convrow__count--muted' : ''}`} aria-label={c.unread === 1 ? t('1 não lida') : t('{count} não lidas', { count: c.unread })}>
                         {c.unread > 9 ? '9+' : c.unread}
                       </span>
                     ) : null}
