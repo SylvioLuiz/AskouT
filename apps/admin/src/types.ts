@@ -594,8 +594,10 @@ export interface ConversationReportRow {
 
 export interface ReportMediaItem {
   messageId: string;
-  kind: 'IMAGE' | 'VIDEO' | 'AUDIO';
+  kind: 'IMAGE' | 'VIDEO' | 'AUDIO' | 'FILE';
   mime: string;
+  /** Nome do arquivo (só em FILE). */
+  fileName: string | null;
   /** "@usuário" ou "quem denunciou". */
   sender: string;
   sentAt: string;

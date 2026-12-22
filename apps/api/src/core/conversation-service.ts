@@ -245,6 +245,17 @@ const REPORT_MEDIA_MAX_BYTES = 40 * 1024 * 1024;
 // Foto, vídeo, voz e evento já guardam um texto que diz o que são ("Foto", "Evento: ..."); o arquivo guarda só o nome.
 const MESSAGE_KIND_LABEL: Partial<Record<MessageKind, string>> = { FILE: 'arquivo' };
 
+/** Tamanho do trecho guardado na denúncia. */
+const REPORT_EVIDENCE_MAX = 4000;
+/** Marca a linha da mensagem denunciada no trecho (a gestão procura por ela). */
+export const REPORT_FLAG = '>>> DENUNCIADA ';
+/** Mensagens com um arquivo que dá para copiar para a denúncia. */
+const REPORT_MEDIA_KINDS: readonly MessageKind[] = ['IMAGE', 'VIDEO', 'AUDIO', 'FILE'];
+
+export function hasReportMedia(m: Pick<MessageRecord, 'kind'>): boolean {
+  return REPORT_MEDIA_KINDS.includes(m.kind);
+}
+
 /** Quem mandou, como aparece no trecho da denúncia. */
 function reportSender(m: MessageRecord, reporterId: string, names: Map<string, string>): string {
   return m.senderId === reporterId ? 'quem denunciou' : `@${names.get(m.senderId) ?? 'alguém'}`;
@@ -252,26 +263,29 @@ function reportSender(m: MessageRecord, reporterId: string, names: Map<string, s
 
 /** Uma linha do trecho da denúncia. `flagged` marca a mensagem denunciada. */
 function reportLine(m: MessageRecord, reporterId: string, names: Map<string, string>, flagged = false): string {
-  const body = m.deletedAt ? '[mensagem apagada]' : messageEvidence(m) || `[${m.kind.toLowerCase()}]`;
-  return `${flagged ? '>>> DENUNCIADA ' : ''}[${m.createdAt.toISOString()}] ${reportSender(m, reporterId, names)}: ${body}`;
+  // A denunciada entra inteira; as outras são só contexto.
+  const body = m.deletedAt ? '[mensagem apagada]' : messageEvidence(m, flagged ? MESSAGE_MAX : undefined) || `[${m.kind.toLowerCase()}]`;
+  return `${flagged ? REPORT_FLAG : ''}[${m.createdAt.toISOString()}] ${reportSender(m, reporterId, names)}: ${body}`;
 }
 
 /**
- * Copia as fotos, vídeos e áudios do trecho para a denúncia, como fazem os apps de mensagem: a equipe continua vendo
- * mesmo se quem mandou apagar depois. Pega das mais novas para as mais antigas, até o limite de quantidade e tamanho.
+ * Copia as fotos, vídeos, áudios e arquivos do trecho para a denúncia, como fazem os apps de mensagem: a equipe continua vendo
+ * mesmo se quem mandou apagar depois. Pega primeiro a denunciada
+ * (`flaggedId`) e depois das mais novas para as mais antigas, até o limite de quantidade e tamanho.
  */
-async function reportMedia(deps: Pick<CoreDeps, 'conversations'>, messages: MessageRecord[], reporterId: string, names: Map<string, string>): Promise<ReportMediaRecord[]> {
+async function reportMedia(deps: Pick<CoreDeps, 'conversations'>, messages: MessageRecord[], reporterId: string, names: Map<string, string>, flaggedId?: string): Promise<ReportMediaRecord[]> {
   const out: ReportMediaRecord[] = [];
   let total = 0;
-  for (const m of [...messages].reverse()) {
+  const newestFirst = [...messages].reverse();
+  for (const m of [...newestFirst.filter((x) => x.id === flaggedId), ...newestFirst.filter((x) => x.id !== flaggedId)]) {
     if (out.length >= REPORT_MEDIA_MAX_ITEMS) break;
-    if (m.deletedAt || (m.kind !== 'IMAGE' && m.kind !== 'VIDEO' && m.kind !== 'AUDIO')) continue;
+    if (m.deletedAt || !hasReportMedia(m)) continue;
     const file = m.kind === 'AUDIO' ? await deps.conversations.findAudio(m.id) : await deps.conversations.findMedia(m.id);
     if (!file || total + file.data.byteLength > REPORT_MEDIA_MAX_BYTES) continue;
     total += file.data.byteLength;
-    out.push({ messageId: m.id, kind: m.kind, mime: file.mime, data: file.data, sender: reportSender(m, reporterId, names), sentAt: m.createdAt });
+    out.push({ messageId: m.id, kind: m.kind as ReportMediaRecord['kind'], mime: file.mime, fileName: m.kind === 'FILE' ? m.body : null, data: file.data, sender: reportSender(m, reporterId, names), sentAt: m.createdAt });
   }
-  return out.reverse();
+  return out.sort((a, b) => a.sentAt.getTime() - b.sentAt.getTime());
 }
 
 /**
@@ -283,13 +297,43 @@ export async function conversationReportEvidence(deps: Pick<CoreDeps, 'conversat
   const before = upTo ? new Date(upTo.getTime() + 1) : undefined;
   const recent = (await deps.conversations.listMessages(conversationId, CONVERSATION_REPORT_MESSAGES, before)).filter((m) => m.kind !== 'SYSTEM');
   const names = new Map((await deps.users.findProfilesByIds([...new Set(recent.map((m) => m.senderId))])).map((p) => [p.userId, p.username] as const));
-  const evidence = recent.map((m) => reportLine(m, reporterId, names)).join('\n').slice(-4000);
+  const evidence = recent.map((m) => reportLine(m, reporterId, names)).join('\n').slice(-REPORT_EVIDENCE_MAX);
   return { evidence, media: await reportMedia(deps, recent, reporterId, names) };
 }
 
+/**
+ * Trecho da denúncia de uma mensagem só: ela inteira e marcada, com algumas ao redor. Se não couber tudo, sai o contexto
+ * mais distante, nunca a denunciada. `upTo`: nada depois desse instante (para completar uma denúncia antiga).
+ */
+export async function messageReportEvidence(deps: Pick<CoreDeps, 'conversations' | 'users'>, reporterId: string, message: MessageRecord, upTo?: Date): Promise<{ evidence: string; media: ReportMediaRecord[] }> {
+  const visible = (m: MessageRecord) => m.kind !== 'SYSTEM' && (!upTo || m.createdAt <= upTo);
+  const before = (await deps.conversations.listMessages(message.conversationId, REPORT_CONTEXT_BEFORE, message.createdAt)).filter(visible);
+  const after = (await deps.conversations.listMessagesAfter(message.conversationId, REPORT_CONTEXT_AFTER, message.createdAt)).filter(visible);
+  const around = [...before, message, ...after];
+  const names = new Map((await deps.users.findProfilesByIds([...new Set(around.map((m) => m.senderId))])).map((p) => [p.userId, p.username] as const));
+  const line = (m: MessageRecord) => reportLine(m, reporterId, names, m.id === message.id);
+  const lines = [line(message)];
+  let room = REPORT_EVIDENCE_MAX - lines[0]!.length;
+  const fits = (text: string) => {
+    if (text.length + 1 > room) return false;
+    room -= text.length + 1;
+    return true;
+  };
+  // De perto para longe, um lado por vez: as de depois são poucas e entram primeiro.
+  for (const text of after.map(line)) {
+    if (!fits(text)) break;
+    lines.push(text);
+  }
+  for (const text of before.map(line).reverse()) {
+    if (!fits(text)) break;
+    lines.unshift(text);
+  }
+  return { evidence: lines.join('\n'), media: await reportMedia(deps, around, reporterId, names, message.id) };
+}
+
 /** Uma mensagem em texto para a denúncia: o texto (ou o link do GIF) e, se for arquivo, o tipo. */
-export function messageEvidence(m: Pick<MessageRecord, 'kind' | 'body' | 'gifUrl'>): string {
-  const body = commentEvidence(m.body.replace(/\s+/g, ' ').trim(), m.gifUrl, 1000);
+export function messageEvidence(m: Pick<MessageRecord, 'kind' | 'body' | 'gifUrl'>, max = 1000): string {
+  const body = commentEvidence(m.body.replace(/\s+/g, ' ').trim(), m.gifUrl, max);
   const label = MESSAGE_KIND_LABEL[m.kind];
   if (!label) return body;
   return body ? `[${label}] ${body}` : `[${label}]`;
@@ -1422,7 +1466,7 @@ export class ConversationService {
    * para a equipe entender o contexto. Denunciar a mesma mensagem de novo atualiza motivo e detalhes.
    */
   async reportMessage(actorId: string, conversationId: string, messageId: string, reason: unknown, details?: unknown): Promise<{ reported: true }> {
-    const { conversations, users, ids, clock } = this.deps;
+    const { conversations, ids, clock } = this.deps;
     await this.access(actorId, conversationId);
     if (typeof reason !== 'string' || !(POST_REPORT_REASONS as readonly string[]).includes(reason)) throw validationError('Motivo inválido', { reason: 'Escolha um motivo da lista' });
     let text: string | null = null;
@@ -1434,12 +1478,7 @@ export class ConversationService {
     const message = messageId.length <= 64 ? await conversations.findMessage(messageId) : undefined;
     if (!message || message.conversationId !== conversationId || message.deletedAt || message.kind === 'SYSTEM') throw notFound('Mensagem não encontrada');
     if (message.senderId === actorId) throw validationError('Você não pode denunciar a própria mensagem', { messageId: 'Escolha a mensagem de outra pessoa' });
-    const before = await conversations.listMessages(conversationId, REPORT_CONTEXT_BEFORE, message.createdAt);
-    const after = (await conversations.listMessages(conversationId, 50, undefined, [], message.createdAt)).slice(0, REPORT_CONTEXT_AFTER);
-    const around = [...before, message, ...after].filter((m) => m.kind !== 'SYSTEM');
-    const names = new Map((await users.findProfilesByIds([...new Set(around.map((m) => m.senderId))])).map((p) => [p.userId, p.username] as const));
-    const evidence = around.map((m) => reportLine(m, actorId, names, m.id === message.id)).join('\n').slice(0, 4000);
-    const media = await reportMedia(this.deps, around, actorId, names);
+    const { evidence, media } = await messageReportEvidence(this.deps, actorId, message);
     await conversations.addReport({ id: ids.next(), conversationId, messageId: message.id, reporterId: actorId, reportedUserId: message.senderId, reason: reason as PostReportReason, details: text, evidence, media, createdAt: clock.now() });
     return { reported: true };
   }

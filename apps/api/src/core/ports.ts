@@ -568,6 +568,8 @@ export interface ConversationRepository {
   withdrawSuggestion(messageId: string, at: Date): Promise<boolean>;
   /** Mensagens em ordem cronológica. `before` pagina para trás (só as anteriores a esse instante). */
   listMessages(conversationId: string, limit: number, before?: Date, excludeSenderIds?: readonly string[], after?: Date): Promise<MessageRecord[]>;
+  /** As primeiras mensagens depois de `after`, em ordem cronológica. */
+  listMessagesAfter(conversationId: string, limit: number, after: Date): Promise<MessageRecord[]>;
   /** Mensagens de voz, fotos, vídeos e textos com link (http/https), da mais recente para a mais antiga. Sem as apagadas. */
   listShared(conversationId: string, limit: number, excludeSenderIds?: readonly string[], after?: Date): Promise<MessageRecord[]>;
   /** "Limpar conversa": só para `userId`. Mensagens até `at` deixam de aparecer para ele (listas, não lidas e prévia). */
@@ -1113,9 +1115,9 @@ export interface AdminRepository {
   findStoryMedia(id: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
   deleteStory(id: string): Promise<boolean>;
   findPostReport(id: string): Promise<{ id: string; postId: string; resolvedAt: Date | null } | undefined>;
-  findConversationReport(id: string): Promise<{ id: string; conversationId: string; reporterId: string; messageId: string | null; reportedUserId: string | null; evidence: string; createdAt: Date; resolvedAt: Date | null } | undefined>;
-  /** Preenche o trecho (e a mídia) de uma denúncia de conversa que ficou vazia. Falso se ela já tinha trecho. */
-  fillConversationReportEvidence(id: string, evidence: string, media: ReportMediaRecord[]): Promise<boolean>;
+  findConversationReport(id: string): Promise<{ id: string; conversationId: string; reporterId: string; messageId: string | null; reportedUserId: string | null; evidence: string; createdAt: Date; resolvedAt: Date | null; mediaIds: string[] } | undefined>;
+  /** Troca o trecho de uma denúncia de conversa e acrescenta mídia, sem tirar a que já tinha. Falso se o trecho não é mais `previous`. */
+  fillConversationReportEvidence(id: string, previous: string, evidence: string, media: ReportMediaRecord[]): Promise<boolean>;
   findConversationReportMedia(id: string, messageId: string): Promise<{ mime: string; data: Uint8Array } | undefined>;
   /** Só encerra denúncia em aberto; false se já foi decidida. */
   resolvePostReport(id: string, adminId: string, resolution: ReportResolution, note: string | null, at: Date): Promise<boolean>;

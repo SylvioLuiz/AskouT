@@ -945,3 +945,30 @@ test('gestão: apagar local sem nada ligado a ele', async () => {
   assert.deepEqual(await w.core.admin.deleteVenue(A, 'v2', 'aluguel, fora do escopo'), { deleted: true });
   assert.equal(await w.places.findVenue('v2'), undefined);
 });
+
+test('denúncia antiga de uma mensagem: a gestão completa o texto cortado e a foto que faltou, sem mexer no resto do trecho', async () => {
+  const { w, A, ana, bia } = await setup();
+  const conv = await w.core.conversations.open(bia, ana);
+  const photo = await w.core.conversations.send(ana, conv.id, { media: { mime: 'image/jpeg', data: PHOTO } });
+  w.clock.tick(1_000);
+  const text = await w.core.conversations.send(ana, conv.id, { body: `ofensa ${'x'.repeat(1_500)} fim` });
+  await w.core.conversations.reportMessage(bia, conv.id, photo.id, 'VIOLENCE');
+  await w.core.conversations.reportMessage(bia, conv.id, text.id, 'OFFENSIVE');
+  const stored = new Map([...w.conversations.reports.entries()].map(([key, r]) => [r.messageId, { key, r }] as const));
+  const ofPhoto = stored.get(photo.id)!;
+  const ofText = stored.get(text.id)!;
+  await rejectsWith(w.core.admin.recoverConversationReportEvidence(A, ofPhoto.r.id), 'CONFLICT');
+
+  w.conversations.reports.set(ofPhoto.key, { ...ofPhoto.r, media: [] });
+  const gotPhoto = await w.core.admin.recoverConversationReportEvidence(A, ofPhoto.r.id);
+  assert.equal(gotPhoto.evidence, ofPhoto.r.evidence, 'o trecho continua igual');
+  assert.deepEqual(gotPhoto.media.map((m) => [m.messageId, m.kind]), [[photo.id, 'IMAGE']]);
+
+  w.conversations.reports.set(ofText.key, { ...ofText.r, evidence: `contexto guardado\n${ofText.r.evidence.split('\n').at(-1)!.slice(0, 200)}` });
+  const gotText = await w.core.admin.recoverConversationReportEvidence(A, ofText.r.id);
+  assert.match(gotText.evidence, /^contexto guardado\n>>> DENUNCIADA .* fim$/);
+
+  w.conversations.reports.set(ofPhoto.key, { ...ofPhoto.r, media: [] });
+  await w.core.conversations.deleteMessage(ana, conv.id, photo.id);
+  await rejectsWith(w.core.admin.recoverConversationReportEvidence(A, ofPhoto.r.id), 'NOT_FOUND');
+});
