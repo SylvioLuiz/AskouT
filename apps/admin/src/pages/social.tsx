@@ -1,14 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError, socialImageUrl } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { SOCIAL_IMAGE, resizeImage } from '../image.ts';
 import { formatDate, formatDateTime } from '../labels.ts';
+import { WEEKDAYS, dayKey, dayLabel, monthGrid, monthLabel, moveToDay, postDate, sameDay, shiftMonth, startOfDay, suggestedTime, timeLabel } from '../social-calendar.ts';
 import type { SocialAccount, SocialNetwork, SocialPost, SocialPostInput, SocialPostStatus } from '../types.ts';
-import { Badge, Loadable, PageHead } from '../ui.tsx';
+import { Badge, Loadable, Modal, PageHead } from '../ui.tsx';
 
 const TEXT_MAX = 2200;
 const NETWORKS: SocialNetwork[] = ['INSTAGRAM', 'LINKEDIN'];
 const NAME: Record<SocialNetwork, string> = { INSTAGRAM: 'Instagram', LINKEDIN: 'LinkedIn' };
+/** Sigla da rede nos cartões da agenda. */
+const SHORT: Record<SocialNetwork, string> = { INSTAGRAM: 'IG', LINKEDIN: 'in' };
 /** Variáveis do servidor que ligam cada rede (para o aviso "não configurado"). */
 const ENV_HINT: Record<SocialNetwork, string> = { INSTAGRAM: 'INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET', LINKEDIN: 'LINKEDIN_CLIENT_ID e LINKEDIN_CLIENT_SECRET' };
 
@@ -144,7 +147,7 @@ function draftFrom(p: SocialPost): Draft {
     image: undefined,
     existingImage: p.imagePath ? socialImageUrl(p.imagePath, p.updatedAt) : null,
     networks: p.networks,
-    when: p.status === 'SCHEDULED' ? 'later' : 'now',
+    when: p.scheduledAt ? 'later' : 'now',
     scheduledAt: toLocalInput(p.scheduledAt),
   };
 }
@@ -187,7 +190,8 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
         networks: d.networks,
         action,
         ...(d.image !== undefined ? { image: d.image } : {}),
-        ...(action === 'SCHEDULE' && d.scheduledAt ? { scheduledAt: new Date(d.scheduledAt).toISOString() } : {}),
+        // Rascunho com dia e hora fica marcado na agenda, mas não sai sozinho.
+        ...((action === 'SCHEDULE' || (action === 'DRAFT' && d.when === 'later')) && d.scheduledAt ? { scheduledAt: new Date(d.scheduledAt).toISOString() } : {}),
       };
       if (action === 'SCHEDULE' && !d.scheduledAt) {
         setFields({ scheduledAt: 'Escolha dia e hora' });
@@ -196,7 +200,7 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
       const post = await api.socialSave(d.id, input);
       const failed = post.networks.filter((n) => post.results[n]?.status === 'FAILED');
       onSaved(
-        action === 'DRAFT' ? 'Rascunho salvo.' :
+        action === 'DRAFT' ? (post.scheduledAt ? `Rascunho salvo e marcado na agenda para ${formatDateTime(post.scheduledAt)}. Ele só sai quando você agendar.` : 'Rascunho salvo.') :
         action === 'SCHEDULE' ? `Agendado para ${formatDateTime(post.scheduledAt)}.` :
         failed.length === 0 ? `Publicado no ${post.networks.map((n) => NAME[n]).join(' e no ')}.` :
         `Não saiu no ${failed.map((n) => NAME[n]).join(' nem no ')}: ${failed.map((n) => post.results[n]?.error).join(' · ')}`,
@@ -269,7 +273,12 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
               </button>
             ))}
           </div>
-          {d.when === 'later' ? <input className="pushform__input pushform__date" type="datetime-local" value={d.scheduledAt} onChange={(e) => set('scheduledAt', e.target.value)} aria-label="Data e hora da publicação" /> : null}
+          {d.when === 'later' ? (
+            <>
+              <input className="pushform__input pushform__date" type="datetime-local" value={d.scheduledAt} onChange={(e) => set('scheduledAt', e.target.value)} aria-label="Data e hora da publicação" />
+              <span className="muted small">Agendar faz o post sair sozinho nessa hora. Salvar rascunho só marca o dia na agenda, para planejar.</span>
+            </>
+          ) : null}
           {fields['scheduledAt'] ? <span className="small alert">{fields['scheduledAt']}</span> : null}
         </section>
       </div>
@@ -292,11 +301,9 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
         <button type="button" className="btn pushform__send" disabled={busy !== undefined} onClick={() => void save('DRAFT')}>
           {busy === 'DRAFT' ? 'Salvando…' : 'Salvar rascunho'}
         </button>
-        {d.id ? (
-          <button type="button" className="btn btn--small" onClick={onCancel}>
-            Cancelar edição
-          </button>
-        ) : null}
+        <button type="button" className="btn btn--small" onClick={onCancel}>
+          Cancelar
+        </button>
       </aside>
     </div>
   );
@@ -346,7 +353,7 @@ function PostList({ posts, onEdit, onChange, onMessage }: { posts: SocialPost[];
               <div className="social__postmeta">
                 <Badge tone={s.tone}>{s.label}</Badge>
                 <span className="muted small">
-                  {p.status === 'SCHEDULED' ? `para ${formatDateTime(p.scheduledAt)}` : p.publishedAt ? formatDateTime(p.publishedAt) : `criado ${formatDateTime(p.createdAt)}`}
+                  {p.status === 'SCHEDULED' ? `para ${formatDateTime(p.scheduledAt)}` : p.status === 'DRAFT' && p.scheduledAt ? `marcado para ${formatDateTime(p.scheduledAt)} (só sai se agendar)` : p.publishedAt ? formatDateTime(p.publishedAt) : `criado ${formatDateTime(p.createdAt)}`}
                 </span>
               </div>
               <p className="social__text">{p.text}</p>
@@ -398,17 +405,175 @@ function PostList({ posts, onEdit, onChange, onMessage }: { posts: SocialPost[];
   );
 }
 
+const MAX_CHIPS = 3;
+
+/** Agenda do mês: posts no dia em que saíram ou estão marcados. Arrastar um rascunho ou agendado muda o dia (mantém a hora). */
+function SocialCalendar({ month, posts, loading, selected, onMonth, onSelect, onMove }: {
+  month: Date;
+  posts: SocialPost[];
+  loading: boolean;
+  selected: Date;
+  onMonth: (m: Date) => void;
+  onSelect: (d: Date) => void;
+  onMove: (p: SocialPost, day: Date) => void;
+}) {
+  const grid = useMemo(() => monthGrid(month), [month]);
+  const byDay = useMemo(() => {
+    const m = new Map<string, SocialPost[]>();
+    for (const p of posts) {
+      const d = postDate(p);
+      if (!d) continue;
+      const k = dayKey(d);
+      m.set(k, [...(m.get(k) ?? []), p]);
+    }
+    for (const list of m.values()) list.sort((a, b) => postDate(a)!.getTime() - postDate(b)!.getTime());
+    return m;
+  }, [posts]);
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [over, setOver] = useState<string | null>(null);
+  const today = new Date();
+
+  return (
+    <section className="socialcal" aria-label="Agenda de posts">
+      <div className="socialcal__head">
+        <button type="button" className="btn btn--small" onClick={() => onMonth(shiftMonth(month, -1))} aria-label="Mês anterior">‹</button>
+        <h3 className="socialcal__title">{monthLabel(month)}</h3>
+        <button type="button" className="btn btn--small" onClick={() => onMonth(shiftMonth(month, 1))} aria-label="Próximo mês">›</button>
+        <button type="button" className="btn btn--small" onClick={() => { onMonth(shiftMonth(today, 0)); onSelect(startOfDay(today)); }}>Hoje</button>
+        {loading ? <span className="muted small">Carregando…</span> : null}
+        <span className="socialcal__legend small muted">
+          <span className="socialcal__dot socialcal__dot--SCHEDULED" /> agendado
+          <span className="socialcal__dot socialcal__dot--DRAFT" /> rascunho
+          <span className="socialcal__dot socialcal__dot--PUBLISHED" /> publicado
+          <span className="socialcal__dot socialcal__dot--FAILED" /> falhou
+        </span>
+      </div>
+      <div className="socialcal__grid" role="grid">
+        {WEEKDAYS.map((w) => (
+          <div key={w} className="socialcal__wd" role="columnheader">{w}</div>
+        ))}
+        {grid.days.map((day) => {
+          const k = dayKey(day);
+          const list = byDay.get(k) ?? [];
+          const outside = day.getMonth() !== month.getMonth();
+          const past = startOfDay(day).getTime() < startOfDay(today).getTime();
+          const cls = ['socialcal__day', outside ? 'is-outside' : '', past ? 'is-past' : '', sameDay(day, today) ? 'is-today' : '', sameDay(day, selected) ? 'is-selected' : '', over === k ? 'is-over' : ''].filter(Boolean).join(' ');
+          return (
+            <div
+              key={k}
+              role="gridcell"
+              aria-selected={sameDay(day, selected)}
+              className={cls}
+              onClick={() => onSelect(day)}
+              onDragOver={(e) => {
+                if (!dragging) return;
+                e.preventDefault();
+                setOver(k);
+              }}
+              onDragLeave={() => setOver((o) => (o === k ? null : o))}
+              onDrop={(e) => {
+                e.preventDefault();
+                setOver(null);
+                const p = posts.find((x) => x.id === dragging);
+                setDragging(null);
+                if (p) onMove(p, day);
+              }}
+            >
+              <button type="button" className="socialcal__num" onClick={(e) => { e.stopPropagation(); onSelect(day); }} aria-label={`${dayLabel(day)}${list.length ? `, ${list.length} post${list.length > 1 ? 's' : ''}` : ''}`}>
+                {day.getDate()}
+              </button>
+              <ul className="socialcal__chips">
+                {list.slice(0, MAX_CHIPS).map((p) => {
+                  const movable = p.status === 'DRAFT' || p.status === 'SCHEDULED';
+                  const status = p.status === 'PARTIAL' ? 'FAILED' : p.status === 'PUBLISHING' ? 'SCHEDULED' : p.status;
+                  return (
+                    <li
+                      key={p.id}
+                      className={`socialcal__chip socialcal__chip--${status}`}
+                      draggable={movable}
+                      onDragStart={(e) => {
+                        e.dataTransfer.effectAllowed = 'move';
+                        e.dataTransfer.setData('text/plain', p.id);
+                        setDragging(p.id);
+                      }}
+                      onDragEnd={() => { setDragging(null); setOver(null); }}
+                      title={`${POST_STATUS[p.status].label} · ${p.networks.map((n) => NAME[n]).join(' e ')}${movable ? ' · arraste para outro dia' : ''}\n${p.text}`}
+                    >
+                      <span className="socialcal__time">{timeLabel(postDate(p)!)}</span>
+                      <span className="socialcal__nets">{p.networks.map((n) => SHORT[n]).join(' ')}</span>
+                      <span className="socialcal__snip">{p.text}</span>
+                    </li>
+                  );
+                })}
+                {list.length > MAX_CHIPS ? <li className="socialcal__more small muted">+{list.length - MAX_CHIPS}</li> : null}
+              </ul>
+            </div>
+          );
+        })}
+      </div>
+      <p className="muted small">Toque num dia para ver os posts e criar um novo. Arraste um rascunho ou agendado para outro dia: a hora fica a mesma.</p>
+    </section>
+  );
+}
+
 export function SocialPage() {
   const accounts = useAsync(() => api.socialAccounts(), []);
+  const [view, setView] = useState<'agenda' | 'list'>('agenda');
+  const [month, setMonth] = useState(() => shiftMonth(new Date(), 0));
+  const [selected, setSelected] = useState(() => startOfDay(new Date()));
+  const grid = useMemo(() => monthGrid(month), [month]);
+  const calendar = useAsync(() => api.socialPosts({ from: grid.from, to: grid.to }), [grid.from.getTime()]);
   const posts = useAsync(() => api.socialPosts(), []);
   const [returned, clearReturned] = useReturnNotice();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [editing, setEditing] = useState<Draft>(EMPTY);
+  /** Post aberto no modal de criar ou editar; null = modal fechado. */
+  const [editing, setEditing] = useState<Draft | null>(null);
   const notice = message ?? returned;
+
+  const reloadAll = () => {
+    posts.reload();
+    calendar.reload();
+    accounts.reload();
+  };
+  const edit = (p: SocialPost) => setEditing(draftFrom(p));
+
+  function selectDay(d: Date) {
+    setSelected(startOfDay(d));
+    if (d.getMonth() !== month.getMonth()) setMonth(shiftMonth(d, 0));
+  }
+
+  function newOn(day: Date) {
+    const at = suggestedTime(day, new Date());
+    if (!at) return;
+    setEditing({ ...EMPTY, when: 'later', scheduledAt: toLocalInput(at.toISOString()) });
+  }
+
+  async function move(p: SocialPost, day: Date) {
+    const from = postDate(p);
+    if (!from || sameDay(from, day)) return;
+    const at = moveToDay(from, day);
+    if (p.status === 'SCHEDULED' && at.getTime() <= Date.now() + 60_000) {
+      setMessage({ ok: false, text: 'Um post agendado só vai para um dia e hora no futuro.' });
+      return;
+    }
+    try {
+      await api.socialSave(p.id, { text: p.text, link: p.link ?? '', altText: p.altText ?? '', networks: p.networks, action: p.status === 'SCHEDULED' ? 'SCHEDULE' : 'DRAFT', scheduledAt: at.toISOString() });
+      setMessage({ ok: true, text: `${p.status === 'SCHEDULED' ? 'Agendado' : 'Rascunho marcado'} para ${formatDateTime(at.toISOString())}.` });
+      setSelected(startOfDay(day));
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof ApiError ? (e.fields ? Object.values(e.fields).join(' · ') : e.message) : 'Não deu para mudar o dia.' });
+    } finally {
+      reloadAll();
+    }
+  }
+
+  const dayPosts = (calendar.data?.posts ?? []).filter((p) => { const d = postDate(p); return d !== null && sameDay(d, selected); }).sort((a, b) => postDate(a)!.getTime() - postDate(b)!.getTime());
+  const undated = (posts.data?.posts ?? []).filter((p) => p.status === 'DRAFT' && !p.scheduledAt);
+  const canCreateOnSelected = suggestedTime(selected, new Date()) !== null;
 
   return (
     <>
-      <PageHead title="Redes sociais" hint="Conecte o Instagram e o LinkedIn do AskouT e publique as novidades nas duas redes de uma vez, na hora ou agendado." />
+      <PageHead title="Redes sociais" hint="Planeje os posts do Instagram e do LinkedIn do AskouT na agenda. Os agendados saem sozinhos na hora marcada." />
       {notice ? (
         <p className={`notice ${notice.ok ? 'notice--ok' : 'notice--bad'}`} role="status">
           {notice.text}{' '}
@@ -419,45 +584,78 @@ export function SocialPage() {
       ) : null}
       <Loadable state={accounts} empty="" isEmpty={() => false}>
         {(data) => (
-          <>
-            <div className="social__accounts">
-              {data.accounts.map((a) => (
-                <AccountCard key={a.network} account={a} onChange={accounts.reload} />
-              ))}
-            </div>
-            <h2 className="social__h2">{editing.id ? 'Editar post' : 'Novo post'}</h2>
-            <Composer
-              accounts={data.accounts}
-              initial={editing}
-              onCancel={() => setEditing({ ...EMPTY })}
-              onSaved={(text) => {
-                setMessage({ ok: !text.startsWith('Não saiu'), text });
-                setEditing({ ...EMPTY });
-                posts.reload();
-                accounts.reload();
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
-          </>
+          <div className="social__accounts">
+            {data.accounts.map((a) => (
+              <AccountCard key={a.network} account={a} onChange={accounts.reload} />
+            ))}
+          </div>
         )}
       </Loadable>
-      <h2 className="social__h2">Posts</h2>
-      <Loadable state={posts} empty="Nenhum post ainda." isEmpty={(d) => d.posts.length === 0}>
-        {(data) => (
-          <PostList
-            posts={data.posts}
-            onEdit={(p) => {
-              setEditing(draftFrom(p));
+
+      <div className="social__viewhead">
+        <h2 className="social__h2">Posts</h2>
+        <div className="social__viewtools">
+          <div className="seg" role="tablist" aria-label="Como ver os posts">
+            {([['agenda', 'Agenda'], ['list', 'Lista']] as const).map(([v, label]) => (
+              <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'btn btn--small btn--primary' : 'btn btn--small'} onClick={() => setView(v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn btn--primary" onClick={() => setEditing({ ...EMPTY })} disabled={!accounts.data}>
+            Novo post
+          </button>
+        </div>
+      </div>
+
+      {view === 'agenda' ? (
+        <>
+          {calendar.error ? <p className="notice notice--bad small">{calendar.error}</p> : null}
+          <SocialCalendar month={month} posts={calendar.data?.posts ?? []} loading={calendar.loading} selected={selected} onMonth={setMonth} onSelect={selectDay} onMove={(p, d) => void move(p, d)} />
+          <section className="socialcal__daypanel" aria-label={dayLabel(selected)}>
+            <div className="social__viewhead">
+              <h3 className="socialcal__daytitle">{dayLabel(selected)}</h3>
+              {canCreateOnSelected ? (
+                <button type="button" className="btn btn--small btn--primary" onClick={() => newOn(selected)}>
+                  Novo post neste dia
+                </button>
+              ) : null}
+            </div>
+            {dayPosts.length > 0 ? (
+              <PostList posts={dayPosts} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />
+            ) : (
+              <p className="muted small">{canCreateOnSelected ? 'Nada marcado para este dia.' : 'Nada saiu neste dia.'}</p>
+            )}
+          </section>
+          {undated.length > 0 ? (
+            <details className="socialcal__undated">
+              <summary>Rascunhos sem data ({undated.length})</summary>
+              <p className="muted small">Edite e escolha dia e hora para eles aparecerem na agenda.</p>
+              <PostList posts={undated} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />
+            </details>
+          ) : null}
+        </>
+      ) : (
+        <Loadable state={posts} empty="Nenhum post ainda." isEmpty={(d) => d.posts.length === 0}>
+          {(data) => <PostList posts={data.posts} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />}
+        </Loadable>
+      )}
+
+      {editing && accounts.data ? (
+        <Modal title={editing.id ? 'Editar post' : 'Novo post'} onClose={() => setEditing(null)} wide>
+          <Composer
+            accounts={accounts.data.accounts}
+            initial={editing}
+            onCancel={() => setEditing(null)}
+            onSaved={(text) => {
+              setMessage({ ok: !text.startsWith('Não saiu'), text });
+              setEditing(null);
+              reloadAll();
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
-            onChange={() => {
-              posts.reload();
-              accounts.reload();
-            }}
-            onMessage={setMessage}
           />
-        )}
-      </Loadable>
+        </Modal>
+      ) : null}
     </>
   );
 }

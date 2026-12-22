@@ -2992,3 +2992,19 @@ model EventRaceRunner {
   @@unique([userId, conversationId, day])
   @@index([userId, joinedAt])
 }
+
+/// Acessos dos sites, somados por dia (Gestão > Acessos e cadastros). Contagem anônima: não guarda IP, cookie nem aparelho.
+/// `dim` "total" é o dia inteiro (key vazia); "path" é uma página; "ref" é a origem da visita ("direto", "instagram.com"...).
+model SiteVisitCount {
+  site     String
+  /// Dia no fuso do Brasil.
+  day      DateTime @db.Date
+  dim      String
+  key      String
+  /// Páginas abertas.
+  views    Int      @default(0)
+  /// Visitas (a primeira página de cada aba aberta no site).
+  sessions Int      @default(0)
+
+  @@id([site, day, dim, key])
+}

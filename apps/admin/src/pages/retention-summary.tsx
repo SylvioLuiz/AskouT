@@ -18,7 +18,7 @@ const dayLabel = (day: string) => formatDate(`${day}T12:00:00-03:00`);
 const shortDay = (day: string) => `${day.slice(8, 10)}/${day.slice(5, 7)}`;
 
 /** Cor da seta: subir é bom em tudo que aparece aqui. */
-function TrendLine({ t, label }: { t: { trend: Trend; points?: number | null; ratio?: number | null }; label: string }) {
+export function TrendLine({ t, label }: { t: { trend: Trend; points?: number | null; ratio?: number | null }; label: string }) {
   const cls = t.trend === 'up' ? 'trend--good' : t.trend === 'down' ? 'trend--bad' : '';
   return (
     <span className="kpi__trend">
@@ -28,7 +28,7 @@ function TrendLine({ t, label }: { t: { trend: Trend; points?: number | null; ra
   );
 }
 
-function Kpi({ label, value, tone, status, children }: { label: string; value: string; tone: RetentionTone; status?: string; children?: ReactNode }) {
+export function Kpi({ label, value, tone, status, children }: { label: string; value: string; tone: RetentionTone; status?: string; children?: ReactNode }) {
   const s = STATUS[tone];
   return (
     <div className={`kpi kpi--${tone}`}>
@@ -43,16 +43,16 @@ function Kpi({ label, value, tone, status, children }: { label: string; value: s
 }
 
 /** Tom de uma contagem pela tendência: cair muito é ruim, cair pouco é atenção. */
-function countTone(t: { trend: Trend; ratio: number | null }): RetentionTone {
+export function countTone(t: { trend: Trend; ratio: number | null }): RetentionTone {
   if (t.trend === 'up') return 'ok';
   if (t.trend === 'down') return t.ratio !== null && t.ratio <= -0.25 ? 'bad' : 'warn';
   return 'neutral';
 }
 
-const COUNT_STATUS: Record<RetentionTone, string> = { ok: 'Crescendo', warn: 'Caindo um pouco', bad: 'Caindo', neutral: 'Estável' };
+export const COUNT_STATUS: Record<RetentionTone, string> = { ok: 'Crescendo', warn: 'Caindo um pouco', bad: 'Caindo', neutral: 'Estável' };
 
 /** Barras de uma série só, com dica ao passar o mouse. Sem legenda: o título do cartão diz o que é. */
-function Bars({ values, ticks, tips, height = 110, label }: { values: (number | null)[]; ticks: string[]; tips: string[]; height?: number; label: string }) {
+export function Bars({ values, ticks, tips, height = 110, label }: { values: (number | null)[]; ticks: string[]; tips: string[]; height?: number; label: string }) {
   const w = 320;
   const top = 14;
   const plot = height - top - 18;

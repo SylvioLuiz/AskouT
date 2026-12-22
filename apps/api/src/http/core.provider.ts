@@ -34,6 +34,7 @@ import {
   PrismaPlaceRepository,
   PrismaVenueClaimRepository,
   PrismaVenueSignupRepository,
+  PrismaSiteStatsRepository,
   PrismaCalendarRepository,
   PrismaAdminRepository,
   PrismaReportInboxRepository,
@@ -67,6 +68,7 @@ import { GiphyGifSource } from '../infra/giphy/giphy-gif-source.ts';
 import { PrismaWeatherForecastStore } from '../infra/prisma/prisma-weather-forecast.repository.ts';
 import { CachedWeatherSource, DailyStoredWeatherSource, FallbackWeatherSource, MetNorwaySource, OpenMeteoSource, WeatherKitSource } from '../infra/weather/weather-sources.ts';
 import type { WeatherSource } from '../core/weather.ts';
+import { PageSpeedInsightsSource } from '../infra/google/pagespeed-source.ts';
 import { PexelsImageSource } from '../infra/pexels/pexels-image-source.ts';
 import { SandboxPaymentGateway, UnconfiguredPaymentGateway } from '../infra/payments/sandbox-payment-gateway.ts';
 import { StripePaymentGateway } from '../infra/payments/stripe-payment-gateway.ts';
@@ -179,6 +181,7 @@ export const coreProvider = {
       places: new PrismaPlaceRepository(prisma),
       claims: new PrismaVenueClaimRepository(prisma),
       venueSignups: new PrismaVenueSignupRepository(prisma),
+      siteStats: new PrismaSiteStatsRepository(prisma),
       calendars: new PrismaCalendarRepository(prisma),
       calendarFetcher: new HttpCalendarFetcher(),
       personalCalendars: new PrismaPersonalCalendarRepository(prisma),
@@ -239,6 +242,8 @@ export const coreProvider = {
         apple: { bundleId: config.apns?.bundleId ?? config.appleAppId ?? 'br.com.askout', ...(config.appStoreConnect ? { asc: config.appStoreConnect } : {}) },
         google: { packageName: config.googlePlayPackage, ...(googleTokens ? { tokens: googleTokens } : {}), ...(config.googlePlayReportsBucket ? { reportsBucket: config.googlePlayReportsBucket } : {}) },
       }),
+      // Velocidade dos sites (PageSpeed Insights): PAGESPEED_API_KEY, ou a chave do Places se ela tiver a API ativa.
+      siteSpeed: new PageSpeedInsightsSource({ ...(config.pageSpeedKey ? { apiKey: config.pageSpeedKey } : {}) }),
       identities: new PrismaIdentityRepository(prisma),
       verifier: new OidcIdentityVerifier({ googleClientId: config.googleClientId, googleIosClientId: config.googleIosClientId, appleClientId: config.appleClientId, appleAppId: config.appleAppId }),
       mailer: config.resend ? new ResendEmailSender({ ...config.resend, siteUrl: config.webBaseUrl }) : new ConsoleEmailSender(),

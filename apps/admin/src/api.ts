@@ -4,8 +4,9 @@ import { query } from './labels.ts';
 import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
+  GrowthReport,
   VenueFilter,
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SocialAccount, SocialNetwork, SocialPost, SocialPostInput, BlogNewsItem, BlogOverview, BlogPost, BlogPostInput, BlogSiteUpdate, BlogSource } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SiteSpeedReport, SpeedSite, SpeedSiteView, SpeedStrategy, SocialAccount, SocialNetwork, SocialPost, SocialPostInput, BlogNewsItem, BlogOverview, BlogPost, BlogPostInput, BlogSiteUpdate, BlogSource } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -110,7 +111,9 @@ export const api = {
   socialAccounts: () => request<{ accounts: SocialAccount[]; available: boolean }>('GET', '/admin/social'),
   socialConnect: (network: SocialNetwork) => request<{ url: string }>('POST', `/admin/social/${network.toLowerCase()}/connect`, { returnTo: window.location.origin }),
   socialDisconnect: (network: SocialNetwork) => request<{ accounts: SocialAccount[]; available: boolean }>('DELETE', `/admin/social/${network.toLowerCase()}`),
-  socialPosts: () => request<{ posts: SocialPost[] }>('GET', '/admin/social-posts'),
+  /** Sem período: os mais recentes. Com período: a agenda daquele intervalo. */
+  socialPosts: (range?: { from: Date; to: Date }) =>
+    request<{ posts: SocialPost[] }>('GET', range ? `/admin/social-posts?${new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString() }).toString()}` : '/admin/social-posts'),
   socialSave: (id: string | null, input: SocialPostInput) => request<SocialPost>(id ? 'PUT' : 'POST', id ? `/admin/social-posts/${encodeURIComponent(id)}` : '/admin/social-posts', input),
   socialPublish: (id: string) => request<SocialPost>('POST', `/admin/social-posts/${encodeURIComponent(id)}/publish`),
   socialDelete: async (id: string): Promise<void> => {
@@ -177,8 +180,13 @@ export const api = {
   topInviters: (limit = 20) => request<TopInviter[]>('GET', `/admin/referrals/top${query({ limit })}`),
   recoExperiment: () => request<RecoExperimentState>('GET', '/admin/reco-experiment'),
   setRecoExperiment: (enabled: boolean, controlPercent: number, note: string) => request<RecoExperimentState>('PUT', '/admin/reco-experiment', { enabled, controlPercent, note }),
+  growth: (days: number, site?: string) => request<GrowthReport>('GET', `/admin/growth${query({ days, site })}`),
   retention: (days: number) => request<RetentionReport>('GET', `/admin/retention${query({ days })}`),
   stores: (days: number) => request<StoreReport>('GET', `/admin/stores${query({ days })}`),
+  /** Velocidade dos sites (PageSpeed Insights): lista, troca da lista e medição na hora (10 a 60 s). */
+  siteSpeed: () => request<SiteSpeedReport>('GET', '/admin/site-speed'),
+  saveSpeedSites: (sites: (Omit<SpeedSite, 'id'> & { id?: string })[]) => request<SiteSpeedReport>('PUT', '/admin/site-speed/sites', { sites }),
+  measureSite: (id: string, strategy: SpeedStrategy) => request<SpeedSiteView>('POST', `/admin/site-speed/${encodeURIComponent(id)}/measure`, { strategy }),
 
   claims: (status: ClaimStatus) => request<Claim[]>('GET', `/admin/claims${query({ status })}`),
   /** Baixa o documento com o token e devolve um endereço temporário para exibir. */

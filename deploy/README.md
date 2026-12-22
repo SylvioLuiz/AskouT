@@ -79,6 +79,7 @@ A gestão conecta o Instagram e o LinkedIn do AskouT e publica as novidades nas 
 |---|---|
 | `PUBLIC_API_URL` | Endereço público da API (padrão `https://api.askout.com.br`). Os endereços de retorno do login e a imagem que o Instagram baixa saem dele. |
 | `INSTAGRAM_APP_ID` · `INSTAGRAM_APP_SECRET` | App da Meta com o produto **Instagram** → "API setup with Instagram login". Endereço de retorno: `<PUBLIC_API_URL>/social/instagram/callback`. |
+| `INSTAGRAM_CONFIG_ID` | Para apps novos da Meta, que só oferecem o **login unificado**: id da configuração em Casos de uso → API do Instagram → "Configuração da API com login unificado". Com ele, `INSTAGRAM_APP_ID` é o id do app da Meta (o do topo do painel) e `INSTAGRAM_APP_SECRET` a chave secreta em Configurações do app → Básico. O acesso não vence, então não há renovação. Registre o mesmo endereço de retorno nessa tela. |
 | `LINKEDIN_CLIENT_ID` · `LINKEDIN_CLIENT_SECRET` | App no LinkedIn Developers. Endereço de retorno: `<PUBLIC_API_URL>/social/linkedin/callback`. |
 | `LINKEDIN_POST_AS` | `organization` (padrão, publica como a Página; exige o produto "Community Management API") ou `person` (publica no perfil de quem conecta; produtos "Share on LinkedIn" + "Sign In with LinkedIn using OpenID Connect"). |
 | `LINKEDIN_ORGANIZATION_ID` | Opcional: número da Página, se quem conecta administra mais de uma. |

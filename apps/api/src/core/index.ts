@@ -50,6 +50,7 @@ import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
 import { AppReleaseService, loadAppVersion } from './app-version.ts';
 import { StoreAnalyticsService } from './store-analytics.ts';
+import { SiteSpeedService } from './site-speed.ts';
 import { TastesCatalog } from './tastes.ts';
 import { EventTypesCatalog } from './event-types.ts';
 import { ConsentService } from './consent-service.ts';
@@ -69,6 +70,7 @@ import { ProfileService } from './profile-service.ts';
 import { ReferralService } from './referral-service.ts';
 import { BadgeService } from './badge-service.ts';
 import { VenueSignupService } from './venue-signup-service.ts';
+import { SiteStatsService } from './site-stats-service.ts';
 import { ReportInboxService } from './report-inbox.ts';
 
 export type CoreInput = Omit<CoreDeps, 'notifier'> & {
@@ -173,6 +175,8 @@ export function createCore(input: CoreInput) {
     admin: new AdminService(deps, venues, auth, paymentsSwitch, recoExperiment),
     /** Formulário "Cadastre seu bar" do site e a fila de aprovação na gestão. */
     venueSignups: new VenueSignupService(deps),
+    /** Acessos dos sites (contagem anônima) e cadastros no app por período. */
+    siteStats: new SiteStatsService(deps),
     reportInbox: new ReportInboxService(deps),
     meetups,
     /** Widgets da tela inicial e da tela bloqueada (iPhone e Android). */
@@ -187,6 +191,8 @@ export function createCore(input: CoreInput) {
     appReleases: new AppReleaseService(deps),
     /** Análise das lojas (Gestão › Relatórios › Lojas): notas, avaliações, downloads e falhas. */
     storeAnalytics: new StoreAnalyticsService(deps),
+    /** Velocidade dos sites (Gestão › Relatórios), igual ao PageSpeed Insights. */
+    siteSpeed: new SiteSpeedService(deps),
     tastes: new TastesCatalog(deps),
     eventTypes: new EventTypesCatalog(deps),
     albums,
