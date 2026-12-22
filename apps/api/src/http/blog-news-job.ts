@@ -40,6 +40,11 @@ export class BlogNewsJob implements OnApplicationBootstrap, OnApplicationShutdow
     this.running = true;
     try {
       const r = await this.core.blog.collectIfDue();
+      // Depois da coleta, deixa uma sugestão de postagem pronta se não houver nenhuma esperando.
+      if (r) {
+        const sug = await this.core.blog.suggestIfEmpty();
+        if (sug) this.log.log(`Nova sugestão de postagem do blog: ${sug.title}`);
+      }
       if (r) this.log.log(`Notícias do blog: ${r.added} novas de ${r.found} lidas, ${r.removed} antigas apagadas, ${r.total} gravadas${r.failures.length ? `; falharam: ${r.failures.map((f) => f.source).join(', ')}` : ''}`);
     } catch (error) {
       this.log.error(`Falha na coleta de notícias do blog: ${error instanceof Error ? error.message : String(error)}`);

@@ -55,7 +55,8 @@ export interface ArticleReader {
 /** O que vai para a IA: as matérias escolhidas, o ponto de vista de quem escreve e observações. */
 export interface BlogDraftRequest {
   articles: { title: string; url: string; source: string; text: string }[];
-  angle: string;
+  /** null nas sugestões automáticas: a IA propõe o ângulo e a gestão põe a opinião dela ao aprovar. */
+  angle: string | null;
   notes: string | null;
 }
 
@@ -64,6 +65,8 @@ export interface BlogDraft {
   summary: string;
   /** Markdown simples: parágrafos, ## e ###, listas, **negrito**, *itálico* e [links](https://...). */
   body: string;
+  /** Por que vale postar agora (uma frase, para a gestão decidir). */
+  pitch?: string;
 }
 
 /** A IA que escreve o rascunho (Gemini no plano gratuito). Falha e limite do dia são esperados. */
@@ -85,12 +88,18 @@ export interface BlogSitePublisher {
   rebuild(urls: string[]): Promise<boolean>;
 }
 
-export type BlogPostStatus = 'DRAFT' | 'PUBLISHED';
+/**
+ * SUGGESTED: sugestão gerada sozinha, esperando a gestão aprovar, ignorar ou descartar. DRAFT: aprovada ou escrita
+ * na gestão, em revisão. PUBLISHED: no site. DISCARDED: sugestão descartada (fica guardada para não repetir o assunto).
+ */
+export type BlogPostStatus = 'SUGGESTED' | 'DRAFT' | 'PUBLISHED' | 'DISCARDED';
 
 export interface BlogPostSource {
   title: string;
   url: string;
   source: string;
+  /** Data da notícia, quando o feed informa. */
+  publishedAt?: string | null;
 }
 
 export interface BlogPostRecord {
@@ -104,6 +113,10 @@ export interface BlogPostRecord {
   /** O ponto de vista que a gestão escreveu antes de gerar (fica para lembrar e para gerar de novo). */
   angle: string | null;
   status: BlogPostStatus;
+  /** Sugestão: por que vale postar agora. */
+  pitch: string | null;
+  /** Sugestão ignorada: volta a aparecer depois disto. */
+  snoozedUntil: Date | null;
   /** Modelo de IA que escreveu o primeiro rascunho, ou null se foi escrito à mão. */
   aiModel: string | null;
   createdById: string | null;

@@ -11,6 +11,8 @@ type Row = {
   sources: Prisma.JsonValue;
   angle: string | null;
   status: string;
+  pitch: string | null;
+  snoozedUntil: Date | null;
   aiModel: string | null;
   createdById: string | null;
   createdAt: Date;
@@ -22,12 +24,13 @@ function sources(value: Prisma.JsonValue): BlogPostSource[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((v) => {
     const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-    return typeof o.url === 'string' ? [{ url: o.url, title: typeof o.title === 'string' ? o.title : o.url, source: typeof o.source === 'string' ? o.source : '' }] : [];
+    return typeof o.url === 'string' ? [{ url: o.url, title: typeof o.title === 'string' ? o.title : o.url, source: typeof o.source === 'string' ? o.source : '', publishedAt: typeof o.publishedAt === 'string' ? o.publishedAt : null }] : [];
   });
 }
 
 function fromRow(r: Row): BlogPostRecord {
-  return { ...r, sources: sources(r.sources), status: (r.status === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT') as BlogPostStatus };
+  const status: BlogPostStatus = r.status === 'PUBLISHED' || r.status === 'SUGGESTED' || r.status === 'DISCARDED' ? r.status : 'DRAFT';
+  return { ...r, sources: sources(r.sources), status };
 }
 
 function data(p: BlogPostRecord) {
@@ -39,6 +42,8 @@ function data(p: BlogPostRecord) {
     sources: p.sources as unknown as Prisma.InputJsonValue,
     angle: p.angle,
     status: p.status,
+    pitch: p.pitch,
+    snoozedUntil: p.snoozedUntil,
     aiModel: p.aiModel,
     updatedAt: p.updatedAt,
     publishedAt: p.publishedAt,
