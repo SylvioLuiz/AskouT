@@ -87,6 +87,7 @@ const NotificationSettingsScreen = lazyWithReload(() => import('./screens/me.tsx
 const NowSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NowSettingsScreen })));
 const MyMeetupsScreen = lazyWithReload(() => import('./screens/my-meetups.tsx').then((m) => ({ default: m.MyMeetupsScreen })));
 const MyReportsScreen = lazyWithReload(() => import('./screens/my-reports.tsx').then((m) => ({ default: m.MyReportsScreen })));
+const RacesScreen = lazyWithReload(() => import('./screens/races.tsx').then((m) => ({ default: m.RacesScreen })));
 const TaggedPostsScreen = lazyWithReload(() => import('./screens/tagged-posts.tsx').then((m) => ({ default: m.TaggedPostsScreen })));
 const EditTastesScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.EditTastesScreen })));
 const TastesSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.TastesSettingsScreen })));
@@ -214,6 +215,7 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/configuracao/notificacoes', render: () => <NotificationSettingsScreen /> },
   { path: '/configuracao/now', render: () => <NowSettingsScreen /> },
   { path: '/configuracao/publicacoes-marcadas', render: () => <TaggedPostsScreen /> },
+  { path: '/corridas', render: () => <RacesScreen /> },
   { path: '/configuracao/denuncias', render: () => <MyReportsScreen /> },
   { path: '/configuracao/encontros', render: () => <MyMeetupsScreen /> },
   { path: '/configuracao/gostos', render: () => <TastesSettingsScreen /> },

@@ -239,7 +239,7 @@ export class WeatherService {
   }
 
   /** Evento sem local cadastrado: acha a posição pelo endereço digitado, só nas fontes gratuitas (OpenStreetMap). */
-  private async geocode(text: string | null): Promise<{ lat: number; lng: number } | null> {
+  async geocode(text: string | null): Promise<{ lat: number; lng: number } | null> {
     const key = (text ?? '').trim().toLowerCase().slice(0, 200);
     if (key.length < 3) return null;
     if (this.geocoded.has(key)) return this.geocoded.get(key) ?? null;

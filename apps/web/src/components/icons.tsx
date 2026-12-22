@@ -614,3 +614,20 @@ export const ChartIcon = () => (
     <path d="M4 20h16M7 16v-5M12 16V6M17 16v-8" />
   </Svg>
 );
+
+/** Bandeira de chegada (corrida até o evento). */
+export const FlagIcon = () => (
+  <Svg>
+    <path d="M5 21V4" />
+    <path d="M5 4h11l-2 4 2 4H5" />
+  </Svg>
+);
+
+/** Troféu (ranking da corrida). */
+export const TrophyIcon = () => (
+  <Svg>
+    <path d="M8 4h8v5a4 4 0 0 1-8 0z" />
+    <path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4" />
+    <path d="M12 13v4M9 20h6M10 17h4" />
+  </Svg>
+);

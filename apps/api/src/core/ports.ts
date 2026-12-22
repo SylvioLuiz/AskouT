@@ -7,7 +7,7 @@ import type { JudicialRepository } from './judicial.ts';
 import type { WeatherSource } from './weather.ts';
 import type { AlbumLimit, AlbumPhotoImage, AlbumPhotoMeta, AlbumPhotoRecord, AlbumPhotoVisibility, AlbumRecord, PublicAlbumPhoto, VenueReelRecord, AlbumPhotoTag, AlbumPhotoLike, AlbumTagStatus, TagSpot } from './album.ts';
 import type { VenueStoryMeta, VenueStoryPrefs, VenueStoryRecord, VenueStoryReportRecord } from './venue-story.ts';
-import type { VenueMenuFileRecord, VenueMenuRecord, VenueTipRecord, VenueTopCandidate, VenueWishRecord, EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, SearchSignalRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, FlashListRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
+import type { RaceRecord, RaceRunnerRecord, RaceStatus, VenueMenuFileRecord, VenueMenuRecord, VenueTipRecord, VenueTopCandidate, VenueWishRecord, EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, ActivityAction, CloakroomSettingRecord, CloakroomTicketRecord, ConsentEventRecord, ActivityRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, AvailabilitySlotRecord, ConversationRecord, ConversationPrefsRecord, BoostPlacement, BoostRecord, VenueOfferRecord, BoostStatKind, BoostStatRow, BoostStatus, DirectActivityRow, DwellRecord, SearchSignalRecord, EngagementRow, ConversationReportRecord, ConversationSummaryRecord, RegionRecord, Direction, EventAttendanceRecord, EventKind, EventStoryMeta, EventStoryRecord, EventStoryReportRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReactionStats, FeedReportRecord, FeedTarget, PublicFeedPhoto, ExternalPlace, ExternalProvider, IdentityClaims, MeetupRecord, MessageReactionRecord, MessageRecord, NotificationMuteSettings, NotificationRecord, NotificationType, PostCommentRecord, PostKindFilter, PostPatch, PostReportRecord, PostScope, PushSubscriptionRecord, PlaceEventRecord, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AdminUserReportRow, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail, UserReportRecord, AuditAction, AuditFilter, AuditRecord, AuditRow, ReportResolution, UserStatus, FlashHiddenRecord, FlashListRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, EventInviteRecord, GroupInviteRecord, EventAdminRecord, PostTagStatus, PostWithImages, Profile, ProfilePhotoRecord, SuggestionResponse, User, UserMfa, UserRole } from './types.ts';
 
 /**
  * Portas (interfaces) que a lógica de negócio precisa. As implementações reais
@@ -1901,6 +1901,27 @@ export interface EventShoppingRepository {
   expenseFile(id: string): Promise<{ mime: string; name: string; data: Uint8Array } | undefined>;
 }
 
+/** Corridas até o evento (no chat do grupo de um evento particular). Apagar o evento ou a conversa apaga as corridas. */
+export interface EventRaceRepository {
+  /** Cria a corrida já com quem propôs inscrito. false se a pessoa já corre (ou correu) neste grupo neste dia. */
+  create(race: RaceRecord, firstRunner: RaceRunnerRecord): Promise<boolean>;
+  find(id: string): Promise<RaceRecord | undefined>;
+  /** Corridas do grupo propostas desde `since` ou ainda não acabadas, da mais nova para a mais antiga. */
+  listForConversation(conversationId: string, since: Date): Promise<RaceRecord[]>;
+  /** PROPOSED e RUNNING de todos os grupos (para a limpeza periódica). */
+  listOpen(limit: number): Promise<RaceRecord[]>;
+  /** Muda a situação só se ela ainda for `from` (duas pessoas encerrando juntas não encerram duas vezes). */
+  updateStatus(id: string, from: RaceStatus, patch: Partial<Pick<RaceRecord, 'status' | 'startedAt' | 'finishedAt' | 'endedById'>>): Promise<boolean>;
+  /** Na ordem de inscrição. */
+  listRunners(raceId: string): Promise<RaceRunnerRecord[]>;
+  /** false se a pessoa já corre (ou correu) neste grupo neste dia. */
+  addRunner(runner: RaceRunnerRecord): Promise<boolean>;
+  updateRunner(raceId: string, userId: string, patch: Partial<Pick<RaceRunnerRecord, 'status' | 'startDistanceM' | 'lastDistanceM' | 'lastFixAt' | 'arrivedAt' | 'place'>>): Promise<boolean>;
+  removeRunner(raceId: string, userId: string): Promise<boolean>;
+  /** Corridas em que a pessoa entrou (inclusive as canceladas), da mais nova para a mais antiga. */
+  listForUser(userId: string, limit: number): Promise<{ race: RaceRecord; runners: RaceRunnerRecord[] }[]>;
+}
+
 /** Município ou estado do Brasil (malha do IBGE), para mandar notificação por localização. */
 export interface AreaShape {
   kind: 'CITY' | 'STATE';
@@ -2009,6 +2030,7 @@ export interface CoreDeps {
   /** E-mail para a equipe a cada alerta do filtro de palavras. Sem ele, o alerta fica só na gestão. */
   contentAlertNotifier?: ContentAlertNotifier;
   eventShopping: EventShoppingRepository;
+  eventRaces: EventRaceRepository;
   albums: AlbumRepository;
   guestLists: GuestListRepository;
   activity: ActivityRepository;

@@ -3,6 +3,7 @@ import type { AppVersionConfig } from './app-update.ts';
 import type { EventTypeDefinition } from './event-types.ts';
 import { errorFromResponse, networkError } from './errors.ts';
 import type { ConfirmationAnswer, PollInput, PollSummary, PollView, VoteStatus } from './date-poll.ts';
+import type { RaceBoardView, RaceFix, RaceHistoryView } from './event-race.ts';
 import type { BusyBlock, CalendarChoice, CalendarConnection, CalendarOverview } from './calendar-sync.ts';
 import type { DwellEntry } from './dwell.ts';
 import type { EventWeather, PollWeather } from './weather.ts';
@@ -1208,6 +1209,16 @@ export function createApi(deps: ApiDeps) {
     /** Quem criou apaga o encontro de vez (limpar encontros repetidos). */
     deleteMeetup: (meetupId: string) => request<{ ok: true }>('DELETE', `/meetups/${id(meetupId)}`),
     datePolls: () => request<{ items: PollSummary[] }>('GET', '/date-polls'),
+    /** Corrida até o evento (grupo de evento particular). */
+    raceBoard: (conversationId: string) => request<RaceBoardView>('GET', `/conversations/${id(conversationId)}/races`),
+    proposeRace: (conversationId: string, fix: RaceFix) => request<RaceBoardView>('POST', `/conversations/${id(conversationId)}/races`, { body: fix }),
+    joinRace: (raceId: string, fix: RaceFix) => request<RaceBoardView>('POST', `/races/${id(raceId)}/join`, { body: fix }),
+    leaveRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/leave`),
+    startRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/start`),
+    giveUpRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/give-up`),
+    endRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/end`),
+    racePosition: (raceId: string, fix: RaceFix) => request<{ distanceM: number; arrived: boolean; ignored: boolean; place: number | null }>('PUT', `/races/${id(raceId)}/position`, { body: fix }),
+    raceHistory: () => request<RaceHistoryView>('GET', '/me/races'),
     conversationPolls: (conversationId: string) => request<{ items: PollSummary[] }>('GET', `/date-polls/conversation/${id(conversationId)}`),
     createPoll: (input: PollInput) => request<PollView>('POST', '/date-polls', { body: input }),
     updatePoll: (pollId: string, input: { title?: string; rangeStart?: string; rangeEnd?: string; confirmationPolicy?: 'MAJORITY' | 'UNANIMITY' | 'MANUAL' }) => request<PollView>('PATCH', `/date-polls/${id(pollId)}`, { body: input }),

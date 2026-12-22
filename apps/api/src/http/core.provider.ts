@@ -21,6 +21,7 @@ import {
   PrismaFeedRepository,
   PrismaGuestListRepository,
   PrismaEventShoppingRepository,
+  PrismaEventRaceRepository,
   PrismaProfileEventRepository,
   PrismaPostRepository,
   PrismaPushSubscriptionRepository, PrismaAdminPushRepository,
@@ -57,7 +58,8 @@ import { FallbackPlaceSource } from '../infra/places/fallback-place-source.ts';
 import { OverpassPlaceSource } from '../infra/overpass/overpass-place-source.ts';
 import { OsrmRouteSource } from '../infra/routing/osrm-route-source.ts';
 import { GiphyGifSource } from '../infra/giphy/giphy-gif-source.ts';
-import { CachedWeatherSource, FallbackWeatherSource, MetNorwaySource, OpenMeteoSource, WeatherKitSource } from '../infra/weather/weather-sources.ts';
+import { PrismaWeatherForecastStore } from '../infra/prisma/prisma-weather-forecast.repository.ts';
+import { CachedWeatherSource, DailyStoredWeatherSource, FallbackWeatherSource, MetNorwaySource, OpenMeteoSource, WeatherKitSource } from '../infra/weather/weather-sources.ts';
 import type { WeatherSource } from '../core/weather.ts';
 import { PexelsImageSource } from '../infra/pexels/pexels-image-source.ts';
 import { SandboxPaymentGateway, UnconfiguredPaymentGateway } from '../infra/payments/sandbox-payment-gateway.ts';
@@ -105,15 +107,17 @@ function contentAlertMailer(config: AppConfig, prisma: PrismaClient) {
 
 /**
  * Previsão do tempo, em ordem: WeatherKit (com chave), Open-Meteo (só no plano pago) e MET Norway (grátis, uso comercial
- * permitido). Se uma não tem chave ou falha, vale a próxima. Guardada por 30 min por lugar.
+ * permitido). Se uma não tem chave ou falha, vale a próxima. Cada lugar é buscado no máximo uma vez por dia (guardado
+ * no banco); na frente, 30 min em memória para não ir ao banco a cada página aberta.
  */
-function weatherDeps(config: AppConfig) {
+function weatherDeps(config: AppConfig, prisma: PrismaClient) {
   const sources: WeatherSource[] = [];
   if (config.weatherKit) sources.push(new WeatherKitSource({ config: config.weatherKit }));
   if (config.openMeteo) sources.push(new OpenMeteoSource({ apiKey: config.openMeteo.apiKey }));
   if (config.metNorway) sources.push(new MetNorwaySource({ userAgent: `AskouT/1.0 ${config.osmContact ?? config.webBaseUrl}` }));
   if (sources.length === 0) return {};
-  return { weather: new CachedWeatherSource(sources.length === 1 ? sources[0]! : new FallbackWeatherSource(...sources)) };
+  const chain = sources.length === 1 ? sources[0]! : new FallbackWeatherSource(...sources);
+  return { weather: new CachedWeatherSource(new DailyStoredWeatherSource(chain, new PrismaWeatherForecastStore(prisma))) };
 }
 
 /** Monta o núcleo com os adaptadores reais (Postgres via Prisma, scrypt, JWT, relógio e UUID do sistema). */
@@ -139,6 +143,7 @@ export const coreProvider = {
       feed: new PrismaFeedRepository(prisma),
       guestLists: new PrismaGuestListRepository(prisma),
       eventShopping: new PrismaEventShoppingRepository(prisma),
+      eventRaces: new PrismaEventRaceRepository(prisma),
       notifications: new PrismaNotificationRepository(prisma),
       pushSubscriptions: new PrismaPushSubscriptionRepository(prisma),
       adminPushes: new PrismaAdminPushRepository(prisma),
@@ -164,7 +169,7 @@ export const coreProvider = {
       placeSource: google ? new FallbackPlaceSource(google, new OverpassPlaceSource({ contact: config.osmContact })) : new OverpassPlaceSource({ contact: config.osmContact }),
       ...(google ? { googlePicker: google } : {}),
       ...(config.giphyApiKey ? { gifs: new GiphyGifSource({ apiKey: config.giphyApiKey }) } : {}),
-      ...weatherDeps(config),
+      ...weatherDeps(config, prisma),
       ...(config.pexelsApiKey ? { webImages: new PexelsImageSource({ apiKey: config.pexelsApiKey }) } : {}),
       routes: new OsrmRouteSource({ baseUrl: process.env['OSRM_URL']?.trim() || undefined }),
       pending: new PrismaPendingSignupRepository(prisma),
