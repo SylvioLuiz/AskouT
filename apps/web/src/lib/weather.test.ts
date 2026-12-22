@@ -13,6 +13,7 @@ describe('previsão do tempo no evento', () => {
   });
   it('chuva só aparece a partir de 20%; faixa de temperatura', () => {
     assert.equal(rainLabel(10), null);
+    assert.equal(rainLabel(null), null, 'fonte sem chance de chuva');
     assert.equal(rainLabel(40), '40% de chance de chuva');
     assert.equal(tempRange(24, 24), '24°');
     assert.equal(tempRange(18, 27), '18° – 27°');

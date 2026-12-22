@@ -32,8 +32,10 @@ export interface AppConfig {
   pexelsApiKey: string | undefined;
   /** Previsão do tempo pela Apple (WEATHERKIT_KEY_ID, WEATHERKIT_SERVICE_ID, WEATHERKIT_PRIVATE_KEY e o Team ID). Vale para iPhone, Android e web. */
   weatherKit: WeatherKitConfig | undefined;
-  /** Usa o Open-Meteo (reserva, ou fonte única sem o WeatherKit). Grátis só para uso não comercial: ligado fora de produção, ou com a chave paga. */
+  /** Open-Meteo: só com a chave do plano pago (OPEN_METEO_API_KEY) ou WEATHER_OPEN_METEO=on, porque o grátis é só para uso não comercial. */
   openMeteo: { apiKey: string | undefined } | undefined;
+  /** MET Norway: reserva grátis (uso comercial permitido) quando o WeatherKit não tem chave ou falha. Ligado por padrão; WEATHER_MET_NORWAY=off desliga. */
+  metNorway: boolean;
   /** SMS (login pelo celular com código). "off" (padrão) desliga; "console" imprime no log (fora de produção); "twilio" envia de verdade. */
   smsTransport: 'off' | 'console' | 'twilio';
   /** Dados do Twilio, só quando `smsTransport` é "twilio". Remetente: número (TWILIO_FROM) ou Messaging Service (TWILIO_MESSAGING_SERVICE_SID). */
@@ -210,9 +212,12 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     else weatherKit = { keyId: wkKeyId, teamId: wkTeamId, serviceId: wkServiceId, privateKey: wkPrivateKey };
   }
   const openMeteoKey = env.OPEN_METEO_API_KEY?.trim() || undefined;
-  const openMeteoRaw = (env.WEATHER_OPEN_METEO?.trim().toLowerCase() || (nodeEnv === 'production' && !openMeteoKey ? 'off' : 'on'));
+  const openMeteoRaw = env.WEATHER_OPEN_METEO?.trim().toLowerCase() || (openMeteoKey ? 'on' : 'off');
   if (openMeteoRaw !== 'on' && openMeteoRaw !== 'off') problems.push('WEATHER_OPEN_METEO deve ser on ou off');
   const openMeteo = openMeteoRaw === 'on' ? { apiKey: openMeteoKey } : undefined;
+  const metNorwayRaw = env.WEATHER_MET_NORWAY?.trim().toLowerCase() || 'on';
+  if (metNorwayRaw !== 'on' && metNorwayRaw !== 'off') problems.push('WEATHER_MET_NORWAY deve ser on ou off');
+  const metNorway = metNorwayRaw === 'on';
 
   const apnsKeyId = env.APNS_KEY_ID?.trim() ?? '';
   const apnsTeamId = env.APNS_TEAM_ID?.trim() ?? '';
@@ -339,5 +344,5 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     throw new Error(`Configuração inválida:\n - ${problems.join('\n - ')}`);
   }
 
-  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, appStoreConnect, googlePlayReportsBucket, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
+  return { nodeEnv, port, databaseUrl, jwtSecret, codeSecret, tokenTtlSeconds, corsOrigins, rateLimitEnabled, trustProxyHops, emailTransport, resend, moderationEmail: env.MODERATION_EMAIL?.trim() || 'suporte@askout.com.br', osmContact: env.OSM_CONTACT?.trim() || undefined, googlePlacesKey: env.GOOGLE_PLACES_API_KEY?.trim() || undefined, giphyApiKey: env.GIPHY_API_KEY?.trim() || undefined, pexelsApiKey: env.PEXELS_API_KEY?.trim() || undefined, weatherKit, openMeteo, metNorway, smsTransport, twilio, googleDailyLimit, googleClientId: env.GOOGLE_CLIENT_ID?.trim() || undefined, googleIosClientId: env.GOOGLE_IOS_CLIENT_ID?.trim() || undefined, googleCalendar, microsoftCalendar, webBaseUrl: (env.PUBLIC_WEB_URL?.trim() || 'https://askout.com.br').replace(/\/+$/, ''), appleClientId: env.APPLE_CLIENT_ID?.trim() || undefined, appleAppId: env.APPLE_APP_ID?.trim() || undefined, appReleaseSecret: env.APP_RELEASE_SECRET?.trim() || undefined, vapid, apns, googleServiceAccount, fcmProjectId, googlePlayPackage, appStoreConnect, googlePlayReportsBucket, paymentProvider, stripe, paymentsEnabled, ...(boostPricePerDayCents === undefined ? {} : { boostPricePerDayCents }), ...(boostStorePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents }) };
 }
