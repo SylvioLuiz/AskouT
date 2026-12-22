@@ -1187,6 +1187,7 @@ export interface StoreReport {
   app: StorePiece<{ day: string; iosSignups: number; androidSignups: number; iosUsers: number; androidUsers: number }[]>;
 }
 
+<<<<<<< HEAD
 /** Velocidade dos sites (igual ao PageSpeed Insights). Espelha `core/site-speed.ts` da API. */
 export type SpeedStrategy = 'mobile' | 'desktop';
 export type SpeedScoreId = 'performance' | 'accessibility' | 'bestPractices' | 'seo';
@@ -1227,4 +1228,24 @@ export interface SpeedSiteView extends SpeedSite {
 export interface SiteSpeedReport {
   sites: SpeedSiteView[];
   keyConfigured: boolean;
+=======
+export interface VisitTotals {
+  views: number;
+  sessions: number;
+}
+
+/** Gestão > Acessos e cadastros: acessos do site (contagem anônima) e contas novas no app, contra o período anterior. */
+export interface GrowthReport {
+  sites: { key: string; label: string }[];
+  site: string;
+  days: number;
+  from: string;
+  to: string;
+  previousFrom: string;
+  trackingSince: string | null;
+  visits: { current: VisitTotals; previous: VisitTotals; previousIncomplete: boolean; daily: ({ day: string } & VisitTotals)[] };
+  topPages: ({ key: string } & VisitTotals)[];
+  topSources: ({ key: string } & VisitTotals)[];
+  signups: { current: number; previous: number; daily: { day: string; count: number }[] };
+>>>>>>> origin/homolog-ari
 }

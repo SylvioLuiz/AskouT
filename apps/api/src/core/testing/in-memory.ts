@@ -32,6 +32,8 @@ import type {
   PlaceRepository,
   VenueClaimRepository,
   VenueSignupRecord,
+  SiteStatsRepository,
+  SiteVisitCount,
   VenueSignupRepository,
   CalendarRepository,
   CalendarFetcher,
@@ -2391,6 +2393,43 @@ export class InMemoryVenueSignupRepository implements VenueSignupRepository {
     if (!r || r.status !== 'PENDING') return false;
     this.signups.set(id, { ...r, status, reviewedBy: reviewerId, reviewNote, reviewedAt: at });
     return true;
+  }
+}
+
+/** Contagem de acessos em memória. Os cadastros vêm do repositório de pessoas (data de criação da conta). */
+export class InMemorySiteStatsRepository implements SiteStatsRepository {
+  readonly rows = new Map<string, SiteVisitCount>();
+  private readonly users: InMemoryUserRepository;
+
+  constructor(users: InMemoryUserRepository) {
+    this.users = users;
+  }
+
+  async addHit(site: string, day: string, keys: readonly { dim: SiteVisitCount['dim']; key: string }[], session: boolean) {
+    for (const { dim, key } of keys) {
+      const id = `${site}|${day}|${dim}|${key}`;
+      const r = this.rows.get(id) ?? { site, day, dim, key, views: 0, sessions: 0 };
+      this.rows.set(id, { ...r, views: r.views + 1, sessions: r.sessions + (session ? 1 : 0) });
+    }
+  }
+
+  async listSince(site: string, fromDay: string) {
+    return [...this.rows.values()].filter((r) => r.site === site && r.day >= fromDay).map((r) => ({ ...r }));
+  }
+
+  async firstDay(site: string) {
+    return [...this.rows.values()].filter((r) => r.site === site).map((r) => r.day).sort()[0];
+  }
+
+  async signupsByDay(since: Date, timeZone: string) {
+    const f = new Intl.DateTimeFormat('sv-SE', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
+    const counts = new Map<string, number>();
+    for (const u of this.users.users.values()) {
+      if (u.createdAt < since) continue;
+      const day = f.format(u.createdAt);
+      counts.set(day, (counts.get(day) ?? 0) + 1);
+    }
+    return [...counts.entries()].map(([day, count]) => ({ day, count })).sort((a, b) => a.day.localeCompare(b.day));
   }
 }
 

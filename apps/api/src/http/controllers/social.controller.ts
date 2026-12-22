@@ -50,9 +50,10 @@ export class SocialController {
     return this.core.social.disconnect(actor, network);
   }
 
+  /** Sem query: os mais recentes. `?from=&to=` (ISO): a agenda do período. */
   @Get('admin/social-posts')
-  posts(@CurrentActor() actor: Actor) {
-    return this.core.social.listPosts(actor);
+  posts(@CurrentActor() actor: Actor, @Query('from') from: unknown, @Query('to') to: unknown) {
+    return this.core.social.listPosts(actor, { from, to });
   }
 
   /** `{text, link?, altText?, image? (data URL JPEG), networks: ['INSTAGRAM','LINKEDIN'], action: 'DRAFT'|'SCHEDULE'|'PUBLISH', scheduledAt?}` */

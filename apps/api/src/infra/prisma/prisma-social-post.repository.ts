@@ -73,7 +73,17 @@ export class PrismaSocialPostRepository implements SocialPostRepository {
   }
 
   async list(limit: number) {
-    const rows = await this.prisma.socialPost.findMany({ select: LIST_SELECT, orderBy: { createdAt: 'desc' }, take: limit });
+    return this.withImageFlag(await this.prisma.socialPost.findMany({ select: LIST_SELECT, orderBy: { createdAt: 'desc' }, take: limit }));
+  }
+
+  async between(from: Date, to: Date, limit: number) {
+    const range = { gte: from, lt: to };
+    return this.withImageFlag(
+      await this.prisma.socialPost.findMany({ where: { OR: [{ scheduledAt: range }, { publishedAt: range }] }, select: LIST_SELECT, orderBy: [{ scheduledAt: 'asc' }, { publishedAt: 'asc' }], take: limit }),
+    );
+  }
+
+  private async withImageFlag(rows: Row[]) {
     if (rows.length === 0) return [];
     const withImage = new Set((await this.prisma.socialPost.findMany({ where: { id: { in: rows.map((r) => r.id) }, image: { not: null } }, select: { id: true } })).map((r) => r.id));
     return rows.map((r) => ({ ...fromRow(r), hasImage: withImage.has(r.id) }));
