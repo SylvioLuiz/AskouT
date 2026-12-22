@@ -10,6 +10,7 @@ import { useFlashOn } from './flash-presence.tsx';
 import { useOnline } from './online-presence.tsx';
 import { HoldButton } from './hold-button.tsx';
 import { Link } from '../router.tsx';
+import { revealError, shake } from '../lib/shake.ts';
 import { t } from '../lib/i18n/index.ts';
 
 // ---------- Botões ----------
@@ -113,6 +114,17 @@ export function Field({ label, value, onChange, type = 'text', error, hint, auto
   const id = useId();
   const messageId = `${id}-msg`;
   const message = error ?? hint;
+  // Erro novo: o campo vem para a tela e balança uma vez; a mensagem abre por baixo (CSS).
+  // Só quando o erro aparece (não a cada letra que muda o texto do erro).
+  const control = useRef<HTMLDivElement>(null);
+  const hadError = useRef(false);
+  useEffect(() => {
+    const had = hadError.current;
+    hadError.current = Boolean(error);
+    if (!error || had) return;
+    revealError(control.current);
+    shake(control.current);
+  }, [error]);
   const common = {
     id,
     name,
@@ -134,7 +146,7 @@ export function Field({ label, value, onChange, type = 'text', error, hint, auto
       <label className={`field__label${hideLabel ? ' visually-hidden' : ''}`} htmlFor={id}>
         {label}
       </label>
-      <div className="field__control">
+      <div className="field__control" ref={control}>
         {prefix ? <span className="field__prefix">{prefix}</span> : null}
         {multiline ? (
           <textarea {...common} rows={3} onChange={(event) => onChange(event.target.value)} />
@@ -498,6 +510,17 @@ type AvatarProfile = Pick<PublicProfile, 'username' | 'displayName' | 'avatarUrl
 export function Avatar({ profile, size = 44 }: { profile: AvatarProfile; size?: number }) {
   const flashOn = useFlashOn(profile.userId);
   const online = useOnline(profile.userId);
+  // Ligou o NOW agora, com a tela aberta: o raio entra com um salto e um brilho (quem já estava ligado não pisca).
+  const wasOn = useRef(flashOn);
+  const [justOn, setJustOn] = useState(false);
+  useEffect(() => {
+    const before = wasOn.current;
+    wasOn.current = flashOn;
+    if (!flashOn || before) return;
+    setJustOn(true);
+    const done = window.setTimeout(() => setJustOn(false), 900);
+    return () => window.clearTimeout(done);
+  }, [flashOn]);
   const style = { width: size, height: size, fontSize: Math.round(size * 0.38) };
   const face = profile.avatarUrl ? (
     <img className="avatar avatar--photo" src={profile.avatarUrl.startsWith('/') ? api.assetUrl(profile.avatarUrl) : profile.avatarUrl} alt="" style={style} referrerPolicy="no-referrer" />
@@ -514,7 +537,7 @@ export function Avatar({ profile, size = 44 }: { profile: AvatarProfile; size?: 
       {face}
       {flashOn ? (
         <>
-          <span className="avatarflash__bolt" style={{ width: badge, height: badge }} title={t('NOW ligado')} aria-hidden="true">
+          <span className={`avatarflash__bolt${justOn ? ' avatarflash__bolt--new' : ''}`} style={{ width: badge, height: badge }} title={t('NOW ligado')} aria-hidden="true">
             <BoltIcon filled />
           </span>
           <span className="visually-hidden">{t('NOW ligado')}</span>

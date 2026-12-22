@@ -18,6 +18,7 @@ export function MfaStep({ challenge, onDone, onCancel, subtitle, backLabel }: { 
   const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [busy, setBusy] = useState(false);
+  const [ok, setOk] = useState(false);
 
   async function verify(value: string) {
     if (busy) return;
@@ -28,7 +29,14 @@ export function MfaStep({ challenge, onDone, onCancel, subtitle, backLabel }: { 
     setError(undefined);
     setBusy(true);
     try {
-      onDone(await api.mfaVerify(challenge.mfaToken, value.trim()));
+      const result = await api.mfaVerify(challenge.mfaToken, value.trim());
+      // Aceito: as caixinhas acendem em verde por um instante antes de entrar.
+      const reduce = recovery || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      if (!reduce) {
+        setOk(true);
+        await new Promise((done) => window.setTimeout(done, 450));
+      }
+      onDone(result);
     } catch (failure) {
       const e = toApiError(failure);
       // 401: o comprovante expirou (vale poucos minutos); precisa começar o login de novo.
@@ -69,7 +77,7 @@ export function MfaStep({ challenge, onDone, onCancel, subtitle, backLabel }: { 
         ) : (
           <>
             <p className="form__text">{t('Abra o app autenticador e digite o código de 6 números.')}</p>
-            <CodeBoxes value={code} onChange={setCode} onComplete={(v) => void verify(v)} disabled={busy} error={error} autoFocus />
+            <CodeBoxes value={code} onChange={setCode} onComplete={(v) => void verify(v)} disabled={busy} error={error} ok={ok} autoFocus />
           </>
         )}
         <Button type="submit" full loading={busy}>

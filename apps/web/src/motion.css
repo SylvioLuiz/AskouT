@@ -145,6 +145,62 @@
 @keyframes wx-rain { 50% { transform: translateY(3px); } }
 @keyframes wx-cloud { from { transform: translateX(-6px); opacity: 0.4; } }
 
+/* ---------- Terceira rodada ---------- */
+
+/* Código de verificação aceito: as caixinhas ficam verdes em onda (o tremor do erro é feito em lib/shake.ts). */
+.codeboxes--ok .codeboxes__box { animation: code-ok 300ms var(--motion-spring) forwards; }
+.codeboxes--ok .codeboxes__box:nth-child(2) { animation-delay: 50ms; }
+.codeboxes--ok .codeboxes__box:nth-child(3) { animation-delay: 100ms; }
+.codeboxes--ok .codeboxes__box:nth-child(4) { animation-delay: 150ms; }
+.codeboxes--ok .codeboxes__box:nth-child(5) { animation-delay: 200ms; }
+.codeboxes--ok .codeboxes__box:nth-child(6) { animation-delay: 250ms; }
+@keyframes code-ok { 50% { transform: scale(1.08); } 100% { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, var(--surface)); } }
+
+/* Fotos chegam com fade (lib/image-fade.ts põe is-loaded); o quadro mostra a cor de fundo enquanto isso. */
+.imgfade :is(.pcarousel__slide > img, .evcover > img, img.albumgrid__img, img.placerow__cover, img.vhero__bg) { transition: opacity 250ms ease; }
+.imgfade :is(.pcarousel__slide > img, .evcover > img, img.albumgrid__img, img.placerow__cover, img.vhero__bg):not(.is-loaded) { opacity: 0; }
+
+/* Formulários: a mensagem de erro abre por baixo do campo (o campo treme e vem para a tela pelo lib/shake.ts). */
+.field__error { animation: field-error-in 220ms var(--motion-ease); }
+@keyframes field-error-in { from { opacity: 0; transform: translateY(-4px); } }
+
+/* Chapelaria: ticket que mudou de estado salta, e a faixa de status vira como uma placa. */
+.cloak__ticket--changed { animation: motion-bump 480ms var(--motion-spring); }
+.cloak__status { animation: status-flip 420ms var(--motion-ease); transform-origin: 50% 50%; }
+@keyframes status-flip { from { opacity: 0; transform: perspective(300px) rotateX(-80deg); } }
+
+/* Contador − n +: o número novo entra na direção do toque. */
+.stepper__value--up { animation: step-up 180ms ease; }
+.stepper__value--down { animation: step-down 180ms ease; }
+@keyframes step-up { from { opacity: 0; transform: translateY(60%); } }
+@keyframes step-down { from { opacity: 0; transform: translateY(-60%); } }
+
+/* Boas-vindas: o passo novo entra deslizando e o ponto ativo estica até ele. */
+.onb__dot { transition: width 320ms var(--motion-spring), background-color 200ms; }
+.onb__stepbody { animation: onb-in 280ms var(--motion-ease); }
+.onb__stepbody--back { animation-name: onb-back; }
+@keyframes onb-in { from { opacity: 0; transform: translateX(28px); } }
+@keyframes onb-back { from { opacity: 0; transform: translateX(-28px); } }
+
+/* Fila sem internet: tudo saiu, a faixa fica verde com "Enviado" e desce. */
+.outboxbar--sent { background: var(--ok); color: #fff; animation: outbox-sent 1.4s var(--motion-ease) both; }
+.outboxbar--sent .outboxbar__text { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.outboxbar--sent .icon { width: 18px; height: 18px; }
+@keyframes outbox-sent { 0% { opacity: 0.5; } 12% { opacity: 1; } 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(100%); } }
+
+/* Copiar link: o check se desenha na bolinha e "Copiado" entra subindo. */
+.sharesheet__bubble--copied { animation: motion-bump 360ms var(--motion-spring); }
+.sharesheet__bubble--copied .icon path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: motion-draw 300ms 80ms var(--motion-ease) forwards; }
+.sharesheet__copied { display: inline-block; animation: step-up 220ms var(--motion-ease); }
+
+/* Raio do NOW no avatar: quem acabou de ligar ganha um salto com brilho. */
+.avatarflash__bolt--new { animation: bolt-new 600ms var(--motion-spring); }
+@keyframes bolt-new { 0% { transform: scale(0); } 60% { transform: scale(1.3); box-shadow: 0 0 0 5px color-mix(in srgb, var(--brand) 40%, transparent); } 100% { transform: none; box-shadow: 0 0 0 9px transparent; } }
+
+/* Telas vazias: o ícone flutua uma vez ao aparecer. */
+.empty__icon { animation: empty-float 900ms var(--motion-ease); }
+@keyframes empty-float { 40% { transform: translateY(-6px); } }
+
 @media (prefers-reduced-motion: reduce) {
   .evgo--went > .btn[aria-pressed='true'], .evstats__main--bump, .nowcard--fresh .nowcard__ring::before, .nowcard--fresh .nowcard__ring::after,
   .nowcard--fresh .nowcard__time, .nowfriends__in, .nowfriends__in .nownote, .msg--sent, .chat__seen, .drawncheck circle { animation: none; }
@@ -156,5 +212,12 @@
   .nowcard--ending .nowcard__plus, .newslist--swap, .newslist--sheet > li, .sheet .likers > li, .popicon, .vrank__row, .vrank__row .vrank__pos, .evweather__icon svg { animation: none; }
   .evshop__check[aria-checked='true'] .icon path { animation: none; stroke-dashoffset: 0; }
   .evshop__itemtitle, .tabbar__create svg { transition: none; }
+  .codeboxes--ok .codeboxes__box { animation: none; border-color: var(--ok); }
+  .imgfade :is(.pcarousel__slide > img, .evcover > img, img.albumgrid__img, img.placerow__cover, img.vhero__bg) { transition: none; }
+  .field__error, .cloak__ticket--changed, .cloak__status, .stepper__value--up, .stepper__value--down, .onb__stepbody, .sharesheet__bubble--copied,
+  .sharesheet__copied, .avatarflash__bolt--new, .empty__icon { animation: none; }
+  .outboxbar--sent { animation-duration: 1ms; animation-delay: 1.2s; }
+  .sharesheet__bubble--copied .icon path { animation: none; stroke-dashoffset: 0; }
+  .onb__dot { transition: none; }
   .evcard:has(.evcard__link:active), .foryou__card:has(.foryou__link:active), .nowask:active { scale: none; }
 }

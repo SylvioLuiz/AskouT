@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { MinusIcon, PlusIcon } from './icons.tsx';
 import { t } from '../lib/i18n/index.ts';
 
@@ -7,6 +8,12 @@ import { t } from '../lib/i18n/index.ts';
  */
 export function Stepper({ label, value, min = 0, max, onChange, disabled = false, hint }: { label: string; value: number; min?: number; max: number; onChange: (value: number) => void; disabled?: boolean; hint?: string }) {
   const set = (n: number) => onChange(Math.min(max, Math.max(min, n)));
+  // O número novo entra na direção do toque: por baixo no +, por cima no −.
+  const prev = useRef(value);
+  const dir = value > prev.current ? ' stepper__value--up' : value < prev.current ? ' stepper__value--down' : '';
+  useEffect(() => {
+    prev.current = value;
+  }, [value]);
   return (
     <div className="stepfield">
       <span className="stepfield__text">
@@ -17,7 +24,7 @@ export function Stepper({ label, value, min = 0, max, onChange, disabled = false
         <button type="button" className="stepper__btn" aria-label={t('Menos')} disabled={disabled || value <= min} onClick={() => set(value - 1)}>
           <MinusIcon />
         </button>
-        <output className="stepper__value" aria-live="polite">{value}</output>
+        <output key={value} className={`stepper__value${dir}`} aria-live="polite">{value}</output>
         <button type="button" className="stepper__btn" aria-label={t('Mais')} disabled={disabled || value >= max} onClick={() => set(value + 1)}>
           <PlusIcon />
         </button>
