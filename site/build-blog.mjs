@@ -180,7 +180,7 @@ ${FOOT}`;
 
 function indexPage(posts) {
   const url = `${SITE}/blog/`;
-  const description = 'Tecnologia, apps e o jeito que a gente combina de sair com os amigos. Textos com opinião, do time do AskouT.';
+  const description = 'Shows, festas, festivais e o jeito que a gente combina de sair com os amigos. Textos com opinião, do time do AskouT.';
   const jsonLd = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -212,13 +212,13 @@ ${posts
   .join('\n')}
     </ol>`
     : '    <p class="bempty">As primeiras postagens chegam em breve.</p>';
-  let html = head({ title: 'Blog do AskouT: tecnologia, apps e o rolê com os amigos', description, url, type: 'website', jsonLd });
+  let html = head({ title: 'Blog do AskouT: shows, festas e o rolê com os amigos', description, url, type: 'website', jsonLd });
   // Sem postagens, a página existe mas fica fora do Google até ter conteúdo.
   if (!posts.length) html = html.replace('content="index, follow, max-image-preview:large, max-snippet:-1"', 'content="noindex, follow"');
   return `${html}  <main class="bwrap">
     <header class="bhero">
       <p class="bhero__kicker">Blog do AskouT</p>
-      <h1>Tecnologia, apps e o rolê com os amigos</h1>
+      <h1>Shows, festas e o rolê com os amigos</h1>
       <p>${esc(description)}</p>
     </header>
 ${list}
@@ -237,7 +237,7 @@ function rss(posts) {
     <title>Blog do AskouT</title>
     <link>${SITE}/blog/</link>
     <atom:link href="${SITE}/blog/feed.xml" rel="self" type="application/rss+xml" />
-    <description>Tecnologia, apps e o rolê com os amigos.</description>
+    <description>Shows, festas e o rolê com os amigos.</description>
     <language>pt-BR</language>
 ${items}
   </channel>
@@ -281,7 +281,7 @@ async function main() {
 
   const llmsPath = join(root, 'llms.txt');
   const llms = posts.length
-    ? `## Blog\n\nTextos com opinião sobre tecnologia, apps e o rolê com os amigos, com as fontes citadas. Lista completa: [Blog do AskouT](${SITE}/blog/)\n\n${posts
+    ? `## Blog\n\nTextos com opinião sobre shows, festas e o rolê com os amigos, com as fontes citadas. Lista completa: [Blog do AskouT](${SITE}/blog/)\n\n${posts
         .slice(0, 30)
         .map((p) => `- [${p.title.replace(/[[\]]/g, '')}](${SITE}/blog/${p.slug}/): ${p.summary}`)
         .join('\n')}\n\n`

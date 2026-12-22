@@ -31,7 +31,7 @@ function Setup({ o }: { o: BlogOverview }) {
   );
 }
 
-/** 1. Pesquisar nos sites de tecnologia · 2. Escolher · 3. Ponto de vista · 4. Gerar o rascunho. */
+/** 1. Pesquisar as notícias de eventos · 2. Escolher · 3. Ponto de vista · 4. Gerar o rascunho. */
 function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => void }) {
   const [query, setQuery] = useState('');
   const [days, setDays] = useState(7);
@@ -120,7 +120,7 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
               void search();
             }}
           >
-            <input className="pushform__input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ex.: inteligência artificial, WhatsApp, vida noturna (vazio traz as mais recentes)" aria-label="Termo da busca" />
+            <input className="pushform__input" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Ex.: carnaval, Lollapalooza, réveillon (vazio traz as mais recentes)" aria-label="Termo da busca" />
             <select className="pushform__input" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Período">
               <option value={2}>Últimos 2 dias</option>
               <option value={7}>Última semana</option>
@@ -653,7 +653,7 @@ function Sources({ initial, onSaved }: { initial: BlogSource[]; onSaved: (n: Not
   return (
     <section className="pushform__step">
       <h3>Sites e newsletters de onde vêm as notícias</h3>
-      <span className="muted small">Use o endereço do feed RSS (quase todo site tem: costuma ser /feed/ ou /rss/). Newsletters do Substack têm em /feed, as do Ghost em /rss/ e as do beehiiv em rss.beehiiv.com. Até 30.</span>
+      <span className="muted small">Use o endereço do feed RSS (quase todo site tem: costuma ser /feed/ ou /rss/). Só entram as notícias que falam de evento (show, festa, festival, teatro…). Newsletters do Substack têm em /feed, as do Ghost em /rss/ e as do beehiiv em rss.beehiiv.com. Até 30.</span>
       <ul className="blog__sources">
         {list.map((s, i) => (
           <li key={i}>
@@ -692,7 +692,7 @@ export function BlogPage() {
 
   return (
     <>
-      <PageHead title="Blog do site" hint="Pesquise notícias nos sites de tecnologia, gere o rascunho com IA a partir do seu ponto de vista, revise e publique no blog do site (lido pelo Google sem JavaScript)." />
+      <PageHead title="Blog do site" hint="Pesquise notícias de shows, festas e festivais, gere o rascunho com IA a partir do seu ponto de vista, revise e publique no blog do site (lido pelo Google sem JavaScript)." />
       {message ? (
         <p className={`notice ${message.ok ? 'notice--ok' : 'notice--bad'}`} role="status">
           {message.text}{' '}

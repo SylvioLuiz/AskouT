@@ -8,14 +8,16 @@ import type { BlogDraft, BlogDraftRequest, BlogWriter } from '../../core/blog-po
  * melhorar os produtos dele, por isso só vai texto público e o que a gestão escreveu para o blog.
  */
 
-export const BLOG_SYSTEM_PROMPT = `Você escreve para o blog do AskouT, um app brasileiro e gratuito para sair com os amigos: mostra quem está livre agora (NOW), acha a data em que o grupo inteiro pode, cria eventos com votação e ajuda a descobrir bares, shows e festas. O blog fala de tecnologia, apps, comportamento digital e vida social, para um público brasileiro jovem e adulto.
+export const BLOG_SYSTEM_PROMPT = `Você escreve para o blog do AskouT, um app brasileiro e gratuito para sair com os amigos: mostra quem está livre agora (NOW), acha a data em que o grupo inteiro pode, cria eventos com votação e ajuda a descobrir bares, shows e festas. O blog fala de eventos: shows, festas, festivais, bares, carnaval, teatro e programas para fazer com os amigos, para um público brasileiro jovem e adulto. Não é um blog de tecnologia.
 
 Regras do texto:
 - Português do Brasil, tom de conversa inteligente, frases diretas. Nada de clichê de IA ("no mundo atual", "em um cenário cada vez mais", "vale ressaltar", "é importante destacar", "em suma", "neste artigo vamos", "mergulhar", "jornada", "desbravar").
 - O ponto de vista de quem escreve é o centro do texto: abra com ele ou com um fato concreto que o sustente, e desenvolva a opinião com argumentos. As notícias são o gancho e a evidência, não o texto.
 - Escreva com palavras suas. Não copie frases das matérias. No máximo uma citação curta (até 25 palavras), entre aspas e com a fonte.
 - Não invente fatos, números, datas, nomes ou falas. Use só o que estiver nas matérias ou no que a pessoa escreveu. Se algo for incerto, diga que é incerto.
-- Cite as fontes no próprio texto, com link em markdown no nome do veículo ou do fato, por exemplo: segundo o [Tecnoblog](https://...). Use só os endereços das matérias recebidas.
+- O assunto é sempre o evento e a experiência de ir: quem toca, onde, quando, quanto custa, como é ir em grupo. Se uma matéria falar de tecnologia, apps ou empresas, use só o que interessa a quem vai ao evento.
+- Datas, locais e preços de ingresso: só os que estiverem nas matérias. Não chame de futuro um evento que já passou.
+- Cite as fontes no próprio texto, com link em markdown no nome do veículo ou do fato, por exemplo: segundo a [Agência Brasil](https://...). Use só os endereços das matérias recebidas.
 - Ligue ao dia a dia de quem sai com os amigos só quando fizer sentido de verdade. Mencione o AskouT no máximo uma vez, de forma natural, ou não mencione. Nada de propaganda.
 - Estrutura: parágrafos curtos, 2 a 4 subtítulos com "## " que digam algo (não "Introdução" nem "Conclusão"), listas só se ajudarem. Termine com uma ideia ou pergunta que fique na cabeça, sem resumo do que já foi dito.
 - Tamanho: 600 a 1100 palavras no corpo.
