@@ -1056,6 +1056,34 @@ export interface VenueSignupRepository {
   review(id: string, status: 'APPROVED' | 'REJECTED', reviewerId: string, reviewNote: string | null, at: Date): Promise<boolean>;
 }
 
+/** Uma linha da contagem de acessos de um site num dia: o total (dim "total"), uma página ("path") ou uma origem ("ref"). */
+export interface SiteVisitCount {
+  site: string;
+  /** AAAA-MM-DD no fuso do Brasil. */
+  day: string;
+  dim: 'total' | 'path' | 'ref';
+  key: string;
+  /** Páginas abertas. */
+  views: number;
+  /** Visitas: a primeira página de cada aba aberta no site. */
+  sessions: number;
+}
+
+/**
+ * Acessos dos sites (contagem por dia, sem guardar quem visitou: nem IP, nem cookie, nem aparelho) e os cadastros
+ * no app por dia, para a gestão comparar períodos.
+ */
+export interface SiteStatsRepository {
+  /** Soma um acesso em cada linha (`total` sempre vem junto). `session` também soma uma visita. */
+  addHit(site: string, day: string, keys: readonly { dim: SiteVisitCount['dim']; key: string }[], session: boolean): Promise<void>;
+  /** Linhas do site a partir desse dia (inclusive). */
+  listSince(site: string, fromDay: string): Promise<SiteVisitCount[]>;
+  /** Primeiro dia com alguma contagem do site (quando a medição começou), ou undefined. */
+  firstDay(site: string): Promise<string | undefined>;
+  /** Contas criadas por dia (AAAA-MM-DD no fuso dado) a partir de `since`. */
+  signupsByDay(since: Date, timeZone: string): Promise<{ day: string; count: number }[]>;
+}
+
 /** Consultas e ações de gestão que cruzam várias tabelas. Só o painel admin usa. */
 export interface AdminRepository {
   /** Os números do feed vêm do repositório do feed (o serviço junta). */
@@ -2053,6 +2081,8 @@ export interface CoreDeps {
   claims: VenueClaimRepository;
   /** Inscrições de bares pelo site. Sem isto, o formulário do site responde que está indisponível. */
   venueSignups?: VenueSignupRepository;
+  /** Acessos dos sites e cadastros por dia (Gestão > Acessos e cadastros). Sem isto, a contagem é ignorada. */
+  siteStats?: SiteStatsRepository;
   calendars: CalendarRepository;
   calendarFetcher: CalendarFetcher;
   personalCalendars: PersonalCalendarRepository;

@@ -23,6 +23,7 @@ import { useEventKinds } from './event-kinds.ts';
 import { TastesPage } from './pages/tastes.tsx';
 import { WordFilterPage } from './pages/word-filter.tsx';
 import { RetentionPage } from './pages/retention.tsx';
+import { GrowthPage } from './pages/growth.tsx';
 import { StoresPage } from './pages/stores.tsx';
 import { ReferralsPage } from './pages/referrals.tsx';
 import { PushesPage } from './pages/pushes.tsx';
@@ -307,6 +308,8 @@ function Page({ route }: { route: RoutePath }) {
       return <PostsPage />;
     case '/feed':
       return <FeedPage />;
+    case '/acessos':
+      return <GrowthPage />;
     case '/retencao':
       return <RetentionPage />;
     case '/lojas':
