@@ -22,6 +22,30 @@ import { NowInviteToast } from './now-invite.tsx';
 import { InAppNotices } from './in-app-notice.tsx';
 import { t } from '../lib/i18n/index.ts';
 import { TopbarBrand } from './topbar-title.tsx';
+import { tabDirection } from '../lib/tab-transition.ts';
+
+/** Ao trocar de aba principal, a tela nova entra deslizando do lado da aba tocada (sem isso ia de uma para outra a seco). */
+function useTabTransition(pathname: string) {
+  const ref = useRef<HTMLElement>(null);
+  const previous = useRef(pathname);
+  useLayoutEffect(() => {
+    const from = previous.current;
+    previous.current = pathname;
+    const el = ref.current;
+    const direction = tabDirection(from, pathname);
+    if (!el || direction === 0 || typeof el.animate !== 'function') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const animation = el.animate(
+      [
+        { opacity: 0, transform: `translateX(${direction * 28}px)` },
+        { opacity: 1, transform: 'none' },
+      ],
+      { duration: 240, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+    );
+    return () => animation.cancel();
+  }, [pathname]);
+  return ref;
+}
 
 interface NavItem {
   to: string;
@@ -133,6 +157,7 @@ export function Shell({ children }: { children: ReactNode }) {
 function MainShell({ children }: { children: ReactNode }) {
   const user = useUser();
   const pathname = usePathname();
+  const contentRef = useTabTransition(pathname);
   // Outro app compartilhou com o AskouT (foto, PDF, link...): abre "Enviar para…". Vale ao abrir o app pelo
   // compartilhamento e quando ele chega com o app já aberto.
   useEffect(() => {
@@ -335,7 +360,7 @@ function MainShell({ children }: { children: ReactNode }) {
         </nav>
       </header>
 
-      <main id="conteudo" className="content" tabIndex={-1}>
+      <main id="conteudo" className="content" tabIndex={-1} ref={contentRef}>
         {children}
       </main>
 
