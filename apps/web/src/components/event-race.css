@@ -15,7 +15,7 @@
 .racerow__status { font-size: 0.75rem; color: var(--muted); }
 .racerow--me .racerow__name { color: var(--brand-text); }
 .racerow--disqualified, .racerow--gave_up { opacity: 0.6; }
-.racebar { position: relative; display: block; height: 8px; margin: 14px 17px 14px 17px; border-radius: 999px; background: var(--line); overflow: visible; }
+.racebar { position: relative; display: block; height: 8px; margin: 14px 19px; border-radius: 999px; background: var(--line); overflow: visible; }
 .racebar__fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--brand-grad, var(--brand)); transition: width 0.6s ease; }
 .racebar__face { position: absolute; top: 50%; display: grid; place-items: center; width: 38px; height: 38px; margin-left: -19px; padding: 4px; border-radius: 50%; background: var(--brand-grad, var(--brand)); transform: translateY(-50%); transition: left 0.6s ease; }
 .racebar__face .avatar { box-shadow: 0 0 0 2px var(--surface); }
@@ -54,3 +54,13 @@
 .podium__spot--1 .podium__block { height: 92px; background: var(--brand-grad, var(--brand)); color: var(--brand-ink, #15162a); font-size: 1.5rem; }
 .podium__spot--2 .podium__block { height: 64px; }
 .podium__spot--3 .podium__block { height: 44px; }
+
+/* Correndo: nome e status no começo da linha, barra ao lado, linhas coladinhas. */
+.racesheet__list:has(.racerow--run) { gap: 6px; }
+.racerow--run { gap: 8px; min-height: 44px; }
+.racerow__side { flex: none; display: flex; flex-direction: column; width: 112px; min-width: 0; }
+.racerow__side .racerow__name { font-size: 0.875rem; }
+.racerow__side .racerow__status { font-size: 0.6875rem; line-height: 1.25; }
+.racerow--run .racerow__body { justify-content: center; }
+.racerow--run .racebar { margin: 0 19px; }
+.racerow--run .racerow__place { width: 22px; }

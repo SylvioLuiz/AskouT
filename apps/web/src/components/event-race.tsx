@@ -146,13 +146,18 @@ function RaceSheet({ race, board, onClose, onChanged }: { race: RaceView; board:
 
         <ol className="racesheet__list">
           {(finished ? race.runners.filter((r) => !onPodium(r)) : race.runners).map((r) => (
-            <li key={r.user.userId} className={`racerow racerow--${r.status.toLowerCase()}${r.isMe ? ' racerow--me' : ''}`}>
+            <li key={r.user.userId} className={`racerow racerow--${r.status.toLowerCase()}${r.isMe ? ' racerow--me' : ''}${running ? ' racerow--run' : ''}`}>
               <span className="racerow__place" aria-label={r.place ? t('{place}º lugar', { place: r.place }) : undefined}>
                 {r.place && (finished || r.status === 'ARRIVED') ? `${r.place}º` : ''}
               </span>
-              {running ? null : <Avatar profile={r.user} size={36} />}
+              {running ? (
+                <span className="racerow__side">
+                  <span className="racerow__name">{r.isMe ? t('Você') : r.user.displayName}</span>
+                  <span className="racerow__status">{runnerLine(r, race.status)}</span>
+                </span>
+              ) : <Avatar profile={r.user} size={36} />}
               <span className="racerow__body">
-                <span className="racerow__name">{r.isMe ? t('Você') : r.user.displayName}</span>
+                {running ? null : <span className="racerow__name">{r.isMe ? t('Você') : r.user.displayName}</span>}
                 {running ? (
                   <span className="racebar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.progress}>
                     <span className="racebar__fill" style={{ width: `${r.progress}%` }} />
@@ -162,7 +167,7 @@ function RaceSheet({ race, board, onClose, onChanged }: { race: RaceView; board:
                     </span>
                   </span>
                 ) : null}
-                <span className="racerow__status">{runnerLine(r, race.status)}</span>
+                {running ? null : <span className="racerow__status">{runnerLine(r, race.status)}</span>}
               </span>
             </li>
           ))}
