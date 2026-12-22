@@ -5045,4 +5045,8 @@ export const EN: Readonly<Record<string, string>> = {
   "Selo Explorador: você já fez check-in em {count} lugares diferentes.": "Explorer badge: you've checked in at {count} different places.",
   "Selo Explorador: falta 1 lugar diferente ({count} de {goal}).": "Explorer badge: 1 more different place to go ({count} of {goal}).",
   "Selo Explorador: faltam {missing} lugares diferentes ({count} de {goal}).": "Explorer badge: {missing} more different places to go ({count} of {goal}).",
+  "previsão: {weather}": "forecast: {weather}",
+  "Ícones: previsão do tempo no lugar do evento.": "Icons: weather forecast at the event location.",
+  "no horário": "at that time",
+  "no dia": "for the day",
 };

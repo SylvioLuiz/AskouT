@@ -80,3 +80,17 @@ export function hourLabel(iso: string): string {
 export function tempRange(min: number, max: number): string {
   return min === max ? `${max}°` : `${min}° – ${max}°`;
 }
+
+/** Previsão de uma opção da votação: `TIME` no horário votado/preferido, `DAY` só o resumo do dia. */
+export type PollOptionWeather = WeatherSummary & { scope: 'TIME' | 'DAY' };
+
+/** Resposta de `GET /date-polls/:id/weather`: só enquanto a votação está aberta e o evento tem lugar. */
+export type PollWeather =
+  | { available: false; reason: string }
+  | { available: true; days: Record<string, PollOptionWeather>; times: Record<string, PollOptionWeather>; attribution: { provider: string; name: string; url: string } };
+
+/** "Chuva, 19° – 29° · 70% de chance de chuva" para o detalhe de uma opção. */
+export function weatherLine(w: WeatherSummary): string {
+  const rain = rainLabel(w.precipChance);
+  return `${conditionLabel(w.condition)}, ${tempRange(w.tempMin, w.tempMax)}${rain ? ` · ${rain}` : ''}`;
+}
