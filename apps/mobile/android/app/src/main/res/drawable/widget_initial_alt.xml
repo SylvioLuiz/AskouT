@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Segunda bolinha do encontro em grupo: outra cor e um aro claro para separar da primeira. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+    <gradient android:angle="315" android:startColor="#FFA35CFF" android:endColor="#FF3BA3E8" />
+    <stroke android:width="2dp" android:color="#CCFFFFFF" />
+</shape>
