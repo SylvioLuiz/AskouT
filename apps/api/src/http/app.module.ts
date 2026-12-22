@@ -54,6 +54,8 @@ import { AutoPushPurge } from './auto-push-purge.ts';
 import { EventReminders } from './event-reminders.ts';
 import { GroupStreakJob } from './group-streak-job.ts';
 import { AdminPushJob } from './admin-push-job.ts';
+import { SocialPostJob } from './social-post-job.ts';
+import { SocialController } from './controllers/social.controller.ts';
 import { NowNudgeJob } from './now-nudge-job.ts';
 import { AlbumJobs } from './album-jobs.ts';
 import { AlbumsController } from './controllers/albums.controller.ts';
@@ -70,7 +72,7 @@ import { loadConfig } from './support/config.ts';
 import { CONFIG, PRISMA } from './tokens.ts';
 
 @Module({
-  controllers: [ActivityController, AuthController, ProfilesController, FollowsController, BlocksController, AvailabilityController, CalendarsController, FlashController, PresenceController, ConversationsController, GroupsController, PlacesController, ExploreController, PublicController, GifsController, WebImagesController, FeedController, GuestListController, EventShoppingController, EventRacesController, EventPlacesController, VenuesController, BoostsController, OffersController, DiscoveryController, CloakroomController, HealthController, RecommendationsController, RegionController, AccountController, MeetupsController, DatePollsController, NotificationsController, AvatarController, PostsController, AlbumsController, VenueStoriesController, AdminController, ReferralsController, VenueSignupsController, HunterServiceController, HunterAdminController, WidgetsController, AppReleaseController],
+  controllers: [ActivityController, AuthController, ProfilesController, FollowsController, BlocksController, AvailabilityController, CalendarsController, FlashController, PresenceController, ConversationsController, GroupsController, PlacesController, ExploreController, PublicController, GifsController, WebImagesController, FeedController, GuestListController, EventShoppingController, EventRacesController, EventPlacesController, VenuesController, BoostsController, OffersController, DiscoveryController, CloakroomController, HealthController, RecommendationsController, RegionController, AccountController, MeetupsController, DatePollsController, NotificationsController, AvatarController, PostsController, AlbumsController, VenueStoriesController, AdminController, ReferralsController, VenueSignupsController, HunterServiceController, HunterAdminController, WidgetsController, AppReleaseController, SocialController],
   providers: [
     { provide: CONFIG, useFactory: () => loadConfig(process.env) },
     prismaProvider,
@@ -87,6 +89,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
     EventReminders,
     GroupStreakJob,
     AdminPushJob,
+    SocialPostJob,
     NowNudgeJob,
     AlbumJobs,
     CalendarImportJob,

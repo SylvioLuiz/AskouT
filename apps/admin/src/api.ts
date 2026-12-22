@@ -5,7 +5,7 @@ import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
   VenueFilter,
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SocialAccount, SocialNetwork, SocialPost, SocialPostInput } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -106,6 +106,16 @@ async function request<T>(method: string, path: string, body?: unknown, auth = t
 }
 
 export const api = {
+  /** Redes sociais da marca: contas conectadas, conectar (devolve o endereço da rede), desconectar e posts. */
+  socialAccounts: () => request<{ accounts: SocialAccount[]; available: boolean }>('GET', '/admin/social'),
+  socialConnect: (network: SocialNetwork) => request<{ url: string }>('POST', `/admin/social/${network.toLowerCase()}/connect`, { returnTo: window.location.origin }),
+  socialDisconnect: (network: SocialNetwork) => request<{ accounts: SocialAccount[]; available: boolean }>('DELETE', `/admin/social/${network.toLowerCase()}`),
+  socialPosts: () => request<{ posts: SocialPost[] }>('GET', '/admin/social-posts'),
+  socialSave: (id: string | null, input: SocialPostInput) => request<SocialPost>(id ? 'PUT' : 'POST', id ? `/admin/social-posts/${encodeURIComponent(id)}` : '/admin/social-posts', input),
+  socialPublish: (id: string) => request<SocialPost>('POST', `/admin/social-posts/${encodeURIComponent(id)}/publish`),
+  socialDelete: async (id: string): Promise<void> => {
+    await send('DELETE', `/admin/social-posts/${encodeURIComponent(id)}`);
+  },
   login: (identifier: string, password: string) => request<AuthResult | MfaChallenge>('POST', '/admin/login', { identifier, password }, false),
   mfaVerify: (mfaToken: string, code: string) => request<AuthResult>('POST', '/admin/mfa/verify', { mfaToken, code }, false),
   socialProviders: () => request<{ items: { provider: string; clientId: string }[] }>('GET', '/auth/providers', undefined, false),
@@ -275,6 +285,8 @@ export const api = {
 export const venueMediaUrl = (value: string | null | undefined) => mediaSrc(API_BASE, value);
 
 /** Foto de uma publicação do feed (endereço público, como no app). */
+/** Imagem do post das redes (caminho público da API); `v` evita a prévia antiga depois de trocar a imagem. */
+export const socialImageUrl = (path: string, v: string) => `${API_BASE}${path}?v=${encodeURIComponent(v)}`;
 export const feedImageUrl = (imageId: string) => `${API_BASE}/feed/images/${encodeURIComponent(imageId)}`;
 
 /** Endereço do app para abrir a página de um evento ou rolê. */

@@ -1,5 +1,6 @@
 import { EventPlacesService } from './event-places-service.ts';
 import { AdminPushService } from './admin-push-service.ts';
+import { SocialService } from './social-service.ts';
 import { NowNudgeService } from './now-nudge-service.ts';
 import { AutoPushService } from './auto-push-service.ts';
 import { LoginLogService } from './login-log.ts';
@@ -154,6 +155,8 @@ export function createCore(input: CoreInput) {
     /** "Lugares bons para todos": sugestões de lugar que atendem a localização de quem vai ao evento. */
     eventPlaces: new EventPlacesService(deps, eventPages),
     eventReminders: new EventReminderService(deps, input.notifications),
+    /** Instagram e LinkedIn da marca: conectar e publicar as novidades. */
+    social: new SocialService(deps),
     adminPushes: new AdminPushService({ ...deps, pushSubscriptions: input.pushSubscriptions, push: input.push }),
     /** "Quem topa hoje?": chamada para ligar o NOW nos dias e horas de pico que a gestão marca. */
     nowNudge: new NowNudgeService(deps),

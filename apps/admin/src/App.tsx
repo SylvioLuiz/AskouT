@@ -28,6 +28,7 @@ import { ReferralsPage } from './pages/referrals.tsx';
 import { PushesPage } from './pages/pushes.tsx';
 import { AutoPushesPage } from './pages/auto-pushes.tsx';
 import { NowNudgePage } from './pages/now-nudge.tsx';
+import { SocialPage } from './pages/social.tsx';
 import { VenueTopPage } from './pages/venue-top.tsx';
 import { ReportsPage } from './pages/reports.tsx';
 import { UsersPage } from './pages/users.tsx';
@@ -320,6 +321,8 @@ function Page({ route }: { route: RoutePath }) {
       return <VenueTopPage />;
     case '/quem-topa-hoje':
       return <NowNudgePage />;
+    case '/redes-sociais':
+      return <SocialPage />;
     case '/pagamentos':
       return <PaymentsPage />;
     case '/hunter':
