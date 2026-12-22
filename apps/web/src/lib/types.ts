@@ -51,7 +51,7 @@ export interface ProfileView {
   badges?: ProfileBadge[];
 }
 
-export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW' | 'EXPLORER' | 'NIGHT_OWL' | 'LOCAL' | 'PHOTOGRAPHER';
+export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW' | 'EXPLORER' | 'NIGHT_OWL' | 'LOCAL' | 'PHOTOGRAPHER' | 'RACE_WINNER' | 'RACE_LATE';
 
 export interface ProfileBadge {
   id: BadgeId;

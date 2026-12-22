@@ -36,6 +36,7 @@ import { ChatPrefsSheet } from '../components/chat-prefs.tsx';
 import { PollLine } from '../components/date-poll-strip.tsx';
 import { MeetupBubble } from '../components/meetup.tsx';
 import { EventBubble } from '../components/share-event.tsx';
+import { RaceLine } from '../components/event-race.tsx';
 import { ProfileBubble } from '../components/profile-bubble.tsx';
 import { VenueBubble } from '../components/venue-bubble.tsx';
 import { peopleLabel } from '../lib/meetup.ts';
@@ -1715,6 +1716,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           <>
             {matchPin}
             <PollLine conversationId={conversationId} />
+            {isGroup ? <RaceLine conversationId={conversationId} /> : null}
           </>
         }
         pinned={data.pinned}

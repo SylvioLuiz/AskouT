@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
 import { Sheet } from './agenda.tsx';
-import { BoltIcon, CalendarIcon, CameraIcon, MapIcon, MoonIcon, PinIcon, TicketIcon, UsersIcon } from './icons.tsx';
+import { BoltIcon, CalendarIcon, CameraIcon, ClockIcon, MapIcon, MoonIcon, PinIcon, TicketIcon, TrophyIcon, UsersIcon } from './icons.tsx';
 import { Button, Notice } from './ui.tsx';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
@@ -65,6 +65,18 @@ const BADGES: Record<BadgeId, BadgeInfo> = {
     name: () => t('Fotógrafo do rolê'),
     summary: (b) => t('Mandou fotos de {n} rolês', { n: b.count }),
     rule: (b) => t('Ganha quem manda fotos para o álbum de {n} rolês diferentes.', { n: b.threshold }),
+  },
+  RACE_WINNER: {
+    icon: () => <TrophyIcon />,
+    name: () => t('Foguete'),
+    summary: (b) => t('Chegou em primeiro em {n} corridas até o evento', { n: b.count }),
+    rule: (b) => t('Ganha quem chega em primeiro em {n} corridas até o evento (com pelo menos mais uma pessoa no resultado).', { n: b.threshold }),
+  },
+  RACE_LATE: {
+    icon: () => <ClockIcon />,
+    name: () => t('Atrasadinho'),
+    summary: (b) => t('Chegou por último nas corridas de {n} eventos', { n: b.count }),
+    rule: (b) => t('Ganha quem chega por último (ou desiste) nas corridas até o evento de {n} eventos diferentes.', { n: b.threshold }),
   },
 };
 

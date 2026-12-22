@@ -1,0 +1,39 @@
+/* Corrida até o evento: cartões fixados no topo da conversa (mesmo visual da votação fixada) e a folha com as barras. */
+.raceline { display: flex; flex-direction: column; gap: 4px; padding: 4px 2px 0; }
+.racepin { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.raceline__propose { display: inline-flex; align-items: center; gap: 8px; align-self: flex-start; min-height: 36px; padding: 6px 14px; border: 1px dashed var(--line-strong); border-radius: 999px; background: transparent; color: var(--brand-text); font: inherit; font-size: 0.8125rem; font-weight: 600; cursor: pointer; }
+.raceline__propose svg { width: 16px; height: 16px; }
+.raceline__propose:disabled { opacity: 0.6; cursor: progress; }
+
+.racesheet { display: flex; flex-direction: column; gap: 14px; }
+.racesheet__lead { margin: 0; color: var(--muted); font-size: 0.875rem; line-height: 1.4; }
+.racesheet__list { display: flex; flex-direction: column; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.racerow { display: flex; align-items: center; gap: 10px; }
+.racerow__place { flex: none; width: 26px; font-weight: 800; font-size: 0.9375rem; text-align: center; color: var(--brand-text); }
+.racerow__body { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.racerow__name { font-weight: 700; font-size: 0.9375rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.racerow__status { font-size: 0.75rem; color: var(--muted); }
+.racerow--me .racerow__name { color: var(--brand-text); }
+.racerow--disqualified, .racerow--gave_up { opacity: 0.6; }
+.racebar { position: relative; display: block; height: 8px; border-radius: 999px; background: var(--line); overflow: visible; }
+.racebar__fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--brand-grad, var(--brand)); transition: width 0.6s ease; }
+.racebar__dot { position: absolute; top: 50%; width: 14px; height: 14px; margin-left: -7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--brand-text); transform: translateY(-50%); transition: left 0.6s ease; }
+.racesheet__actions { display: flex; flex-direction: column; gap: 8px; }
+.racesheet__hint { margin: 0; font-size: 0.8125rem; text-align: center; }
+.racesheet__safety { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-soft); color: var(--ink); font-size: 0.75rem; line-height: 1.4; }
+
+/* Histórico de corridas (perfil › menu). */
+.racehistory { display: flex; flex-direction: column; gap: 12px; }
+.racetrophies { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.racetrophy { display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.racetrophy__name { display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 0.875rem; }
+.racetrophy__name svg { width: 18px; height: 18px; color: var(--brand-text); }
+.racetrophy__count { font-size: 0.75rem; color: var(--muted); }
+.racetrophy.is-won { border-color: var(--brand-text); }
+.racecard { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.racecard__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.racecard__title { font-weight: 700; font-size: 0.9375rem; color: var(--ink); text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.racecard__date { flex: none; font-size: 0.75rem; color: var(--muted); }
+.racecard__me { font-size: 0.8125rem; font-weight: 600; }
+.racecard__ranking { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--muted); }
+.racecard__ranking .is-me { color: var(--brand-text); font-weight: 700; }

@@ -17,6 +17,7 @@ export const PROFILE_MENU: { to: string; label: string }[] = [
   { to: '/quero-ir', label: t('Lugares que quero ir') },
   { to: '/descobrir', label: t('Descobrir um lugar') },
   { to: '/albuns', label: t('Álbuns') },
+  { to: '/corridas', label: t('Histórico de corridas') },
   { to: '/arquivados', label: t('Arquivados') },
   { to: '/locais', label: t('Meus locais e organizações') },
 ];
