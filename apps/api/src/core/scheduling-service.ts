@@ -438,6 +438,11 @@ export class SchedulingService {
     return this.view(actorId, poll);
   }
 
+  /** A votação crua, só para quem participa (mesma regra de `get`): para quadros como a previsão do tempo. */
+  async record(actorId: string, pollId: unknown): Promise<PollRecord> {
+    return this.accessible(actorId, pollId);
+  }
+
   /** Votações de uma conversa sua. */
   async listForConversation(actorId: string, conversationId: unknown): Promise<{ items: PollSummary[] }> {
     const { conversations, scheduling } = this.deps;

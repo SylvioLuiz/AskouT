@@ -130,4 +130,10 @@ export class PrismaMeetupRepository implements MeetupRepository {
     if (!isUuid(userId)) return 0;
     return this.prisma.meeting.count({ where: { organizerId: userId, createdAt: { gte: since } } });
   }
+
+  async remove(meetupId: string): Promise<void> {
+    if (!isUuid(meetupId)) return;
+    // Participantes, datas e as mensagens-cartão do encontro caem junto (onDelete: Cascade).
+    await this.prisma.meeting.deleteMany({ where: { id: meetupId } });
+  }
 }

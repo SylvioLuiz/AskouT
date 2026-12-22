@@ -7,15 +7,15 @@ export interface WeatherSummary {
   condition: WeatherCondition;
   tempMax: number;
   tempMin: number;
-  /** De 0 a 100. */
-  precipChance: number;
+  /** De 0 a 100; `null` quando a fonte não informa (MET Norway fora da Escandinávia). */
+  precipChance: number | null;
 }
 
 export interface WeatherHourView {
   at: string;
   condition: WeatherCondition;
   temp: number;
-  precipChance: number;
+  precipChance: number | null;
   daylight: boolean;
 }
 
@@ -27,7 +27,7 @@ export type EventWeather =
       date: string;
       day: WeatherSummary;
       during: (WeatherSummary & { hours: WeatherHourView[] }) | null;
-      attribution: { provider: 'WEATHERKIT' | 'OPEN_METEO'; name: string; url: string };
+      attribution: { provider: 'WEATHERKIT' | 'OPEN_METEO' | 'MET_NORWAY'; name: string; url: string };
     };
 
 export function conditionLabel(condition: WeatherCondition): string {
@@ -56,8 +56,8 @@ export function conditionLabel(condition: WeatherCondition): string {
 }
 
 /** Chance de chuva só aparece a partir de 20% (abaixo disso, é ruído). */
-export function rainLabel(precipChance: number): string | null {
-  return precipChance >= 20 ? t('{n}% de chance de chuva', { n: precipChance }) : null;
+export function rainLabel(precipChance: number | null): string | null {
+  return precipChance !== null && precipChance >= 20 ? t('{n}% de chance de chuva', { n: precipChance }) : null;
 }
 
 /** "Hoje", "Amanhã" ou "sáb., 27 de dez." para o dia da previsão (no fuso do aparelho). */
@@ -79,4 +79,18 @@ export function hourLabel(iso: string): string {
 /** Faixa de temperatura: "24°" quando é uma só, "18° – 27°" quando varia. */
 export function tempRange(min: number, max: number): string {
   return min === max ? `${max}°` : `${min}° – ${max}°`;
+}
+
+/** Previsão de uma opção da votação: `TIME` no horário votado/preferido, `DAY` só o resumo do dia. */
+export type PollOptionWeather = WeatherSummary & { scope: 'TIME' | 'DAY' };
+
+/** Resposta de `GET /date-polls/:id/weather`: só enquanto a votação está aberta e o evento tem lugar. */
+export type PollWeather =
+  | { available: false; reason: string }
+  | { available: true; days: Record<string, PollOptionWeather>; times: Record<string, PollOptionWeather>; attribution: { provider: string; name: string; url: string } };
+
+/** "Chuva, 19° – 29° · 70% de chance de chuva" para o detalhe de uma opção. */
+export function weatherLine(w: WeatherSummary): string {
+  const rain = rainLabel(w.precipChance);
+  return `${conditionLabel(w.condition)}, ${tempRange(w.tempMin, w.tempMax)}${rain ? ` · ${rain}` : ''}`;
 }

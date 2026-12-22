@@ -13,34 +13,9 @@
   const avatar = (k) => `assets/avatares/${k}.jpg`;
 
   let W = innerWidth, H = innerHeight;
-  document.body.classList.add("is-loading");
-
-  /* ---------------- Loader ---------------- */
-  const finishLoading = () => {
-    $("#loader").classList.add("is-done");
-    document.body.classList.remove("is-loading");
-    document.body.classList.add("is-ready");
-  };
-  // Progresso: sobe até 90% no tempo mínimo e só completa quando a página carregou
-  let loaded = false, loadP = 0;
-  Promise.race([
-    Promise.all([document.fonts ? document.fonts.ready : null, new Promise((r) => addEventListener("load", r))]),
-    new Promise((r) => setTimeout(r, 4000)),
-  ]).then(() => { loaded = true; });
-  (() => {
-    const fill = $("#loaderFill"), count = $("#loaderCount"), t0 = performance.now();
-    const tick = (now) => {
-      const minT = clamp((now - t0) / 1500);
-      const target = Math.min(minT, loaded ? 1 : 0.9);
-      loadP += (target - loadP) * 0.12;
-      if (target === 1 && loadP > 0.995) loadP = 1;
-      fill.style.clipPath = `inset(${78 - loadP * 56}% 0 0 0)`; // o desenho ocupa de 22% a 78% da imagem
-      count.textContent = Math.round(loadP * 100);
-      if (loadP === 1) { setTimeout(finishLoading, 280); return; }
-      requestAnimationFrame(tick);
-    };
-    requestAnimationFrame(tick);
-  })();
+  // Sem tela de carregando: a página aparece de imediato (no celular, no PageSpeed e no Google) e a abertura
+  // anima por cima do conteúdo já pintado.
+  document.body.classList.add("is-ready");
 
   /* ---------------- Cena da marca (canvas) ----------------
      Fundo azul-noite, névoa rosada e "ondas de som" nas cores do logo. */
@@ -53,7 +28,8 @@
   function rand(a, b) { return a + Math.random() * (b - a); }
 
   function buildScene() {
-    DPR = Math.min(devicePixelRatio || 1, lite ? 1.25 : 2);
+    // No celular a cena é fundo desfocado: 1x basta e poupa a pintura (no Lighthouse, o tempo de bloqueio)
+    DPR = Math.min(devicePixelRatio || 1, lite ? 1 : 2);
     canvas.width = W * DPR;
     canvas.height = H * DPR;
 
@@ -109,7 +85,7 @@
         x === -20 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.07; ctx.lineWidth = 22; ctx.stroke();
+      if (!lite) { ctx.globalAlpha = 0.07; ctx.lineWidth = 22; ctx.stroke(); }
       ctx.globalAlpha = 0.16; ctx.lineWidth = 8; ctx.stroke();
       ctx.globalAlpha = 0.75; ctx.lineWidth = 1.6; ctx.stroke();
     });
@@ -217,6 +193,13 @@
   const nav = $("#nav"), bar = $("#progress");
   let lastWordOn = -1, lastY = -1, lastScene = 0;
 
+  // A cena da abertura só começa depois que a página carregou e o navegador folgou: o texto e o logo aparecem
+  // primeiro e o celular não trava (no PageSpeed, menos tempo de bloqueio). Ela entra com um fade (CSS).
+  let sceneOn = false;
+  const startScene = () => { if (sceneOn) return; sceneOn = true; canvas.classList.add("is-on"); lastY = -1; };
+  addEventListener("load", () => ("requestIdleCallback" in window ? requestIdleCallback(startScene, { timeout: 1500 }) : setTimeout(startScene, 300)));
+  setTimeout(startScene, 4000);
+
   function onFrame(t) {
     requestAnimationFrame(onFrame);
     // A página pode ter carregado sem tamanho (aba em segundo plano): refaz o layout quando ele aparece
@@ -225,7 +208,7 @@
     const [iT, iH] = pos.intro;
     const inIntro = y < iT + iH && ready;
     // Parado e fora da abertura: nada muda na tela, então não faz trabalho nenhum
-    if (y === lastY && !inIntro) return;
+    if (y === lastY && (!inIntro || !sceneOn)) return;
     // No celular a cena da abertura anima a ~30 quadros por segundo quando a página está parada
     if (y === lastY && lite && t - lastScene < 32) return;
     const moved = y !== lastY;
@@ -237,7 +220,7 @@
     // Intro
     if (inIntro) {
       lastScene = t;
-      drawScene(t);
+      if (sceneOn) drawScene(t);
       const p = reduced ? 1 : clamp((y - iT) / (iH - H));
       const z = clamp(p / 0.62);
       const s = 1 + Math.pow(z, 2.4) * 9;

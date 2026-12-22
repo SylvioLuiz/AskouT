@@ -2,6 +2,7 @@ import { notFound, validationError } from './errors.ts';
 import type { CoreDeps } from './ports.ts';
 import type { ReferralService } from './referral-service.ts';
 import type { Actor, EventRef } from './types.ts';
+import { RACE_LAST_GOAL, RACE_WINS_GOAL, type EventRaceService } from './event-race-service.ts';
 
 /**
  * Selos do perfil. Cada selo sai de algo que a pessoa fez de verdade no app, e as regras foram pensadas para que
@@ -28,6 +29,8 @@ import type { Actor, EventRef } from './types.ts';
  *    organizador (a ideia é justamente voltar ao mesmo lugar), e não contam locais que a pessoa administra.
  *  - PHOTOGRAPHER "Fotógrafo do rolê": mandou fotos para o álbum de PHOTOGRAPHER_MIN_ALBUMS rolês diferentes (eventos
  *    ou encontros que já começaram). Só contam álbuns em que mais alguém, sem bloqueio, também estava.
+ *  - RACE_WINNER "Foguete": chegou em primeiro em RACE_WINS_GOAL corridas até o evento. RACE_LATE "Atrasadinho":
+ *    ficou em último nas corridas de RACE_LAST_GOAL eventos diferentes. Regras das corridas em event-race-service.ts.
  *
  * Os selos são calculados na hora a partir do que já existe no app: mudar uma regra vale para todo mundo, inclusive
  * para o passado, sem precisar de migração.
@@ -57,7 +60,7 @@ export const BADGE_SCAN_LIMIT = 300;
 export const BADGE_CACHE_MS = 10 * 60_000;
 const BADGE_CACHE_MAX = 5000;
 
-export const BADGE_IDS = ['REFERRAL', 'ORGANIZER', 'REGULAR', 'NOW', 'EXPLORER', 'NIGHT_OWL', 'LOCAL', 'PHOTOGRAPHER'] as const;
+export const BADGE_IDS = ['REFERRAL', 'ORGANIZER', 'REGULAR', 'NOW', 'EXPLORER', 'NIGHT_OWL', 'LOCAL', 'PHOTOGRAPHER', 'RACE_WINNER', 'RACE_LATE'] as const;
 export type BadgeId = (typeof BADGE_IDS)[number];
 
 export interface ProfileBadgeView {
@@ -88,10 +91,16 @@ export class BadgeService {
   private readonly deps: CoreDeps;
   private readonly referrals: ReferralService;
   private readonly cache = new Map<string, { at: number; counts: Counts }>();
+  private races: EventRaceService | undefined;
 
   constructor(deps: CoreDeps, referrals: ReferralService) {
     this.deps = deps;
     this.referrals = referrals;
+  }
+
+  /** As corridas até o evento ficam num serviço criado depois deste (troféus RACE_WINNER e RACE_LATE). */
+  useRaces(races: EventRaceService): void {
+    this.races = races;
   }
 
   /** Selos do perfil de `userId`. Quem visita não vê os escondidos; a própria pessoa vê todos que ganhou. */
@@ -112,6 +121,8 @@ export class BadgeService {
     if (counts.NIGHT_OWL >= NIGHT_OWL_MIN_EVENTS) all.push({ id: 'NIGHT_OWL', count: counts.NIGHT_OWL, threshold: NIGHT_OWL_MIN_EVENTS, hidden: hidden.has('NIGHT_OWL') });
     if (counts.LOCAL >= LOCAL_MIN_EVENTS) all.push({ id: 'LOCAL', count: counts.LOCAL, threshold: LOCAL_MIN_EVENTS, hidden: hidden.has('LOCAL') });
     if (counts.PHOTOGRAPHER >= PHOTOGRAPHER_MIN_ALBUMS) all.push({ id: 'PHOTOGRAPHER', count: counts.PHOTOGRAPHER, threshold: PHOTOGRAPHER_MIN_ALBUMS, hidden: hidden.has('PHOTOGRAPHER') });
+    if (counts.RACE_WINNER >= RACE_WINS_GOAL) all.push({ id: 'RACE_WINNER', count: counts.RACE_WINNER, threshold: RACE_WINS_GOAL, hidden: hidden.has('RACE_WINNER') });
+    if (counts.RACE_LATE >= RACE_LAST_GOAL) all.push({ id: 'RACE_LATE', count: counts.RACE_LATE, threshold: RACE_LAST_GOAL, hidden: hidden.has('RACE_LATE') });
     return self ? all : all.filter((b) => !b.hidden);
   }
 
@@ -141,14 +152,15 @@ export class BadgeService {
     const cached = this.cache.get(userId);
     if (!fresh && cached && now - cached.at < BADGE_CACHE_MS) return cached.counts;
     const related = new Set(await this.deps.blocks.listRelatedIds(userId));
-    const [ORGANIZER, attended, NOW, EXPLORER, PHOTOGRAPHER] = await Promise.all([
+    const [ORGANIZER, attended, NOW, EXPLORER, PHOTOGRAPHER, races] = await Promise.all([
       this.organizedEvents(userId, related),
       this.attendedEvents(userId, related),
       this.nowPeople(userId, related),
       this.exploredVenues(userId),
       this.photographedAlbums(userId, related),
+      this.races ? this.races.trophyCounts(userId) : Promise.resolve({ wins: 0, lastEvents: 0 }),
     ]);
-    const counts = { ORGANIZER, ...attended, NOW, EXPLORER, PHOTOGRAPHER };
+    const counts = { ORGANIZER, ...attended, NOW, EXPLORER, PHOTOGRAPHER, RACE_WINNER: races.wins, RACE_LATE: races.lastEvents };
     if (this.cache.size >= BADGE_CACHE_MAX) this.cache.delete(this.cache.keys().next().value as string);
     this.cache.delete(userId);
     this.cache.set(userId, { at: now, counts });

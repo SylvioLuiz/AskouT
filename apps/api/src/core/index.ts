@@ -26,6 +26,7 @@ import { EventPageService } from './event-page-service.ts';
 import { FeedService } from './feed-service.ts';
 import { GuestListService } from './guest-list-service.ts';
 import { EventShoppingService } from './event-shopping-service.ts';
+import { EventRaceService } from './event-race-service.ts';
 import { EventReminderService } from './event-reminder-service.ts';
 import { ExploreService } from './explore-service.ts';
 import { PublicService } from './public-service.ts';
@@ -47,6 +48,7 @@ import { VenueInsightsService } from './venue-insights-service.ts';
 import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
 import { AppReleaseService, loadAppVersion } from './app-version.ts';
+import { StoreAnalyticsService } from './store-analytics.ts';
 import { TastesCatalog } from './tastes.ts';
 import { EventTypesCatalog } from './event-types.ts';
 import { ConsentService } from './consent-service.ts';
@@ -93,6 +95,7 @@ export function createCore(input: CoreInput) {
   const auth = new AuthService(deps);
   const posts = new PostService(deps, profiles);
   const eventPages = new EventPageService(deps, profiles, input.notifications);
+  const scheduling = new SchedulingService(deps);
   const judicial = new JudicialService(deps);
   const conversations = new ConversationService(deps, flash, judicial);
   const interests = new InterestService(deps);
@@ -113,6 +116,9 @@ export function createCore(input: CoreInput) {
   const explore = new ExploreService(deps, profiles, boosts);
   const meetups = new MeetupService(deps);
   const albums = new AlbumService(deps, posts, eventPages);
+  const weather = new WeatherService(deps, eventPages, scheduling);
+  const eventRaces = new EventRaceService(deps, (text) => weather.geocode(text));
+  badges.useRaces(eventRaces);
   return {
     boosts,
     boostStats: new BoostStatsService(deps),
@@ -144,6 +150,8 @@ export function createCore(input: CoreInput) {
     guestList: new GuestListService(deps, eventPages),
     /** Lista de compras e divisão de gastos dos eventos criados por pessoas. */
     eventShopping: new EventShoppingService(deps, eventPages),
+    /** Corrida até o evento no chat do grupo de um evento particular, com ranking, histórico e troféus. */
+    eventRaces,
     /** "Lugares bons para todos": sugestões de lugar que atendem a localização de quem vai ao evento. */
     eventPlaces: new EventPlacesService(deps, eventPages),
     eventReminders: new EventReminderService(deps, input.notifications),
@@ -166,7 +174,7 @@ export function createCore(input: CoreInput) {
     meetups,
     /** Widgets da tela inicial e da tela bloqueada (iPhone e Android). */
     widgets: new WidgetService(deps, { flash, meetups, eventPages, conversations }),
-    scheduling: new SchedulingService(deps),
+    scheduling,
     profileEvents: new ProfileEventService(deps, profiles),
     posts,
     eventExtras: new EventExtrasCatalog(deps),
@@ -174,6 +182,8 @@ export function createCore(input: CoreInput) {
     appVersion: { get: () => loadAppVersion(deps) },
     /** Automações das lojas (GitHub Actions e aviso da Apple) que atualizam a versão mais recente. */
     appReleases: new AppReleaseService(deps),
+    /** Análise das lojas (Gestão › Relatórios › Lojas): notas, avaliações, downloads e falhas. */
+    storeAnalytics: new StoreAnalyticsService(deps),
     tastes: new TastesCatalog(deps),
     eventTypes: new EventTypesCatalog(deps),
     albums,
@@ -204,7 +214,7 @@ export function createCore(input: CoreInput) {
     age: new AgeService(deps),
     gifs: new GifService(deps),
     /** Previsão do tempo para o dia e o lugar do evento. */
-    weather: new WeatherService(deps, eventPages),
+    weather,
     /** Busca de fotos na web (Pexels) para a capa do evento. */
     webImages: new WebImageService(deps),
     notifications,
@@ -287,6 +297,8 @@ export { SuggestionService, SUGGESTION_RADIUS_M, SUGGESTION_MAX_RADIUS_M, sugges
 export type { SuggestionItem, SuggestionsView } from './suggestion-service.ts';
 export { GuestListService, GUEST_LIST_COMPANIONS_MAX, GUEST_LIST_LIMIT_MAX } from './guest-list-service.ts';
 export type { GuestListView, GuestListOwnerView, GuestListEntryView, GuestListConfigView } from './guest-list-service.ts';
+export { EventRaceService, rankRunners, raceTrophyCounts, raceDay, RACE_WINS_GOAL, RACE_LAST_GOAL } from './event-race-service.ts';
+export type { RaceBoardView, RaceView, RaceHistoryView } from './event-race-service.ts';
 export { EventShoppingService, computeSplit, SHOPPING_ITEMS_MAX, EXPENSES_MAX } from './event-shopping-service.ts';
 export type { EventShoppingView, ShoppingItemView, ExpenseView, SplitView } from './event-shopping-service.ts';
 export { EventPageService } from './event-page-service.ts';

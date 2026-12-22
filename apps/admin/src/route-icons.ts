@@ -24,6 +24,7 @@ export const ROUTE_ICONS: Record<RoutePath, string> = {
   '/quem-topa-hoje': 'M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8zM19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z',
   '/redes-sociais': 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
   '/retencao': 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  '/lojas': 'M5 8h14l-1 13H6zM9 8V6a3 3 0 016 0v2',
   '/pagamentos': 'M2 6h20v12H2zM2 10h20M6 15h4',
   '/tipos-evento': 'M3 12V3h9l9 9-9 9zM7.5 7.5h.01',
   '/config-eventos': 'M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4',

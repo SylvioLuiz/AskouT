@@ -1,0 +1,32 @@
+# AskouT
+
+> AskouT é um app gratuito para sair com os amigos ("menos tempo combinando, mais tempo juntos"). Mostra quais amigos estão livres agora, acha a data em que o grupo inteiro pode, cria eventos com votação e lista de quem vai, junta a conversa do rolê e ajuda a descobrir bares, rooftops, shows e festas por perto. Funciona no iPhone, no Android e no navegador, em português, inglês e espanhol.
+
+O AskouT é brasileiro, feito pela Thunderbolt LTDA (São Paulo, SP). Baixar e usar é grátis; bares e casas pagam só se quiserem impulsionar um evento (a partir de R$ 14,90 por dia).
+
+## Principais recursos
+
+- **NOW**: a pessoa ativa por 30 min a 3 h, deixa um recado ("bora um chopp?") e vê quais amigos também estão livres naquele momento. Só quem ela escolhe vê (todos os amigos ou uma lista de transmissão). Dá para chamar mais gente para o mesmo encontro e acompanhar o amigo chegando, se ele liberar.
+- **Agenda**: cruza a disponibilidade do grupo e mostra a melhor data. Sincroniza com Google Agenda, Outlook e a agenda do celular; só os horários ocupados entram, nunca o compromisso.
+- **Eventos**: votação de datas com resultado ao vivo, "Eu vou" com lista de confirmados, grupo do encontro, previsão do tempo, mapa, link de ingressos, check-in por QR e álbum do rolê.
+- **Explorar**: mapa de bares, rooftops, shows e festas da cidade, com filtros por lugar, dia, categoria e "aberto agora".
+- **Conversas**: chat com amigos e grupos, Flash (no estilo dos stories) e sugestões de lugares bons para todo o grupo.
+- **Selos**: conquistas no perfil (Organizador, Explorador, Corujão, Fotógrafo do rolê e outros), ganhas com check-in por QR, eventos organizados e convites.
+- **Para bares e casas**: página do local, eventos com link de ingressos, cardápio (texto, PDF ou fotos), happy hour, check-in por QR, chapelaria paga pelo app e impulsionamento de eventos.
+
+## Links
+
+- [Site de apresentação](https://askout-site.onrender.com/): o que o app faz, com perguntas frequentes
+- [Usar no navegador](https://askout.com.br/)
+- [App Store (iPhone)](https://apps.apple.com/br/app/askout/id6826608065)
+- [Google Play (Android)](https://play.google.com/store/apps/details?id=br.com.askout)
+- [Cadastrar um bar](https://askout-site.onrender.com/#locais)
+- [Suporte](https://askout.com.br/suporte)
+- [Política de privacidade](https://askout.com.br/politica-de-privacidade)
+- [Termos de uso](https://askout.com.br/termos-de-uso)
+
+## Contato
+
+- Suporte: suporte@askout.com.br
+- Geral: contato@askout.com.br
+- Privacidade: privacidade@askout.com.br

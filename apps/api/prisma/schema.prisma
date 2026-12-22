@@ -527,6 +527,7 @@ model Conversation {
   meetings     Meeting[]
   datePolls    DatePoll[]
   reports      ConversationReport[]
+  races        EventRace[]
   venue        Venue?                    @relation(fields: [venueId], references: [id], onDelete: SetNull)
 
   @@index([venueId])
@@ -1330,6 +1331,7 @@ model Post {
   repostedBy PostedUserEvent[]
   datePolls  DatePoll[] @relation("PollEventPost")
   meetings   Meeting[]  @relation("MeetingEventPost")
+  races      EventRace[]
   shopping   EventShopping?
 
   @@index([authorId, createdAt])
@@ -2903,4 +2905,64 @@ model SearchSignal {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt])
+}
+
+/// Previsão do tempo guardada por lugar (posição arredondada a ~1 km) e por dia (horário de Brasília): o servidor busca na
+/// fonte (WeatherKit, MET Norway…) no máximo uma vez por dia para cada lugar, igual para todo mundo e entre deploys.
+model WeatherForecastCache {
+  /// "lat,lng" com 2 casas.
+  key       String   @id
+  /// Dia (AAAA-MM-DD, horário de Brasília) em que a previsão foi buscada.
+  day       String
+  provider  String
+  /// Dias e horas da previsão (JSON).
+  payload   String
+  fetchedAt DateTime
+}
+
+/// Corrida até o evento, no chat do grupo de um evento particular (regras em core/event-race-service.ts).
+model EventRace {
+  id             String    @id @db.Uuid
+  conversationId String    @db.Uuid
+  eventPostId    String    @db.Uuid
+  createdById    String    @db.Uuid
+  /// Dia (AAAA-MM-DD, horário de Brasília) em que foi proposta.
+  day            String
+  /// PROPOSED, RUNNING, FINISHED ou CANCELLED.
+  status         String
+  /// Quem encerrou antes de todo mundo chegar.
+  endedById      String?   @db.Uuid
+  createdAt      DateTime  @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+
+  conversation Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  eventPost    Post              @relation(fields: [eventPostId], references: [id], onDelete: Cascade)
+  runners      EventRaceRunner[]
+
+  @@index([conversationId, createdAt])
+  @@index([status])
+}
+
+/// Quem corre. Só a distância até o evento fica guardada, nunca a posição.
+model EventRaceRunner {
+  raceId         String    @db.Uuid
+  userId         String    @db.Uuid
+  /// Repetidos da corrida: uma corrida por pessoa por grupo por dia.
+  conversationId String    @db.Uuid
+  day            String
+  /// RUNNING, ARRIVED, GAVE_UP ou DISQUALIFIED.
+  status         String
+  joinedAt       DateTime  @default(now())
+  startDistanceM Int
+  lastDistanceM  Int
+  lastFixAt      DateTime
+  arrivedAt      DateTime?
+  place          Int?
+
+  race EventRace @relation(fields: [raceId], references: [id], onDelete: Cascade)
+
+  @@id([raceId, userId])
+  @@unique([userId, conversationId, day])
+  @@index([userId, joinedAt])
 }

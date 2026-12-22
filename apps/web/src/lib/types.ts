@@ -51,7 +51,7 @@ export interface ProfileView {
   badges?: ProfileBadge[];
 }
 
-export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW' | 'EXPLORER' | 'NIGHT_OWL' | 'LOCAL' | 'PHOTOGRAPHER';
+export type BadgeId = 'REFERRAL' | 'ORGANIZER' | 'REGULAR' | 'NOW' | 'EXPLORER' | 'NIGHT_OWL' | 'LOCAL' | 'PHOTOGRAPHER' | 'RACE_WINNER' | 'RACE_LATE';
 
 export interface ProfileBadge {
   id: BadgeId;
@@ -1216,6 +1216,8 @@ export interface EventPage {
   canCreateGroup?: boolean;
   /** Encontro que você criou a partir deste evento e ainda está de pé: dá para cancelar pelo menu ⋯. */
   myMeetup?: { id: string; conversationId: string } | null;
+  /** Encontro deste evento de que a pessoa faz parte (criou ou aceitou): mostra "Ver encontro" no lugar de "Criar encontro". */
+  meetup?: { id: string; conversationId: string } | null;
   /** Grupo de amigos onde o evento foi criado (só para quem está nele). */
   originGroup?: { conversationId: string; name: string } | null;
   owner: PublicProfile | null;

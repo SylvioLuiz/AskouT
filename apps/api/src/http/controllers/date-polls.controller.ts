@@ -34,6 +34,12 @@ export class DatePollsController {
     return this.core.scheduling.listForConversation(actor.userId, conversationId);
   }
 
+  /** Previsão do tempo de cada opção, no lugar do evento: `{ available, days: {AAAA-MM-DD: …}, times: {HH:MM: …} }`. */
+  @Get(':id/weather')
+  weather(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.core.weather.forPoll(actor.userId, id);
+  }
+
   @Get(':id')
   get(@CurrentActor() actor: Actor, @Param('id', new ParseUUIDPipe()) id: string) {
     return this.core.scheduling.get(actor.userId, id);

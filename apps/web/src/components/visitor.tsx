@@ -165,7 +165,8 @@ const DAY_MS = 86_400_000;
 
 /** Home sem conta: eventos dos locais perto da cidade escolhida. Sem pessoas, sem posts, sem busca (busca é no Explorar, com conta). */
 export function VisitorHomeScreen() {
-  useTitle(t('Home'));
+  // Título que o Google mostra para askout.com.br (a busca orgânica cai aqui).
+  useTitle(t('Bares e eventos perto de você'));
   // Sem cidade escolhida, já mostra os eventos públicos de São Paulo; o topo tem Cidade e Entrar para trocar.
   return <VisitorEvents />;
 }

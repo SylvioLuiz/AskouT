@@ -1,0 +1,5 @@
+# Site de apresentação do AskouT (o app fica em askout.com.br). Buscadores e assistentes de IA podem ler tudo.
+User-agent: *
+Allow: /
+
+Sitemap: https://askout-site.onrender.com/sitemap.xml

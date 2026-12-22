@@ -9533,3 +9533,33 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .evweather__rain { color: var(--heard); font-size: 0.75rem; }
 .evweather__day { margin-top: 2px; }
 .evweather__credit { margin-top: 4px; color: var(--muted); font-size: 0.75rem; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Configurações > Seus encontros: encontros juntos por evento, para apagar os repetidos. */
+.mymeetups__filter { margin: 12px 0 4px; }
+.mymeetups { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.mymeetups__event { padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.mymeetups__event--repeated { border-color: var(--brand); box-shadow: inset 3px 0 0 var(--brand); }
+.mymeetups__eventhead { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.mymeetups__eventtitle { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mymeetups__badge { flex: none; font-size: 0.75rem; font-weight: 650; color: var(--brand); }
+.mymeetups__eventsub { display: block; color: var(--muted); font-size: 0.8125rem; margin-top: 2px; }
+.mymeetups__list { list-style: none; margin: 8px 0 0; padding: 0; }
+.mymeetups__item { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); }
+.mymeetups__main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.mymeetups__name { font-weight: 600; font-size: 0.9375rem; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.mymeetups__nametext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mymeetups__keep { flex: none; font-size: 0.6875rem; font-weight: 650; padding: 2px 8px; border-radius: 999px; color: var(--brand); background: var(--brand-soft); white-space: nowrap; }
+.mymeetups__meta { color: var(--muted); font-size: 0.8125rem; }
+.mymeetups__actions { display: flex; gap: 4px; flex: none; }
+.mymeetups__icon { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 999px; border: 0; background: transparent; color: var(--ink); cursor: pointer; }
+.mymeetups__icon:hover { background: var(--brand-soft); }
+.mymeetups__icon--danger { color: var(--danger); }
+.mymeetups__icon svg { width: 20px; height: 20px; }
+/* Previsão do tempo na votação de data */
+.dpcal__wx { display: flex; order: -1; margin-bottom: -2px; opacity: 0.8; }
+.dpcal__wx .icon { width: 14px; height: 14px; }
+.dptimes__wx { display: inline-flex; flex: none; align-items: center; gap: 3px; font-size: 0.8125rem; font-weight: 600; }
+.dptimes__wx .icon { width: 18px; height: 18px; }
+.dpoll__wxline { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; }
+.dpoll__wxline .icon { flex: none; width: 22px; height: 22px; }
+.dpoll__wxcredit a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }

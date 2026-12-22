@@ -126,7 +126,7 @@ export function EventWeatherView({ weather: w }: { weather: Extract<EventWeather
                     <span className="evweather__time">{hourLabel(h.at)}</span>
                     <WeatherIcon condition={h.condition} night={!h.daylight} />
                     <span className="evweather__temp">{h.temp}°</span>
-                    {h.precipChance >= 20 ? <span className="evweather__rain">{h.precipChance}%</span> : null}
+                    {h.precipChance !== null && h.precipChance >= 20 ? <span className="evweather__rain">{h.precipChance}%</span> : null}
                   </li>
                 ))}
               </ol>

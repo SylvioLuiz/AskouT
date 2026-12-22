@@ -3,9 +3,10 @@ import type { AppVersionConfig } from './app-update.ts';
 import type { EventTypeDefinition } from './event-types.ts';
 import { errorFromResponse, networkError } from './errors.ts';
 import type { ConfirmationAnswer, PollInput, PollSummary, PollView, VoteStatus } from './date-poll.ts';
+import type { RaceBoardView, RaceFix, RaceHistoryView } from './event-race.ts';
 import type { BusyBlock, CalendarChoice, CalendarConnection, CalendarOverview } from './calendar-sync.ts';
 import type { DwellEntry } from './dwell.ts';
-import type { EventWeather } from './weather.ts';
+import type { EventWeather, PollWeather } from './weather.ts';
 import type { BoostStatEntry } from './boost-stats.ts';
 import type { ActivityFilter, ActivityPage } from './activity-log.ts';
 import type { PastFlashPage } from './past-flashes.ts';
@@ -770,6 +771,8 @@ export function createApi(deps: ApiDeps) {
     eventPage: (eventId: string, position?: { lat: number; lng: number }) =>
       request<EventPage>('GET', `${visitor() ? '/public' : ''}/events/${id(eventId)}${position ? `?lat=${position.lat}&lng=${position.lng}` : ''}`, visitor() ? { auth: false } : {}),
     /** Previsão do tempo para o dia e o lugar do evento (só quando a data já está no alcance da previsão). */
+    /** Previsão do tempo de cada dia/horário de uma votação de data, no lugar do evento (só com a votação aberta). */
+    pollWeather: (pollId: string) => request<PollWeather>('GET', `/date-polls/${id(pollId)}/weather`),
     eventWeather: (eventId: string) => request<EventWeather>('GET', `/events/${id(eventId)}/weather`),
     /** Quem já foi convidado para o evento (marcado ou recebeu o cartão). O dono vê todos; os demais, quem eles convidaram. */
     eventInvites: (eventId: string) => request<{ invites: EventInvite[] }>('GET', `/events/${id(eventId)}/invites`),
@@ -1203,7 +1206,19 @@ export function createApi(deps: ApiDeps) {
     inviteMeetup: (meetupId: string, guestIds: string[]) => request<MeetupView>('POST', `/meetups/${id(meetupId)}/invite`, { body: { guestIds } }),
     renameMeetup: (meetupId: string, title: string) => request<MeetupView>('PATCH', `/meetups/${id(meetupId)}`, { body: { title } }),
     cancelMeetup: (meetupId: string) => request<MeetupView>('POST', `/meetups/${id(meetupId)}/cancel`),
+    /** Quem criou apaga o encontro de vez (limpar encontros repetidos). */
+    deleteMeetup: (meetupId: string) => request<{ ok: true }>('DELETE', `/meetups/${id(meetupId)}`),
     datePolls: () => request<{ items: PollSummary[] }>('GET', '/date-polls'),
+    /** Corrida até o evento (grupo de evento particular). */
+    raceBoard: (conversationId: string) => request<RaceBoardView>('GET', `/conversations/${id(conversationId)}/races`),
+    proposeRace: (conversationId: string, fix: RaceFix) => request<RaceBoardView>('POST', `/conversations/${id(conversationId)}/races`, { body: fix }),
+    joinRace: (raceId: string, fix: RaceFix) => request<RaceBoardView>('POST', `/races/${id(raceId)}/join`, { body: fix }),
+    leaveRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/leave`),
+    startRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/start`),
+    giveUpRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/give-up`),
+    endRace: (raceId: string) => request<RaceBoardView>('POST', `/races/${id(raceId)}/end`),
+    racePosition: (raceId: string, fix: RaceFix) => request<{ distanceM: number; arrived: boolean; ignored: boolean; place: number | null }>('PUT', `/races/${id(raceId)}/position`, { body: fix }),
+    raceHistory: () => request<RaceHistoryView>('GET', '/me/races'),
     conversationPolls: (conversationId: string) => request<{ items: PollSummary[] }>('GET', `/date-polls/conversation/${id(conversationId)}`),
     createPoll: (input: PollInput) => request<PollView>('POST', '/date-polls', { body: input }),
     updatePoll: (pollId: string, input: { title?: string; rangeStart?: string; rangeEnd?: string; confirmationPolicy?: 'MAJORITY' | 'UNANIMITY' | 'MANUAL' }) => request<PollView>('PATCH', `/date-polls/${id(pollId)}`, { body: input }),

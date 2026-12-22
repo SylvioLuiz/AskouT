@@ -2030,3 +2030,51 @@ export interface VenueTopCandidate {
   checkins: number;
   wishes: number;
 }
+
+/**
+ * Corrida até o evento: no chat do grupo de um evento particular, alguém propõe, quem quiser entra e quem propôs dá a
+ * largada. Ganha quem chegar primeiro ao lugar do evento. PROPOSED: esperando a largada. RUNNING: valendo.
+ * FINISHED: acabou (todo mundo chegou, desistiu ou foi desclassificado). CANCELLED: não saiu (ninguém entrou a tempo,
+ * ou quem propôs desistiu antes da largada).
+ */
+export type RaceStatus = 'PROPOSED' | 'RUNNING' | 'FINISHED' | 'CANCELLED';
+
+export interface RaceRecord {
+  id: string;
+  /** Conversa do grupo do evento (onde a corrida aparece). */
+  conversationId: string;
+  eventPostId: string;
+  createdById: string;
+  /** Dia (AAAA-MM-DD, horário de Brasília) em que foi proposta: cada pessoa corre uma vez por grupo por dia. */
+  day: string;
+  status: RaceStatus;
+  /** Quem encerrou antes de todo mundo chegar (nulo: acabou sozinha ou ainda não acabou). */
+  endedById: string | null;
+  createdAt: Date;
+  startedAt: Date | null;
+  finishedAt: Date | null;
+}
+
+/**
+ * RUNNING: inscrito (antes da largada) ou correndo. ARRIVED: chegou. GAVE_UP: desistiu (conta como último).
+ * DISQUALIFIED: não chegou até a corrida ser encerrada (não conta como derrota nem vitória).
+ */
+export type RaceRunnerStatus = 'RUNNING' | 'ARRIVED' | 'GAVE_UP' | 'DISQUALIFIED';
+
+/** Quem corre. Só a distância até o evento fica guardada, nunca a posição. */
+export interface RaceRunnerRecord {
+  raceId: string;
+  userId: string;
+  /** Repetidos da corrida, para a regra "uma corrida por grupo por dia" valer no banco. */
+  conversationId: string;
+  day: string;
+  status: RaceRunnerStatus;
+  joinedAt: Date;
+  /** Distância na largada (o 0 da barra). Antes da largada: a de quando entrou. */
+  startDistanceM: number;
+  lastDistanceM: number;
+  lastFixAt: Date;
+  arrivedAt: Date | null;
+  /** Posição no resultado (1 = primeiro). Só quem chegou ou desistiu tem; empate na chegada divide a posição. */
+  place: number | null;
+}

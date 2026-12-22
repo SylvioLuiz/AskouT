@@ -18,6 +18,7 @@ import type {
   FeedRepository,
   GuestListRepository,
   EventShoppingRepository,
+  EventRaceRepository,
   ConversationRepository,
   MeetupRepository,
   SchedulingRepository,
@@ -72,7 +73,8 @@ import type {
   IdentityVerifier,
   UserRepository,
   EventSearchQuery, AdminPushDeliveryRecord, AdminPushRecord, AdminPushRepository, AutoPushFilter, AutoPushRecord, AutoPushRepository } from '../ports.ts';
-import type { LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
+import { appPlatformOf } from '../login-log.ts';
+import type { AppPlatformDay, LoginEventRecord, LoginEventRepository, LoginSummary } from '../login-log.ts';
 import { compareFor, compareMatchesAt, compareVenueMatches, countTags, fold, matchEvent, matchVenue, type EventMatch } from '../explore-match.ts';
 import { distanceMeters } from '../geo.ts';
 import { urlLeadsTo } from '../event-deletion.ts';
@@ -90,7 +92,7 @@ import type {
   ConsentEventRecord,
   CloakroomSettingRecord,
   CloakroomTicketRecord,
-  EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditAction, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, FlashListRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
+  RaceRecord, RaceRunnerRecord, RaceStatus, EventShoppingRecord, ShoppingItemRecord, EventExpenseRecord, GuestListRecord, GuestListEntryRecord, EngagementRow, AdminUserReportRow, UserReportRecord, PasswordReset, PhoneCode, PollConfirmationRecord, PollParticipantRecord, PollProposalRecord, PollProposalStatus, PollRecord, PollStatus, PollVoteRecord, EventAttendanceRecord, EventRef, FeedCommentRecord, FeedCursor, FeedImageInput, FeedPolicy, FeedPostRecord, FeedPostStatus, FeedPostWithImages, FeedReportRecord, FeedReactionStats, FeedTarget, PublicFeedPhoto, PostCommentRecord, PostPatch, PostReportRecord, PostScope, PostKindFilter, PostImageRecord, PostRecord, PostTagRecord, PostTagSpot, PostTagStatus, EventInviteRecord, EventAdminRecord, PostWithImages, ProfilePhotoRecord, MeetupRecord, NotificationRecord, PushSubscriptionRecord, ConversationPrefsRecord, ConversationRecord, ConversationReportRecord, ConversationSummaryRecord, ExternalPlace, MessageReactionRecord, MessageRecord, PlaceEventRecord, SuggestionResponse, VenueRecord, VenueManagerRecord, VenueProfilePatch, VenueClaimRecord, VenueCalendarRecord, CalendarDraftRecord, CalendarDraftStatus, ClaimStatus, AdminStats, AdminUserRow, AdminVenueRow, AdminVenueFilter, AdminPlaceEventRow, AdminPostRow, AdminPostReportRow, AdminStoryReportRow, AdminConversationReportRow, AuditAction, AuditFilter, AuditRecord, ReportResolution, UserStatus, AvailabilitySlotRecord, Direction, FlashHiddenRecord, FlashListRecord, StoryHiddenRecord, FlashInviteRecord, FlashPositionRecord, FlashSessionRecord, Follow, FollowStatus, Page, PendingSignup, Profile, User, AdminPersonRef, AdminEventPerson, AdminUserExtras, AdminUserStats, AdminVenueExtras, AdminPlaceEventExtras, AdminPostDetail
 } from '../types.ts';
 import type { RegionRecord, BoostPlacement, BoostRecord, BoostStatKind, BoostStatRow, BoostStatus, EventStoryMeta, EventStoryRecord, NotificationMuteSettings, EventStoryReportRecord, ExternalProvider, IdentityClaims } from '../types.ts';
 import { DELETED_BODY } from '../types.ts';
@@ -1872,6 +1874,10 @@ export class InMemoryMeetupRepository implements MeetupRepository {
 
   async countCreatedSince(userId: string, since: Date): Promise<number> {
     return [...this.meetups.values()].filter((m) => m.organizerId === userId && m.createdAt >= since).length;
+  }
+
+  async remove(meetupId: string): Promise<void> {
+    this.meetups.delete(meetupId);
   }
 }
 
@@ -5183,6 +5189,26 @@ export class InMemoryLoginEventRepository implements LoginEventRepository {
   async recent(userId: string, limit: number): Promise<LoginEventRecord[]> {
     return this.rows.filter((r) => r.userId === userId).sort((a, b) => b.at.getTime() - a.at.getTime()).slice(0, limit);
   }
+
+  async appActivity(since: Date, until: Date): Promise<AppPlatformDay[]> {
+    const days = new Map<string, { row: AppPlatformDay; ios: Set<string>; android: Set<string> }>();
+    for (const r of this.rows) {
+      if (r.surface !== 'APP' || r.at < since || r.at >= until) continue;
+      const platform = appPlatformOf(r.device);
+      if (!platform) continue;
+      const day = new Date(r.at.getTime() - 3 * 3_600_000).toISOString().slice(0, 10);
+      const d = days.get(day) ?? { row: { day, iosSignups: 0, androidSignups: 0, iosUsers: 0, androidUsers: 0 }, ios: new Set<string>(), android: new Set<string>() };
+      days.set(day, d);
+      if (platform === 'IOS') {
+        d.ios.add(r.userId);
+        if (r.method === 'SIGNUP') d.row.iosSignups += 1;
+      } else {
+        d.android.add(r.userId);
+        if (r.method === 'SIGNUP') d.row.androidSignups += 1;
+      }
+    }
+    return [...days.values()].map((d) => ({ ...d.row, iosUsers: d.ios.size, androidUsers: d.android.size })).sort((a, b) => a.day.localeCompare(b.day));
+  }
 }
 
 /** "Quero ir", dicas e contas do Top 10 em memória. Lê locais, notas e check-ins do repositório de locais. */
@@ -5401,5 +5427,75 @@ export class InMemoryDiscoveryRepository implements DiscoveryRepository {
 
   async countVenueWishers(venueId: string) {
     return [...this.wishes.values()].filter((w) => w.venueId === venueId).length;
+  }
+}
+
+/** Corridas até o evento em memória. A regra "uma por grupo por dia" é a mesma chave única do banco. */
+export class InMemoryEventRaceRepository implements EventRaceRepository {
+  readonly races = new Map<string, RaceRecord>();
+  readonly runners: RaceRunnerRecord[] = [];
+
+  private taken(runner: RaceRunnerRecord): boolean {
+    return this.runners.some((r) => r.userId === runner.userId && r.conversationId === runner.conversationId && r.day === runner.day);
+  }
+
+  async create(race: RaceRecord, firstRunner: RaceRunnerRecord): Promise<boolean> {
+    if (this.taken(firstRunner)) return false;
+    this.races.set(race.id, { ...race });
+    this.runners.push({ ...firstRunner });
+    return true;
+  }
+
+  async find(id: string): Promise<RaceRecord | undefined> {
+    const r = this.races.get(id);
+    return r ? { ...r } : undefined;
+  }
+
+  async listForConversation(conversationId: string, since: Date): Promise<RaceRecord[]> {
+    return [...this.races.values()]
+      .filter((r) => r.conversationId === conversationId && (r.createdAt >= since || r.status === 'PROPOSED' || r.status === 'RUNNING'))
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .map((r) => ({ ...r }));
+  }
+
+  async listOpen(limit: number): Promise<RaceRecord[]> {
+    return [...this.races.values()].filter((r) => r.status === 'PROPOSED' || r.status === 'RUNNING').slice(0, limit).map((r) => ({ ...r }));
+  }
+
+  async updateStatus(id: string, from: RaceStatus, patch: Partial<Pick<RaceRecord, 'status' | 'startedAt' | 'finishedAt' | 'endedById'>>): Promise<boolean> {
+    const r = this.races.get(id);
+    if (!r || r.status !== from) return false;
+    Object.assign(r, patch);
+    return true;
+  }
+
+  async listRunners(raceId: string): Promise<RaceRunnerRecord[]> {
+    return this.runners.filter((r) => r.raceId === raceId).sort((a, b) => a.joinedAt.getTime() - b.joinedAt.getTime()).map((r) => ({ ...r }));
+  }
+
+  async addRunner(runner: RaceRunnerRecord): Promise<boolean> {
+    if (!this.races.has(runner.raceId) || this.taken(runner)) return false;
+    this.runners.push({ ...runner });
+    return true;
+  }
+
+  async updateRunner(raceId: string, userId: string, patch: Partial<Pick<RaceRunnerRecord, 'status' | 'startDistanceM' | 'lastDistanceM' | 'lastFixAt' | 'arrivedAt' | 'place'>>): Promise<boolean> {
+    const r = this.runners.find((x) => x.raceId === raceId && x.userId === userId);
+    if (!r) return false;
+    Object.assign(r, patch);
+    return true;
+  }
+
+  async removeRunner(raceId: string, userId: string): Promise<boolean> {
+    const index = this.runners.findIndex((x) => x.raceId === raceId && x.userId === userId);
+    if (index < 0) return false;
+    this.runners.splice(index, 1);
+    return true;
+  }
+
+  async listForUser(userId: string, limit: number): Promise<{ race: RaceRecord; runners: RaceRunnerRecord[] }[]> {
+    const ids = new Set(this.runners.filter((r) => r.userId === userId).map((r) => r.raceId));
+    const races = [...this.races.values()].filter((r) => ids.has(r.id)).sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit);
+    return Promise.all(races.map(async (race) => ({ race: { ...race }, runners: await this.listRunners(race.id) })));
   }
 }
