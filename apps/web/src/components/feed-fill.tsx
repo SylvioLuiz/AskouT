@@ -75,7 +75,7 @@ function NewsCard({ news }: { news: Extract<FeedFillItem, { type: 'NEWS' }>['new
   );
 }
 
-/** Enquete do dia. Votar igual, na mesma região, só rende sugestão de amizade. */
+/** Uma das enquetes do dia. Votar igual, na mesma região, só rende sugestão de amizade. */
 function PollCard({ poll: initial }: { poll: FeedPollView }) {
   const [poll, setPoll] = useState(initial);
   const [busy, setBusy] = useState<string | undefined>();
@@ -130,7 +130,7 @@ function PollCard({ poll: initial }: { poll: FeedPollView }) {
 /** Os posts automáticos na ordem em que entram no feed. O convite some se a pessoa já tem planos no fim de semana. */
 export function feedFillNodes(items: readonly FeedFillItem[], events: readonly AgendaEvent[], now: Date): ReactNode[] {
   return items.flatMap((item): ReactNode[] => {
-    if (item.type === 'POLL') return [<PollCard key="poll" poll={item.poll} />];
+    if (item.type === 'POLL') return [<PollCard key={`poll-${item.poll.id}`} poll={item.poll} />];
     if (item.type === 'VENUE') return [<VenueFillCard key="venue" venue={item.venue} />];
     if (item.type === 'NEWS') return [<NewsCard key="news" news={item.news} />];
     const day = inviteDay(now, events);

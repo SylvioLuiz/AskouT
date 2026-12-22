@@ -3055,8 +3055,10 @@ model FeedPoll {
   question    String
   /// [{ id, label }]
   options     Json
-  /// Dia em que saiu (AAAA-MM-DD, horário de Brasília); vazio enquanto está na fila. Uma por dia.
-  day         String?  @unique
+  /// Dia em que saiu (AAAA-MM-DD, horário de Brasília); vazio enquanto está na fila.
+  day         String?
+  /// Qual das enquetes do dia (0, 1, 2...). Cada dia tem no máximo uma em cada vaga.
+  slot        Int      @default(0)
   /// Lugar na fila (menor sai antes).
   position    Int
   createdById String?  @db.Uuid
@@ -3065,6 +3067,7 @@ model FeedPoll {
   votes       FeedPollVote[]
   suggestions FeedPollSuggestion[]
 
+  @@unique([day, slot])
   @@index([position])
 }
 
