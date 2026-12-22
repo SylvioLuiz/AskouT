@@ -113,7 +113,7 @@ export function NowListsSheet({ active, onClose, onFeedback }: { active: boolean
 
       {items.length > 0 ? (
         active ? (
-          <>
+          <div className="nowlists__send">
             <Field
               label={t('Mensagem (opcional)')}
               placeholder={t('Ex.: Quem topa um chopp na Augusta?')}
@@ -130,7 +130,7 @@ export function NowListsSheet({ active, onClose, onFeedback }: { active: boolean
             <Button full loading={busy} disabled={!selected || tooLong || waitUntil !== null || selected.members.length === 0} onClick={() => void send()}>
               {selected ? t('Avisar {name}', { name: selected.name }) : t('Escolha uma lista')}
             </Button>
-          </>
+          </div>
         ) : (
           <p className="muted">{t('Ligue o NOW para avisar uma lista que você está disponível.')}</p>
         )

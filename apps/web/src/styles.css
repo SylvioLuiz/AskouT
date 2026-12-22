@@ -7892,6 +7892,8 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowlists__faces > * { box-shadow: 0 0 0 2px var(--bg, #fff); border-radius: 50%; }
 .nowlists__faces > * + * { margin-left: -8px; }
 .nowlists__item--off { cursor: default; }
+.nowlists__send { display: grid; gap: 14px; }
+.nowlists__send > p { margin: 0; }
 .nowlists__edit { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .nowlists__edit svg { width: 18px; height: 18px; }
 .nowlists__new { margin-bottom: 14px; }
