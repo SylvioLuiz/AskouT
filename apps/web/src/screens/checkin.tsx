@@ -10,6 +10,7 @@ import { qrMatrix, qrSvg } from '../lib/qr.ts';
 import { shareOrigin } from '../lib/public-origin.ts';
 import { t } from '../lib/i18n/index.ts';
 import { Link } from '../router.tsx';
+import { haptic } from '../lib/haptics.ts';
 
 /** PNG do QR para baixar (a folha de impressão usa o mesmo desenho). */
 function downloadPng(svg: string, fileName: string): Promise<void> {
@@ -141,6 +142,7 @@ export function CheckinScreen({ venueId }: { venueId: string }) {
     try {
       setResult(await api.venueCheckin(venueId, code));
       setState('done');
+      haptic('success');
     } catch (failure) {
       setError(toApiError(failure).message);
       setState('idle');
@@ -168,7 +170,7 @@ export function CheckinScreen({ venueId }: { venueId: string }) {
           {t('Esse link não tem o código do local. Leia o QR da mesa ou do balcão de novo.')}
         </EmptyState>
       ) : state === 'done' ? (
-        <EmptyState title={t('Check-in feito!')} action={<Link to={page} className="btn btn--primary">{t('Ver a página do local')}</Link>}>
+        <EmptyState title={t('Check-in feito!')} icon={<DrawnCheck />} action={<Link to={page} className="btn btn--primary">{t('Ver a página do local')}</Link>}>
           {t('Você marcou que esteve em {name}. Isso conta no ranking do local.', { name })}
           {result?.explorer ? <ExplorerProgress venues={result.explorer.venues} goal={result.explorer.goal} /> : null}
         </EmptyState>
@@ -198,5 +200,15 @@ function ExplorerProgress({ venues, goal }: { venues: number; goal: number }) {
             : t('Selo Explorador: faltam {missing} lugares diferentes ({count} de {goal}).', { missing, count: venues, goal })}
       </span>
     </span>
+  );
+}
+
+/** Check verde que se desenha quando o check-in sai: confirma de relance, mesmo com o celular longe do rosto. */
+function DrawnCheck() {
+  return (
+    <svg className="drawncheck" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <circle cx="24" cy="24" r="22" />
+      <path d="M13 25l7.5 7.5L35 17" />
+    </svg>
   );
 }

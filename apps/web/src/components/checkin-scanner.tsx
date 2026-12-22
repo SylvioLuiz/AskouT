@@ -6,6 +6,7 @@ import { parseCheckinQr } from '../lib/discovery.ts';
 import { isNativeApp } from '../lib/store-links.ts';
 import { t } from '../lib/i18n/index.ts';
 import { navigate } from '../router.tsx';
+import { haptic } from '../lib/haptics.ts';
 
 interface BarcodeDetectorLike {
   detect(source: HTMLVideoElement): Promise<{ rawValue: string }[]>;
@@ -52,6 +53,8 @@ export function CheckinScanSheet({ onClose, onFound }: { onClose: () => void; on
   const [state, setState] = useState<ScanState>('starting');
   const [foreign, setForeign] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  /** QR lido: a câmera fica verde com um check por um instante antes de abrir o check-in, para dar para ver de longe. */
+  const [found, setFound] = useState(false);
 
   useEffect(() => {
     if (!navigator.mediaDevices?.getUserMedia) {
@@ -75,11 +78,16 @@ export function CheckinScanSheet({ onClose, onFound }: { onClose: () => void; on
               alive = false;
               stream?.getTracks().forEach((tr) => tr.stop());
               const path = checkinPathFromScan(qr.venueId, qr.code);
-              if (onFound) onFound(path);
-              else {
-                navigate(path);
-                onClose();
-              }
+              setFound(true);
+              haptic('success');
+              const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+              window.setTimeout(() => {
+                if (onFound) onFound(path);
+                else {
+                  navigate(path);
+                  onClose();
+                }
+              }, reduce ? 250 : 650);
               return;
             }
           }
@@ -136,6 +144,7 @@ export function CheckinScanSheet({ onClose, onFound }: { onClose: () => void; on
             <div className="checkscan__frame">
               <video ref={video} className="checkscan__video" playsInline muted autoPlay />
               <span className="checkscan__target" aria-hidden="true" />
+              {found ? <CheckFlood label={t('QR lido')} /> : null}
             </div>
             <p className={foreign ? undefined : 'muted'} role="status">
               {state === 'starting' ? t('Abrindo a câmera…') : foreign ? t('Esse QR code não é de check-in do AskouT. Procure o QR do local, na mesa ou no balcão.') : t('Aponte para o QR code do local, na mesa ou no balcão.')}
@@ -162,6 +171,18 @@ export function CheckinScanSheet({ onClose, onFound }: { onClose: () => void; on
         )}
       </div>
     </Sheet>
+  );
+}
+
+/** Verde que cresce do centro e cobre a câmera, com o check se desenhando por cima. */
+export function CheckFlood({ label }: { label: string }) {
+  return (
+    <span className="checkflood" role="status">
+      <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+        <path d="M11 25l9 9 18-19" />
+      </svg>
+      <span>{label}</span>
+    </span>
   );
 }
 

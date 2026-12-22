@@ -2,6 +2,7 @@ import { entryUntilTime } from '../lib/post-draft.ts';
 import { CloakroomCard } from '../components/cloakroom-card.tsx';
 import { OpenInMaps } from '../components/open-in-maps.tsx';
 import { shareOrigin } from '../lib/public-origin.ts';
+import { haptic } from '../lib/haptics.ts';
 import { Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
 import type { ChangeEvent, PointerEvent, TouchEvent } from 'react';
@@ -386,6 +387,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
   const [posted, setPosted] = useState<boolean | undefined>();
   const [goBusy, setGoBusy] = useState(false);
   const [choosing, setChoosing] = useState(false);
+  /** Conta as confirmações feitas nesta visita: anima o "Você vai" e o número de confirmados (só depois do toque, nunca ao abrir). */
+  const [wentPulse, setWentPulse] = useState(0);
   const [editingReminders, setEditingReminders] = useState(false);
   // Cancelou a presença estando no grupo do evento: pergunta se sai do grupo também (e da votação da data dele).
   const [askLeaveGroup, setAskLeaveGroup] = useState(false);
@@ -556,6 +559,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
     try {
       const updated = await api.eventGo(e.id, onProfile);
       setFresh(updated);
+      setWentPulse((n) => n + 1);
+      haptic('success');
       setChoosing(false);
       if (storyAfterGoing.current && updated.canStory) setCreatingStory(true);
       storyAfterGoing.current = false;
@@ -629,6 +634,17 @@ export function EventScreen({ eventId }: { eventId: string }) {
   // O botão de postar flash fica sempre à vista enquanto o evento não acabou; quem ainda não marcou que vai vê um aviso.
   const titleParts = splitEventTitle(e?.title ?? '');
   const titleRef = useRef<HTMLHeadingElement>(null);
+  // Barra compacta: quando a capa sai da tela, o voltar e o título ficam fixos no topo (antes a seta sumia com a capa).
+  const heroEnd = useRef<HTMLSpanElement>(null);
+  const [heroGone, setHeroGone] = useState(false);
+  const hasPage = Boolean(e && date && time && strip);
+  useEffect(() => {
+    const mark = heroEnd.current;
+    if (!mark || typeof IntersectionObserver === 'undefined') return;
+    const watch = new IntersectionObserver(([entry]) => setHeroGone(entry !== undefined && !entry.isIntersecting && entry.boundingClientRect.top < 0));
+    watch.observe(mark);
+    return () => watch.disconnect();
+  }, [hasPage]);
   // Título que ocupa 3 linhas ou mais ganha fonte um pouco menor.
   useLayoutEffect(() => {
     const h = titleRef.current;
@@ -715,6 +731,16 @@ export function EventScreen({ eventId }: { eventId: string }) {
               ) : null}
             </div>
           </section>
+          <span ref={heroEnd} className="evhero__end" aria-hidden="true" />
+          <div className={`evbar${heroGone ? ' evbar--on' : ''}`} aria-hidden={!heroGone} inert={!heroGone}>
+            <button type="button" className="evbar__btn" onClick={goBack} aria-label={t('Voltar')}>
+              <ChevronLeftIcon />
+            </button>
+            <span className="evbar__title">{e.title}</span>
+            <button type="button" className="evbar__btn" onClick={() => setMenu(true)} aria-label={t('Mais opções do evento')} aria-haspopup="dialog">
+              <MoreIcon />
+            </button>
+          </div>
           {viewingCover && cover ? (
             <PhotoViewer images={[{ id: `cover-${e.id}`, kind: 'UPLOAD', path: cover, photoAuthor: null }]} start={0} onClose={() => setViewingCover(false)} />
           ) : null}
@@ -817,7 +843,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           <dl className="evstats">
             <div className="evstats__cell">
               <dt>{t('Confirmados')}</dt>
-              <dd className="evstats__main">{e.confirmedCount}</dd>
+              <dd key={wentPulse ? `${wentPulse}-${e.confirmedCount}` : undefined} className={`evstats__main${wentPulse && e.going ? ' evstats__main--bump' : ''}`}>{e.confirmedCount}</dd>
               <dd className="evstats__sub">{e.confirmedCount === 1 ? t('pessoa') : t('pessoas')}</dd>
             </div>
             <div className="evstats__cell">
@@ -897,8 +923,8 @@ export function EventScreen({ eventId }: { eventId: string }) {
               </>
             ) : (
               <>
-                {/* "Eu vou" e "Criar encontro" lado a lado quando os dois existem. */}
-                <div className="evgo">
+                {/* "Eu vou" e "Criar encontro" lado a lado quando os dois existem. Ao confirmar, o check se desenha e uma onda sai do botão. */}
+                <div key={wentPulse} className={`evgo${wentPulse && e.going ? ' evgo--went' : ''}`}>
                   <Button full variant={e.going ? 'secondary' : 'primary'} loading={goBusy} onClick={() => toggleGoing()} aria-pressed={e.going}>
                     {e.going ? (
                       <>

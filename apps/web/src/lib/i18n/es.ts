@@ -3312,6 +3312,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Esse link não tem o código do local. Leia o QR da mesa ou do balcão de novo.": "Este enlace no tiene el código del local. Lee el QR de la mesa o de la barra otra vez.",
   "Ver a página do local": "Ver la página del local",
   "Check-in feito!": "¡Check-in hecho!",
+  "QR lido": "QR leído",
   "Você marcou que esteve em {name}. Isso conta no ranking do local.": "Marcaste que estuviste en {name}. Cuenta en el ranking del local.",
   "Confirme que você está em {name}. Dá para fazer um check-in por local a cada poucas horas.": "Confirma que estás en {name}. Se puede hacer un check-in por local cada pocas horas.",
   "1 ida": "1 visita",
