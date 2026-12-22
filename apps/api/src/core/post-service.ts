@@ -12,6 +12,8 @@ import { conflict, forbidden, notFound, validationError } from './errors.ts';
 import type { CoreDeps, PlaceRepository } from './ports.ts';
 import { FEED_RANK_WINDOW, quantizeNow, rankFeed } from './feed-ranking.ts';
 import type { FeedCandidate } from './feed-ranking.ts';
+import { seriesKey } from './event-series.ts';
+import type { EventDateRef } from './event-series.ts';
 import { fold } from './explore-match.ts';
 import { hashtagsOf } from './recommendation-service.ts';
 import type { ProfileService } from './profile-service.ts';
@@ -162,6 +164,10 @@ export interface PostView {
   /** Só no Início: o evento entrou porque alguém que você segue (ou você) repostou. Mostra quem repostou e quando. */
   repostedBy?: PublicProfile;
   repostedAt?: string;
+  /** Só no Início: as próximas datas do mesmo evento, que não aparecem como outros itens. */
+  otherDates?: EventDateRef[];
+  /** Só com datas juntadas: quando a mais recente delas entrou no Início (o item fica nessa posição). */
+  feedAt?: string;
 }
 
 /** Evento de local (bar) que alguém que você segue (ou você) postou no perfil, como item do Início. */
@@ -172,10 +178,16 @@ export interface PlaceEventFeedItem {
   event: EventCardView;
   repostedBy: PublicProfile;
   repostedAt: string;
+  /** As próximas datas do mesmo evento no mesmo local. */
+  otherDates?: EventDateRef[];
+  feedAt?: string;
 }
 
 /** Item do Início: um post (com ou sem repost) ou um evento de local repostado. */
 export type HomeFeedItem = PostView | PlaceEventFeedItem;
+
+/** Eventos de local já lidos nesta consulta do Início. */
+type PlaceEventCache = Map<string, Awaited<ReturnType<PlaceRepository['findEvent']>>>;
 
 export interface HomeFeedPage extends Omit<PostsPage, 'items'> {
   items: HomeFeedItem[];
@@ -932,10 +944,49 @@ export class PostService {
   }
 
   /**
+   * O mesmo evento em vários dias vira uma entrada só, na posição da mais recente: fica a próxima data que vai acontecer (se
+   * todas já passaram, a publicada por último). Evento privado e repost de evento de pessoa ficam como estão: quem vê pode
+   * não ter acesso às outras datas.
+   */
+  private async joinSeries<E extends { id: string; at: number; place?: boolean; row?: PostWithImages; otherDates?: EventDateRef[]; joined?: boolean }>(entries: readonly E[], placeEvents: PlaceEventCache): Promise<E[]> {
+    const missing = entries.filter((e) => e.place && !placeEvents.has(e.id)).map((e) => e.id);
+    for (let i = 0; i < missing.length; i += 20) await Promise.all(missing.slice(i, i + 20).map(async (id) => void placeEvents.set(id, await this.deps.places.findEvent(id))));
+    const now = this.deps.clock.now();
+    const groups = new Map<string, { entry: E; date: EventDateRef | null; on: boolean }[]>();
+    entries.forEach((entry, i) => {
+      const found = entry.place ? placeEvents.get(entry.id) : undefined;
+      const post = entry.row?.post;
+      let key: string | null = null;
+      let date: EventDateRef | null = null;
+      let on = false;
+      if (found) {
+        const { event, venue } = found;
+        key = seriesKey({ title: event.title, venueId: venue.id });
+        date = { id: event.id, title: event.title, startsAt: event.startsAt.toISOString(), endsAt: event.endsAt.toISOString() };
+        on = event.endsAt > now && !event.cancelledAt && !(event.postponedAt && !event.postponedFrom);
+      } else if (post?.eventTitle && post.eventStartsAt && post.eventEndsAt && !post.eventPrivate) {
+        key = seriesKey({ title: post.eventTitle, venueId: post.placeVenueId ?? null, placeName: post.placeName, authorId: post.authorId });
+        date = { id: post.id, title: post.eventTitle, startsAt: post.eventStartsAt.toISOString(), endsAt: post.eventEndsAt.toISOString() };
+        on = post.eventEndsAt > now && !post.eventCancelledAt && !(post.eventPostponedAt && !post.eventPostponedFrom);
+      }
+      const id = key ?? `#${i}`;
+      groups.set(id, [...(groups.get(id) ?? []), { entry, date, on }]);
+    });
+    return [...groups.values()].map((group) => {
+      const first = group[0]!;
+      if (group.length === 1) return first.entry;
+      const on = group.filter((g) => g.on).sort((a, b) => (a.date!.startsAt < b.date!.startsAt ? -1 : a.date!.startsAt > b.date!.startsAt ? 1 : 0));
+      const next = on[0] ?? first;
+      const otherDates = on.slice(1).map((g) => g.date!);
+      return { ...next.entry, at: first.entry.at, joined: true, ...(otherDates.length > 0 ? { otherDates } : {}) };
+    });
+  }
+
+  /**
    * Início por relevância: as `FEED_RANK_WINDOW` entradas mais novas ganham uma nota (novidade, afinidade com o autor,
    * gosto, engajamento, o que a pessoa declarou) e vêm em ordem de nota; o que for mais antigo continua por data.
    */
-  private async rankEntries<E extends { key: string; id: string; at: number; place?: boolean; row?: PostWithImages; by?: string }>(viewerId: string, merged: readonly E[], followedVenues: ReadonlySet<string>, personalize: boolean, position?: { lat: number; lng: number }): Promise<E[]> {
+  private async rankEntries<E extends { key: string; id: string; at: number; place?: boolean; row?: PostWithImages; by?: string }>(viewerId: string, merged: readonly E[], followedVenues: ReadonlySet<string>, personalize: boolean, position: { lat: number; lng: number } | undefined, events: PlaceEventCache): Promise<E[]> {
     const head = merged.slice(0, FEED_RANK_WINDOW);
     if (head.length <= 1) return [...merged];
     const rows = new Map<string, PostWithImages>();
@@ -950,8 +1001,6 @@ export class PostService {
     const postIds = [...rows.keys()];
     const likes = new Map((await this.deps.posts.likeStats(postIds, viewerId)).map((l) => [l.postId, l.count]));
     const comments = new Map((await this.deps.posts.commentCounts(postIds)).map((c) => [c.postId, c.count]));
-    const events = new Map<string, Awaited<ReturnType<PlaceRepository['findEvent']>>>();
-    await Promise.all(head.filter((e) => e.place).map(async (e) => void events.set(e.id, await this.deps.places.findEvent(e.id))));
     const venuePos = new Map<string, { lat: number; lng: number }>();
     const postVenueIds = [...new Set([...rows.values()].flatMap((r) => (r.post.venueId ? [r.post.venueId] : [])))];
     await Promise.all(postVenueIds.map(async (id) => {
@@ -991,24 +1040,33 @@ export class PostService {
     const venueIds = [...new Set([...(await this.deps.places.listFollowedVenueIds(viewerId)), ...owned])];
     // As listas vêm do começo até o fim desta página e são unidas aqui (mesma regra da lista de eventos do perfil).
     // Por relevância, as FEED_RANK_WINDOW entradas mais novas são reordenadas; por isso a janela nunca é menor que isso.
-    const want = Math.max(page.offset + page.limit + 1, options.rank ? FEED_RANK_WINDOW + 1 : 0);
+    let want = Math.max(page.offset + page.limit + 1, options.rank ? FEED_RANK_WINDOW + 1 : 0);
     const people = [viewerId, ...following];
-    const [rows, reposts, placeReposts] = await Promise.all([
-      this.deps.posts.listFor(people, [viewerId], { limit: want, offset: 0 }, undefined, { hideFor: viewerId, venueIds, before }),
-      this.deps.profileEvents.listPostReposts(people, want, before),
-      options.placeEvents ? this.deps.profileEvents.listPlaceReposts(people, want, before) : Promise.resolve([]),
-    ]);
-    type Entry = { key: string; id: string; at: number; place?: boolean; row?: PostWithImages; by?: string };
-    const entries: Entry[] = [
-      ...rows.map((row): Entry => ({ key: `p:${row.post.id}`, id: row.post.id, at: row.post.createdAt.getTime(), row })),
-      ...reposts.map((r): Entry => ({ key: `p:${r.postId}`, id: r.postId, at: r.createdAt.getTime(), by: r.userId })),
-      ...placeReposts.map((r): Entry => ({ key: `e:${r.eventId}`, id: r.eventId, at: r.createdAt.getTime(), by: r.userId, place: true })),
-    ].sort((x, y) => y.at - x.at || (x.key < y.key ? 1 : x.key > y.key ? -1 : 0));
-    // Cada post ou evento aparece uma vez só, na entrada mais recente.
-    const seen = new Set<string>();
-    const merged = entries.filter((e) => (seen.has(e.key) ? false : (seen.add(e.key), true)));
-    const hasMore = rows.length >= want || reposts.length >= want || placeReposts.length >= want || merged.length > page.offset + page.limit;
-    const ordered = options.rank ? await this.rankEntries(viewerId, merged, new Set(venueIds), options.personalize !== false, options.position) : merged;
+    type Entry = { key: string; id: string; at: number; place?: boolean; row?: PostWithImages; by?: string; otherDates?: EventDateRef[]; joined?: boolean };
+    const placeEvents: PlaceEventCache = new Map();
+    let merged: Entry[];
+    let hasMore: boolean;
+    for (;;) {
+      const [rows, reposts, placeReposts] = await Promise.all([
+        this.deps.posts.listFor(people, [viewerId], { limit: want, offset: 0 }, undefined, { hideFor: viewerId, venueIds, before }),
+        this.deps.profileEvents.listPostReposts(people, want, before),
+        options.placeEvents ? this.deps.profileEvents.listPlaceReposts(people, want, before) : Promise.resolve([]),
+      ]);
+      const entries: Entry[] = [
+        ...rows.map((row): Entry => ({ key: `p:${row.post.id}`, id: row.post.id, at: row.post.createdAt.getTime(), row })),
+        ...reposts.map((r): Entry => ({ key: `p:${r.postId}`, id: r.postId, at: r.createdAt.getTime(), by: r.userId })),
+        ...placeReposts.map((r): Entry => ({ key: `e:${r.eventId}`, id: r.eventId, at: r.createdAt.getTime(), by: r.userId, place: true })),
+      ].sort((x, y) => y.at - x.at || (x.key < y.key ? 1 : x.key > y.key ? -1 : 0));
+      // Cada post ou evento aparece uma vez só, na entrada mais recente, e o mesmo evento em vários dias também.
+      const seen = new Set<string>();
+      merged = await this.joinSeries(entries.filter((e) => (seen.has(e.key) ? false : (seen.add(e.key), true))), placeEvents);
+      const cut = rows.length >= want || reposts.length >= want || placeReposts.length >= want;
+      hasMore = cut || merged.length > page.offset + page.limit;
+      // Muitas datas do mesmo evento viraram um item e faltou para a página: lê mais para trás.
+      if (!cut || merged.length > page.offset + page.limit) break;
+      want *= 2;
+    }
+    const ordered = options.rank ? await this.rankEntries(viewerId, merged, new Set(venueIds), options.personalize !== false, options.position, placeEvents) : merged;
     const slice = ordered.slice(page.offset, page.offset + page.limit);
 
     // Repostados ainda não carregados: o post precisa existir, ser um evento, não estar arquivado nem escondido por quem vê.
@@ -1037,15 +1095,16 @@ export class PostService {
       const by = e.by && reposterOk.get(e.by) ? reposters.get(e.by) : undefined;
       if (e.by && !by) return [];
       const at = new Date(e.at).toISOString();
+      const dates = { ...(e.otherDates ? { otherDates: e.otherDates } : {}), ...(e.joined ? { feedAt: at } : {}) };
       if (e.place) {
         const card = cards.get(e.id);
         // Só eventos de local (o de pessoa vem como post); o que sumiu fica de fora.
         if (!card || card.userEvent || !by) return [];
-        return [{ type: 'PLACE_EVENT', id: e.id, event: card, repostedBy: by, repostedAt: at }];
+        return [{ type: 'PLACE_EVENT', id: e.id, event: card, repostedBy: by, repostedAt: at, ...dates }];
       }
       const view = views.get(e.id);
       if (!view) return [];
-      return [by ? { ...view, repostedBy: by, repostedAt: at } : view];
+      return [by ? { ...view, repostedBy: by, repostedAt: at, ...dates } : { ...view, ...dates }];
     });
     if (page.offset > 0 || before) return { items, total: null, ...page, hasMore };
     const oldest = await this.deps.posts.oldestFor(people, [viewerId], { hideFor: viewerId, venueIds });

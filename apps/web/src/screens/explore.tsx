@@ -63,6 +63,7 @@ import { trackSponsoredOpen, useSponsoredView } from '../components/sponsored-vi
 import { Link, currentHistoryIndex, navigate, onRouteChange, useSearch } from '../router.tsx';
 import { VenueLink } from '../components/venue-link.tsx';
 import { DateBadge, PosterEvent } from '../components/poster.tsx';
+import { OtherDates } from '../components/other-dates.tsx';
 import { VenueLogo } from '../components/venue-logo.tsx';
 import { openStatus } from '../lib/venue-profile.ts';
 import { t } from '../lib/i18n/index.ts';
@@ -154,6 +155,7 @@ function ListEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
           {event.distanceM !== null ? <p className="evcard__dist">{t('a {distance}', { distance: formatDistance(event.distanceM) })}</p> : null}
         </div>
       </Link>
+      <OtherDates dates={event.otherDates} className="evcard__dates" />
       {preview ? <EventPreview event={event} now={now} /> : null}
     </li>
   );
@@ -226,6 +228,7 @@ function PosterEventCard({ event, now }: { event: ExploreEvent; now: Date }) {
           </span>
         }
         count={event.goingCount}
+        otherDates={event.otherDates}
         hideGoing={me !== undefined && event.author?.userId === me.id}
         onShare={() => setSharing(true)}
         tags={
