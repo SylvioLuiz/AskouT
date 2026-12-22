@@ -955,4 +955,23 @@
     });
   })();
 
+  /* ---------------- Contagem de acessos (Gestão > Acessos e cadastros) ---------------- */
+  // Anônima: manda só a página, de onde a pessoa veio e se é a primeira página desta aba. Sem cookie, sem identificador.
+  // Quem liga o "não rastrear" no navegador não é contado. Em localhost só conta com ?api=.
+  (() => {
+    try {
+      const params = new URLSearchParams(location.search);
+      if (navigator.webdriver || navigator.doNotTrack === "1" || navigator.globalPrivacyControl) return;
+      if (/^(localhost|127\.|0\.0\.0\.0)/.test(location.hostname) && !params.get("api")) return;
+      const api = (params.get("api") || $("[data-api]")?.dataset.api || "https://api.askout.com.br").replace(/\/+$/, "");
+      let first = true;
+      try { first = !sessionStorage.getItem("askout-visit"); sessionStorage.setItem("askout-visit", "1"); } catch { /* aba privada: conta como visita */ }
+      let ref = params.get("utm_source") || "";
+      if (!ref && document.referrer) {
+        try { const h = new URL(document.referrer).hostname; if (h !== location.hostname) ref = h; } catch { /* sem origem */ }
+      }
+      fetch(`${api}/public/site-visits`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ site: "askout", path: location.pathname, ref, first }), keepalive: true, credentials: "omit" }).catch(() => {});
+    } catch { /* a contagem nunca atrapalha o site */ }
+  })();
+
 })();

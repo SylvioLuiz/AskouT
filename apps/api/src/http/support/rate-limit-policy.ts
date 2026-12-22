@@ -56,7 +56,7 @@ export class RateLimitPolicy {
     };
 
     apply(`ip:${ip}`, GENERAL, 'Muitas requisições. Espere um instante e tente de novo.');
-    if (route.startsWith('GET /public/')) apply(`public-ip:${ip}`, PUBLIC_PER_IP, 'Muitas consultas sem login. Entre na sua conta ou espere um instante.');
+    if (route.startsWith('GET /public/') || route === 'POST /public/site-visits') apply(`public-ip:${ip}`, PUBLIC_PER_IP, 'Muitas consultas sem login. Entre na sua conta ou espere um instante.');
     if (!AUTH_ROUTES.has(route)) return;
     apply(`auth-ip:${ip}`, AUTH_PER_IP, 'Muitas tentativas de entrada. Espere alguns minutos e tente de novo.');
     const guess = GUESS_ROUTES[route];
