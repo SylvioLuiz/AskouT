@@ -28,7 +28,7 @@ export class PrismaAccountRepository implements AccountRepository {
   async exportData(userId: string): Promise<Record<string, unknown>> {
     if (!isUuid(userId)) return {};
     const p = this.prisma;
-    const [user, settings, notificationSetting, region, following, followers, blocks, slots, posts, comments, likes, feedPosts, stories, attendances, messages, participations, flashSent, flashReceived, meetingsOrganized, meetingParticipations, pollVotes, venueFollows, venueRatings, claims, boosts, notifications, dwell, identities, pushCount, groups] = await Promise.all([
+    const [user, settings, notificationSetting, region, following, followers, blocks, slots, posts, comments, likes, feedPosts, stories, attendances, messages, participations, flashSent, flashReceived, meetingsOrganized, meetingParticipations, pollVotes, venueFollows, venueRatings, claims, boosts, notifications, dwell, identities, pushCount, groups, feedPollVotes] = await Promise.all([
       p.user.findUnique({ where: { id: userId }, include: { profile: true } }),
       p.userSettings.findUnique({ where: { userId } }),
       p.notificationSetting.findUnique({ where: { userId } }),
@@ -59,6 +59,7 @@ export class PrismaAccountRepository implements AccountRepository {
       p.externalIdentity.findMany({ where: { userId }, select: { provider: true, createdAt: true } }),
       p.pushSubscription.count({ where: { userId } }),
       p.groupMember.findMany({ where: { userId }, include: { group: { select: { id: true, name: true, createdAt: true } } } }),
+      p.feedPollVote.findMany({ where: { userId }, include: { poll: { select: { question: true, options: true } } }, orderBy: { votedAt: 'asc' } }),
     ]);
     const who = (u: { profile: { username: string; displayName: string } | null }) => (u.profile ? { username: u.profile.username, displayName: u.profile.displayName } : null);
     return {
@@ -87,6 +88,7 @@ export class PrismaAccountRepository implements AccountRepository {
       flashUsage: (await p.flashUsage.findMany({ where: { userId }, select: { kind: true, at: true }, orderBy: { at: 'asc' } })).map((f) => ({ kind: f.kind, at: iso(f.at) })),
       meetingsOrganized: meetingsOrganized.map((m) => ({ id: m.id, title: m.title, status: m.status, startsAt: iso(m.startsAt), createdAt: iso(m.createdAt) })),
       meetingParticipations: meetingParticipations.map((m) => ({ meetingId: m.meetingId, status: m.status, respondedAt: iso(m.respondedAt) })),
+      feedPollVotes: feedPollVotes.map((v) => ({ question: v.poll.question, option: (v.poll.options as { id?: string; label?: string }[]).find((o) => o.id === v.option)?.label ?? v.option, approximateRegion: v.latCell === null || v.lngCell === null ? null : { lat: v.latCell / 10, lng: v.lngCell / 10 }, votedAt: iso(v.votedAt) })),
       datePollVotes: pollVotes.map((v) => ({ pollId: v.pollId, candidateDate: v.candidateDate, status: v.status, updatedAt: iso(v.updatedAt) })),
       venuesFollowed: venueFollows.map((v) => ({ venueId: v.venueId, since: iso(v.createdAt) })),
       venueRatings: venueRatings.map((v) => ({ venueId: v.venueId, stars: v.stars, updatedAt: iso(v.updatedAt) })),

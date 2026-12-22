@@ -1,6 +1,7 @@
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
 import { evaluateFriendship } from './friendship.ts';
 import type { CoreDeps } from './ports.ts';
+import { ADULT_AGE, ageOn } from './age-service.ts';
 import { PEOPLE_MAX_ATTENDEES_PER_EVENT, PEOPLE_MAX_EVENTS, PEOPLE_MAX_FOLLOWERS, PEOPLE_MAX_FRIENDS, PEOPLE_MAX_ITEMS, scorePerson } from './people-suggestions.ts';
 import type { PeopleReason, PeopleSignals } from './people-suggestions.ts';
 import type { Direction, FollowStatus, Page, Profile, PublicProfile } from './types.ts';
@@ -283,6 +284,25 @@ export class FollowService {
       return p ? [{ ...toPublicProfile(p), mutualCount: r.s.mutualCount, sharedEvents: r.s.sharedEvents, followsYou: r.s.followsYou, sharedTastes: r.s.sharedTastes, reason: r.reason }] : [];
     });
     return { items, followingCount };
+  }
+
+  /**
+   * De uma lista de pessoas, quem dá para sugerir como amizade: fora você, quem você já segue (ou pediu para seguir),
+   * quem tem bloqueio com você, contas suspensas e contas antigas com idade de menor. Mantém a ordem recebida.
+   */
+  async suggestAmong(actorId: string, ids: readonly string[], limit: number): Promise<PublicProfile[]> {
+    const { blocks, users, clock } = this.deps;
+    const skip = new Set([actorId, ...(await blocks.listRelatedIds(actorId)), ...(await this.followedIds(actorId))]);
+    const profiles = await users.findProfilesByIds([...new Set(ids)].filter((id) => !skip.has(id)));
+    const out: PublicProfile[] = [];
+    for (const p of profiles) {
+      if (out.length >= limit) break;
+      const user = await users.findById(p.userId);
+      if (!user || user.status !== 'ACTIVE') continue;
+      if (user.birthDate && ageOn(user.birthDate, clock.now()) < ADULT_AGE) continue;
+      out.push(toPublicProfile(p));
+    }
+    return out;
   }
 
   /**

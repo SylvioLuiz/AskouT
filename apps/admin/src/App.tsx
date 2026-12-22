@@ -14,6 +14,7 @@ import { VenueSignupsPage } from './pages/venue-signups.tsx';
 import { DashboardPage } from './pages/dashboard.tsx';
 import { EventsPage } from './pages/events.tsx';
 import { PostsPage } from './pages/posts.tsx';
+import { FeedPollsPage } from './pages/feed-polls.tsx';
 import { FeedPage } from './pages/feed.tsx';
 import { HunterPage } from './pages/hunter.tsx';
 import { PaymentsPage } from './pages/payments.tsx';
@@ -327,6 +328,8 @@ function Page({ route }: { route: RoutePath }) {
       return <AutoPushesPage />;
     case '/top-locais':
       return <VenueTopPage />;
+    case '/enquetes':
+      return <FeedPollsPage />;
     case '/quem-topa-hoje':
       return <NowNudgePage />;
     case '/redes-sociais':

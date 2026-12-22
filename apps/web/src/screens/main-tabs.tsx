@@ -9,6 +9,8 @@ import { Fragment, Suspense, useMemo, useState } from 'react';
 import { readPersonalize } from '../lib/dwell.ts';
 import { positionWithin } from '../lib/position.ts';
 import { lazyWithReload } from '../lib/chunk-reload.ts';
+import { feedFillNodes } from '../components/feed-fill.tsx';
+import { feedQuery } from '../lib/feed-place.ts';
 import { agendaEvents, nextPlan, planWhenLabel } from '../lib/agenda.ts';
 import { useCachedAsync, useRefreshOnReturn, useTitle } from '../hooks.ts';
 import { setCacheOwner } from '../lib/screen-cache.ts';
@@ -73,7 +75,12 @@ export function HomeScreen() {
   const stories = useCachedAsync('home.stories', () => api.profileStories(), []);
   const venueStories = useCachedAsync('home.venueStories', () => api.venueStoriesHome(), []);
   const wide = useWideDesktop();
-  const plan = useMemo(() => nextPlan(agendaEvents(meetups.data?.items ?? [], going.data?.items ?? []), new Date()), [meetups.data, going.data]);
+  const agenda = useMemo(() => agendaEvents(meetups.data?.items ?? [], going.data?.items ?? []), [meetups.data, going.data]);
+  const plan = useMemo(() => nextPlan(agenda, new Date()), [agenda]);
+  // Posts automáticos do AskouT onde faltam eventos, na cidade e no raio escolhidos no feed.
+  const fill = useCachedAsync('home.fill', async () => api.feedFill(feedQuery(discover.place, (await feedPosition()).position)), [discover.place, feedKey]);
+  // O convite espera a agenda chegar, para não chamar para um dia que já tem plano.
+  const fillNodes = useMemo(() => (meetups.data && going.data ? feedFillNodes(fill.data?.items ?? [], agenda, new Date()) : []), [fill.data, agenda, meetups.data, going.data]);
 
   // Próximo plano e NOW: no celular ficam no meio do feed; no computador largo, na coluna da direita.
   const highlights = (
@@ -235,6 +242,7 @@ export function HomeScreen() {
             ...(wide ? [] : [{ after: 5, node: <SuggestedPeople /> }]),
             { after: VENUES_AFTER_EVENTS, node: <SuggestedVenues reloadKey={String(feedKey)} /> },
           ]}
+          fill={fillNodes}
           reloadKey={String(feedKey)}
         />
       </section>

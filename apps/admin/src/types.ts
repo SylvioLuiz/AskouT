@@ -1335,3 +1335,22 @@ export interface BlogPostInput {
   slug?: string;
   sources?: BlogPostSource[];
 }
+
+/** Gestão > Enquetes: a enquete do dia no feed. */
+export interface FeedPollRow {
+  id: string;
+  question: string;
+  status: 'TODAY' | 'QUEUED' | 'PAST';
+  /** Dia em que saiu ou, na fila, o previsto (AAAA-MM-DD). */
+  day: string;
+  options: { id: string; label: string; votes: number }[];
+  votes: number;
+  follows: number;
+  friendships: number;
+}
+
+export interface FeedPollsState {
+  today: string;
+  polls: FeedPollRow[];
+  friendships: { total: number; last7Days: number; recent: { pollId: string; question: string; at: string; people: [string, string] }[] };
+}

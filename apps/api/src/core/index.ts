@@ -25,6 +25,8 @@ import { VenueEventPhotosService } from './venue-event-photos.ts';
 import { VenueStoryService } from './venue-story-service.ts';
 import { EventPageService } from './event-page-service.ts';
 import { FeedService } from './feed-service.ts';
+import { FeedFillService } from './feed-fill-service.ts';
+import { FeedPollService } from './feed-poll-service.ts';
 import { GuestListService } from './guest-list-service.ts';
 import { EventShoppingService } from './event-shopping-service.ts';
 import { EventRaceService } from './event-race-service.ts';
@@ -97,6 +99,8 @@ export function createCore(input: CoreInput) {
   const venues = new VenueService(deps);
   const auth = new AuthService(deps);
   const posts = new PostService(deps, profiles);
+  const follows = new FollowService(deps);
+  const feedPolls = new FeedPollService(deps, follows);
   const eventPages = new EventPageService(deps, profiles, input.notifications);
   const scheduling = new SchedulingService(deps);
   const judicial = new JudicialService(deps);
@@ -136,7 +140,11 @@ export function createCore(input: CoreInput) {
     referrals,
     badges,
     profiles,
-    follows: new FollowService(deps),
+    follows,
+    /** Enquete do dia no feed: quem vota igual, na mesma região, aparece como sugestão de amizade. */
+    feedPolls,
+    /** Posts automáticos do AskouT onde faltam eventos. */
+    feedFill: new FeedFillService(deps, feedPolls),
     blocks: new BlockService(deps),
     availability: new AvailabilityService(deps),
     flash,

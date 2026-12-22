@@ -7,7 +7,7 @@ import type {
   ReportMediaItem,
   GrowthReport,
   VenueFilter,
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SiteSpeedReport, SpeedSite, SpeedSiteView, SpeedStrategy, SocialAccount, SocialNetwork, SocialPost, SocialPostInput, BlogCollectState, BlogNewsItem, BlogOverview, BlogPost, BlogPostInput, BlogSiteUpdate, BlogSource } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SiteSpeedReport, SpeedSite, SpeedSiteView, SpeedStrategy, SocialAccount, SocialNetwork, SocialPost, SocialPostInput, BlogCollectState, BlogNewsItem, BlogOverview, BlogPost, BlogPostInput, BlogSiteUpdate, BlogSource, FeedPollsState } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -180,6 +180,11 @@ export const api = {
   previewPush: (input: Pick<AdminPushInput, 'audience' | 'userIds' | 'areas' | 'platforms' | 'inactive'>) => request<PushPreview>('POST', '/admin/pushes/preview', input),
   appVersion: () => request<AppVersionConfig>('GET', '/admin/app-version'),
   saveAppVersion: (config: AppVersionConfig) => request<AppVersionConfig>('PUT', '/admin/app-version', config),
+  feedPolls: () => request<FeedPollsState>('GET', '/admin/feed-polls'),
+  createFeedPoll: (input: { question: string; options: string[] }) => request<FeedPollsState>('POST', '/admin/feed-polls', input),
+  updateFeedPoll: (id: string, input: { question: string; options: string[] }) => request<FeedPollsState>('PUT', `/admin/feed-polls/${encodeURIComponent(id)}`, input),
+  moveFeedPoll: (id: string, direction: 'up' | 'down') => request<FeedPollsState>('POST', `/admin/feed-polls/${encodeURIComponent(id)}/move`, { direction }),
+  deleteFeedPoll: (id: string) => request<FeedPollsState>('DELETE', `/admin/feed-polls/${encodeURIComponent(id)}`),
   nowNudge: () => request<NowNudgeState>('GET', '/admin/now-nudge'),
   saveNowNudge: (config: NowNudgeConfig) => request<NowNudgeState>('PUT', '/admin/now-nudge', config),
   cancelPush: (id: string) => request<AdminPushItem>('POST', `/admin/pushes/${encodeURIComponent(id)}/cancel`),
