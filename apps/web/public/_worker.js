@@ -151,7 +151,7 @@ export function withPreview(html, url, p) {
     .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(p.title) + ' · AskouT</title>');
   // Texto da página para quem não roda JavaScript; o React substitui o conteúdo do #root ao montar.
   const body = '<main><h1>' + esc(p.title) + '</h1><p>' + esc(p.description) + '</p>' + (p.about ? '<p>' + esc(clip(p.about, 1500)) + '</p>' : '') +
-    '<p><a href="https://askout.com.br/sobre/">Conheça o AskouT</a>: bares, eventos e amigos.</p></main>';
+    '<p><a href="https://askout-site.onrender.com/">Conheça o AskouT</a>: bares, eventos e amigos.</p></main>';
   return clean
     .replace(/<\/head>/i, tags.join('\n    ') + '\n  </head>')
     .replace(/<div id="root"><\/div>/i, '<div id="root">' + body + '</div>');
