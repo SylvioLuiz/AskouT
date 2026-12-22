@@ -435,7 +435,7 @@ export const ES: Readonly<Record<string, string>> = {
   "Entendi, ligar o NOW": "Entendido, activar NOW",
   "Entra no grupo quem aceita o convite do encontro ou quem o criador ou um administrador adiciona.": "Entra al grupo quien acepta la invitación a la quedada o a quien el creador o un administrador añade.",
   "Entrada grátis": "Entrada gratis",
-  "Enviamos as últimas mensagens de texto desta conversa para a equipe analisar.": "Enviamos los últimos mensajes de texto de esta conversación al equipo para que los revise.",
+  "Enviamos as últimas mensagens desta conversa, com fotos e áudios, para a equipe analisar.": "Enviamos los últimos mensajes de esta conversación, con fotos y audios, al equipo para que los revise.",
   "Enviamos um código de 6 números para": "Enviamos un código de 6 dígitos a",
   "Enviamos um novo código. O anterior deixou de valer.": "Enviamos un nuevo código. El anterior dejó de ser válido.",
   "Enviando o vídeo: {done} de {total} MB ({total2}%)": "Subiendo el video: {done} de {total} MB ({total2}%)",

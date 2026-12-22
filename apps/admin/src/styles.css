@@ -457,6 +457,8 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 .analyze__title { margin: 0; font-size: 15px; }
 .analyze__gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 6px; }
 .analyze__gallery img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px; display: block; }
+.analyze__report-media { margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.analyze__report-media audio, .analyze__report-media .analyze__media { width: 100%; }
 .analyze__media { max-width: 100%; max-height: 60vh; border-radius: 10px; display: block; margin: 0 auto; background: #000; }
 .analyze__gif { max-width: 200px; border-radius: 8px; }
 .analyze__evidence { max-height: 50vh; }

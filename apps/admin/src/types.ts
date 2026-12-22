@@ -580,13 +580,25 @@ export interface ConversationReportRow {
   messageId: string | null;
   reason: ReportReason;
   details: string | null;
+  /** Mensagens guardadas na hora da denúncia. */
   evidence: string;
+  /** Fotos, vídeos e áudios copiados junto (ficam mesmo se a mensagem for apagada). */
+  media: ReportMediaItem[];
   createdAt: string;
   reporter: { id: string; username: string };
   reported: { id: string; username: string; status: UserStatus } | null;
   resolvedAt: string | null;
   resolution: Resolution | null;
   resolutionNote: string | null;
+}
+
+export interface ReportMediaItem {
+  messageId: string;
+  kind: 'IMAGE' | 'VIDEO' | 'AUDIO';
+  mime: string;
+  /** "@usuário" ou "quem denunciou". */
+  sender: string;
+  sentAt: string;
 }
 
 export interface UserReportRow {
