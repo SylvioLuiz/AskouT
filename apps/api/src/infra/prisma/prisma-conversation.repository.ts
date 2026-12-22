@@ -530,10 +530,19 @@ export class PrismaConversationRepository implements ConversationRepository {
   }
 
   async addReport(report: ConversationReportRecord): Promise<void> {
-    await this.prisma.conversationReport.upsert({
-      where: { conversationId_reporterId_messageId: { conversationId: report.conversationId, reporterId: report.reporterId, messageId: report.messageId ?? '' } },
-      create: { id: report.id, conversationId: report.conversationId, messageId: report.messageId ?? '', reporterId: report.reporterId, reportedUserId: report.reportedUserId, reason: report.reason, details: report.details, evidence: report.evidence, createdAt: report.createdAt },
-      update: { reason: report.reason, details: report.details, evidence: report.evidence, resolvedAt: null, resolvedBy: null, resolution: null, resolutionNote: null },
+    await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.conversationReport.upsert({
+        where: { conversationId_reporterId_messageId: { conversationId: report.conversationId, reporterId: report.reporterId, messageId: report.messageId ?? '' } },
+        create: { id: report.id, conversationId: report.conversationId, messageId: report.messageId ?? '', reporterId: report.reporterId, reportedUserId: report.reportedUserId, reason: report.reason, details: report.details, evidence: report.evidence, createdAt: report.createdAt },
+        update: { reason: report.reason, details: report.details, evidence: report.evidence, resolvedAt: null, resolvedBy: null, resolution: null, resolutionNote: null },
+        select: { id: true },
+      });
+      // Denunciar de novo troca a cópia da mídia pela do trecho novo.
+      await tx.conversationReportMedia.deleteMany({ where: { reportId: saved.id } });
+      const media = report.media ?? [];
+      if (media.length > 0) {
+        await tx.conversationReportMedia.createMany({ data: media.map((m) => ({ reportId: saved.id, messageId: m.messageId, kind: m.kind, mime: m.mime, data: Buffer.from(m.data), sender: m.sender, sentAt: m.sentAt })) });
+      }
     });
   }
 

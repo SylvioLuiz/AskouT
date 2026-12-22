@@ -28,7 +28,8 @@ import { buildExperimentReport } from './reco-experiment.ts';
 import type { ExperimentReport, RecoExperiment, RecoExperimentState } from './reco-experiment.ts';
 import { LoginLogService } from './login-log.ts';
 import type { LoginMethod, LoginSummary, LoginSurface } from './login-log.ts';
-import type { Actor, AdminVenueFilter, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
+import { conversationReportEvidence } from './conversation-service.ts';
+import type { Actor, AdminVenueFilter, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminReportMediaItem, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
 import { ADMIN_SORTS, AUDIT_ACTOR_KINDS, AUDIT_TARGET_TYPES, REPORT_RESOLUTIONS } from './types.ts';
 import { ReportInboxService, replyText } from './report-inbox.ts';
 import { REFERRAL_CONFIRM_AFTER_HOURS, befriendInvite } from './referral-service.ts';
@@ -1799,6 +1800,35 @@ export class AdminService {
     this.assertAdmin(actor);
     const open = query.status !== 'resolved';
     return this.paged(query, (page) => this.deps.admin.listConversationReports(open, page), () => this.deps.admin.countList('CONVERSATION_REPORTS', { open }));
+  }
+
+  /**
+   * Denúncia de conversa antiga que ficou sem trecho (antes só se guardava texto): busca as últimas mensagens até o
+   * horário da denúncia, o mesmo trecho que quem denunciou foi avisado que seria enviado. Fica na auditoria.
+   * O que foi apagado antes disso aparece como "[mensagem apagada]".
+   */
+  async recoverConversationReportEvidence(actor: Actor, reportId: unknown): Promise<{ evidence: string; media: AdminReportMediaItem[] }> {
+    this.assertAdmin(actor);
+    const report = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.admin.findConversationReport(reportId) : undefined;
+    if (!report) throw notFound('Denúncia não encontrada');
+    if (report.messageId || report.evidence !== '') throw conflict('Esta denúncia já tem o trecho guardado');
+    const { evidence, media } = await conversationReportEvidence(this.deps, report.reporterId, report.conversationId, report.createdAt);
+    if (evidence === '') throw notFound('A conversa não tem mais mensagens até o horário da denúncia');
+    if (!(await this.deps.admin.fillConversationReportEvidence(report.id, evidence, media))) throw conflict('Esta denúncia já tem o trecho guardado');
+    await this.log(actor.userId, 'REPORT_EVIDENCE_RECOVERED', 'CONVERSATION_REPORT', report.id, `Buscou ${evidence.split('\n').length} mensagem(ns) até o horário da denúncia`, { targetLabel: report.reportedUserId ? await this.userLabel(report.reportedUserId) : null });
+    return { evidence, media: media.map(({ messageId, kind, mime, sender, sentAt }) => ({ messageId, kind, mime, sender, sentAt })) };
+  }
+
+  /** Foto, vídeo ou áudio copiado para uma denúncia de conversa. Quem abriu fica na auditoria (uma vez por hora por denúncia). */
+  async conversationReportMedia(actor: Actor, reportId: unknown, messageId: unknown): Promise<{ mime: string; data: Uint8Array } | undefined> {
+    this.assertAdmin(actor);
+    if (typeof reportId !== 'string' || reportId.length > 64 || typeof messageId !== 'string' || messageId.length > 64) return undefined;
+    const media = await this.deps.admin.findConversationReportMedia(reportId, messageId);
+    if (!media) return undefined;
+    const since = this.deps.clock.now().getTime() - 60 * 60 * 1000;
+    const seen = (await this.deps.admin.auditByTargets([reportId], ['REPORT_MEDIA_VIEWED'])).some((r) => r.adminId === actor.userId && r.createdAt.getTime() >= since);
+    if (!seen) await this.log(actor.userId, 'REPORT_MEDIA_VIEWED', 'CONVERSATION_REPORT', reportId, 'Abriu a mídia guardada na denúncia');
+    return media;
   }
 
   async userReports(actor: Actor, query: { status?: unknown; limit?: unknown; offset?: unknown }): Promise<AdminPage<AdminUserReportRow>> {

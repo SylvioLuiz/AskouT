@@ -4,7 +4,7 @@ import { dayOf } from '../../core/retention.ts';
 import { placeEventOrigin, userEventOrigin } from '../../core/event-origin.ts';
 import type { AdminCountKind, AdminRepository } from '../../core/ports.ts';
 import type {
-  AdminConversationReportRow, AdminUserReportRow, AdminPersonRef, AdminEventPerson, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, ClaimStatus, EventKind, FeedPolicy, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AdminVenueFilter,
+  AdminConversationReportRow, AdminReportMediaItem, ReportMediaRecord, AdminUserReportRow, AdminPersonRef, AdminEventPerson, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, ClaimStatus, EventKind, FeedPolicy, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AdminVenueFilter,
   AuditAction, AuditActorKind, AuditChange, AuditFilter, AuditRecord, AuditRow, AuditTargetType, ExternalProvider, Page, PageSort, PostReportReason, ReportResolution, UserStatus,
 } from '../../core/types.ts';
 
@@ -221,10 +221,12 @@ export class PrismaAdminRepository implements AdminRepository {
         id: true, conversationId: true, messageId: true, reason: true, details: true, evidence: true, createdAt: true, resolvedAt: true, resolution: true, resolutionNote: true,
         reporter: { select: { id: true, profile: { select: { username: true } } } },
         reported: { select: { id: true, status: true, profile: { select: { username: true } } } },
+        media: { select: { messageId: true, kind: true, mime: true, sender: true, sentAt: true }, orderBy: { sentAt: 'asc' } },
       },
     });
     return rows.map((r) => ({
       id: r.id, conversationId: r.conversationId, messageId: r.messageId || null, reason: r.reason as PostReportReason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
+      media: r.media.map((m) => ({ ...m, kind: m.kind as AdminReportMediaItem['kind'] })),
       reporter: { id: r.reporter.id, username: r.reporter.profile?.username ?? MISSING },
       reported: r.reported ? { id: r.reported.id, username: r.reported.profile?.username ?? MISSING, status: r.reported.status } : null,
       resolvedAt: r.resolvedAt, resolution: r.resolution as ReportResolution | null, resolutionNote: r.resolutionNote,
@@ -320,8 +322,25 @@ export class PrismaAdminRepository implements AdminRepository {
 
   async findConversationReport(id: string) {
     if (!isUuid(id)) return undefined;
-    const r = await this.prisma.conversationReport.findUnique({ where: { id }, select: { id: true, reportedUserId: true, resolvedAt: true } });
-    return r ?? undefined;
+    const r = await this.prisma.conversationReport.findUnique({ where: { id }, select: { id: true, conversationId: true, reporterId: true, messageId: true, reportedUserId: true, evidence: true, createdAt: true, resolvedAt: true } });
+    return r ? { ...r, messageId: r.messageId || null } : undefined;
+  }
+
+  async fillConversationReportEvidence(id: string, evidence: string, media: ReportMediaRecord[]): Promise<boolean> {
+    if (!isUuid(id)) return false;
+    return this.prisma.$transaction(async (tx) => {
+      const r = await tx.conversationReport.updateMany({ where: { id, evidence: '' }, data: { evidence } });
+      if (r.count === 0) return false;
+      await tx.conversationReportMedia.deleteMany({ where: { reportId: id } });
+      if (media.length > 0) await tx.conversationReportMedia.createMany({ data: media.map((m) => ({ reportId: id, messageId: m.messageId, kind: m.kind, mime: m.mime, data: Buffer.from(m.data), sender: m.sender, sentAt: m.sentAt })) });
+      return true;
+    });
+  }
+
+  async findConversationReportMedia(id: string, messageId: string) {
+    if (!isUuid(id) || !isUuid(messageId)) return undefined;
+    const m = await this.prisma.conversationReportMedia.findUnique({ where: { reportId_messageId: { reportId: id, messageId } }, select: { mime: true, data: true } });
+    return m ? { mime: m.mime, data: new Uint8Array(m.data) } : undefined;
   }
 
   async resolvePostReport(id: string, adminId: string, resolution: ReportResolution, note: string | null, at: Date): Promise<boolean> {

@@ -99,7 +99,7 @@ import type {
 import type { RegionRecord, BoostPlacement, BoostRecord, BoostStatKind, BoostStatRow, BoostStatus, EventStoryMeta, EventStoryRecord, NotificationMuteSettings, EventStoryReportRecord, ExternalProvider, IdentityClaims } from '../types.ts';
 import { DELETED_BODY } from '../types.ts';
 import type { ActivityRepository, AdminCountKind, MfaRepository } from '../ports.ts';
-import type { GroupInviteRecord, UserMfa } from '../types.ts';
+import type { GroupInviteRecord, ReportMediaRecord, UserMfa } from '../types.ts';
 import type { ActivityAction, ActivityRecord, ActivityTarget } from '../types.ts';
 import { placeEventOrigin, userEventOrigin } from '../event-origin.ts';
 
@@ -4021,6 +4021,7 @@ export class InMemoryAdminRepository implements AdminRepository {
       const reported = r.reportedUserId ? this.users.users.get(r.reportedUserId) : undefined;
       rows.push({
         id: r.id, conversationId: r.conversationId, messageId: r.messageId || null, reason: r.reason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
+        media: (r.media ?? []).map(({ messageId, kind, mime, sender, sentAt }) => ({ messageId, kind, mime, sender, sentAt })),
         reporter: { id: r.reporterId, username: this.username(r.reporterId) },
         reported: r.reportedUserId && reported ? { id: r.reportedUserId, username: this.username(r.reportedUserId), status: reported.status } : null,
         resolvedAt: r.resolvedAt ?? null, resolution: r.resolution ?? null, resolutionNote: r.resolutionNote ?? null,
@@ -4113,7 +4114,26 @@ export class InMemoryAdminRepository implements AdminRepository {
   }
 
   async findConversationReport(id: string) {
-    for (const r of this.conversations.reports.values()) if (r.id === id) return { id: r.id, reportedUserId: r.reportedUserId, resolvedAt: r.resolvedAt ?? null };
+    for (const r of this.conversations.reports.values()) if (r.id === id) return { id: r.id, conversationId: r.conversationId, reporterId: r.reporterId, messageId: r.messageId || null, reportedUserId: r.reportedUserId, evidence: r.evidence, createdAt: r.createdAt, resolvedAt: r.resolvedAt ?? null };
+    return undefined;
+  }
+
+  async fillConversationReportEvidence(id: string, evidence: string, media: ReportMediaRecord[]) {
+    for (const [key, r] of this.conversations.reports) {
+      if (r.id !== id) continue;
+      if (r.evidence !== '') return false;
+      this.conversations.reports.set(key, { ...r, evidence, media });
+      return true;
+    }
+    return false;
+  }
+
+  async findConversationReportMedia(id: string, messageId: string) {
+    for (const r of this.conversations.reports.values()) {
+      if (r.id !== id) continue;
+      const m = r.media?.find((x) => x.messageId === messageId);
+      return m ? { mime: m.mime, data: m.data } : undefined;
+    }
     return undefined;
   }
 

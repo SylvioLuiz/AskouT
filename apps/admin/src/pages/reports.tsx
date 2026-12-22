@@ -431,8 +431,8 @@ function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onA
         </p>
         {r.details ? <p className="pre">“{r.details}”</p> : null}
         <details>
-          <summary>Trecho enviado por quem denunciou</summary>
-          <pre className="evidence">{r.evidence || 'Nada anexado.'}</pre>
+          <summary>Mensagens guardadas na hora da denúncia{r.media.length ? ` (${r.media.length} mídia${r.media.length > 1 ? 's' : ''})` : ''}</summary>
+          <pre className="evidence">{r.evidence || 'Nada guardado. Abra “Analisar” para buscar as mensagens.'}</pre>
         </details>
         <Outcome r={r} />
       </div>
@@ -708,9 +708,92 @@ function ConvContent({ r }: { r: ConversationReportRow }) {
         )}
       </h3>
       {r.messageId ? <p className="pre"><strong>Mensagem denunciada:</strong> {flaggedLine(r) ?? 'não encontrada no trecho.'}</p> : null}
-      <div className="muted small">{r.messageId ? 'Mensagens ao redor (a denunciada vem marcada com “>>> DENUNCIADA”; a gestão não lê o resto da conversa):' : 'Trecho que quem denunciou enviou junto (a gestão não lê o resto da conversa):'}</div>
-      <pre className="evidence analyze__evidence">{r.evidence || 'Nada anexado.'}</pre>
+      <div className="muted small">
+        {r.messageId
+          ? 'Mensagens ao redor, guardadas na hora da denúncia (a denunciada vem marcada com “>>> DENUNCIADA”). Continuam aqui mesmo se forem apagadas depois; a gestão não lê o resto da conversa.'
+          : 'Últimas mensagens da conversa, guardadas na hora da denúncia. Continuam aqui mesmo se forem apagadas depois; a gestão não lê o resto da conversa.'}
+      </div>
+      <ConvEvidence r={r} />
     </>
+  );
+}
+
+/** Trecho e mídias da denúncia. Denúncia antiga sem trecho: botão para buscar as mensagens até o horário dela. */
+function ConvEvidence({ r }: { r: ConversationReportRow }) {
+  const [found, setFound] = useState<{ evidence: string; media: ConversationReportRow['media'] }>();
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string>();
+  const evidence = found?.evidence ?? r.evidence;
+  const media = found?.media ?? r.media;
+  const recover = async () => {
+    setBusy(true);
+    setProblem(undefined);
+    try {
+      setFound(await api.recoverConversationReportEvidence(r.id));
+    } catch (failure) {
+      setProblem(failure instanceof Error ? failure.message : 'Não foi possível buscar as mensagens.');
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!evidence && !r.messageId) {
+    return (
+      <div className="evidence analyze__evidence">
+        <p>Esta denúncia é de antes de o app guardar fotos, áudios e outros tipos de mensagem, e ficou sem trecho.</p>
+        <p className="muted small">Você pode buscar as últimas 20 mensagens até o horário da denúncia (o mesmo trecho que quem denunciou foi avisado que seria enviado). O que já tinha sido apagado aparece como “[mensagem apagada]”. Fica registrado na auditoria.</p>
+        <button type="button" className="btn btn--small" onClick={recover} disabled={busy} aria-busy={busy || undefined}>
+          {busy ? 'Buscando…' : 'Buscar mensagens do momento da denúncia'}
+        </button>
+        {problem ? <p className="muted small">{problem}</p> : null}
+      </div>
+    );
+  }
+  return (
+    <>
+      <pre className="evidence analyze__evidence">{evidence || 'Nada guardado.'}</pre>
+      {media.length ? (
+        <div className="analyze__gallery">
+          {media.map((m) => (
+            <figure key={m.messageId} className="analyze__report-media">
+              <ReportMedia reportId={r.id} item={m} />
+              <figcaption className="muted small">
+                {m.sender} · {formatDateTime(m.sentAt)}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function ReportMedia({ reportId, item }: { reportId: string; item: ConversationReportRow['media'][number] }) {
+  const [media, setMedia] = useState<{ url: string; mime: string }>();
+  const [problem, setProblem] = useState(false);
+  useEffect(() => {
+    let gone = false;
+    let url: string | undefined;
+    api
+      .conversationReportMedia(reportId, item.messageId)
+      .then((m) => {
+        url = m.url;
+        if (gone) URL.revokeObjectURL(m.url);
+        else setMedia(m);
+      })
+      .catch(() => setProblem(true));
+    return () => {
+      gone = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [reportId, item.messageId]);
+  if (problem) return <p className="muted small">Não foi possível abrir.</p>;
+  if (!media) return <p className="muted small">Carregando…</p>;
+  if (item.kind === 'AUDIO') return <audio src={media.url} controls />;
+  if (item.kind === 'VIDEO') return <video className="analyze__media" src={media.url} controls playsInline />;
+  return (
+    <a href={media.url} target="_blank" rel="noreferrer">
+      <img src={media.url} alt={`Foto de ${item.sender}`} />
+    </a>
   );
 }
 

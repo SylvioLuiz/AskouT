@@ -482,7 +482,7 @@ export const EN: Readonly<Record<string, string>> = {
   "Entrada grátis": "Free admission",
   "Entrar": "Sign in",
   "Enviado": "Sent",
-  "Enviamos as últimas mensagens de texto desta conversa para a equipe analisar.": "We sent the latest text messages from this chat to the team for review.",
+  "Enviamos as últimas mensagens desta conversa, com fotos e áudios, para a equipe analisar.": "We send the latest messages from this chat, including photos and audio, to the team for review.",
   "Enviamos um código de 6 números para": "We sent a 6-digit code to",
   "Enviamos um novo código. O anterior deixou de valer.": "We sent a new code. The previous one is no longer valid.",
   "Enviando o vídeo: {done} de {total} MB ({total2}%)": "Uploading video: {done} of {total} MB ({total2}%)",
