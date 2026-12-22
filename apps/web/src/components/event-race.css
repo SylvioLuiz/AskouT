@@ -15,9 +15,11 @@
 .racerow__status { font-size: 0.75rem; color: var(--muted); }
 .racerow--me .racerow__name { color: var(--brand-text); }
 .racerow--disqualified, .racerow--gave_up { opacity: 0.6; }
-.racebar { position: relative; display: block; height: 8px; border-radius: 999px; background: var(--line); overflow: visible; }
+.racebar { position: relative; display: block; height: 8px; margin: 14px 17px 14px 17px; border-radius: 999px; background: var(--line); overflow: visible; }
 .racebar__fill { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--brand-grad, var(--brand)); transition: width 0.6s ease; }
-.racebar__dot { position: absolute; top: 50%; width: 14px; height: 14px; margin-left: -7px; border: 2px solid var(--surface); border-radius: 50%; background: var(--brand-text); transform: translateY(-50%); transition: left 0.6s ease; }
+.racebar__face { position: absolute; top: 50%; display: grid; place-items: center; width: 38px; height: 38px; margin-left: -19px; padding: 4px; border-radius: 50%; background: var(--brand-grad, var(--brand)); transform: translateY(-50%); transition: left 0.6s ease; }
+.racebar__face .avatar { box-shadow: 0 0 0 2px var(--surface); }
+.racebar__face.is-stale { opacity: 0.55; filter: grayscale(1); }
 .racesheet__actions { display: flex; flex-direction: column; gap: 8px; }
 .racesheet__hint { margin: 0; font-size: 0.8125rem; text-align: center; }
 .racesheet__safety { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--brand-soft); color: var(--ink); font-size: 0.75rem; line-height: 1.4; }
@@ -37,3 +39,18 @@
 .racecard__me { font-size: 0.8125rem; font-weight: 600; }
 .racecard__ranking { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; padding: 0; list-style: none; font-size: 0.75rem; color: var(--muted); }
 .racecard__ranking .is-me { color: var(--brand-text); font-weight: 700; }
+
+/* Pódio do ranking final: 2º, 1º (mais alto) e 3º; o resto segue em lista embaixo. */
+.podium { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: end; gap: 8px; margin: 4px 0 0; padding: 0; list-style: none; }
+.podium__spot { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.podium__crown svg { width: 26px; height: 26px; color: var(--brand-text); }
+.podium__face { display: grid; place-items: center; padding: 5px; border-radius: 50%; background: var(--line-strong); }
+.podium__spot--1 .podium__face { background: var(--brand-grad, var(--brand)); }
+.podium__face .avatar { box-shadow: 0 0 0 2px var(--surface); }
+.podium__name { max-width: 100%; font-weight: 700; font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.podium__spot.is-me .podium__name { color: var(--brand-text); }
+.podium__time { font-size: 0.75rem; color: var(--muted); }
+.podium__block { display: grid; place-items: center; width: 100%; margin-top: 4px; border-radius: 12px 12px 0 0; background: var(--brand-soft); color: var(--brand-text); font-weight: 800; font-size: 1.25rem; }
+.podium__spot--1 .podium__block { height: 92px; background: var(--brand-grad, var(--brand)); color: var(--brand-ink, #15162a); font-size: 1.5rem; }
+.podium__spot--2 .podium__block { height: 64px; }
+.podium__spot--3 .podium__block { height: 44px; }

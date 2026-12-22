@@ -3,7 +3,7 @@ import { api } from '../client.ts';
 import { useAsync, usePolling } from '../hooks.ts';
 import { freshFix, raceSummary, runnerLine, RACE_UNAVAILABLE, type RaceBoardView, type RaceFix, type RaceView } from '../lib/event-race.ts';
 import { toApiError } from '../lib/errors.ts';
-import { t } from '../lib/i18n/index.ts';
+import { intlLocale, t } from '../lib/i18n/index.ts';
 import { Sheet } from './agenda.tsx';
 import { FlagIcon, TrophyIcon } from './icons.tsx';
 import { onRaceTracker, startRaceTracking, stopRaceTracking, trackingRaceId } from './race-tracker.ts';
@@ -125,6 +125,7 @@ function RaceSheet({ race, board, onClose, onChanged }: { race: RaceView; board:
 
   const title = race.isCreator ? t('Sua corrida até o evento') : t('Corrida de {name}', { name: race.createdBy.displayName });
   const finished = race.status === 'FINISHED';
+  const running = race.status === 'RUNNING';
   const placeName = board.event?.placeName;
   return (
     <Sheet title={finished ? t('Ranking da corrida') : title} onClose={onClose}>
@@ -141,19 +142,24 @@ function RaceSheet({ race, board, onClose, onChanged }: { race: RaceView; board:
               : t('Valendo! A barra mostra quanto falta para cada um chegar a {place}.', { place: placeName || board.event?.title || t('o evento') })}
         </p>
 
+        {finished ? <RacePodium race={race} /> : null}
+
         <ol className="racesheet__list">
-          {race.runners.map((r) => (
+          {(finished ? race.runners.filter((r) => !onPodium(r)) : race.runners).map((r) => (
             <li key={r.user.userId} className={`racerow racerow--${r.status.toLowerCase()}${r.isMe ? ' racerow--me' : ''}`}>
               <span className="racerow__place" aria-label={r.place ? t('{place}º lugar', { place: r.place }) : undefined}>
                 {r.place && (finished || r.status === 'ARRIVED') ? `${r.place}º` : ''}
               </span>
-              <Avatar profile={r.user} size={36} />
+              {running ? null : <Avatar profile={r.user} size={36} />}
               <span className="racerow__body">
                 <span className="racerow__name">{r.isMe ? t('Você') : r.user.displayName}</span>
-                {race.status !== 'PROPOSED' && !finished ? (
+                {running ? (
                   <span className="racebar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={r.progress}>
                     <span className="racebar__fill" style={{ width: `${r.progress}%` }} />
-                    <span className="racebar__dot" style={{ left: `${r.progress}%` }} />
+                    {/* A carinha de quem corre anda pela barra até a chegada. */}
+                    <span className={`racebar__face${r.stale ? ' is-stale' : ''}`} style={{ left: `${r.progress}%` }}>
+                      <Avatar profile={r.user} size={30} />
+                    </span>
                   </span>
                 ) : null}
                 <span className="racerow__status">{runnerLine(r, race.status)}</span>
@@ -214,5 +220,40 @@ function RaceSheet({ race, board, onClose, onChanged }: { race: RaceView; board:
         <ConfirmDialog title={t('Cancelar a corrida?')} message={t('Quem entrou fica livre para outra corrida hoje.')} confirmLabel={t('Cancelar corrida')} cancelLabel={t('Voltar')} busy={busy === 'leave'} onCancel={() => setConfirm(undefined)} onConfirm={() => void act('leave', () => api.leaveRace(race.id))} />
       ) : null}
     </Sheet>
+  );
+}
+
+/** No pódio: quem chegou entre os três primeiros. */
+function onPodium(r: RaceView['runners'][number]): boolean {
+  return r.status === 'ARRIVED' && r.place !== null && r.place <= 3;
+}
+
+/** Ranking do fim: pódio com 2º, 1º e 3º (o 1º mais alto, no meio), como num pódio de verdade. */
+function RacePodium({ race }: { race: RaceView }) {
+  const top = race.runners.filter(onPodium).sort((a, b) => (a.place ?? 9) - (b.place ?? 9));
+  if (top.length === 0) return null;
+  // Ordem na tela: 2º, 1º, 3º.
+  const order = [top[1], top[0], top[2]].filter((r): r is NonNullable<typeof r> => r !== undefined);
+  const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) : '');
+  return (
+    <ol className="podium" aria-label={t('Pódio')}>
+      {order.map((r) => (
+        <li key={r.user.userId} className={`podium__spot podium__spot--${r.place}${r.isMe ? ' is-me' : ''}`}>
+          {r.place === 1 ? (
+            <span className="podium__crown" aria-hidden="true">
+              <TrophyIcon />
+            </span>
+          ) : null}
+          <span className="podium__face">
+            <Avatar profile={r.user} size={r.place === 1 ? 64 : 52} />
+          </span>
+          <span className="podium__name">{r.isMe ? t('Você') : r.user.displayName}</span>
+          <span className="podium__time">{time(r.arrivedAt)}</span>
+          <span className="podium__block" aria-label={t('{place}º lugar', { place: r.place ?? '' })}>
+            {r.place}º
+          </span>
+        </li>
+      ))}
+    </ol>
   );
 }
