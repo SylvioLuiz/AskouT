@@ -206,6 +206,9 @@ button {
 .shell {
   min-height: 100vh;
   min-height: 100dvh;
+  /* A tela nova entra deslizando de lado (useTabTransition). Sem o corte, ela alargava a página por um instante, o celular
+     aumentava a área de layout junto e a barra de baixo descia e voltava. `clip`, e não `hidden`, para o topo seguir colado. */
+  overflow-x: clip;
 }
 
 .rail {
