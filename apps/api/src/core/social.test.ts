@@ -166,6 +166,33 @@ test('posts: agendado sai na hora (uma vez só), rascunho editado e apagado', as
   assert.equal((await w.core.social.listPosts(admin)).posts.length, 1);
 });
 
+test('agenda: rascunho com data planejada não sai sozinho; período traz marcados e publicados', async () => {
+  const { w, admin, connect } = await setup();
+  await connect('LINKEDIN');
+  const t0 = w.clock.now().getTime();
+  const planned = await w.core.social.savePost(admin, null, { text: 'Ideia para sexta', networks: ['LINKEDIN'], action: 'DRAFT', scheduledAt: new Date(t0 + 2 * DAY).toISOString() });
+  assert.equal(planned.status, 'DRAFT');
+  assert.equal(planned.scheduledAt, new Date(t0 + 2 * DAY).toISOString());
+  const scheduled = await w.core.social.savePost(admin, null, { text: 'Sai amanhã', networks: ['LINKEDIN'], action: 'SCHEDULE', scheduledAt: new Date(t0 + DAY).toISOString() });
+  const now = await w.core.social.savePost(admin, null, { text: 'Saiu hoje', networks: ['LINKEDIN'], action: 'PUBLISH' });
+  await w.core.social.savePost(admin, null, { text: 'Sem data', networks: ['LINKEDIN'], action: 'DRAFT' });
+  await w.core.social.savePost(admin, null, { text: 'Mês que vem', networks: ['LINKEDIN'], action: 'SCHEDULE', scheduledAt: new Date(t0 + 40 * DAY).toISOString() });
+  await assert.rejects(w.core.social.savePost(admin, null, { text: 'x', networks: ['LINKEDIN'], action: 'DRAFT', scheduledAt: 'ontem' }), (e: { details?: Record<string, string> }) => !!e.details?.['scheduledAt']);
+
+  const week = await w.core.social.listPosts(admin, { from: new Date(t0 - DAY).toISOString(), to: new Date(t0 + 7 * DAY).toISOString() });
+  assert.deepEqual(week.posts.map((p) => p.id).sort(), [planned.id, scheduled.id, now.id].sort());
+  assert.equal((await w.core.social.listPosts(admin)).posts.length, 5, 'sem período, a lista de sempre');
+  await assert.rejects(w.core.social.listPosts(admin, { from: 'x', to: undefined }), /Período inválido/);
+  await assert.rejects(w.core.social.listPosts(admin, { from: new Date(t0).toISOString(), to: new Date(t0 + 70 * DAY).toISOString() }), /longo/);
+
+  // Passou a data planejada: o rascunho continua rascunho.
+  w.clock.tick(3 * DAY);
+  await w.core.social.publishDue();
+  const after = (await w.core.social.listPosts(admin)).posts;
+  assert.equal(after.find((p) => p.id === planned.id)?.status, 'DRAFT');
+  assert.equal(after.find((p) => p.id === scheduled.id)?.status, 'PUBLISHED');
+});
+
 test('acesso: renova perto de vencer; sem renovação, avisa na gestão', async () => {
   const { w, admin, connect } = await setup();
   await connect('INSTAGRAM');

@@ -111,7 +111,9 @@ export const api = {
   socialAccounts: () => request<{ accounts: SocialAccount[]; available: boolean }>('GET', '/admin/social'),
   socialConnect: (network: SocialNetwork) => request<{ url: string }>('POST', `/admin/social/${network.toLowerCase()}/connect`, { returnTo: window.location.origin }),
   socialDisconnect: (network: SocialNetwork) => request<{ accounts: SocialAccount[]; available: boolean }>('DELETE', `/admin/social/${network.toLowerCase()}`),
-  socialPosts: () => request<{ posts: SocialPost[] }>('GET', '/admin/social-posts'),
+  /** Sem período: os mais recentes. Com período: a agenda daquele intervalo. */
+  socialPosts: (range?: { from: Date; to: Date }) =>
+    request<{ posts: SocialPost[] }>('GET', range ? `/admin/social-posts?${new URLSearchParams({ from: range.from.toISOString(), to: range.to.toISOString() }).toString()}` : '/admin/social-posts'),
   socialSave: (id: string | null, input: SocialPostInput) => request<SocialPost>(id ? 'PUT' : 'POST', id ? `/admin/social-posts/${encodeURIComponent(id)}` : '/admin/social-posts', input),
   socialPublish: (id: string) => request<SocialPost>('POST', `/admin/social-posts/${encodeURIComponent(id)}/publish`),
   socialDelete: async (id: string): Promise<void> => {
