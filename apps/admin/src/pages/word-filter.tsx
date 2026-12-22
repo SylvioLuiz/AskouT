@@ -4,7 +4,7 @@ import { useAsync } from '../hooks.ts';
 import { formatDateTime } from '../labels.ts';
 import { usePageSize } from '../page-size.ts';
 import type { AlertWord, AlertWordMode, ContentAlert, ContentAlertKind } from '../types.ts';
-import { ActionDialog, Badge, Loadable, PageHead, Pager, RecordCount, Tabs } from '../ui.tsx';
+import { ActionDialog, Badge, Loadable, Modal, PageHead, Pager, RecordCount, Tabs } from '../ui.tsx';
 import type { ActionSpec } from '../ui.tsx';
 import { PostDetail } from './posts.tsx';
 
@@ -31,7 +31,7 @@ function ModePicker({ value, onChange, name }: { value: AlertWordMode; onChange:
   return (
     <span className="record__checks" role="radiogroup" aria-label="Ação">
       {(['ALERT', 'BLOCK'] as const).map((m) => (
-        <label key={m} className="check" title={MODE_HINT[m]}>
+        <label key={m} className="check" title={MODE_HINT[m]} style={{ whiteSpace: 'nowrap' }}>
           <input type="radio" name={name} checked={value === m} onChange={() => onChange(m)} /> {MODE_LABEL[m]}
         </label>
       ))}
@@ -39,15 +39,11 @@ function ModePicker({ value, onChange, name }: { value: AlertWordMode; onChange:
   );
 }
 
-function WordsTab() {
-  const state = useAsync(() => api.alertWords(), []);
+function AddWordDialog({ onClose, onAdded }: { onClose: () => void; onAdded: () => void }) {
   const [term, setTerm] = useState('');
   const [mode, setMode] = useState<AlertWordMode>('ALERT');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const [editing, setEditing] = useState<{ id: string; term: string; mode: AlertWordMode }>();
-  const [action, setAction] = useState<ActionSpec>();
-  const [filter, setFilter] = useState('');
 
   async function add() {
     if (term.trim() === '' || busy) return;
@@ -55,14 +51,57 @@ function WordsTab() {
     setError(undefined);
     try {
       await api.createAlertWord(term.trim(), mode);
-      setTerm('');
-      state.reload();
+      onAdded();
+      onClose();
     } catch (e) {
       setError(errorText(e));
-    } finally {
       setBusy(false);
     }
   }
+
+  return (
+    <Modal title="Adicionar palavra ao filtro" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void add();
+        }}
+      >
+        <label className="field">
+          <span>Palavra ou expressão</span>
+          <input value={term} maxLength={TERM_MAX} onChange={(e) => setTerm(e.target.value)} placeholder="Ex.: golpe, vou te matar, estupr*" autoFocus />
+        </label>
+        <div className="field">
+          <span>Ação</span>
+          <ModePicker value={mode} onChange={setMode} name="new-mode" />
+        </div>
+        <p className="muted small">{MODE_HINT[mode]}</p>
+        {error ? (
+          <p className="notice notice--bad" role="alert">
+            {error}
+          </p>
+        ) : null}
+        <div className="modal__actions">
+          <button type="button" className="btn" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" className="btn btn--primary" disabled={busy || term.trim() === ''}>
+            {busy ? 'Adicionando…' : 'Adicionar'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function WordsTab() {
+  const state = useAsync(() => api.alertWords(), []);
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [editing, setEditing] = useState<{ id: string; term: string; mode: AlertWordMode }>();
+  const [action, setAction] = useState<ActionSpec>();
+  const [filter, setFilter] = useState('');
 
   async function save() {
     if (!editing || busy) return;
@@ -103,25 +142,11 @@ function WordsTab() {
 
   return (
     <>
-      <form
-        className="filters"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add();
-        }}
-      >
-        <label className="field">
-          <span>Palavra ou expressão</span>
-          <input value={term} maxLength={TERM_MAX} onChange={(e) => setTerm(e.target.value)} placeholder="Ex.: golpe, vou te matar, estupr*" />
-        </label>
-        <div className="field">
-          <span>Ação</span>
-          <ModePicker value={mode} onChange={setMode} name="new-mode" />
-        </div>
-        <button type="submit" className="btn btn--primary" disabled={busy || term.trim() === ''}>
-          Adicionar
+      <div className="filters">
+        <button type="button" className="btn btn--primary" onClick={() => setAdding(true)}>
+          Adicionar palavra
         </button>
-      </form>
+      </div>
       <p className="muted small">
         Vale para posts, eventos, comentários e publicações do feed. Sem diferença de acento ou maiúscula, e pega troca de letra por número (l1x0 = lixo). A palavra casa inteira (“bar” não pega “barco”); com asterisco, “estupr*”, casa tudo que começa assim.
         Várias palavras juntas (“vou te matar”) valem nessa ordem. {MODE_HINT.BLOCK} {MODE_HINT.ALERT}
@@ -205,6 +230,7 @@ function WordsTab() {
       </Loadable>
       <p className="muted small">Mudanças valem em até 1 minuto no app. Cada alteração fica na Auditoria.</p>
       {action ? <ActionDialog spec={action} onClose={() => setAction(undefined)} onDone={state.reload} /> : null}
+      {adding ? <AddWordDialog onClose={() => setAdding(false)} onAdded={state.reload} /> : null}
     </>
   );
 }

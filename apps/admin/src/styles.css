@@ -644,6 +644,7 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 /* Redes sociais: agenda de posts */
 .social__viewhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .social__viewhead .social__h2 { margin-bottom: 10px; }
+.social__viewtools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px; }
 .socialcal { display: grid; gap: 10px; }
 .socialcal__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .socialcal__title { margin: 0; font-size: 1rem; min-width: 150px; text-align: center; }

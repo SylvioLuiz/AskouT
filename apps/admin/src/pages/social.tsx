@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { api, ApiError, socialImageUrl } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { SOCIAL_IMAGE, resizeImage } from '../image.ts';
 import { formatDate, formatDateTime } from '../labels.ts';
 import { WEEKDAYS, dayKey, dayLabel, monthGrid, monthLabel, moveToDay, postDate, sameDay, shiftMonth, startOfDay, suggestedTime, timeLabel } from '../social-calendar.ts';
 import type { SocialAccount, SocialNetwork, SocialPost, SocialPostInput, SocialPostStatus } from '../types.ts';
-import { Badge, Loadable, PageHead } from '../ui.tsx';
+import { Badge, Loadable, Modal, PageHead } from '../ui.tsx';
 
 const TEXT_MAX = 2200;
 const NETWORKS: SocialNetwork[] = ['INSTAGRAM', 'LINKEDIN'];
@@ -301,11 +301,9 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
         <button type="button" className="btn pushform__send" disabled={busy !== undefined} onClick={() => void save('DRAFT')}>
           {busy === 'DRAFT' ? 'Salvando…' : 'Salvar rascunho'}
         </button>
-        {d.id ? (
-          <button type="button" className="btn btn--small" onClick={onCancel}>
-            Cancelar edição
-          </button>
-        ) : null}
+        <button type="button" className="btn btn--small" onClick={onCancel}>
+          Cancelar
+        </button>
       </aside>
     </div>
   );
@@ -528,8 +526,8 @@ export function SocialPage() {
   const posts = useAsync(() => api.socialPosts(), []);
   const [returned, clearReturned] = useReturnNotice();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
-  const [editing, setEditing] = useState<Draft>(EMPTY);
-  const composerRef = useRef<HTMLHeadingElement>(null);
+  /** Post aberto no modal de criar ou editar; null = modal fechado. */
+  const [editing, setEditing] = useState<Draft | null>(null);
   const notice = message ?? returned;
 
   const reloadAll = () => {
@@ -537,11 +535,7 @@ export function SocialPage() {
     calendar.reload();
     accounts.reload();
   };
-  const toComposer = () => composerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  const edit = (p: SocialPost) => {
-    setEditing(draftFrom(p));
-    toComposer();
-  };
+  const edit = (p: SocialPost) => setEditing(draftFrom(p));
 
   function selectDay(d: Date) {
     setSelected(startOfDay(d));
@@ -552,7 +546,6 @@ export function SocialPage() {
     const at = suggestedTime(day, new Date());
     if (!at) return;
     setEditing({ ...EMPTY, when: 'later', scheduledAt: toLocalInput(at.toISOString()) });
-    toComposer();
   }
 
   async function move(p: SocialPost, day: Date) {
@@ -601,12 +594,17 @@ export function SocialPage() {
 
       <div className="social__viewhead">
         <h2 className="social__h2">Posts</h2>
-        <div className="seg" role="tablist" aria-label="Como ver os posts">
-          {([['agenda', 'Agenda'], ['list', 'Lista']] as const).map(([v, label]) => (
-            <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'btn btn--small btn--primary' : 'btn btn--small'} onClick={() => setView(v)}>
-              {label}
-            </button>
-          ))}
+        <div className="social__viewtools">
+          <div className="seg" role="tablist" aria-label="Como ver os posts">
+            {([['agenda', 'Agenda'], ['list', 'Lista']] as const).map(([v, label]) => (
+              <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'btn btn--small btn--primary' : 'btn btn--small'} onClick={() => setView(v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="btn btn--primary" onClick={() => setEditing({ ...EMPTY })} disabled={!accounts.data}>
+            Novo post
+          </button>
         </div>
       </div>
 
@@ -643,19 +641,20 @@ export function SocialPage() {
         </Loadable>
       )}
 
-      <h2 className="social__h2" ref={composerRef}>{editing.id ? 'Editar post' : 'Novo post'}</h2>
-      {accounts.data ? (
-        <Composer
-          accounts={accounts.data.accounts}
-          initial={editing}
-          onCancel={() => setEditing({ ...EMPTY })}
-          onSaved={(text) => {
-            setMessage({ ok: !text.startsWith('Não saiu'), text });
-            setEditing({ ...EMPTY });
-            reloadAll();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        />
+      {editing && accounts.data ? (
+        <Modal title={editing.id ? 'Editar post' : 'Novo post'} onClose={() => setEditing(null)} wide>
+          <Composer
+            accounts={accounts.data.accounts}
+            initial={editing}
+            onCancel={() => setEditing(null)}
+            onSaved={(text) => {
+              setMessage({ ok: !text.startsWith('Não saiu'), text });
+              setEditing(null);
+              reloadAll();
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+          />
+        </Modal>
       ) : null}
     </>
   );
