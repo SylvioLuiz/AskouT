@@ -49,6 +49,33 @@ export class BlogController {
     return this.core.blog.generate(actor, asBody(body));
   }
 
+  /** Sugestões de postagem esperando decisão. */
+  @Get('admin/blog/suggestions')
+  suggestions(@CurrentActor() actor: Actor) {
+    return this.core.blog.suggestions(actor);
+  }
+
+  /** `{want}`: gera mais uma sugestão se houver menos que `want` (até 3) esperando. */
+  @Post('admin/blog/suggestions/more')
+  @HttpCode(200)
+  suggestMore(@CurrentActor() actor: Actor, @Body() body: unknown) {
+    return this.core.blog.suggestMore(actor, asBody(body));
+  }
+
+  /** `{action: 'APPROVE'|'SNOOZE'|'DISCARD'}` */
+  @Post('admin/blog/posts/:id/decide')
+  @HttpCode(200)
+  decide(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.blog.decide(actor, id, asBody(body));
+  }
+
+  /** `{angle, notes?}`: reescreve com a opinião de quem escreve, usando as mesmas fontes. */
+  @Post('admin/blog/posts/:id/rewrite')
+  @HttpCode(200)
+  rewrite(@CurrentActor() actor: Actor, @Param('id') id: string, @Body() body: unknown) {
+    return this.core.blog.rewrite(actor, id, asBody(body));
+  }
+
   @Get('admin/blog/posts')
   posts(@CurrentActor() actor: Actor) {
     return this.core.blog.listPosts(actor);

@@ -728,3 +728,13 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 .blog__collect { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .blog__sources li > .alert { grid-column: 1 / -1; }
 @media (max-width: 640px) { .blog__sources li { grid-template-columns: 1fr; } }
+.blog__sugs { display: grid; gap: 12px; }
+.blog__sug { display: grid; gap: 8px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.blog__sug p { margin: 0; }
+.blog__sug > .btn { justify-self: start; }
+.blog__sug--loading { border-style: dashed; text-align: center; padding: 22px; }
+.blog__sugtitle { margin: 0; font-size: 1.1rem; line-height: 1.3; }
+.blog__pitch { color: var(--brand); font-weight: 600; }
+.blog__sugsources { margin: 0; padding-left: 18px; display: grid; gap: 4px; overflow-wrap: anywhere; }
+.blog__sugtext { max-height: 420px; }
+.blog__opinion { border-color: var(--brand); }

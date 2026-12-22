@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { renderMarkdown } from '../../../api/src/core/blog-markdown.ts';
 import { api, ApiError } from '../api.ts';
 import { useAsync } from '../hooks.ts';
@@ -6,7 +6,7 @@ import { formatDate, formatDateTime } from '../labels.ts';
 import type { BlogCollectState, BlogNewsItem, BlogOverview, BlogPost, BlogPostSource, BlogSiteUpdate, BlogSource } from '../types.ts';
 import { Badge, Loadable, PageHead, Tabs } from '../ui.tsx';
 
-type Tab = 'escrever' | 'postagens' | 'sites';
+type Tab = 'sugestoes' | 'escrever' | 'postagens' | 'sites';
 type Notice = { ok: boolean; text: string } | null;
 const MAX_PICK = 5;
 
@@ -214,6 +214,172 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
   );
 }
 
+
+const WHY_NOT: Record<string, string> = {
+  NO_NEWS: 'Sem notícias novas o bastante para outra sugestão agora. A busca automática traz mais a cada poucas horas.',
+  NO_AI: 'A IA está desligada no servidor (GEMINI_API_KEY).',
+  LIMIT: 'O limite grátis da IA acabou por agora. Mais sugestões aparecem quando ele voltar.',
+};
+
+function SourceLine({ s }: { s: BlogPostSource }) {
+  return (
+    <li>
+      <a href={s.url} target="_blank" rel="noreferrer">
+        {s.title}
+      </a>{' '}
+      <span className="muted">
+        · {s.source}
+        {s.publishedAt ? ` · ${formatDateTime(s.publishedAt)}` : ''}
+      </span>
+    </li>
+  );
+}
+
+function SuggestionCard({ p, onApprove, onDone }: { p: BlogPost; onApprove: (p: BlogPost) => void; onDone: (n: Notice) => void }) {
+  const [busy, setBusy] = useState<string>();
+  const [open, setOpen] = useState(false);
+  const newest = p.sources.map((x) => x.publishedAt).filter((x): x is string => !!x).sort().at(-1);
+
+  async function act(action: 'APPROVE' | 'SNOOZE' | 'DISCARD') {
+    if (action === 'DISCARD' && !window.confirm('Descartar esta sugestão? Ela não volta.')) return;
+    setBusy(action);
+    try {
+      const out = await api.blogDecide(p.id, action);
+      if (action === 'APPROVE') onApprove(out);
+      else onDone({ ok: true, text: action === 'SNOOZE' ? 'Sugestão guardada: ela volta daqui a 2 dias.' : 'Sugestão descartada.' });
+    } catch (e) {
+      onDone({ ok: false, text: errorText(e, 'Não deu para salvar a decisão.') });
+      setBusy(undefined);
+    }
+  }
+
+  return (
+    <article className="blog__sug">
+      <div className="social__postmeta">
+        <Badge tone="info">Sugestão</Badge>
+        <span className="muted small">
+          {newest ? `notícia de ${formatDateTime(newest)}` : `sugerida ${formatDateTime(p.createdAt)}`} · {p.sources.length} fonte(s) · {p.words} palavras
+        </span>
+      </div>
+      {p.pitch ? <p className="blog__pitch small">Por que agora: {p.pitch}</p> : null}
+      <h3 className="blog__sugtitle">{p.title}</h3>
+      <p className="small">{p.summary}</p>
+      <ul className="blog__sugsources small">
+        {p.sources.map((x) => (
+          <SourceLine key={x.url} s={x} />
+        ))}
+      </ul>
+      <button type="button" className="btn btn--small" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
+        {open ? 'Esconder o texto' : 'Ler o texto sugerido'}
+      </button>
+      {open ? <div className="blog__preview blog__sugtext" dangerouslySetInnerHTML={{ __html: p.html }} /> : null}
+      <div className="social__actions">
+        <button type="button" className="btn btn--small btn--primary" disabled={busy !== undefined} onClick={() => void act('APPROVE')}>
+          {busy === 'APPROVE' ? 'Abrindo…' : 'Aprovar e revisar'}
+        </button>
+        <button type="button" className="btn btn--small" disabled={busy !== undefined} onClick={() => void act('SNOOZE')}>
+          Ignorar por agora
+        </button>
+        <button type="button" className="btn btn--small btn--danger-quiet" disabled={busy !== undefined} onClick={() => void act('DISCARD')}>
+          Descartar
+        </button>
+      </div>
+    </article>
+  );
+}
+
+/**
+ * Sugestões prontas ao abrir: se não houver nenhuma, gera uma na hora; depois vai gerando mais até ter 3,
+ * uma por vez. Com sugestões esperando, não gera de novo (poupa a cota grátis da IA).
+ */
+function Suggestions({ o, onApprove, onMessage }: { o: BlogOverview; onApprove: (p: BlogPost) => void; onMessage: (n: Notice) => void }) {
+  const [list, setList] = useState<BlogPost[] | null>(null);
+  const [snoozed, setSnoozed] = useState(0);
+  const [making, setMaking] = useState(false);
+  const [stopped, setStopped] = useState<string | null>(null);
+  const [error, setError] = useState<string>();
+  // Cada abertura ganha um número; respostas de uma abertura antiga (ou da tela já fechada) são ignoradas.
+  const run = useRef(0);
+
+  useEffect(() => {
+    const mine = ++run.current;
+    void (async () => {
+      try {
+        const r = await api.blogSuggestions();
+        if (mine !== run.current) return;
+        setList(r.suggestions);
+        setSnoozed(r.snoozed);
+        if (r.canGenerate) await fill(r.suggestions.length, r.target, mine);
+      } catch (e) {
+        if (mine === run.current) setError(errorText(e, 'Não deu para carregar as sugestões.'));
+      }
+    })();
+    return () => {
+      run.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function fill(have: number, target: number, mine = run.current) {
+    const alive = { get current() { return mine === run.current; } };
+    let count = have;
+    while (alive.current && count < target) {
+      setMaking(true);
+      try {
+        const r = await api.blogSuggestMore(count === 0 ? 1 : target);
+        if (!alive.current) return;
+        if (!r.suggestion) {
+          if (r.reason !== 'ENOUGH') setStopped(WHY_NOT[r.reason] ?? null);
+          break;
+        }
+        const created = r.suggestion;
+        setList((cur) => [...(cur ?? []), created]);
+        count += 1;
+      } catch (e) {
+        if (alive.current) setStopped(errorText(e, 'A IA não respondeu agora.'));
+        break;
+      } finally {
+        if (alive.current) setMaking(false);
+      }
+    }
+  }
+
+  function removeAndRefill(id: string) {
+    const next = (list ?? []).filter((x) => x.id !== id);
+    setList(next);
+    if (o.writer && !making) void fill(next.length, 3);
+  }
+
+  if (error) return <p className="notice notice--bad small">{error}</p>;
+  if (!list) return <p className="muted small">Carregando sugestões…</p>;
+  return (
+    <div className="blog__sugs">
+      <p className="muted small">
+        Postagens sugeridas a partir das notícias gravadas: o assunto que aparece em mais de um veículo. Aprove para revisar e pôr a sua opinião antes de publicar. Nada vai para o site sem você publicar.
+        {snoozed ? ` ${snoozed} ignorada(s) voltam depois.` : ''}
+      </p>
+      {list.map((p) => (
+        <SuggestionCard
+          key={p.id}
+          p={p}
+          onApprove={onApprove}
+          onDone={(n) => {
+            onMessage(n);
+            removeAndRefill(p.id);
+          }}
+        />
+      ))}
+      {making ? (
+        <div className="blog__sug blog__sug--loading muted small">
+          {list.length === 0 ? 'Preparando uma sugestão com as notícias de hoje (até 1 minuto)…' : 'Preparando mais uma sugestão…'}
+        </div>
+      ) : null}
+      {!making && stopped ? <p className="muted small">{stopped}</p> : null}
+      {!making && list.length === 0 && !stopped && !o.writer ? <p className="notice notice--warn small">{WHY_NOT['NO_AI']}</p> : null}
+    </div>
+  );
+}
+
 interface Draft {
   id: string | null;
   title: string;
@@ -239,6 +405,26 @@ function Editor({ o, post, onClose, onMessage }: { o: BlogOverview; post: BlogPo
   const [fields, setFields] = useState<Record<string, string>>({});
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((cur) => ({ ...cur, [k]: v }));
   const L = o.limits;
+  const [angle, setAngle] = useState(post?.angle ?? '');
+  const [rewriting, setRewriting] = useState(false);
+
+  async function rewrite() {
+    if (!d.id) return;
+    if (!window.confirm('Reescrever o texto com a sua opinião? O título, o resumo e o texto atuais serão trocados.')) return;
+    setRewriting(true);
+    setError(undefined);
+    setFields({});
+    try {
+      const p = await api.blogRewrite(d.id, angle, '');
+      setD(draftFrom(p));
+      onMessage({ ok: true, text: 'Texto reescrito com a sua opinião. Revise e publique.' });
+    } catch (e) {
+      if (e instanceof ApiError && e.fields) setFields(e.fields);
+      else setError(errorText(e, 'Não deu para reescrever.'));
+    } finally {
+      setRewriting(false);
+    }
+  }
 
   async function run(action: 'save' | 'publish' | 'unpublish') {
     setBusy(action);
@@ -269,6 +455,21 @@ function Editor({ o, post, onClose, onMessage }: { o: BlogOverview; post: BlogPo
   return (
     <div className="pushform blog__editor">
       <div className="pushform__main">
+        {d.id && d.status !== 'PUBLISHED' && d.sources.length && o.writer ? (
+          <section className={d.angle ? 'pushform__step' : 'pushform__step blog__opinion'}>
+            <h3>{d.angle ? 'Sua opinião' : 'Ponha a sua opinião (deixa o texto genuíno)'}</h3>
+            <textarea className="pushform__input" rows={3} value={angle} maxLength={L.angleMax} onChange={(e) => setAngle(e.target.value)} placeholder="O que você pensa ou viveu sobre isso? A IA reescreve o texto a partir da sua opinião, com as mesmas fontes." aria-label="Sua opinião" />
+            {fields['angle'] ? <span className="small alert">{fields['angle']}</span> : null}
+            <span className="social__actions">
+              <button type="button" className="btn btn--small btn--primary" disabled={rewriting || angle.trim().length < L.angleMin} onClick={() => void rewrite()}>
+                {rewriting ? 'Reescrevendo (até 1 min)…' : 'Reescrever com a minha opinião'}
+              </button>
+              <span className="muted small">
+                {angle.trim().length}/{L.angleMax} · mínimo {L.angleMin}. Ou edite o texto à mão abaixo.
+              </span>
+            </span>
+          </section>
+        ) : null}
         <section className="pushform__step">
           <h3>Título</h3>
           <input className="pushform__input blog__title" value={d.title} maxLength={L.titleMax} onChange={(e) => set('title', e.target.value)} aria-label="Título" />
@@ -308,7 +509,10 @@ function Editor({ o, post, onClose, onMessage }: { o: BlogOverview; post: BlogPo
                   <a href={s.url} target="_blank" rel="noreferrer">
                     {s.title}
                   </a>{' '}
-                  <span className="muted">{s.source}</span>{' '}
+                  <span className="muted">
+                    {s.source}
+                    {s.publishedAt ? ` · ${formatDateTime(s.publishedAt)}` : ''}
+                  </span>{' '}
                   <button type="button" className="btn btn--small" onClick={() => set('sources', d.sources.filter((x) => x.url !== s.url))}>
                     tirar
                   </button>
@@ -473,7 +677,7 @@ function Sources({ initial, onSaved }: { initial: BlogSource[]; onSaved: (n: Not
 export function BlogPage() {
   const overview = useAsync(() => api.blogOverview(), []);
   const posts = useAsync(() => api.blogPosts(), []);
-  const [tab, setTab] = useState<Tab>('escrever');
+  const [tab, setTab] = useState<Tab>('sugestoes');
   const [editing, setEditing] = useState<{ post: BlogPost | null } | null>(null);
   const [message, setMessage] = useState<Notice>(null);
   const top = () => window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -517,6 +721,7 @@ export function BlogPage() {
                   value={tab}
                   onChange={setTab}
                   options={[
+                    { value: 'sugestoes', label: 'Sugestões' },
                     { value: 'escrever', label: 'Escrever com IA' },
                     { value: 'postagens', label: 'Postagens', ...(posts.data ? { count: posts.data.posts.length } : {}) },
                     { value: 'sites', label: 'Sites' },
@@ -526,7 +731,18 @@ export function BlogPage() {
                   Nova postagem (à mão)
                 </button>
               </div>
-              {tab === 'escrever' ? (
+              {tab === 'sugestoes' ? (
+                <Suggestions
+                  o={o}
+                  onApprove={(p) => {
+                    setMessage({ ok: true, text: 'Sugestão aprovada. Ponha a sua opinião, revise e publique.' });
+                    setEditing({ post: p });
+                    posts.reload();
+                    top();
+                  }}
+                  onMessage={setMessage}
+                />
+              ) : tab === 'escrever' ? (
                 <Writer
                   o={o}
                   onDraft={(p) => {

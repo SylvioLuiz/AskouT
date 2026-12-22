@@ -1675,8 +1675,12 @@ model BlogPost {
   sources     Json      @default("[]")
   /// Ponto de vista escrito na gestão antes de gerar com a IA.
   angle       String?
-  /// DRAFT ou PUBLISHED.
+  /// SUGGESTED (sugestão automática), DRAFT, PUBLISHED ou DISCARDED (sugestão descartada).
   status      String    @default("DRAFT")
+  /// Sugestão: por que vale postar agora.
+  pitch       String?
+  /// Sugestão ignorada: volta a aparecer depois disto.
+  snoozedUntil DateTime?
   aiModel     String?
   createdById String?   @db.Uuid
   createdAt   DateTime  @default(now())

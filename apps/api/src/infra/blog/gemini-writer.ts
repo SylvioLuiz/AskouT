@@ -23,14 +23,18 @@ Regras do texto:
 Devolva JSON com:
 - "title": título específico e chamativo, sem caça-clique enganoso, até 90 caracteres, sem ponto final.
 - "summary": resumo para o Google e para a lista do blog, 120 a 160 caracteres, que dê vontade de clicar.
-- "body": o texto em markdown (sem repetir o título).`;
+- "body": o texto em markdown (sem repetir o título).
+- "pitch": uma frase curta para a equipe do AskouT dizendo por que vale postar isso agora (o gancho, quem vai querer ler).`;
 
 function userPrompt(req: BlogDraftRequest): string {
   const articles = req.articles
     .map((a, i) => `### Matéria ${i + 1}: ${a.title}\nVeículo: ${a.source}\nEndereço: ${a.url}\nConteúdo (para você entender o assunto, não para copiar):\n${a.text || '(só o título disponível)'}`)
     .join('\n\n');
+  const angle = req.angle
+    ? `## Ponto de vista de quem escreve (é o centro do texto)\n${req.angle}`
+    : `## Ponto de vista\nNinguém da equipe escreveu um ponto de vista ainda: esta é uma sugestão que a equipe vai revisar e completar com a opinião dela. Proponha você um ângulo claro e opinativo, do jeito de quem trabalha num app para sair com os amigos, e sustente com o que as matérias trazem. Não invente experiências pessoais, histórias ou números da equipe.`;
   return [
-    `## Ponto de vista de quem escreve (é o centro do texto)\n${req.angle}`,
+    angle,
     req.notes ? `## Observações de quem escreve\n${req.notes}` : '',
     `## Matérias de referência\n${articles}`,
   ]
@@ -40,9 +44,9 @@ function userPrompt(req: BlogDraftRequest): string {
 
 const RESPONSE_SCHEMA = {
   type: 'OBJECT',
-  properties: { title: { type: 'STRING' }, summary: { type: 'STRING' }, body: { type: 'STRING' } },
-  required: ['title', 'summary', 'body'],
-  propertyOrdering: ['title', 'summary', 'body'],
+  properties: { title: { type: 'STRING' }, summary: { type: 'STRING' }, body: { type: 'STRING' }, pitch: { type: 'STRING' } },
+  required: ['title', 'summary', 'body', 'pitch'],
+  propertyOrdering: ['title', 'summary', 'body', 'pitch'],
 };
 
 export interface GeminiWriterOptions {
@@ -94,6 +98,6 @@ export class GeminiBlogWriter implements BlogWriter {
       throw new BlogWriterError(cand?.finishReason === 'MAX_TOKENS' ? 'O texto da IA veio cortado. Tente de novo.' : 'A IA respondeu num formato inesperado. Tente de novo.');
     }
     if (typeof parsed.title !== 'string' || typeof parsed.summary !== 'string' || typeof parsed.body !== 'string' || parsed.body.length < 200) throw new BlogWriterError('A IA devolveu um texto incompleto. Tente de novo.');
-    return { title: parsed.title, summary: parsed.summary, body: parsed.body };
+    return { title: parsed.title, summary: parsed.summary, body: parsed.body, ...(typeof parsed.pitch === 'string' ? { pitch: parsed.pitch } : {}) };
   }
 }

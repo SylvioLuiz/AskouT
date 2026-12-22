@@ -78,6 +78,7 @@ export class FakeBlogWriter implements BlogWriter {
     return {
       title: 'Apps de encontro com amigos estão mudando o rolê',
       summary: 'O que as novidades dos apps sociais dizem sobre como a gente combina de sair, e por que o grupo de 200 mensagens está com os dias contados.',
+      pitch: 'O assunto está em vários sites hoje e conversa com quem combina rolê pelo celular.',
       body: `## O grupo de mensagens cansou\n\n${'Texto original escrito pela IA a partir do ponto de vista. '.repeat(20)}\n\nSegundo o [Tecnoblog](${request.articles[0]?.url ?? 'https://exemplo.com'}), algo mudou.`,
     };
   }

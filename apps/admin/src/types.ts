@@ -1289,6 +1289,7 @@ export interface BlogPostSource {
   title: string;
   url: string;
   source: string;
+  publishedAt?: string | null;
 }
 
 export interface BlogPost {
@@ -1300,7 +1301,9 @@ export interface BlogPost {
   html: string;
   sources: BlogPostSource[];
   angle: string | null;
-  status: 'DRAFT' | 'PUBLISHED';
+  status: 'SUGGESTED' | 'DRAFT' | 'PUBLISHED' | 'DISCARDED';
+  pitch: string | null;
+  snoozedUntil: string | null;
   aiModel: string | null;
   words: number;
   url: string;

@@ -19,6 +19,13 @@ const DAY_MS = 86_400_000;
 export const BLOG_COLLECT_EVERY_MS = 5 * 3_600_000;
 /** Notícias gravadas somem depois disto (o banco é pequeno). */
 export const BLOG_NEWS_KEEP_DAYS = 30;
+/** Quantas sugestões a página tenta ter prontas; e o máximo guardado contando as ignoradas. */
+const SUGGESTION_TARGET = 3;
+const SUGGESTION_MAX_STORED = 8;
+/** Sugestões só com notícias dos últimos dias. */
+const SUGGESTION_NEWS_DAYS = 4;
+/** "Ignorar por agora" esconde a sugestão por este tempo. */
+const SNOOZE_MS = 2 * DAY_MS;
 const MAX_SOURCES = 30;
 const MAX_RESULTS = 100;
 const MAX_ARTICLES = 5;
@@ -80,6 +87,8 @@ export interface BlogPostView {
   sources: BlogPostSource[];
   angle: string | null;
   status: BlogPostRecord['status'];
+  pitch: string | null;
+  snoozedUntil: string | null;
   aiModel: string | null;
   words: number;
   /** Endereço público (só faz sentido depois de publicada). */
@@ -122,6 +131,41 @@ function countWords(body: string): number {
   return t ? t.split(' ').length : 0;
 }
 
+const STOP = new Set(['sobre', 'depois', 'antes', 'ainda', 'agora', 'entre', 'contra', 'quando', 'porque', 'pelos', 'pelas', 'desde', 'outro', 'outra', 'novos', 'novas', 'nova', 'novo', 'pode', 'podem', 'mais', 'menos', 'vai', 'vão', 'como', 'para', 'with', 'from', 'about', 'their', 'there', 'after', 'before', 'could', 'would', 'which', 'what', 'will', 'into', 'your', 'have', 'this', 'that', 'says', 'brasil', 'anuncia', 'lança', 'lanca', 'review']);
+
+function keywords(title: string): Set<string> {
+  return new Set(fold(title).split(/[^a-z0-9]+/).filter((w) => w.length >= 4 && !STOP.has(w)));
+}
+
+/**
+ * Escolhe o assunto de uma sugestão: a notícia recente que mais aparece em outras fontes (2 ou mais palavras
+ * importantes do título em comum) puxa até 2 parecidas de outros veículos. Assunto em vários sites = mais relevante.
+ */
+export function pickTopic<T extends { title: string; url: string; source: string; publishedAt: string | null }>(news: T[]): T[] {
+  if (!news.length) return [];
+  const sorted = [...news].sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')).slice(0, 300);
+  const keys = sorted.map((n) => keywords(n.title));
+  let best = 0;
+  let bestRelated: number[] = [];
+  sorted.forEach((_, i) => {
+    const related = sorted
+      .map((n, j) => ({ j, common: j === i ? 0 : [...keys[i]!].filter((w) => keys[j]!.has(w)).length, source: n.source }))
+      .filter((r) => r.common >= 2 && r.source !== sorted[i]!.source)
+      .sort((a, b) => b.common - a.common)
+      .map((r) => r.j);
+    if (related.length > bestRelated.length) {
+      best = i;
+      bestRelated = related;
+    }
+  });
+  const chosen = [sorted[best]!];
+  for (const j of bestRelated) {
+    if (chosen.length >= 3) break;
+    if (!chosen.some((c) => c.source === sorted[j]!.source)) chosen.push(sorted[j]!);
+  }
+  return chosen;
+}
+
 export class BlogService {
   private readonly deps: CoreDeps;
   private readonly blog: BlogDeps | undefined;
@@ -156,6 +200,8 @@ export class BlogService {
       sources: p.sources,
       angle: p.angle,
       status: p.status,
+      pitch: p.pitch,
+      snoozedUntil: p.snoozedUntil?.toISOString() ?? null,
       aiModel: p.aiModel,
       words: countWords(p.body),
       url: this.url(p.slug),
@@ -313,6 +359,38 @@ export class BlogService {
     return { items, failures: collect.failures, collect };
   }
 
+  /** Baixa o texto das matérias e pede o texto à IA. Erro da IA vira aviso claro para a gestão. */
+  private async write(picked: BlogPostSource[], summaries: Map<string, string>, angle: string | null, notes: string | null) {
+    const blog = this.need();
+    if (!blog.writer) throw conflict('A IA ainda não foi configurada no servidor (GEMINI_API_KEY)');
+    const writer = blog.writer;
+    const articles = await Promise.all(
+      picked.map(async (p) => {
+        let text = '';
+        try {
+          text = (await blog.articles.read(p.url))?.text ?? '';
+        } catch {
+          text = '';
+        }
+        // Sem o texto da matéria (site bloqueou, fora do ar), a IA fica com o título e o resumo do feed.
+        return { title: p.title, url: p.url, source: p.source, text: (text || summaries.get(p.url) || '').slice(0, ARTICLE_CHARS) };
+      }),
+    );
+    try {
+      const d = await writer.write({ articles, angle, notes });
+      return { title: d.title.trim().slice(0, BLOG_LIMITS.titleMax), summary: d.summary.trim().slice(0, BLOG_LIMITS.summaryMax), body: d.body.trim().slice(0, BLOG_LIMITS.bodyMax), pitch: d.pitch?.trim().slice(0, 300) || null, model: writer.model };
+    } catch (error) {
+      if (error instanceof BlogWriterError) throw conflict(error.message);
+      throw conflict('A IA não respondeu agora. Tente de novo em alguns minutos.');
+    }
+  }
+
+  private checkAngle(angle: string, notes: string | null): void {
+    if (angle.length < BLOG_LIMITS.angleMin) throw validationError('Conte o seu ponto de vista', { angle: `Escreva pelo menos ${BLOG_LIMITS.angleMin} caracteres: o que você pensa ou viveu sobre o assunto. É isso que deixa o texto genuíno.` });
+    if (angle.length > BLOG_LIMITS.angleMax) throw validationError('Ponto de vista longo demais', { angle: `Até ${BLOG_LIMITS.angleMax} caracteres` });
+    if (notes && notes.length > BLOG_LIMITS.notesMax) throw validationError('Observações longas demais', { notes: `Até ${BLOG_LIMITS.notesMax} caracteres` });
+  }
+
   /**
    * Gera o rascunho com a IA a partir das matérias escolhidas e do ponto de vista de quem escreve.
    * Fica salvo como rascunho: nada vai para o site sem revisão e "Publicar".
@@ -323,56 +401,163 @@ export class BlogService {
     if (!blog.writer) throw conflict('A IA ainda não foi configurada no servidor (GEMINI_API_KEY)');
     const angle = str(body.angle);
     const notes = str(body.notes) || null;
-    if (angle.length < BLOG_LIMITS.angleMin) throw validationError('Conte o seu ponto de vista', { angle: `Escreva pelo menos ${BLOG_LIMITS.angleMin} caracteres: o que você pensa ou viveu sobre o assunto. É isso que deixa o texto genuíno.` });
-    if (angle.length > BLOG_LIMITS.angleMax) throw validationError('Ponto de vista longo demais', { angle: `Até ${BLOG_LIMITS.angleMax} caracteres` });
-    if (notes && notes.length > BLOG_LIMITS.notesMax) throw validationError('Observações longas demais', { notes: `Até ${BLOG_LIMITS.notesMax} caracteres` });
+    this.checkAngle(angle, notes);
     const raw = Array.isArray(body.items) ? body.items : [];
     if (raw.length < 1 || raw.length > MAX_ARTICLES) throw validationError('Escolha as notícias', { items: `Escolha de 1 a ${MAX_ARTICLES} notícias` });
-    const picked = raw.map((item, i) => {
+    const summaries = new Map<string, string>();
+    const picked: BlogPostSource[] = raw.map((item, i) => {
       const o = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
       const url = str(o.url);
       if (!isHttpUrl(url)) throw validationError('Notícia inválida', { [`items.${i}.url`]: 'Endereço inválido' });
-      return { url, title: str(o.title).slice(0, 300) || url, source: str(o.source).slice(0, 80) || new URL(url).hostname, summary: str(o.summary).slice(0, 1000) };
+      summaries.set(url, str(o.summary).slice(0, 1000));
+      return { url, title: str(o.title).slice(0, 300) || url, source: str(o.source).slice(0, 80) || new URL(url).hostname, publishedAt: typeof o.publishedAt === 'string' ? o.publishedAt : null };
     });
-
-    const articles = await Promise.all(
-      picked.map(async (p) => {
-        let text = '';
-        try {
-          text = (await blog.articles.read(p.url))?.text ?? '';
-        } catch {
-          text = '';
-        }
-        // Sem o texto da matéria (site bloqueou, fora do ar), a IA fica com o título e o resumo do feed.
-        return { title: p.title, url: p.url, source: p.source, text: (text || p.summary).slice(0, ARTICLE_CHARS) };
-      }),
-    );
-
-    let draft;
-    try {
-      draft = await blog.writer.write({ articles, angle, notes });
-    } catch (error) {
-      if (error instanceof BlogWriterError) throw conflict(error.message);
-      throw conflict('A IA não respondeu agora. Tente de novo em alguns minutos.');
-    }
+    const d = await this.write(picked, summaries, angle, notes);
     const now = this.deps.clock.now();
-    const title = draft.title.trim().slice(0, BLOG_LIMITS.titleMax);
     const post: BlogPostRecord = {
       id: this.deps.ids.next(),
-      slug: await this.uniqueSlug(slugify(title) || 'postagem', null),
-      title,
-      summary: draft.summary.trim().slice(0, BLOG_LIMITS.summaryMax),
-      body: draft.body.trim().slice(0, BLOG_LIMITS.bodyMax),
-      sources: picked.map((p) => ({ title: p.title, url: p.url, source: p.source })),
+      slug: await this.uniqueSlug(slugify(d.title) || 'postagem', null),
+      title: d.title,
+      summary: d.summary,
+      body: d.body,
+      sources: picked,
       angle,
       status: 'DRAFT',
-      aiModel: blog.writer.model,
+      pitch: d.pitch,
+      snoozedUntil: null,
+      aiModel: d.model,
       createdById: actor.userId,
       createdAt: now,
       updatedAt: now,
       publishedAt: null,
     };
     await blog.posts.create(post);
+    return this.view(post);
+  }
+
+  /** Reescreve o texto de uma sugestão aprovada ou rascunho com a opinião de quem escreve (mesmas fontes). */
+  async rewrite(actor: Actor, id: string, body: Record<string, unknown>): Promise<BlogPostView> {
+    this.requireAdmin(actor);
+    const blog = this.need();
+    const current = await this.load(id);
+    if (current.status === 'PUBLISHED' || current.status === 'DISCARDED') throw conflict('Só dá para reescrever rascunhos e sugestões');
+    const angle = str(body.angle);
+    const notes = str(body.notes) || null;
+    this.checkAngle(angle, notes);
+    if (!current.sources.length) throw conflict('Esta postagem não tem fontes para reescrever');
+    const d = await this.write(current.sources, new Map(), angle, notes);
+    const post: BlogPostRecord = { ...current, title: d.title, summary: d.summary, body: d.body, angle, status: 'DRAFT', snoozedUntil: null, aiModel: d.model, updatedAt: this.deps.clock.now() };
+    await blog.posts.update(post);
+    return this.view(post);
+  }
+
+  // ---------- Sugestões automáticas ----------
+
+  private async allPosts(): Promise<BlogPostRecord[]> {
+    return this.need().posts.list(2000);
+  }
+
+  private pendingOf(all: BlogPostRecord[], now: Date): { visible: BlogPostRecord[]; snoozed: BlogPostRecord[] } {
+    const suggested = all.filter((p) => p.status === 'SUGGESTED').sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+    return {
+      visible: suggested.filter((p) => !p.snoozedUntil || p.snoozedUntil.getTime() <= now.getTime()),
+      snoozed: suggested.filter((p) => p.snoozedUntil && p.snoozedUntil.getTime() > now.getTime()),
+    };
+  }
+
+  /** Sugestões esperando decisão (as ignoradas voltam quando passa o prazo). */
+  async suggestions(actor: Actor): Promise<{ suggestions: BlogPostView[]; snoozed: number; target: number; canGenerate: boolean }> {
+    this.requireAdmin(actor);
+    const blog = this.need();
+    const { visible, snoozed } = this.pendingOf(await this.allPosts(), this.deps.clock.now());
+    return { suggestions: visible.map((p) => this.view(p)), snoozed: snoozed.length, target: SUGGESTION_TARGET, canGenerate: blog.writer !== undefined };
+  }
+
+  /**
+   * Gera mais uma sugestão se houver menos que `want` (até 3) esperando. Uma chamada à IA por vez, para poupar
+   * a cota grátis (dividida com o Hunter). Devolve a sugestão nova, ou null se já havia o bastante ou não há assunto.
+   */
+  async suggestMore(actor: Actor, body: Record<string, unknown>): Promise<{ suggestion: BlogPostView | null; reason: 'CREATED' | 'ENOUGH' | 'NO_NEWS' | 'NO_AI' | 'LIMIT' }> {
+    this.requireAdmin(actor);
+    const want = Math.min(SUGGESTION_TARGET, Math.max(1, typeof body.want === 'number' ? Math.round(body.want) : 1));
+    return this.ensureSuggestion(want, actor.userId);
+  }
+
+  /** O job chama depois de cada coleta: deixa ao menos uma sugestão pronta para quando a gestão abrir. */
+  async suggestIfEmpty(): Promise<BlogPostView | null> {
+    if (!this.blog?.writer) return null;
+    try {
+      return (await this.ensureSuggestion(1, null)).suggestion;
+    } catch {
+      return null;
+    }
+  }
+
+  private suggesting: Promise<{ suggestion: BlogPostView | null; reason: 'CREATED' | 'ENOUGH' | 'NO_NEWS' | 'NO_AI' | 'LIMIT' }> | undefined;
+
+  private async ensureSuggestion(want: number, by: string | null) {
+    // Pedidos ao mesmo tempo (dois cliques, job) esperam a mesma geração em vez de gastar cota em dobro.
+    if (this.suggesting) {
+      await this.suggesting.catch(() => undefined);
+    }
+    this.suggesting = this.createSuggestion(want, by).finally(() => (this.suggesting = undefined));
+    return this.suggesting;
+  }
+
+  private async createSuggestion(want: number, by: string | null): Promise<{ suggestion: BlogPostView | null; reason: 'CREATED' | 'ENOUGH' | 'NO_NEWS' | 'NO_AI' | 'LIMIT' }> {
+    const blog = this.need();
+    if (!blog.writer) return { suggestion: null, reason: 'NO_AI' };
+    const now = this.deps.clock.now();
+    const all = await this.allPosts();
+    const { visible, snoozed } = this.pendingOf(all, now);
+    if (visible.length >= want || visible.length + snoozed.length >= SUGGESTION_MAX_STORED) return { suggestion: null, reason: 'ENOUGH' };
+    const used = new Set(all.flatMap((p) => p.sources.map((s) => s.url)));
+    const news = (await blog.news.recent(new Date(now.getTime() - SUGGESTION_NEWS_DAYS * DAY_MS), 3000)).filter((n) => !used.has(n.url));
+    const picked = pickTopic(news);
+    if (!picked.length) return { suggestion: null, reason: 'NO_NEWS' };
+    const summaries = new Map(picked.map((n) => [n.url, n.summary]));
+    let d;
+    try {
+      d = await this.write(picked.map((n) => ({ title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt })), summaries, null, null);
+    } catch (error) {
+      if (/limite/i.test(error instanceof Error ? error.message : '')) return { suggestion: null, reason: 'LIMIT' };
+      throw error;
+    }
+    const post: BlogPostRecord = {
+      id: this.deps.ids.next(),
+      slug: await this.uniqueSlug(slugify(d.title) || 'postagem', null),
+      title: d.title,
+      summary: d.summary,
+      body: d.body,
+      sources: picked.map((n) => ({ title: n.title, url: n.url, source: n.source, publishedAt: n.publishedAt })),
+      angle: null,
+      status: 'SUGGESTED',
+      pitch: d.pitch,
+      snoozedUntil: null,
+      aiModel: d.model,
+      createdById: by,
+      createdAt: now,
+      updatedAt: now,
+      publishedAt: null,
+    };
+    await blog.posts.create(post);
+    return { suggestion: this.view(post), reason: 'CREATED' };
+  }
+
+  /** Aprovar: vira rascunho para revisar (e pôr a opinião). Ignorar: some por 2 dias e volta. Descartar: não volta. */
+  async decide(actor: Actor, id: string, body: Record<string, unknown>): Promise<BlogPostView> {
+    this.requireAdmin(actor);
+    const blog = this.need();
+    const current = await this.load(id);
+    if (current.status !== 'SUGGESTED') throw conflict('Esta sugestão já foi decidida');
+    const now = this.deps.clock.now();
+    const action = body.action;
+    let post: BlogPostRecord;
+    if (action === 'APPROVE') post = { ...current, status: 'DRAFT', snoozedUntil: null, createdById: current.createdById ?? actor.userId, updatedAt: now };
+    else if (action === 'SNOOZE') post = { ...current, snoozedUntil: new Date(now.getTime() + SNOOZE_MS), updatedAt: now };
+    else if (action === 'DISCARD') post = { ...current, status: 'DISCARDED', snoozedUntil: null, updatedAt: now };
+    else throw validationError('Ação inválida', { action: 'Use APPROVE, SNOOZE ou DISCARD' });
+    await blog.posts.update(post);
     return this.view(post);
   }
 
@@ -385,8 +570,8 @@ export class BlogService {
 
   async listPosts(actor: Actor): Promise<{ posts: BlogPostView[] }> {
     this.requireAdmin(actor);
-    const rows = await this.need().posts.list(LIST_LIMIT);
-    return { posts: rows.map((p) => this.view(p)) };
+    const rows = await this.need().posts.list(LIST_LIMIT * 3);
+    return { posts: rows.filter((p) => p.status === 'DRAFT' || p.status === 'PUBLISHED').slice(0, LIST_LIMIT).map((p) => this.view(p)) };
   }
 
   private async load(id: string): Promise<BlogPostRecord> {
@@ -400,6 +585,7 @@ export class BlogService {
     this.requireAdmin(actor);
     const blog = this.need();
     const current = id ? await this.load(id) : undefined;
+    if (current?.status === 'DISCARDED') throw conflict('Esta sugestão foi descartada');
     const title = str(body.title);
     const summary = str(body.summary).replace(/\s+/g, ' ');
     const text = typeof body.body === 'string' ? body.body.replace(/\r\n?/g, '\n').trim() : '';
@@ -413,7 +599,8 @@ export class BlogService {
         const o = (typeof s === 'object' && s !== null ? s : {}) as Record<string, unknown>;
         const url = str(o.url);
         if (!isHttpUrl(url)) throw validationError('Fonte inválida', { [`sources.${i}.url`]: 'Endereço inválido' });
-        return { url, title: str(o.title).slice(0, 300) || url, source: str(o.source).slice(0, 80) || new URL(url).hostname };
+        const old = current?.sources.find((x) => x.url === url);
+        return { url, title: str(o.title).slice(0, 300) || url, source: str(o.source).slice(0, 80) || new URL(url).hostname, publishedAt: typeof o.publishedAt === 'string' ? o.publishedAt : old?.publishedAt ?? null };
       });
     }
 
@@ -424,8 +611,8 @@ export class BlogService {
 
     const now = this.deps.clock.now();
     const post: BlogPostRecord = current
-      ? { ...current, slug, title, summary, body: text, sources, updatedAt: now }
-      : { id: this.deps.ids.next(), slug, title, summary, body: text, sources, angle: null, status: 'DRAFT', aiModel: null, createdById: actor.userId, createdAt: now, updatedAt: now, publishedAt: null };
+      ? { ...current, slug, title, summary, body: text, sources, status: current.status === 'SUGGESTED' ? 'DRAFT' : current.status, snoozedUntil: null, updatedAt: now }
+      : { id: this.deps.ids.next(), slug, title, summary, body: text, sources, angle: null, status: 'DRAFT', pitch: null, snoozedUntil: null, aiModel: null, createdById: actor.userId, createdAt: now, updatedAt: now, publishedAt: null };
     if (current) await blog.posts.update(post);
     else await blog.posts.create(post);
     const siteUpdate = post.status === 'PUBLISHED' ? await this.rebuild([this.url(post.slug)]) : 'NONE';
@@ -446,6 +633,7 @@ export class BlogService {
     this.requireAdmin(actor);
     const blog = this.need();
     const current = await this.load(id);
+    if (current.status === 'SUGGESTED' || current.status === 'DISCARDED') throw conflict('Aprove a sugestão e revise antes de publicar');
     if (current.body.length < BLOG_LIMITS.bodyMin) throw validationError('Texto curto demais', { body: `Pelo menos ${BLOG_LIMITS.bodyMin} caracteres` });
     const now = this.deps.clock.now();
     const post: BlogPostRecord = { ...current, status: 'PUBLISHED', publishedAt: current.publishedAt ?? now, updatedAt: now };
