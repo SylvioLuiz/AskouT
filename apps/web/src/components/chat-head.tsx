@@ -92,7 +92,7 @@ function ChatMenu({ conversationId, title, other, pinned, muted, onPrefsChanged,
     return (
       <ReasonSheet
         title={other ? t('Denunciar @{username}', { username: other.username }) : t('Denunciar grupo')}
-        extra={t('Enviamos as últimas mensagens de texto desta conversa para a equipe analisar.')}
+        extra={t('Enviamos as últimas mensagens desta conversa, com fotos e áudios, para a equipe analisar.')}
         doneText={t('Obrigado por avisar. A equipe vai analisar. Se quiser, bloqueie a pessoa também.')}
         submit={(reason, details) => api.reportConversation(conversationId, reason, details)}
         onClose={onClose}

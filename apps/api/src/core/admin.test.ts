@@ -232,6 +232,47 @@ test('denúncias de conversa: trazem o trecho enviado e podem levar à suspensã
   await rejectsWith(w.core.admin.resolveConversationReport(A, r.id, 'DISMISSED', null), 'CONFLICT');
 });
 
+const PHOTO = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+test('denúncia de grupo: guarda mensagens de qualquer tipo com o @ e uma cópia da foto que fica mesmo se apagarem', async () => {
+  const { w, A, U, ana, bia, caio } = await setup();
+  await w.core.follows.follow(ana, caio);
+  await w.core.follows.follow(caio, ana);
+  const g = await w.core.conversations.createGroup(ana, { name: 'Rolê', memberIds: [bia, caio] });
+  const photo = await w.core.conversations.send(bia, g.id, { media: { mime: 'image/jpeg', data: PHOTO } });
+  await w.core.conversations.report(ana, g.id, 'VIOLENCE');
+  await w.core.conversations.deleteMessage(bia, g.id, photo.id);
+  const r = (await w.core.admin.conversationReports(A, {})).items[0]!;
+  assert.equal(r.reported, null);
+  assert.match(r.evidence, /@bia: Foto/);
+  assert.deepEqual(r.media.map((m) => [m.messageId, m.kind, m.sender]), [[photo.id, 'IMAGE', '@bia']]);
+  await rejectsWith(w.core.admin.conversationReportMedia(U(ana), r.id, photo.id), 'FORBIDDEN');
+  assert.equal((await w.core.admin.conversationReportMedia(A, r.id, photo.id))!.data.length, PHOTO.length);
+  await w.core.admin.conversationReportMedia(A, r.id, photo.id);
+  assert.equal((await w.core.admin.audit(A, {})).items.filter((x) => x.action === 'REPORT_MEDIA_VIEWED').length, 1, 'uma vez por hora');
+  await rejectsWith(w.core.admin.recoverConversationReportEvidence(A, r.id), 'CONFLICT');
+});
+
+test('denúncia antiga vazia: a gestão busca as mensagens até o horário da denúncia', async () => {
+  const { w, A, ana, bia, caio } = await setup();
+  await w.core.follows.follow(ana, caio);
+  await w.core.follows.follow(caio, ana);
+  const g = await w.core.conversations.createGroup(ana, { name: 'Rolê', memberIds: [bia, caio] });
+  await w.core.conversations.send(bia, g.id, { body: 'antes' });
+  w.clock.tick(1_000);
+  await w.core.conversations.report(ana, g.id, 'VIOLENCE');
+  const [key, stored] = [...w.conversations.reports.entries()][0]!;
+  w.conversations.reports.set(key, { ...stored, evidence: '', media: [] });
+  w.clock.tick(1_000);
+  await w.core.conversations.send(bia, g.id, { body: 'depois' });
+  const got = await w.core.admin.recoverConversationReportEvidence(A, stored.id);
+  assert.match(got.evidence, /@bia: antes/);
+  assert.doesNotMatch(got.evidence, /depois/);
+  assert.match((await w.core.admin.conversationReports(A, {})).items[0]!.evidence, /antes/);
+  assert.equal((await w.core.admin.audit(A, {})).items[0]!.action, 'REPORT_EVIDENCE_RECOVERED');
+  await rejectsWith(w.core.admin.recoverConversationReportEvidence(A, stored.id), 'CONFLICT');
+});
+
 test('painel: contagens e páginas', async () => {
   const { w, A, ana } = await setup();
   await w.core.posts.create(ana, { placeName: 'Bar do Zé', images: [JPEG()], caption: 'um' });

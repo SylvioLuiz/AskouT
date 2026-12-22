@@ -425,7 +425,7 @@ test('report: motivo da lista, detalhes limitados, guarda as últimas mensagens 
   assert.equal(stored.length, 1);
   assert.equal(stored[0]!.reason, 'SPAM');
   assert.equal(stored[0]!.reportedUserId, bia);
-  assert.match(stored[0]!.evidence, /denunciado: ofensa qualquer/);
+  assert.match(stored[0]!.evidence, /@bia: ofensa qualquer/);
 });
 
 test('reportMessage: denuncia uma mensagem só, com contexto, separada da denúncia da conversa', async () => {

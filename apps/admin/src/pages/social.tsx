@@ -163,6 +163,8 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
   const preview = d.image === undefined ? d.existingImage : d.image;
   const statusOf = (n: SocialNetwork) => accounts.find((a) => a.network === n)?.status;
   const notConnected = d.networks.filter((n) => statusOf(n) !== 'CONNECTED');
+  // Só as redes conectadas viram opção; uma rede que o post já tinha e foi desconectada continua aparecendo, para não sumir nada.
+  const options = NETWORKS.filter((n) => statusOf(n) === 'CONNECTED' || initial.networks.includes(n));
 
   async function pickImage(file: File | undefined) {
     if (!file) return;
@@ -221,14 +223,15 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
         <section className="pushform__step">
           <h3>1. Onde publicar</h3>
           <span className="record__checks">
-            {NETWORKS.map((n) => (
+            {options.map((n) => (
               <label key={n} className="check">
                 <input type="checkbox" checked={d.networks.includes(n)} onChange={() => toggle(n)} /> {NAME[n]}
+                {statusOf(n) !== 'CONNECTED' ? <span className="muted small"> (desconectado)</span> : null}
               </label>
             ))}
           </span>
           {fields['networks'] ? <span className="small alert">{fields['networks']}</span> : null}
-          {notConnected.length > 0 ? <span className="muted small">{notConnected.map((n) => NAME[n]).join(' e ')} ainda não {notConnected.length > 1 ? 'estão conectados' : 'está conectado'}: dá para salvar rascunho, mas publicar e agendar pedem a conta conectada.</span> : null}
+          {notConnected.length > 0 ? <span className="muted small">{notConnected.map((n) => NAME[n]).join(' e ')} {notConnected.length > 1 ? 'estão desconectados' : 'está desconectado'}: dá para salvar rascunho, mas publicar e agendar pedem a conta conectada. Conecte de novo ou desmarque.</span> : null}
         </section>
         <section className="pushform__step">
           <h3>2. Texto</h3>
@@ -309,7 +312,7 @@ function Composer({ accounts, initial, onSaved, onCancel }: { accounts: SocialAc
   );
 }
 
-function PostList({ posts, onEdit, onChange, onMessage }: { posts: SocialPost[]; onEdit: (p: SocialPost) => void; onChange: () => void; onMessage: (m: { ok: boolean; text: string }) => void }) {
+function PostList({ posts, connected, onEdit, onChange, onMessage }: { posts: SocialPost[]; connected: SocialNetwork[]; onEdit: (p: SocialPost) => void; onChange: () => void; onMessage: (m: { ok: boolean; text: string }) => void }) {
   const [busy, setBusy] = useState<string>();
 
   async function publish(p: SocialPost) {
@@ -374,7 +377,7 @@ function PostList({ posts, onEdit, onChange, onMessage }: { posts: SocialPost[];
                       ) : r?.status === 'FAILED' ? (
                         <span className="alert">{r.error}</span>
                       ) : (
-                        <span className="muted">ainda não saiu</span>
+                        connected.includes(n) ? <span className="muted">ainda não saiu</span> : <span className="alert">rede desconectada; conecte de novo para sair</span>
                       )}
                     </li>
                   );
@@ -536,6 +539,10 @@ export function SocialPage() {
     accounts.reload();
   };
   const edit = (p: SocialPost) => setEditing(draftFrom(p));
+  const connected = (accounts.data?.accounts ?? []).filter((a) => a.status === 'CONNECTED').map((a) => a.network);
+  const canCreate = connected.length > 0;
+  /** Post novo já marcado nas redes conectadas. */
+  const fresh = (): Draft => ({ ...EMPTY, networks: [...connected] });
 
   function selectDay(d: Date) {
     setSelected(startOfDay(d));
@@ -544,8 +551,8 @@ export function SocialPage() {
 
   function newOn(day: Date) {
     const at = suggestedTime(day, new Date());
-    if (!at) return;
-    setEditing({ ...EMPTY, when: 'later', scheduledAt: toLocalInput(at.toISOString()) });
+    if (!at || !canCreate) return;
+    setEditing({ ...fresh(), when: 'later', scheduledAt: toLocalInput(at.toISOString()) });
   }
 
   async function move(p: SocialPost, day: Date) {
@@ -602,11 +609,12 @@ export function SocialPage() {
               </button>
             ))}
           </div>
-          <button type="button" className="btn btn--primary" onClick={() => setEditing({ ...EMPTY })} disabled={!accounts.data}>
+          <button type="button" className="btn btn--primary" onClick={() => setEditing(fresh())} disabled={!canCreate} title={canCreate ? undefined : 'Conecte uma rede para criar posts'}>
             Novo post
           </button>
         </div>
       </div>
+      {accounts.data && !canCreate ? <p className="notice notice--warn small">Conecte o Instagram ou o LinkedIn acima para criar posts. Os posts que já existem continuam aqui.</p> : null}
 
       {view === 'agenda' ? (
         <>
@@ -616,13 +624,13 @@ export function SocialPage() {
             <div className="social__viewhead">
               <h3 className="socialcal__daytitle">{dayLabel(selected)}</h3>
               {canCreateOnSelected ? (
-                <button type="button" className="btn btn--small btn--primary" onClick={() => newOn(selected)}>
+                <button type="button" className="btn btn--small btn--primary" onClick={() => newOn(selected)} disabled={!canCreate} title={canCreate ? undefined : 'Conecte uma rede para criar posts'}>
                   Novo post neste dia
                 </button>
               ) : null}
             </div>
             {dayPosts.length > 0 ? (
-              <PostList posts={dayPosts} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />
+              <PostList connected={accounts.data ? connected : NETWORKS} posts={dayPosts} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />
             ) : (
               <p className="muted small">{canCreateOnSelected ? 'Nada marcado para este dia.' : 'Nada saiu neste dia.'}</p>
             )}
@@ -631,13 +639,13 @@ export function SocialPage() {
             <details className="socialcal__undated">
               <summary>Rascunhos sem data ({undated.length})</summary>
               <p className="muted small">Edite e escolha dia e hora para eles aparecerem na agenda.</p>
-              <PostList posts={undated} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />
+              <PostList connected={accounts.data ? connected : NETWORKS} posts={undated} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />
             </details>
           ) : null}
         </>
       ) : (
         <Loadable state={posts} empty="Nenhum post ainda." isEmpty={(d) => d.posts.length === 0}>
-          {(data) => <PostList posts={data.posts} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />}
+          {(data) => <PostList connected={accounts.data ? connected : NETWORKS} posts={data.posts} onEdit={edit} onChange={reloadAll} onMessage={setMessage} />}
         </Loadable>
       )}
 

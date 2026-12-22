@@ -1008,7 +1008,7 @@ export interface StoryHiddenRecord {
   hideMine: boolean;
 }
 
-/** Denúncia de uma conversa (1 a 1 ou grupo). `evidence` guarda as últimas mensagens de texto, só para a análise da equipe. */
+/** Denúncia de uma conversa (1 a 1 ou grupo). `evidence` guarda as últimas mensagens, só para a análise da equipe. */
 export interface ConversationReportRecord {
   id: string;
   conversationId: string;
@@ -1020,11 +1020,33 @@ export interface ConversationReportRecord {
   reason: PostReportReason;
   details: string | null;
   evidence: string;
+  /** Cópia das fotos, vídeos e áudios do trecho, feita na hora da denúncia: continua mesmo se a mensagem for apagada depois. */
+  media?: ReportMediaRecord[];
   createdAt: Date;
   resolvedAt?: Date | null;
   resolvedBy?: string | null;
   resolution?: ReportResolution | null;
   resolutionNote?: string | null;
+}
+
+/** Foto, vídeo ou áudio copiado para a denúncia (só a gestão vê). */
+export interface ReportMediaRecord {
+  messageId: string;
+  kind: 'IMAGE' | 'VIDEO' | 'AUDIO';
+  mime: string;
+  data: Uint8Array;
+  /** "@usuário" ou "quem denunciou", como ficou no trecho. */
+  sender: string;
+  sentAt: Date;
+}
+
+/** Item de mídia de uma denúncia na Gestão (sem os bytes, que vêm por `.../media/:messageId`). */
+export interface AdminReportMediaItem {
+  messageId: string;
+  kind: ReportMediaRecord['kind'];
+  mime: string;
+  sender: string;
+  sentAt: Date;
 }
 
 // ---------- Gestão (painel admin) ----------
@@ -1407,8 +1429,10 @@ export interface AdminConversationReportRow {
   messageId: string | null;
   reason: PostReportReason;
   details: string | null;
-  /** O que a pessoa que denunciou enviou junto (trecho da conversa). */
+  /** Trecho da conversa guardado na hora da denúncia. */
   evidence: string;
+  /** Fotos, vídeos e áudios copiados junto com o trecho. */
+  media: AdminReportMediaItem[];
   createdAt: Date;
   reporter: { id: string; username: string };
   reported: { id: string; username: string; status: UserStatus } | null;
@@ -1442,6 +1466,8 @@ export type AuditAction =
   | 'REPORT_DISMISSED'
   | 'REPORT_ACTIONED'
   | 'REPORT_REPLIED'
+  | 'REPORT_EVIDENCE_RECOVERED'
+  | 'REPORT_MEDIA_VIEWED'
   | 'PAYMENTS_ENABLED'
   | 'PAYMENTS_DISABLED'
   | 'BOOST_PACKAGES_UPDATED'

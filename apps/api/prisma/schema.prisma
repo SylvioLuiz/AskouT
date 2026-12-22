@@ -577,10 +577,27 @@ model ConversationReport {
   conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   reporter     User         @relation("ConversationReports", fields: [reporterId], references: [id], onDelete: Cascade)
   reported     User?        @relation("ConversationReported", fields: [reportedUserId], references: [id], onDelete: SetNull)
+  media        ConversationReportMedia[]
 
   @@unique([conversationId, reporterId, messageId])
   @@index([createdAt])
   @@index([resolvedAt])
+}
+
+/// Cópia das fotos, vídeos e áudios do trecho de uma denúncia de conversa, feita na hora da denúncia.
+/// Fica mesmo se a mensagem for apagada depois (como nos apps de mensagem); só a gestão vê.
+model ConversationReportMedia {
+  reportId  String   @db.Uuid
+  messageId String   @db.Uuid
+  kind      String
+  mime      String
+  data      Bytes
+  sender    String
+  sentAt    DateTime
+
+  report ConversationReport @relation(fields: [reportId], references: [id], onDelete: Cascade)
+
+  @@id([reportId, messageId])
 }
 
 /// Denúncia de um perfil (nome, foto, descrição) ou de um comentário. `evidence` guarda o texto no momento da denúncia.

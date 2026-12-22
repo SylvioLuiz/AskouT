@@ -604,6 +604,22 @@ export class AdminController {
     return new StreamableFile(media.data, { type: media.mime });
   }
 
+  @Get('reports/conversations/:id/media/:messageId')
+  @Header('Cache-Control', 'private, no-store')
+  @Header('X-Content-Type-Options', 'nosniff')
+  @Header('Content-Disposition', 'inline')
+  async conversationReportMedia(@CurrentActor() actor: Actor, @Param('id') id: string, @Param('messageId') messageId: string) {
+    const media = await this.core.admin.conversationReportMedia(actor, id, messageId);
+    if (!media) throw new NotFoundException();
+    return new StreamableFile(media.data, { type: media.mime });
+  }
+
+  @Post('reports/conversations/:id/recover-evidence')
+  @HttpCode(200)
+  recoverConversationReportEvidence(@CurrentActor() actor: Actor, @Param('id') id: string) {
+    return this.core.admin.recoverConversationReportEvidence(actor, id);
+  }
+
   /** `?ids=a,b,c`: quem decidiu cada denúncia e a resposta enviada a quem denunciou. */
   @Get('reports/decisions')
   reportDecisions(@CurrentActor() actor: Actor, @Query('ids') ids: unknown) {

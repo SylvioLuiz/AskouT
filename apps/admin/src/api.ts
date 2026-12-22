@@ -4,6 +4,7 @@ import { query } from './labels.ts';
 import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
+  ReportMediaItem,
   GrowthReport,
   VenueFilter,
   AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SiteSpeedReport, SpeedSite, SpeedSiteView, SpeedStrategy, SocialAccount, SocialNetwork, SocialPost, SocialPostInput, BlogCollectState, BlogNewsItem, BlogOverview, BlogPost, BlogPostInput, BlogSiteUpdate, BlogSource } from './types.ts';
@@ -264,6 +265,12 @@ export const api = {
   resolvePostReport: (id: string, resolution: Resolution, note: string, reply = '') => request<unknown>('POST', `/admin/reports/posts/${encodeURIComponent(id)}/resolve`, { resolution, note, ...(reply ? { reply } : {}) }),
   userReports: (p: { resolved: boolean; offset: number }) => request<Page<UserReportRow>>('GET', `/admin/reports/users${query({ status: p.resolved ? 'resolved' : undefined, offset: p.offset, limit: getPageSize() })}`),
   resolveUserReport: (id: string, resolution: Resolution, note: string, reply = '') => request<unknown>('POST', `/admin/reports/users/${encodeURIComponent(id)}/resolve`, { resolution, note, ...(reply ? { reply } : {}) }),
+  recoverConversationReportEvidence: (id: string) => request<{ evidence: string; media: ReportMediaItem[] }>('POST', `/admin/reports/conversations/${encodeURIComponent(id)}/recover-evidence`),
+  async conversationReportMedia(id: string, messageId: string): Promise<{ url: string; mime: string }> {
+    const response = await send('GET', `/admin/reports/conversations/${encodeURIComponent(id)}/media/${encodeURIComponent(messageId)}`);
+    const blob = await response.blob();
+    return { url: URL.createObjectURL(blob), mime: blob.type };
+  },
   resolveConversationReport: (id: string, resolution: Resolution, note: string, reply = '') => request<unknown>('POST', `/admin/reports/conversations/${encodeURIComponent(id)}/resolve`, { resolution, note, ...(reply ? { reply } : {}) }),
 
   feedPosts: (p: { q: string; status?: 'pending' | 'published'; offset: number }) => request<Page<FeedPostRow>>('GET', `/admin/feed/posts${query({ ...p, limit: getPageSize() })}`),
