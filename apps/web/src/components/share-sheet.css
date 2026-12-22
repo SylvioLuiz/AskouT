@@ -10,6 +10,14 @@
 .sheet__panel > .sharesheet { flex: 1 1 auto; min-height: 0; }
 .sheet__panel:has(> .sharesheet) > .sheet__drag, .sharesheet > * { flex: none; }
 .sheet__panel > .sharesheet > .sharesheet__grid { flex: 0 1 auto; min-height: 96px; }
+/*
+ * Nesse formato o rodapé já fica sempre no fim, então não precisa grudar. Grudado, a margem negativa dele (que entra no
+ * respiro da folha) fazia ele subir 20px por cima do que vem antes: cortava a explicação de "ainda não tem amigos" e o
+ * "Ninguém encontrado com esse nome." da busca sem resultado.
+ */
+.sheet__panel:has(> .sharesheet) > .sharesheet > .sharesheet__foot { position: relative; }
+/* Sem a grade (nenhum amigo ou nenhum resultado) e com pouca altura (teclado aberto, letra grande): o aviso rola em vez de sumir. */
+.sheet__panel > .sharesheet > .sharesheet__empty { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
 
 .sharesheet__search {
   display: flex;
