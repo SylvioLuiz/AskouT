@@ -8589,6 +8589,11 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowpick__row:has(.nowpick__item[aria-pressed='true']) { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
 .nowpick__row .nowpick__item { flex: 1; min-width: 0; padding-left: 0; }
 .nowpick__row .nowpick__item[aria-pressed='true'] { background: transparent; }
+/* Quem já está com o NOW ligado: aparece, mas não dá para escolher. */
+.nowpick__row--on .nowpick__item { cursor: default; }
+.nowpick__row--on .nowpick__name { opacity: 0.6; }
+.nowpick__on { display: inline-flex; flex: none; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--now-pink) 14%, transparent); color: var(--brand-text); font-size: 0.8125rem; font-weight: 600; }
+.nowpick__on svg { width: 14px; height: 14px; }
 .herocard__row { display: flex; align-items: center; gap: 12px; }
 .herocard__row .herocard__who { flex: 1; min-width: 0; }
 .whereis__face { display: inline-grid; border-radius: 50%; }
