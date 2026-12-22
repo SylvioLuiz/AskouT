@@ -7,6 +7,7 @@ import { DRAWER_BREAKPOINT } from './labels.ts';
 import { readCollapsed, saveCollapsed } from './side-menu.ts';
 import { Icon } from './icons.tsx';
 import { ROUTE_ICONS } from './route-icons.ts';
+import { TabBar, useScrolled, useTableCards } from './mobile.tsx';
 import { AuditPage } from './pages/audit.tsx';
 import { ClaimsPage } from './pages/claims.tsx';
 import { VenueSignupsPage } from './pages/venue-signups.tsx';
@@ -583,12 +584,15 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
     };
   }, [drawer, wide]);
 
+  // Celular: tabelas em cartões e título na barra do topo depois de rolar.
+  useTableCards(!wide);
+  const scrolled = useScrolled();
   const shellClass = 'shell' + (wide ? (collapsed ? ' shell--collapsed' : '') : ' shell--mobile') + (!wide && drawer ? ' shell--drawer' : '');
 
   return (
     <div className={shellClass}>
       {wide ? null : (
-        <header className="topbar">
+        <header className={'topbar' + (scrolled ? ' topbar--scrolled' : '')}>
           <button
             ref={menuBtn}
             type="button"
@@ -652,6 +656,7 @@ function Shell({ admin, onLogout }: { admin: Admin; onLogout: () => void }) {
           </RecordsProvider>
         </MeContext.Provider>
       </main>
+      {wide ? null : <TabBar route={route} badge={badge} menuOpen={drawer} menuDot={pending.claims + pending.signups > 0} onMenu={toggleMenu} />}
       {changingPassword ? <ChangePasswordDialog onClose={closePassword} /> : null}
       {disablingMfa ? <ActionDialog spec={disableMfaAction({ id: admin.id, username: admin.profile.username }, true)} onClose={() => setDisablingMfa(false)} onDone={loadMyMfa} /> : null}
     </div>

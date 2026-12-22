@@ -1,6 +1,6 @@
 import { PAGE_SIZES, pageWindow, setPageSize, usePageSize } from './page-size.ts';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import { ApiError } from './api.ts';
 import type { Async } from './hooks.ts';
 import type { Sort } from './sort.ts';
@@ -155,6 +155,54 @@ export function Loadable<T>({ state, empty, isEmpty, children }: { state: Async<
   );
 }
 
+/**
+ * Celular: arrastar a folha para baixo pelo topo (tracinho e título) fecha a janela, como nos apps.
+ * Só vale com a folha no começo da rolagem, para não brigar com a rolagem do conteúdo.
+ */
+function useSwipeToClose(box: RefObject<HTMLDivElement | null>, onClose: () => void) {
+  useEffect(() => {
+    const el = box.current;
+    if (!el || !window.matchMedia('(max-width: 899px)').matches) return;
+    let startY = 0;
+    let dy = 0;
+    let dragging = false;
+    const start = (e: TouchEvent) => {
+      const top = el.getBoundingClientRect().top;
+      const touch = e.touches[0];
+      if (el.scrollTop > 0 || e.touches.length !== 1 || !touch || touch.clientY - top > 64) return;
+      if ((e.target as HTMLElement).closest('input, textarea, select, button, a')) return;
+      dragging = true;
+      startY = touch.clientY;
+      dy = 0;
+      el.style.transition = 'none';
+    };
+    const move = (e: TouchEvent) => {
+      const touch = e.touches[0];
+      if (!dragging || !touch) return;
+      dy = Math.max(0, touch.clientY - startY);
+      el.style.transform = dy ? `translateY(${dy}px)` : '';
+      if (dy > 0) e.preventDefault();
+    };
+    const end = () => {
+      if (!dragging) return;
+      dragging = false;
+      el.style.transition = '';
+      el.style.transform = '';
+      if (dy > 110) onClose();
+    };
+    el.addEventListener('touchstart', start, { passive: true });
+    el.addEventListener('touchmove', move, { passive: false });
+    el.addEventListener('touchend', end);
+    el.addEventListener('touchcancel', end);
+    return () => {
+      el.removeEventListener('touchstart', start);
+      el.removeEventListener('touchmove', move);
+      el.removeEventListener('touchend', end);
+      el.removeEventListener('touchcancel', end);
+    };
+  }, [box, onClose]);
+}
+
 /** Modais abertos, do mais antigo ao mais novo: o Esc fecha só o de cima (o detalhe abre a confirmação por cima dele). */
 const openModals: symbol[] = [];
 
@@ -177,10 +225,16 @@ export function Modal({ title, onClose, children, wide, bare }: { title: string;
       previous?.focus?.();
     };
   }, [onClose]);
+  useSwipeToClose(box, onClose);
   return (
     <div className="scrim" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className={wide ? 'modal modal--wide' : 'modal'} role="dialog" aria-modal="true" aria-labelledby={titleId} tabIndex={-1} ref={box}>
-        <h2 id={titleId} className={bare ? 'visually-hidden' : undefined}>
+        {/* No celular a janela vira folha que sobe de baixo: o tracinho indica isso (arrastar para baixo fecha) e o X fecha sem precisar achar o Cancelar. */}
+        <span className="modal__grabber" aria-hidden="true" />
+        <button type="button" className="iconbtn modal__close" aria-label="Fechar" onClick={onClose}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+        <h2 id={titleId} className={bare ? 'visually-hidden' : 'modal__title'}>
           {title}
         </h2>
         {children}
