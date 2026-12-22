@@ -90,7 +90,7 @@ export function FeedPollsPage() {
 
   return (
     <>
-      <PageHead title="Enquetes" hint="Uma por dia no feed. Quem vota igual e é da mesma região recebe a sugestão de amizade.">
+      <PageHead title="Enquetes" hint="Três por dia no feed, misturadas aos posts. Quem vota igual e é da mesma região recebe a sugestão de amizade.">
         <button type="button" className="btn btn--primary" onClick={() => setEditing('new')}>Nova enquete</button>
       </PageHead>
       {error ? <p className="notice notice--bad" role="alert">{error}</p> : null}

@@ -10,6 +10,11 @@ describe('posts automáticos no feed', () => {
     assert.deepEqual(fillSlots(12, 4, true), [8, 12]);
     assert.deepEqual(fillSlots(40, 4, false), [8, 12, 19, 23]);
   });
+  it('mais posts automáticos seguem misturados ao feed, um a cada 7 itens', () => {
+    assert.deepEqual(fillSlots(60, 6, true), [8, 12, 19, 23, 30, 37]);
+    assert.deepEqual(fillSlots(31, 6, true), [8, 12, 19, 23, 30]);
+    assert.deepEqual(fillSlots(31, 6, false), [8, 12, 19, 23, 30, 31]);
+  });
   it('feed curto ou vazio: no máximo três no fim', () => {
     assert.deepEqual(fillSlots(0, 4, false), [0, 0, 0]);
     assert.deepEqual(fillSlots(3, 1, false), [3]);

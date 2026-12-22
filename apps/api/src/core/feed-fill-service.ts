@@ -7,8 +7,8 @@ import type { CoreDeps } from './ports.ts';
 
 /**
  * Posts automáticos do AskouT que preenchem o feed onde faltam eventos: convite para criar um rolê, um lugar para
- * conhecer, a enquete do dia e, por último, a notícia mais nova do blog. São do AskouT, nunca de um usuário.
- * Com eventos suficientes na região, só a enquete continua (é uma por dia, para todo mundo).
+ * conhecer e a notícia mais nova do blog, com as enquetes do dia intercaladas entre eles. São do AskouT, nunca de um
+ * usuário. Com eventos suficientes na região, só as enquetes continuam (as mesmas do dia para todo mundo).
  */
 
 /** Com este tanto de eventos diferentes na região, nos próximos dias, o feed não precisa de reforço. */
@@ -58,6 +58,16 @@ export function commonest(names: readonly (string | undefined)[]): string | unde
   return best;
 }
 
+/** Uma enquete depois de cada um dos outros posts automáticos, para não saírem todas juntas. Sobrando, vão no fim. */
+export function interleave<T>(others: readonly T[], polls: readonly T[]): T[] {
+  const out: T[] = [];
+  for (let i = 0; i < Math.max(others.length, polls.length); i += 1) {
+    if (i < others.length) out.push(others[i]!);
+    if (i < polls.length) out.push(polls[i]!);
+  }
+  return out;
+}
+
 export class FeedFillService {
   private readonly deps: CoreDeps;
   private readonly polls: FeedPollService;
@@ -81,11 +91,11 @@ export class FeedFillService {
     const radiusKm = Math.min(200, Math.max(1, num(input.radiusKm, 'radiusKm') ?? FEED_FILL_RADIUS_KM));
     const center = lat !== undefined && lng !== undefined ? { lat, lng } : undefined;
 
-    const [poll, enough] = await Promise.all([this.polls.today(viewerId), this.enoughEvents(center, radiusKm * 1000)]);
-    const pollItem: FeedFillItem[] = poll ? [{ type: 'POLL', poll }] : [];
-    if (enough) return { enough, items: pollItem };
+    const [polls, enough] = await Promise.all([this.polls.today(viewerId), this.enoughEvents(center, radiusKm * 1000)]);
+    const pollItems = polls.map((poll): FeedFillItem => ({ type: 'POLL', poll }));
+    if (enough) return { enough, items: pollItems };
     const [area, venue, news] = await Promise.all([this.area(center), this.venue(viewerId, center, radiusKm * 1000), this.news()]);
-    return { enough, items: [{ type: 'INVITE', area }, ...pollItem, ...venue, ...news] };
+    return { enough, items: interleave([{ type: 'INVITE', area }, ...venue, ...news], pollItems) };
   }
 
   /** O mesmo evento em dias diferentes conta uma vez. */

@@ -5090,4 +5090,5 @@ export const EN: Readonly<Record<string, string>> = {
   "Alguns eventos são só para maiores de 18. Se você tiver menos, a gente mostra só os outros.": "Some events are for adults only (18+). If you're younger, we'll show you the others.",
   "Qual a sua data de nascimento?": "What's your date of birth?",
   "Sua conta é de antes de pedirmos a data de nascimento. Alguns eventos são só para maiores de 18, e ela serve para saber o que mostrar para você. Não aparece para ninguém.": "Your account is from before we asked for a date of birth. Some events are for adults only (18+), and it tells us what to show you. Nobody else sees it.",
+  "Suas listas": "Your lists",
 };

@@ -943,7 +943,7 @@ function AskSheet({ onClose, onFeedback }: { onClose: () => void; onFeedback: (f
 
   return (
     <Sheet title={t('Perguntar se está livre')} onClose={() => (busy ? undefined : onClose())}>
-      <p className="muted">{t('Cada amigo escolhido recebe um aviso perguntando se você está livre agora. Quando ligar o NOW, você é avisado.')}</p>
+      <p className="muted nowask-lead">{t('Cada amigo escolhido recebe um aviso perguntando se você está livre agora. Quando ligar o NOW, você é avisado.')}</p>
       <Field label={t('Buscar amigo')} hideLabel placeholder={t('Buscar amigo')} value={query} onChange={setQuery} autoComplete="off" />
       {friends.loading && !friends.data ? <Loading /> : null}
       {friends.error && !friends.data ? <ErrorState message={friends.error.message} onRetry={friends.reload} /> : null}

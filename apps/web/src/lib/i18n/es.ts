@@ -5084,4 +5084,5 @@ export const ES: Readonly<Record<string, string>> = {
   "Alguns eventos são só para maiores de 18. Se você tiver menos, a gente mostra só os outros.": "Algunos eventos son solo para mayores de 18. Si tienes menos, te mostramos los demás.",
   "Qual a sua data de nascimento?": "¿Cuál es tu fecha de nacimiento?",
   "Sua conta é de antes de pedirmos a data de nascimento. Alguns eventos são só para maiores de 18, e ela serve para saber o que mostrar para você. Não aparece para ninguém.": "Tu cuenta es de antes de que pidiéramos la fecha de nacimiento. Algunos eventos son solo para mayores de 18, y nos sirve para saber qué mostrarte. Nadie más la ve.",
+  "Suas listas": "Tus listas",
 };

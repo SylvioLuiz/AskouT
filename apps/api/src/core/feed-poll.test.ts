@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { creditOutcomes } from './feed-poll-service.ts';
-import { commonest, neighborhoodOfAddress } from './feed-fill-service.ts';
+import { addDays, creditOutcomes } from './feed-poll-service.ts';
+import { commonest, interleave, neighborhoodOfAddress } from './feed-fill-service.ts';
 import { makeWorld } from './testing/world.ts';
 import type { BlogPostRecord } from './blog-ports.ts';
 import type { Actor, PlaceEventRecord, VenueRecord } from './types.ts';
@@ -17,25 +17,31 @@ async function withPolls(n = 2) {
 }
 
 describe('enquete do dia', () => {
-  it('sai uma por dia, só quando alguém abre o app, e a fila acaba', async () => {
-    const w = await withPolls(2);
+  it('saem três por dia, só quando alguém abre o app, e a fila acaba', async () => {
+    const w = await withPolls(5);
     const { ana } = await w.signUpMany('ana');
-    assert.equal((await w.core.feedPolls.adminList(ADMIN)).polls.filter((p) => p.status === 'QUEUED').length, 2);
+    let view = await w.core.feedPolls.adminList(ADMIN);
+    assert.deepEqual(view.polls.map((p) => p.day), [view.today, view.today, view.today, addDays(view.today, 1), addDays(view.today, 1)]);
     const first = await w.core.feedPolls.today(ana);
-    assert.equal(first?.question, 'Pergunta número 1?');
-    assert.equal((await w.core.feedPolls.today(ana))?.id, first?.id);
-    // Três dias sem ninguém não gastam enquete.
+    assert.deepEqual(first.map((p) => p.question), ['Pergunta número 1?', 'Pergunta número 2?', 'Pergunta número 3?']);
+    assert.deepEqual((await w.core.feedPolls.today(ana)).map((p) => p.id), first.map((p) => p.id));
+    view = await w.core.feedPolls.adminList(ADMIN);
+    assert.deepEqual(view.polls.map((p) => p.status), ['TODAY', 'TODAY', 'TODAY', 'QUEUED', 'QUEUED']);
+    // Três dias sem ninguém não gastam enquete; fila curta, sai o que houver.
     w.clock.tick(3 * DAY);
-    assert.equal((await w.core.feedPolls.today(ana))?.question, 'Pergunta número 2?');
-    await assert.rejects(w.core.feedPolls.vote(ana, first!.id, { option: '1' }), /encerrou/);
+    assert.deepEqual((await w.core.feedPolls.today(ana)).map((p) => p.question), ['Pergunta número 4?', 'Pergunta número 5?']);
+    await assert.rejects(w.core.feedPolls.vote(ana, first[0]!.id, { option: '1' }), /encerrou/);
+    // Enquete nova no meio do dia ocupa a vaga livre.
+    await w.core.feedPolls.create(ADMIN, { question: 'Pergunta número 6?', options: ['Sim', 'Não'] });
+    assert.equal((await w.core.feedPolls.today(ana)).length, 3);
     w.clock.tick(DAY);
-    assert.equal(await w.core.feedPolls.today(ana), null);
+    assert.deepEqual(await w.core.feedPolls.today(ana), []);
   });
 
   it('sugere só quem votou igual e é de região próxima', async () => {
     const w = await withPolls();
     const u = await w.signUpMany('ana', 'bia', 'caio', 'davi', 'edu', 'fabi');
-    const poll = (await w.core.feedPolls.today(u.ana))!;
+    const poll = (await w.core.feedPolls.today(u.ana))[0]!;
     const vote = (id: string, option: string, at?: { lat: number; lng: number }) => w.core.feedPolls.vote(id, poll.id, { option, ...at });
     await vote(u.bia, '1', { lat: -23.6, lng: -46.65 }); // igual e perto
     await vote(u.caio, '2', SP); // perto, voto diferente
@@ -58,7 +64,7 @@ describe('enquete do dia', () => {
   it('sem localização o voto conta, não sugere ninguém e não mostra porcentagem com poucos votos', async () => {
     const w = await withPolls();
     const u = await w.signUpMany('ana', 'bia');
-    const poll = (await w.core.feedPolls.today(u.ana))!;
+    const poll = (await w.core.feedPolls.today(u.ana))[0]!;
     await w.core.feedPolls.vote(u.bia, poll.id, { option: '1', ...SP });
     const mine = await w.core.feedPolls.vote(u.ana, poll.id, { option: '1' });
     assert.deepEqual([mine.located, mine.people.length, mine.options[0]?.percent], [false, 0, null]);
@@ -67,12 +73,12 @@ describe('enquete do dia', () => {
   });
 
   it('a região do voto some depois de 7 dias', async () => {
-    const w = await withPolls(2);
+    const w = await withPolls(4);
     const { ana } = await w.signUpMany('ana');
-    const poll = (await w.core.feedPolls.today(ana))!;
+    const poll = (await w.core.feedPolls.today(ana))[0]!;
     await w.core.feedPolls.vote(ana, poll.id, { option: '1', ...SP });
     w.clock.tick(8 * DAY);
-    const next = (await w.core.feedPolls.today(ana))!;
+    const next = (await w.core.feedPolls.today(ana))[0]!;
     await w.core.feedPolls.vote(ana, next.id, { option: '1', ...SP });
     assert.equal((await w.feedPolls.findVote(poll.id, ana))?.latCell, null);
     assert.equal((await w.feedPolls.findVote(poll.id, ana))?.option, '1');
@@ -84,7 +90,7 @@ describe('enquete do dia', () => {
     // Já eram amigos antes: não conta.
     await w.core.follows.follow(u.ana, u.caio);
     await w.core.follows.follow(u.caio, u.ana);
-    const poll = (await w.core.feedPolls.today(u.ana))!;
+    const poll = (await w.core.feedPolls.today(u.ana))[0]!;
     for (const id of [u.caio, u.bia, u.ana]) await w.core.feedPolls.vote(id, poll.id, { option: '1', ...SP });
     w.clock.tick(60_000);
     await w.core.follows.follow(u.ana, u.bia);
@@ -111,17 +117,18 @@ describe('enquete do dia', () => {
   });
 
   it('gestão: ordem da fila, edição e o que já saiu não muda', async () => {
-    const w = await withPolls(3);
+    const w = await withPolls(5);
     const { ana } = await w.signUpMany('ana');
     let v = await w.core.feedPolls.adminList(ADMIN);
     v = await w.core.feedPolls.move(ADMIN, v.polls[2]!.id, 'up');
-    assert.deepEqual(v.polls.map((p) => p.question), ['Pergunta número 1?', 'Pergunta número 3?', 'Pergunta número 2?']);
+    assert.deepEqual(v.polls.slice(0, 3).map((p) => p.question), ['Pergunta número 1?', 'Pergunta número 3?', 'Pergunta número 2?']);
     v = await w.core.feedPolls.update(ADMIN, v.polls[1]!.id, { question: 'Outra pergunta?', options: ['Sim', 'Não'] });
     assert.equal(v.polls[1]?.options.length, 2);
     await w.core.feedPolls.today(ana);
     await assert.rejects(w.core.feedPolls.remove(ADMIN, v.polls[0]!.id), /já foi publicada/);
-    v = await w.core.feedPolls.remove(ADMIN, v.polls[2]!.id);
-    assert.deepEqual(v.polls.map((p) => p.status), ['TODAY', 'QUEUED']);
+    v = await w.core.feedPolls.remove(ADMIN, v.polls[4]!.id);
+    assert.deepEqual(v.polls.map((p) => p.status), ['TODAY', 'TODAY', 'TODAY', 'QUEUED']);
+    assert.deepEqual(v.polls.slice(0, 3).map((p) => p.question), ['Pergunta número 1?', 'Outra pergunta?', 'Pergunta número 2?']);
     await assert.rejects(w.core.feedPolls.create(ADMIN, { question: 'Repetida?', options: ['Sim', 'sim'] }));
     await assert.rejects(w.core.feedPolls.create(ADMIN, { question: 'Uma só?', options: ['Sim'] }));
   });
@@ -163,7 +170,15 @@ describe('posts automáticos no feed', () => {
     assert.deepEqual((await w.core.feedFill.fill(ana, SP)).items.map((i) => i.type), ['INVITE', 'POLL', 'NEWS']);
   });
 
-  it('com eventos suficientes, só a enquete continua', async () => {
+  it('as enquetes do dia vêm intercaladas com os outros posts automáticos', async () => {
+    const { w, ana } = await region(2);
+    for (const n of [2, 3]) await w.core.feedPolls.create(ADMIN, { question: `Pergunta número ${n}?`, options: ['Sim', 'Não'] });
+    const r = await w.core.feedFill.fill(ana, SP);
+    assert.deepEqual(r.items.map((i) => i.type), ['INVITE', 'POLL', 'VENUE', 'POLL', 'NEWS', 'POLL']);
+    assert.deepEqual(interleave<string | number>(['a'], [1, 2, 3]), ['a', 1, 2, 3]);
+  });
+
+  it('com eventos suficientes, só as enquetes continuam', async () => {
     const { w, ana } = await region(12);
     const r = await w.core.feedFill.fill(ana, SP);
     assert.deepEqual([r.enough, r.items.map((i) => i.type)], [true, ['POLL']]);

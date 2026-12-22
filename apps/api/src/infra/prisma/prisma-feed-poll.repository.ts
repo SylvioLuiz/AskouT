@@ -2,14 +2,14 @@ import type { Prisma, PrismaClient } from '@prisma/client';
 import type { FeedPollOption, FeedPollRecord, FeedPollRepository, FeedPollSuggestionOutcome, FeedPollVoteRecord } from '../../core/feed-poll-ports.ts';
 import { isUuid, onlyUuids, uniqueViolationTargets } from './helpers.ts';
 
-type Row = { id: string; question: string; options: Prisma.JsonValue; day: string | null; position: number; createdById: string | null; createdAt: Date };
+type Row = { id: string; question: string; options: Prisma.JsonValue; day: string | null; slot: number; position: number; createdById: string | null; createdAt: Date };
 
 function fromRow(r: Row): FeedPollRecord {
   const options = (Array.isArray(r.options) ? r.options : []).flatMap((v): FeedPollOption[] => {
     const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
     return typeof o.id === 'string' && typeof o.label === 'string' ? [{ id: o.id, label: o.label }] : [];
   });
-  return { id: r.id, question: r.question, options, day: r.day, position: r.position, createdById: r.createdById, createdAt: r.createdAt };
+  return { id: r.id, question: r.question, options, day: r.day, slot: r.slot, position: r.position, createdById: r.createdById, createdAt: r.createdAt };
 }
 
 export class PrismaFeedPollRepository implements FeedPollRepository {
@@ -25,29 +25,33 @@ export class PrismaFeedPollRepository implements FeedPollRepository {
     return r ? fromRow(r) : undefined;
   }
 
-  async findByDay(day: string): Promise<FeedPollRecord | undefined> {
-    const r = await this.prisma.feedPoll.findUnique({ where: { day } });
+  async listByDay(day: string): Promise<FeedPollRecord[]> {
+    return (await this.prisma.feedPoll.findMany({ where: { day }, orderBy: { slot: 'asc' } })).map(fromRow);
+  }
+
+  private async findBySlot(day: string, slot: number): Promise<FeedPollRecord | undefined> {
+    const r = await this.prisma.feedPoll.findUnique({ where: { day_slot: { day, slot } } });
     return r ? fromRow(r) : undefined;
   }
 
-  async publishNext(day: string): Promise<FeedPollRecord | undefined> {
-    // O dia é único no banco: se duas instâncias publicam ao mesmo tempo, a segunda é recusada e usa a da primeira.
+  async publishNext(day: string, slot: number): Promise<FeedPollRecord | undefined> {
+    // Dia e vaga são únicos no banco: se duas instâncias publicam ao mesmo tempo, a segunda é recusada e usa a da primeira.
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const next = await this.prisma.feedPoll.findFirst({ where: { day: null }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], select: { id: true } });
       if (!next) break;
       try {
-        if ((await this.prisma.feedPoll.updateMany({ where: { id: next.id, day: null }, data: { day } })).count === 1) return this.find(next.id);
+        if ((await this.prisma.feedPoll.updateMany({ where: { id: next.id, day: null }, data: { day, slot } })).count === 1) return this.find(next.id);
       } catch (error) {
         if (uniqueViolationTargets(error) === undefined) throw error;
         break;
       }
     }
-    return this.findByDay(day);
+    return this.findBySlot(day, slot);
   }
 
   async list(limit: number): Promise<FeedPollRecord[]> {
     const queued = await this.prisma.feedPoll.findMany({ where: { day: null }, orderBy: [{ position: 'asc' }, { createdAt: 'asc' }], take: limit });
-    const published = await this.prisma.feedPoll.findMany({ where: { day: { not: null } }, orderBy: { day: 'desc' }, take: limit });
+    const published = await this.prisma.feedPoll.findMany({ where: { day: { not: null } }, orderBy: [{ day: 'desc' }, { slot: 'asc' }], take: limit });
     return [...queued, ...published].map(fromRow);
   }
 

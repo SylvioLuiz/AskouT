@@ -4093,6 +4093,10 @@ a.actlog__row:hover { background: var(--surface); }
 .tabbar__create { display: grid; place-items: center; justify-self: center; width: 52px; height: 52px; margin-top: -14px; border-radius: 50%; background: var(--brand); color: var(--brand-ink); box-shadow: 0 6px 18px var(--shadow-brand); text-decoration: none; }
 .tabbar__create:hover { background: var(--brand-hover); color: var(--brand-ink); }
 .tabbar__create--active { outline: 3px solid var(--brand-soft); }
+/* Aba tocada: o ícone dá um leve pulo ao ficar ativo (a tela nova entra deslizando, ver useTabTransition). */
+@keyframes tabpop { 0% { transform: scale(0.82); } 60% { transform: scale(1.12); } 100% { transform: none; } }
+.tabbar .navlink--active .navlink__icon { animation: tabpop 260ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@media (prefers-reduced-motion: reduce) { .tabbar .navlink--active .navlink__icon { animation: none; } }
 .shell--chat .tabbar { grid-template-columns: repeat(5, 1fr); }
 
 .tabs { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--line); margin: 6px 0 14px; }
@@ -7870,6 +7874,8 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowhow li > span:last-child { display: grid; gap: 2px; }
 .nowhow strong { font-size: 0.9375rem; }
 .nowhow li > span:last-child > span { color: var(--muted); font-size: 0.875rem; }
+/* Texto de abertura do "Perguntar se está livre": respiro antes da busca. */
+.nowask-lead { margin: 0 0 14px; }
 .nowpick { display: grid; gap: 2px; max-height: 46dvh; margin: 8px 0 14px; padding: 0; list-style: none; overflow-y: auto; }
 .nowpick__item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 4px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .nowpick__item[aria-pressed='true'] { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
@@ -7885,6 +7891,7 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowlists__faces { display: flex; flex: none; width: 64px; }
 .nowlists__faces > * { box-shadow: 0 0 0 2px var(--bg, #fff); border-radius: 50%; }
 .nowlists__faces > * + * { margin-left: -8px; }
+.nowlists__item--off { cursor: default; }
 .nowlists__edit { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .nowlists__edit svg { width: 18px; height: 18px; }
 .nowlists__new { margin-bottom: 14px; }
@@ -9596,3 +9603,13 @@ body:has(.photoview) .sheet { z-index: 1001; }
 .evcard:has(> .evcard__dates) { display: flex; flex-direction: column; }
 .evgrid .evcard:has(> .evcard__dates) .evcard__link { flex: 1 1 auto; height: auto; }
 @media (min-width: 900px) { .evgrid .evcard__dates { margin: 12px 14px 14px; } }
+
+/* Abrir post como no Instagram (lib/hero.ts): a cópia da foto tocada voa do feed até onde a foto fica na tela que abriu.
+   Enquanto ela voa, a tela nova entra só com fade (sem deslocar, para a foto de destino não sair do lugar) e a foto em
+   tela cheia não faz o "pop" de sempre, porque quem cresce agora é a própria foto. */
+.heroghost { position: fixed; z-index: 1100; margin: 0; object-fit: cover; pointer-events: none; will-change: left, top, width, height; box-shadow: 0 18px 48px rgb(0 0 0 / 0.18); }
+@keyframes hero-content-in { from { opacity: 0; } to { opacity: 1; } }
+html.hero-page #conteudo { animation: hero-content-in 340ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+html.hero-flying .photoview__track { animation: none; }
+html.hero-flying .viewerbg { animation-duration: 320ms; }
+@media (prefers-reduced-motion: reduce) { html.hero-page #conteudo { animation: none; } }

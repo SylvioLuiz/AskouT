@@ -1,5 +1,5 @@
 /**
- * Enquete do dia no feed: a gestão deixa enquetes numa fila e o app publica uma por dia. Quem vota igual, na mesma
+ * Enquetes do dia no feed: a gestão deixa enquetes numa fila e o app publica algumas por dia. Quem vota igual, na mesma
  * região, aparece um para o outro só como sugestão de amizade.
  */
 export interface FeedPollOption {
@@ -13,6 +13,8 @@ export interface FeedPollRecord {
   options: FeedPollOption[];
   /** Dia em que foi publicada (AAAA-MM-DD, horário de Brasília); null enquanto está na fila. */
   day: string | null;
+  /** Qual das enquetes do dia (0, 1, 2...). Na fila, 0. */
+  slot: number;
   /** Lugar na fila (menor sai antes). */
   position: number;
   createdById: string | null;
@@ -47,9 +49,10 @@ export interface FeedPollSuggestionOutcome {
 
 export interface FeedPollRepository {
   find(id: string): Promise<FeedPollRecord | undefined>;
-  findByDay(day: string): Promise<FeedPollRecord | undefined>;
-  /** Publica a próxima da fila no dia. Se outra instância publicou antes, devolve a dela. Fila vazia: undefined. */
-  publishNext(day: string): Promise<FeedPollRecord | undefined>;
+  /** As publicadas no dia, pela vaga. */
+  listByDay(day: string): Promise<FeedPollRecord[]>;
+  /** Publica a próxima da fila na vaga do dia. Se outra instância ocupou a vaga antes, devolve a dela. Fila vazia: undefined. */
+  publishNext(day: string, slot: number): Promise<FeedPollRecord | undefined>;
   /** Na fila (por posição), depois as publicadas (mais recentes primeiro). */
   list(limit: number): Promise<FeedPollRecord[]>;
   create(poll: FeedPollRecord): Promise<void>;

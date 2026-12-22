@@ -16,24 +16,24 @@ export class InMemoryFeedPollRepository implements FeedPollRepository {
     return p ? { ...p } : undefined;
   }
 
-  async findByDay(day: string): Promise<FeedPollRecord | undefined> {
-    return [...this.polls.values()].find((p) => p.day === day);
+  async listByDay(day: string): Promise<FeedPollRecord[]> {
+    return [...this.polls.values()].filter((p) => p.day === day).sort((a, b) => a.slot - b.slot).map((p) => ({ ...p }));
   }
 
   private queue(): FeedPollRecord[] {
     return [...this.polls.values()].filter((p) => p.day === null).sort((a, b) => a.position - b.position);
   }
 
-  async publishNext(day: string): Promise<FeedPollRecord | undefined> {
-    const already = await this.findByDay(day);
+  async publishNext(day: string, slot: number): Promise<FeedPollRecord | undefined> {
+    const already = (await this.listByDay(day)).find((p) => p.slot === slot);
     const next = this.queue()[0];
     if (already || !next) return already;
-    this.polls.set(next.id, { ...next, day });
+    this.polls.set(next.id, { ...next, day, slot });
     return this.find(next.id);
   }
 
   async list(limit: number): Promise<FeedPollRecord[]> {
-    const published = [...this.polls.values()].filter((p) => p.day !== null).sort((a, b) => (a.day! < b.day! ? 1 : -1));
+    const published = [...this.polls.values()].filter((p) => p.day !== null).sort((a, b) => (a.day! < b.day! ? 1 : a.day! > b.day! ? -1 : a.slot - b.slot));
     return [...this.queue().slice(0, limit), ...published.slice(0, limit)].map((p) => ({ ...p }));
   }
 
