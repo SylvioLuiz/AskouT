@@ -1627,6 +1627,30 @@ model EventStoryReport {
   @@index([resolvedAt])
 }
 
+/// Posts da gestão para o Instagram e o LinkedIn da marca (Gestão > Redes sociais). A conexão (tokens cifrados) fica em AppSetting `social.<REDE>`.
+model SocialPost {
+  id          String    @id @db.Uuid
+  text        String
+  link        String?
+  altText     String?
+  /// JPEG já reduzido na gestão (até 1 MB). O Instagram busca pelo endereço público /social/images/<id>.jpg.
+  image       Bytes?
+  /// INSTAGRAM e/ou LINKEDIN.
+  networks    String[]
+  /// DRAFT, SCHEDULED, PUBLISHING, PUBLISHED, PARTIAL ou FAILED.
+  status      String    @default("DRAFT")
+  scheduledAt DateTime?
+  /// Resultado por rede: { INSTAGRAM: { status, externalId, url, error, at } }.
+  results     Json      @default("{}")
+  createdById String?   @db.Uuid
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime
+  publishedAt DateTime?
+
+  @@index([status, scheduledAt])
+  @@index([createdAt])
+}
+
 /// Chaves que a gestão liga e desliga pelo painel, sem reiniciar o servidor (ex.: `payments.enabled`).
 model AppSetting {
   key       String   @id

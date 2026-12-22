@@ -33,3 +33,12 @@ test('fitWithin e dataUrlBytes: reduz sem ampliar e conta os bytes do base64', (
   assert.equal(dataUrlBytes('data:image/jpeg;base64,QUJD'), 3);
   assert.equal(dataUrlBytes('data:image/jpeg;base64,QUI='), 2);
 });
+
+test('imagem das redes: corta no centro para caber entre 4:5 e 1,91:1', async () => {
+  const { cropToRatio, SOCIAL_IMAGE } = await import('./image.ts');
+  assert.deepEqual(cropToRatio(1080, 1080, SOCIAL_IMAGE.ratio), { x: 0, y: 0, width: 1080, height: 1080 });
+  // Story em pé (9:16) vira 4:5.
+  assert.deepEqual(cropToRatio(1080, 1920, SOCIAL_IMAGE.ratio), { x: 0, y: 285, width: 1080, height: 1350 });
+  // Panorâmica (3:1) vira 1,91:1.
+  assert.deepEqual(cropToRatio(3000, 1000, SOCIAL_IMAGE.ratio), { x: 545, y: 0, width: 1910, height: 1000 });
+});
