@@ -878,6 +878,14 @@ export interface GoingEvent {
   venueName: string | null;
 }
 
+/** Outra data do mesmo evento no mesmo lugar. */
+export interface EventDateRef {
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+}
+
 export interface ExploreEvent {
   id: string;
   /** Cancelado por quem organiza (só vem quando está). */
@@ -906,6 +914,8 @@ export interface ExploreEvent {
   daily?: { from: string; until: string };
   /** Quando foi publicado no AskouT (só no "Veja mais"): a Home o encaixa entre os posts por esta data. */
   publishedAt?: string;
+  /** Evento que se repete: as próximas datas, que não vêm como outros itens da lista. */
+  otherDates?: EventDateRef[];
 }
 
 /** Quem publica no feed: todos que veem a página, todos com aprovação do dono, ou só o dono. */
@@ -1339,6 +1349,10 @@ export interface PostImage {
 
 export interface PostView {
   id: string;
+  /** Só no Início: as próximas datas do mesmo evento, que não vêm como outros itens. */
+  otherDates?: EventDateRef[];
+  /** Só com datas juntadas: a data que vale para a posição no feed. */
+  feedAt?: string;
   author: PublicProfile;
   /** Post de um estabelecimento: mostra o local no lugar do autor. following: quem vê já segue o local (servidor antigo: sem o campo). */
   venue?: { id: string; name: string; logoUrl: string | null; following?: boolean } | null;
@@ -1427,6 +1441,8 @@ export interface PlaceEventFeedItem {
   event: EventCard;
   repostedBy: PublicProfile;
   repostedAt: string;
+  otherDates?: EventDateRef[];
+  feedAt?: string;
 }
 
 export type HomeFeedItem = PostView | PlaceEventFeedItem;

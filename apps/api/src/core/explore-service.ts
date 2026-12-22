@@ -13,6 +13,8 @@ import type { ProfileService } from './profile-service.ts';
 import type { EventKind, ExternalPlace, PlaceEventRecord, PostRecord, Profile, VenueHours, VenueRecord } from './types.ts';
 import { isEventKindKey, loadEventTypes } from './event-types.ts';
 import { rankEvents } from './event-rank.ts';
+import { firstStart, groupSeries } from './event-series.ts';
+import type { EventDateRef } from './event-series.ts';
 import type { EventSection } from './event-rank.ts';
 
 export const EXPLORE_DEFAULT_RADIUS_KM = 100;
@@ -61,6 +63,10 @@ function withDeadline<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   });
 }
 const EVENT_LIMIT = 40;
+/** Datas lidas além da página pedida, para juntar as do mesmo evento antes de contar a página. */
+const SERIES_POOL = 5000;
+/** Sugestões ao digitar: datas lidas para sobrarem 3 eventos diferentes. */
+const SUGGEST_POOL = 60;
 const VENUE_LIMIT = 15;
 /** Locais trazidos pelo tipo cadastrado na busca por texto ("balada"): os mais perto primeiro. */
 const CATEGORY_VENUE_LIMIT = 80;
@@ -170,6 +176,12 @@ export interface ExploreEventItem {
   daily?: { from: string; until: string };
   /** Quando o evento foi publicado no AskouT (só no "Veja mais"): a Home o encaixa entre os posts por esta data. */
   publishedAt?: string;
+  /** Cancelado por quem organiza. Só vem quando está cancelado. */
+  cancelled?: boolean;
+  /** Adiado sem nova data (a data guardada é a antiga). Só vem quando está adiado. */
+  postponed?: boolean;
+  /** Listas da Home e do Explorar: as próximas datas do mesmo evento no mesmo lugar, que não aparecem como outros itens. */
+  otherDates?: EventDateRef[];
 }
 
 export interface ExplorePlaceItem {
@@ -272,6 +284,8 @@ export function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanc
     venue: { id: venue.id, name: venue.name, address: venue.address, category: venue.category, lat: venue.lat, lng: venue.lng, logoUrl: venue.logoUrl ?? null },
     distanceM: distanceM === null ? null : Math.round(distanceM),
     ...(event.createdAt ? { publishedAt: event.createdAt.toISOString() } : {}),
+    ...(event.cancelledAt ? { cancelled: true } : {}),
+    ...(event.postponedAt && !event.postponedFrom ? { postponed: true } : {}),
   };
 }
 
@@ -295,6 +309,8 @@ function personEventItem(post: PostRecord, venue: VenueRecord | undefined, dista
     distanceM: distanceM === null ? null : Math.round(distanceM),
     author: { userId: author.userId, username: author.username, displayName: author.displayName, avatarUrl: author.avatarUrl ?? null },
     publishedAt: post.createdAt.toISOString(),
+    ...(post.eventCancelledAt ? { cancelled: true } : {}),
+    ...(post.eventPostponedAt && !post.eventPostponedFrom ? { postponed: true } : {}),
   };
 }
 
@@ -328,7 +344,7 @@ export class ExploreService {
     const to = new Date(from.getTime() + FOLLOWED_SPAN_DAYS * DAY_MS);
     const found = await this.deps.places.searchEvents({ from, to, venueIds, limit: FOLLOWED_LIMIT });
     const items = found.map((r) => toEventItem(r.event, r.venue, null, from));
-    return { events: await this.rankSection(actorId, items, 'followed', input) };
+    return { events: await this.rankSection(actorId, groupSeries(items), 'followed', input) };
   }
 
   /**
@@ -356,7 +372,7 @@ export class ExploreService {
       const item = personEventItem(post, post.placeVenueId ? venueById.get(post.placeVenueId) : undefined, null, author);
       return item ? [item] : [];
     });
-    return { events: await this.rankSection(actorId, events, 'friends', input, new Set(friendIds)) };
+    return { events: await this.rankSection(actorId, groupSeries(events), 'friends', input, new Set(friendIds)) };
   }
 
   /** Ordena uma seção da Home com a nota única de eventos (ver `event-rank.ts`). */
@@ -408,7 +424,8 @@ export class ExploreService {
     const wanted = (item: ExploreEventItem): boolean => !prioritize || tasteIdsOfEvent(catalog, item, item.venue.category).some((id) => chosen.has(id));
     const inRadius = (item: ExploreEventItem): boolean => radiusM === undefined || (item.distanceM !== null && item.distanceM <= radiusM);
     const all = [...found.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)), ...people].filter(inRadius);
-    const items = prioritize && hideOthers ? all.filter(wanted) : all;
+    // O mesmo evento em vários dias entra uma vez só, antes de ordenar: assim as páginas contam eventos, não datas.
+    const items = groupSeries(prioritize && hideOthers ? all.filter(wanted) : all);
     const recent = input.sort === 'recent';
     const sorted = recent
       ? [...items].sort((a, b) => (a.publishedAt ?? '') < (b.publishedAt ?? '') ? 1 : (a.publishedAt ?? '') > (b.publishedAt ?? '') ? -1 : a.id < b.id ? -1 : 1)
@@ -571,26 +588,32 @@ export class ExploreService {
     // "Buscar nesta área" (mapa): o texto também respeita o raio.
     const inArea = parseBool(input.area) && center !== undefined;
     const searchRadiusM = searching && !inArea ? EXPLORE_SEARCH_RADIUS_M : radiusM;
-    const base = { center, radiusM: center && (!searching || inArea) ? radiusM : undefined, from, to, kind, freeOnly, limit: EVENT_LIMIT + 1, offset };
-    const slicePage = <T,>(rows: T[]): { rows: T[]; hasMore: boolean } => ({ rows: rows.slice(0, EVENT_LIMIT), hasMore: rows.length > EVENT_LIMIT });
+    const base = { center, radiusM: center && (!searching || inArea) ? radiusM : undefined, from, to, kind, freeOnly, limit: offset + SERIES_POOL };
     // Eventos de pessoas entram em todas as páginas: cada página leva os que começam entre o primeiro evento de local dela
     // e o primeiro da página seguinte (a primeira página leva também os de antes; a última, os de depois).
-    const startOf = (r: { event: PlaceEventRecord; venue: VenueRecord; distanceM: number | null }) => toEventItem(r.event, r.venue, r.distanceM, from).startsAt;
-    const peopleWindow = (found: { event: PlaceEventRecord; venue: VenueRecord; distanceM: number | null }[]): { startsFrom?: string; startsBefore?: string } | undefined => {
-      const page = found.slice(0, EVENT_LIMIT);
-      if (offset > 0 && page.length === 0) return undefined;
-      const next = found[EVENT_LIMIT];
-      return { ...(offset > 0 ? { startsFrom: startOf(page[0]!) } : {}), ...(next ? { startsBefore: startOf(next) } : {}) };
+    // As datas do mesmo evento são juntadas antes: `ordered` é a lista inteira, já sem repetidos, e a página sai dela.
+    const pagePeople = async (ordered: ExploreEventItem[], more: { radiusM: number; needle?: string; nameAnywhere?: boolean; nameTo?: Date }): Promise<ExploreEventItem[]> => {
+      const start = ordered[offset];
+      if (hot || !withPeople || (offset > 0 && !start)) return [];
+      const next = ordered[offset + EVENT_LIMIT];
+      const people = groupSeries(await this.peopleEvents(actorId, { center, from, to, kind, freeOnly, limit: PEOPLE_EVENT_ROWS, ...more }));
+      return people
+        .filter((p) => (offset === 0 || firstStart(p) >= firstStart(start!)) && (!next || firstStart(p) < firstStart(next)))
+        .slice(0, PEOPLE_EVENT_LIMIT);
+    };
+    const pageOf = (ordered: ExploreEventItem[]): ExploreEventItem[] => {
+      const rows = ordered.slice(offset, offset + EVENT_LIMIT);
+      // Impulsionados sobem para o começo da página (a ordem entre os demais não muda) e levam o selo “Patrocinado”.
+      return hot ? rows : [...rows.filter((i) => i.sponsored), ...rows.filter((i) => !i.sponsored)];
     };
 
     const toItems = async (rows: { event: PlaceEventRecord; venue: VenueRecord; distanceM: number | null }[]): Promise<ExploreEventItem[]> => {
       // Sessão diária que só cai depois do período (a de hoje já acabou e o período é só hoje): fica de fora.
       const items = rows.map((r) => toEventItem(r.event, r.venue, r.distanceM, from)).filter((i) => !i.daily || i.startsAt < to.toISOString());
       if (!hot) {
-        // Impulsionados sobem para o começo da lista (a ordem entre os demais não muda) e levam o selo “Patrocinado”.
         const active = await this.boosts.activeTargets(now);
         const marked = items.map((i) => (active.eventIds.has(i.id) || active.venueIds.has(i.venue.id) ? { ...i, sponsored: true } : i));
-        return [...marked.filter((i) => i.sponsored), ...marked.filter((i) => !i.sponsored)];
+        return groupSeries(marked);
       }
       const counts = await this.deps.eventRoom.countGoing(items.map((i) => ({ source: 'PLACE' as const, id: i.id })));
       return items
@@ -619,11 +642,9 @@ export class ExploreService {
     const first = offset === 0;
 
     if (rawQ === '') {
-      const found = await places.searchEvents(base);
-      const window = hot || !withPeople ? undefined : peopleWindow(found);
-      const people = window ? await this.peopleEvents(actorId, { center, radiusM, from, to, kind, freeOnly, ...window }) : [];
-      const { rows, hasMore } = slicePage(found);
-      return { ...empty, events: hot ? await toItems(rows) : mixByStart(await toItems(rows), people), hasMore: !hot && hasMore };
+      const ordered = await toItems(await places.searchEvents(base));
+      const people = await pagePeople(ordered, { radiusM });
+      return { ...empty, events: hot ? pageOf(ordered) : mixByStart(pageOf(ordered), people), hasMore: !hot && ordered.length > offset + EVENT_LIMIT };
     }
 
     if (isTag) {
@@ -631,8 +652,8 @@ export class ExploreService {
         tag ? places.searchEvents({ ...base, tagPrefix: tag }) : Promise.resolve([]),
         first ? places.listTags(tag, from, to, TAG_LIMIT) : Promise.resolve([]),
       ]);
-      const { rows, hasMore } = slicePage(found);
-      return { ...empty, events: await toItems(rows), hasMore, tags };
+      const ordered = await toItems(found);
+      return { ...empty, events: pageOf(ordered), hasMore: ordered.length > offset + EVENT_LIMIT, tags };
     }
 
     // Texto livre: eventos, hashtags, lugares e pessoas, em qualquer distância.
@@ -647,10 +668,11 @@ export class ExploreService {
       first ? places.searchVenues(text, center, searchRadiusM, VENUE_LIMIT) : Promise.resolve([]),
       first && withPeople && text.length >= 2 ? this.profiles.search(actorId, text, PEOPLE_LIMIT).catch(() => []) : Promise.resolve([]),
     ]);
-    const page = slicePage(found);
-    const window = hot || !withPeople ? undefined : peopleWindow(found);
-    const fromPeople = window ? await this.peopleEvents(actorId, { center, radiusM: searchRadiusM, from, to, kind, freeOnly, needle: fold(text), nameAnywhere: true, ...(nameTo ? { nameTo } : {}), ...window }) : [];
-    if (!first) return { ...empty, events: hot ? await toItems(page.rows) : mixByRelevance(await toItems(page.rows), fromPeople), hasMore: page.hasMore };
+    const ordered = await toItems(found);
+    const fromPeople = await pagePeople(ordered, { radiusM: searchRadiusM, needle: fold(text), nameAnywhere: true, ...(nameTo ? { nameTo } : {}) });
+    const events = hot ? pageOf(ordered) : mixByRelevance(pageOf(ordered), fromPeople);
+    const hasMore = !hot && ordered.length > offset + EVENT_LIMIT;
+    if (!first) return { ...empty, events, hasMore };
     // Quem digita uma palavra de tipo ("balada") também vê os locais que têm esse tipo cadastrado, depois dos que têm a palavra no nome.
     const byCategory = categories.length > 0 ? await places.listVenuesByCategories(categories, center, searchRadiusM, CATEGORY_VENUE_LIMIT) : [];
     const named = new Set(venues.map((v) => v.venue.id));
@@ -666,7 +688,7 @@ export class ExploreService {
       limit: VENUE_LIMIT,
     });
 
-    return { ...empty, events: hot ? await toItems(page.rows) : mixByRelevance(await toItems(page.rows), fromPeople), hasMore: !hot && page.hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
+    return { ...empty, events, hasMore, places: placeItems, people, tags, placesAvailable, canSearchGoogle, ...(googlePaused ? { googlePaused: true as const } : {}) };
   }
 
   /**
@@ -688,17 +710,16 @@ export class ExploreService {
     const onlyTags = raw.startsWith('#');
     const [venues, events, tags, people] = await Promise.all([
       onlyTags ? Promise.resolve([]) : this.deps.places.searchVenues(text, center, 0, 4),
-      onlyTags ? Promise.resolve([]) : this.deps.places.searchEvents({ ...(center ? { center } : {}), from: now, to, text, relevance: true, limit: 3, prefilterCap: 200 }),
+      onlyTags ? Promise.resolve([]) : this.deps.places.searchEvents({ ...(center ? { center } : {}), from: now, to, text, relevance: true, limit: SUGGEST_POOL, prefilterCap: 200 }),
       normalizeTag(text) ? this.deps.places.listTags(normalizeTag(text), now, to, 3) : Promise.resolve([]),
       onlyTags ? Promise.resolve([]) : this.profiles.search(actorId, text, 3).catch(() => []),
     ]);
     return {
       q: raw,
       venues: venues.map(({ venue, distanceM }) => ({ id: venue.id, name: venue.name, category: venue.category, distanceM: distanceM === null ? null : Math.round(distanceM) })),
-      events: events.map(({ event, venue }) => {
-        const item = toEventItem(event, venue, null, now);
-        return { id: item.id, title: item.title, startsAt: item.startsAt, endsAt: item.endsAt, venueName: venue.name };
-      }),
+      events: groupSeries(events.map(({ event, venue }) => toEventItem(event, venue, null, now)))
+        .slice(0, 3)
+        .map((item) => ({ id: item.id, title: item.title, startsAt: item.startsAt, endsAt: item.endsAt, venueName: item.venue.name })),
       tags,
       people: people.map((p) => ({ userId: p.userId, username: p.username, displayName: p.displayName, avatarUrl: p.avatarUrl })),
     };
@@ -733,15 +754,14 @@ export class ExploreService {
    */
   private async peopleEvents(
     actorId: string,
-    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; nameAnywhere?: boolean; nameTo?: Date; limit?: number; rows?: number; startsFrom?: string; startsBefore?: string },
+    opts: { center: { lat: number; lng: number } | undefined; radiusM: number; from: Date; to: Date; kind: EventKind | undefined; freeOnly: boolean; needle?: string; nameAnywhere?: boolean; nameTo?: Date; limit?: number; rows?: number },
   ): Promise<ExploreEventItem[]> {
     if (opts.freeOnly) return [];
     const { posts, places, users, blocks, follows } = this.deps;
     // Começou até 1 dia antes do período e ainda não acabou também vale (evento em andamento).
-    const lower = opts.startsFrom ? new Date(Date.parse(opts.startsFrom) - 1) : new Date(opts.from.getTime() - DAY_MS);
+    const lower = new Date(opts.from.getTime() - DAY_MS);
     const until = opts.nameTo && opts.nameTo > opts.to ? opts.nameTo : opts.to;
-    const upper = opts.startsBefore && new Date(opts.startsBefore) < until ? new Date(opts.startsBefore) : until;
-    const rows = await posts.listEventsStartingBetween(lower, upper, opts.rows ?? PEOPLE_EVENT_ROWS);
+    const rows = await posts.listEventsStartingBetween(lower, until, opts.rows ?? PEOPLE_EVENT_ROWS);
     const out: ExploreEventItem[] = [];
     for (const { post } of rows) {
       if (out.length >= (opts.limit ?? PEOPLE_EVENT_LIMIT)) break;
@@ -749,8 +769,6 @@ export class ExploreService {
       // Busca pelo nome: o evento com o texto no título entra em qualquer distância (e mesmo sem local vinculado) e, sem período escolhido, até `nameTo`.
       const byName = opts.nameAnywhere === true && opts.needle !== undefined && opts.needle !== '' && fold(post.eventTitle).includes(opts.needle);
       if (post.eventEndsAt.getTime() <= opts.from.getTime() || post.eventStartsAt.getTime() >= (byName ? until : opts.to).getTime()) continue;
-      if (opts.startsFrom && post.eventStartsAt.toISOString() < opts.startsFrom) continue;
-      if (opts.startsBefore && post.eventStartsAt.toISOString() >= opts.startsBefore) continue;
       if (opts.kind && post.eventKind !== opts.kind) continue;
       if (opts.needle && !fold(`${post.eventTitle} ${post.placeName ?? ''} ${post.caption ?? ''}`).includes(opts.needle)) continue;
       const venue = post.placeVenueId ? await places.findVenue(post.placeVenueId) : undefined;

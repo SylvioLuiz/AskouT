@@ -43,7 +43,7 @@ export async function rankEvents(deps: EventRankDeps, viewerId: string, items: r
   const since = new Date(now - RECO_HISTORY_DAYS * 86_400_000);
   const seenEvents = new Set<string>();
   const lastVenueSeen = new Map<string, number>();
-  const venueOfEvent = new Map(items.map((e) => [e.id, e.venue.id]));
+  const venueOfEvent = new Map(items.flatMap((e) => [e.id, ...(e.otherDates ?? []).map((d) => d.id)].map((id) => [id, e.venue.id] as const)));
   if (opts.personalize) {
     for (const d of await deps.dwell.listByUser(viewerId, since, 1000)) {
       if (d.targetType !== 'EVENT') continue;
@@ -86,7 +86,8 @@ export async function rankEvents(deps: EventRankDeps, viewerId: string, items: r
       w.social * social +
       w.popular * popular +
       w.fair * fair;
-    const seen = seenEvents.has(e.id) ? FEED_SEEN_FACTOR : 1;
+    // Viu uma das datas do evento que se repete: as outras não contam como novidade.
+    const seen = seenEvents.has(e.id) || e.otherDates?.some((d) => seenEvents.has(d.id)) ? FEED_SEEN_FACTOR : 1;
     const pin = opts.pinned?.has(e.id) || wished.has(e.venue.id) && startsAt - now < 72 * 3_600_000 ? 1 : 0;
     return { e, startsAt, score: base * seen + pin + (opts.personalize ? jitter(seed, e.id) * amplitude : 0) };
   });
