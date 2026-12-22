@@ -3,7 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto';
 import { test } from 'node:test';
 import { pickEventWeather, worstCondition } from './weather.ts';
 import type { WeatherForecast, WeatherSource } from './weather.ts';
-import { CachedWeatherSource, FallbackWeatherSource, MetNorwaySource, OpenMeteoSource, WeatherKitSource, localMidnight, metSymbolCondition, parseMetNorway, parseOpenMeteo, parseWeatherKit, weatherKitCondition, weatherKitToken, wmoCondition } from '../infra/weather/weather-sources.ts';
+import { CachedWeatherSource, DailyStoredWeatherSource, FallbackWeatherSource, InMemoryWeatherForecastStore, MetNorwaySource, OpenMeteoSource, WeatherKitSource, localMidnight, metSymbolCondition, parseMetNorway, parseOpenMeteo, parseWeatherKit, weatherKitCondition, weatherKitToken, wmoCondition } from '../infra/weather/weather-sources.ts';
 import { rejectsWith } from './testing/helpers.ts';
 import { makeWorld } from './testing/world.ts';
 
@@ -328,4 +328,33 @@ test('votação de data: previsão de cada dia e horário no lugar do evento, s�
   // Fechou (cancelada ou decidida): a previsão sai da votação.
   await w.core.scheduling.cancel(ana, poll.id);
   assert.deepEqual(await w.core.weather.forPoll(ana, poll.id), { available: false, reason: 'CLOSED' });
+});
+
+test('uma busca por dia em cada lugar: guardada (vale para todos e depois de reiniciar), de novo só no dia seguinte', async () => {
+  let t = Date.parse('2026-12-21T12:00:00Z'); // 9h em Brasília
+  const inner = new FakeWeather(fakeForecast(new Date(t)));
+  const store = new InMemoryWeatherForecastStore();
+  const daily = () => new DailyStoredWeatherSource(inner, store, { now: () => t });
+  const first = await daily().forecast({ lat: -23.55012, lng: -46.63321 });
+  assert.equal(inner.calls.length, 1);
+  assert.equal(store.rows.get('-23.55,-46.63')!.day, '2026-12-21');
+
+  // Outra instância (outro servidor, ou depois de um deploy) no mesmo dia: usa a guardada, igualzinha.
+  t += 14 * H; // 23h em Brasília
+  const again = await daily().forecast({ lat: -23.5512, lng: -46.6301 });
+  assert.equal(inner.calls.length, 1, 'mesmo dia: não busca de novo');
+  assert.deepEqual(again, first);
+
+  // Meia-noite em Brasília: busca de novo.
+  t += 2 * H;
+  await daily().forecast({ lat: -23.55, lng: -46.63 });
+  assert.equal(inner.calls.length, 2);
+  assert.equal(store.rows.get('-23.55,-46.63')!.day, '2026-12-22');
+
+  // Falha não fica guardada: a próxima abertura tenta de novo.
+  inner.value = undefined;
+  assert.equal(await daily().forecast({ lat: 10, lng: 10 }), undefined);
+  assert.equal(store.rows.has('10,10'), false);
+  await daily().forecast({ lat: 10, lng: 10 });
+  assert.equal(inner.calls.length, 4);
 });

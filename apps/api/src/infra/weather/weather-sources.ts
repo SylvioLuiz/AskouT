@@ -445,6 +445,94 @@ export class FallbackWeatherSource implements WeatherSource {
   }
 }
 
+// ---------------------------------------------------------------- Uma busca por dia (guardada no banco)
+
+/** Previsão guardada de um lugar: `day` é o dia (AAAA-MM-DD, no fuso do app) em que foi buscada. */
+export interface StoredForecast {
+  key: string;
+  day: string;
+  provider: string;
+  payload: string;
+  fetchedAt: Date;
+}
+
+/** Onde a previsão do dia fica guardada (Postgres em produção), para valer para todos e sobreviver a um deploy. */
+export interface WeatherForecastStore {
+  get(key: string): Promise<StoredForecast | undefined>;
+  put(record: StoredForecast): Promise<void>;
+}
+
+export class InMemoryWeatherForecastStore implements WeatherForecastStore {
+  readonly rows = new Map<string, StoredForecast>();
+  async get(key: string): Promise<StoredForecast | undefined> {
+    return this.rows.get(key);
+  }
+  async put(record: StoredForecast): Promise<void> {
+    this.rows.set(record.key, { ...record });
+  }
+}
+
+/** Dia AAAA-MM-DD de `ms` no fuso dado. */
+export function dayIn(ms: number, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms));
+}
+
+function serialize(f: WeatherForecast): string {
+  return JSON.stringify({ days: f.days.map((d) => ({ ...d, start: d.start.getTime(), end: d.end.getTime() })), hours: f.hours.map((h) => ({ ...h, start: h.start.getTime() })) });
+}
+
+function deserialize(provider: string, payload: string): WeatherForecast | undefined {
+  try {
+    const raw = JSON.parse(payload) as { days: (Omit<WeatherDay, 'start' | 'end'> & { start: number; end: number })[]; hours: (Omit<WeatherHour, 'start'> & { start: number })[] };
+    return {
+      provider: provider as WeatherForecast['provider'],
+      days: raw.days.map((d) => ({ ...d, start: new Date(d.start), end: new Date(d.end) })),
+      hours: raw.hours.map((h) => ({ ...h, start: new Date(h.start) })),
+    };
+  } catch {
+    return undefined;
+  }
+}
+
+export interface DailyWeatherOptions {
+  timeZone?: string;
+  now?: () => number;
+}
+
+/**
+ * Busca a previsão de cada lugar (posição arredondada a ~1 km) no máximo uma vez por dia e guarda no banco: quem abrir
+ * o mesmo evento (ou outro evento, ou a votação, no mesmo lugar) no mesmo dia usa a guardada, sem gastar a API.
+ * Só busca de novo no dia seguinte, ou se a busca anterior falhou (falha não é guardada).
+ */
+export class DailyStoredWeatherSource implements WeatherSource {
+  private readonly inner: WeatherSource;
+  private readonly store: WeatherForecastStore;
+  private readonly timeZone: string;
+  private readonly now: () => number;
+
+  constructor(inner: WeatherSource, store: WeatherForecastStore, options: DailyWeatherOptions = {}) {
+    this.inner = inner;
+    this.store = store;
+    this.timeZone = options.timeZone ?? 'America/Sao_Paulo';
+    this.now = options.now ?? Date.now;
+  }
+
+  async forecast(point: { lat: number; lng: number }): Promise<WeatherForecast | undefined> {
+    const rounded = { lat: Math.round(point.lat * 100) / 100, lng: Math.round(point.lng * 100) / 100 };
+    const key = `${rounded.lat},${rounded.lng}`;
+    const today = dayIn(this.now(), this.timeZone);
+    const kept = await this.store.get(key).catch(() => undefined);
+    if (kept && kept.day === today) {
+      const parsed = deserialize(kept.provider, kept.payload);
+      if (parsed) return parsed;
+    }
+    const fresh = await this.inner.forecast(rounded).catch(() => undefined);
+    if (!fresh) return undefined;
+    await this.store.put({ key, day: today, provider: fresh.provider, payload: serialize(fresh), fetchedAt: new Date(this.now()) }).catch(() => undefined);
+    return fresh;
+  }
+}
+
 export interface CachedWeatherOptions {
   ttlMs?: number;
   max?: number;

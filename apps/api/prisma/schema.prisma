@@ -2880,3 +2880,16 @@ model SearchSignal {
 
   @@index([userId, createdAt])
 }
+
+/// Previsão do tempo guardada por lugar (posição arredondada a ~1 km) e por dia (horário de Brasília): o servidor busca na
+/// fonte (WeatherKit, MET Norway…) no máximo uma vez por dia para cada lugar, igual para todo mundo e entre deploys.
+model WeatherForecastCache {
+  /// "lat,lng" com 2 casas.
+  key       String   @id
+  /// Dia (AAAA-MM-DD, horário de Brasília) em que a previsão foi buscada.
+  day       String
+  provider  String
+  /// Dias e horas da previsão (JSON).
+  payload   String
+  fetchedAt DateTime
+}
