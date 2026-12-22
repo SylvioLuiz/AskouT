@@ -58,6 +58,19 @@ Em cada projeto: **Custom domains → Set up a domain**; como o DNS já está no
 ## O que ainda falta depois disso
 Ver `GOLIVE.md`: fotos e vídeos ainda ficam dentro do banco (mover para o Cloudflare R2), limite de requisições, política de privacidade, chaves do Google/Apple, compilação do aplicativo nas lojas.
 
+## Blog do site (Gestão > Blog do site)
+
+A gestão pesquisa notícias nos feeds RSS dos sites de tecnologia da lista (editável na própria página), gera o rascunho com o Gemini a partir do ponto de vista de quem escreve, revisa e publica em `https://askout-site.onrender.com/blog/`. O site continua estático: o comando de build do serviço `askout-site` no Render é `node site/build-blog.mjs`, que baixa as postagens publicadas (`GET <API>/blog/posts`) e gera o HTML, o RSS, o sitemap e o llms.txt.
+
+| Onde | Variável | Para quê |
+|---|---|---|
+| API | `GEMINI_API_KEY` | Liga "Gerar rascunho com IA". Chave grátis do Google AI Studio (pode ser a mesma do Hunter). Sem ela, dá para escrever à mão. |
+| API | `GEMINI_MODEL` | Opcional: modelo (padrão `gemini-2.5-flash`, grátis no plano gratuito). |
+| API | `BLOG_SITE_DEPLOY_HOOK` | O "Deploy Hook" do serviço `askout-site` no Render (Settings → Deploy Hook). A cada publicação a API chama esse endereço e o site atualiza em 1 a 2 minutos; depois avisa o Bing pelo IndexNow. Sem ela, as postagens entram no próximo deploy do site. |
+| API | `BLOG_SITE_URL` | Opcional: endereço do site (padrão `https://askout-site.onrender.com`). |
+| Site (Render) | Build Command | `node site/build-blog.mjs` (já no `render.yaml`; se o serviço não segue o Blueprint, troque à mão em Settings → Build Command). |
+| Site (Render) | `BLOG_API_URL` | Opcional: endereço da API (padrão `https://api.askout.com.br`). |
+
 ## Redes sociais (Gestão > Redes sociais)
 
 A gestão conecta o Instagram e o LinkedIn do AskouT e publica as novidades nas duas redes (na hora ou agendado). Cada rede só aparece como "conectável" depois que o app dela estiver configurado na API:

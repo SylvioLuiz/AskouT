@@ -102,6 +102,9 @@ export const ACTION_LABEL: Record<string, string> = {
   SOCIAL_CONNECTED: 'Conectou uma rede social da marca',
   SOCIAL_DISCONNECTED: 'Desconectou uma rede social da marca',
   SOCIAL_POST_PUBLISHED: 'Publicou nas redes sociais da marca',
+  BLOG_POST_PUBLISHED: 'Publicou no blog do site',
+  BLOG_POST_UNPUBLISHED: 'Tirou uma postagem do blog do site',
+  BLOG_SOURCES_CHANGED: 'Mudou os sites de notícias do blog',
   JUDICIAL_EXPORT: 'Gerou exportação judicial',
   LEGAL_HOLD_ON: 'Ligou a retenção legal',
   LEGAL_HOLD_OFF: 'Desligou a retenção legal',
@@ -116,6 +119,7 @@ export const ACTION_GROUPS: { label: string; actions: string[] }[] = [
   { label: 'Pagamentos', actions: ['BOOST_ORDERED', 'BOOST_CANCELLED', 'BOOST_PAID', 'BOOST_PAYMENT_REFUSED', 'PAYMENTS_ENABLED', 'PAYMENTS_DISABLED', 'BOOST_PACKAGES_UPDATED', 'CLOAKROOM_PAID', 'CLOAKROOM_PAYMENT_REFUSED'] },
   { label: 'Configurações', actions: ['EVENT_EXTRA_CREATED', 'EVENT_EXTRA_UPDATED', 'EVENT_EXTRA_MOVED', 'EVENT_EXTRA_REMOVED', 'TASTE_CREATED', 'TASTE_UPDATED', 'TASTE_MOVED', 'TASTE_REMOVED', 'EVENT_TYPE_CREATED', 'EVENT_TYPE_UPDATED', 'EVENT_TYPE_MOVED', 'ALERT_WORD_CREATED', 'ALERT_WORD_UPDATED', 'ALERT_WORD_REMOVED', 'RECO_EXPERIMENT_ENABLED', 'RECO_EXPERIMENT_CHANGED', 'RECO_EXPERIMENT_DISABLED', 'VENUE_TOP_SHOWN', 'VENUE_TOP_HIDDEN', 'APP_VERSION_UPDATED', 'SITE_SPEED_SITES_UPDATED'] },
   { label: 'Redes sociais', actions: ['SOCIAL_CONNECTED', 'SOCIAL_DISCONNECTED', 'SOCIAL_POST_PUBLISHED'] },
+  { label: 'Blog do site', actions: ['BLOG_POST_PUBLISHED', 'BLOG_POST_UNPUBLISHED', 'BLOG_SOURCES_CHANGED'] },
   { label: 'Hunter', actions: ['HUNTER_ENABLED', 'HUNTER_DISABLED', 'HUNTER_EVENT_REMOVED', 'HUNTER_EVENTS_REMOVED_ALL', 'HUNTER_SYNC_RUN'] },
   { label: 'Proteção judicial', actions: ['JUDICIAL_EXPORT', 'LEGAL_HOLD_ON', 'LEGAL_HOLD_OFF', 'LEGAL_HOLD_PRESERVED'] },
   { label: 'Acesso à gestão', actions: ['ADMIN_LOGIN', 'ADMIN_PASSWORD_CHANGED'] },
@@ -148,6 +152,7 @@ export const TARGET_LABEL: Record<string, string> = {
   BOOST: 'Impulsionamento',
   HUNTER: 'Hunter',
   VENUE_SIGNUP: 'Inscrição de bar',
+  BLOG_POST: 'Postagem do blog',
 };
 
 /** Nome de cada tipo de evento. Lista viva: começa com os de origem e é trocada pelo catálogo da gestão (event-kinds.ts). */

@@ -1,6 +1,10 @@
 import { IbgeAreaCatalog } from '../infra/geo/ibge-area-catalog.ts';
 import { InstagramClient } from '../infra/social/instagram-client.ts';
 import { LinkedInClient } from '../infra/social/linkedin-client.ts';
+import { RssFeedReader } from '../infra/blog/rss-reader.ts';
+import { HttpArticleReader } from '../infra/blog/article-reader.ts';
+import { GeminiBlogWriter } from '../infra/blog/gemini-writer.ts';
+import { RenderSitePublisher } from '../infra/blog/site-publisher.ts';
 import { AppleJwsPurchaseVerifier } from '../infra/store/apple-purchase-verifier.ts';
 import { GooglePlayPurchaseVerifier, StorePurchaseRouter } from '../infra/store/google-play-verifier.ts';
 import { GoogleAccessTokens } from '../infra/google/service-account.ts';
@@ -26,7 +30,7 @@ import {
   PrismaEventRaceRepository,
   PrismaProfileEventRepository,
   PrismaPostRepository,
-  PrismaPushSubscriptionRepository, PrismaAdminPushRepository, PrismaSocialPostRepository,
+  PrismaPushSubscriptionRepository, PrismaAdminPushRepository, PrismaSocialPostRepository, PrismaBlogPostRepository,
   PrismaPlaceRepository,
   PrismaVenueClaimRepository,
   PrismaVenueSignupRepository,
@@ -159,6 +163,15 @@ export const coreProvider = {
         ],
         posts: new PrismaSocialPostRepository(prisma),
         publicApiBase: config.social.publicApiBase,
+      },
+      // Blog do site: a página aparece sempre; gerar com IA e atualizar o site sozinho dependem das variáveis.
+      blog: {
+        posts: new PrismaBlogPostRepository(prisma),
+        feeds: new RssFeedReader(),
+        articles: new HttpArticleReader(),
+        ...(config.blog.gemini ? { writer: new GeminiBlogWriter(config.blog.gemini) } : {}),
+        ...(config.blog.deployHookUrl ? { site: new RenderSitePublisher({ deployHookUrl: config.blog.deployHookUrl, siteUrl: config.blog.siteUrl, indexNowKey: config.blog.indexNowKey }) } : {}),
+        siteUrl: config.blog.siteUrl,
       },
       autoPushes: new PrismaAutoPushRepository(prisma),
       nowNudgeAudience: new PrismaNowNudgeAudienceRepository(prisma),

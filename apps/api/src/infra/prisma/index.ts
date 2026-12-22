@@ -47,3 +47,4 @@ export { PrismaReportInboxRepository } from './prisma-report-inbox.repository.ts
 export { PrismaContentAlertRepository } from './prisma-content-alert.repository.ts';
 export { PrismaDiscoveryRepository } from './prisma-discovery.repository.ts';
 export { PrismaSocialPostRepository } from './prisma-social-post.repository.ts';
+export { PrismaBlogPostRepository } from './prisma-blog-post.repository.ts';

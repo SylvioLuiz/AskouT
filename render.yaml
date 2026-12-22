@@ -74,12 +74,14 @@ services:
       # (askout-512422) e precisa do papel "Administrador da API Firebase Cloud Messaging" no askout-2cdcd.
       - key: FCM_PROJECT_ID
         value: askout-2cdcd
-  # Site de apresentação (pasta site/): estático, sem build. O subdomínio entra em Settings → Custom Domains
+  # Site de apresentação (pasta site/): estático; o build só gera o blog. O subdomínio entra em Settings → Custom Domains
   # do serviço, e na Hostinger um CNAME do subdomínio apontando para o endereço .onrender.com dele.
   - type: web
     name: askout-site
     runtime: static
-    buildCommand: echo "site estático, sem build"
+    # Gera o blog (site/blog/, sitemap e llms.txt) com as postagens publicadas na Gestão > Blog do site.
+    # A API chama o Deploy Hook deste serviço (BLOG_SITE_DEPLOY_HOOK) a cada publicação.
+    buildCommand: node site/build-blog.mjs
     staticPublishPath: ./site
     buildFilter:
       paths:

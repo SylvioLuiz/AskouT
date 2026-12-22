@@ -13,7 +13,8 @@ const text = /^(text\/|application\/(xml|manifest))/;
 
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname)).replace(/^([/\\])+/, "");
-  const file = join(root, path || "index.html");
+  // Pasta (como /blog/ ou /blog/<postagem>/) serve o index.html dela, igual ao Render.
+  const file = join(root, !path || path.endsWith("/") || path.endsWith("\\") ? join(path, "index.html") : path);
   if (!file.startsWith(root)) { res.writeHead(403).end(); return; }
   try {
     const body = await readFile(file);
