@@ -7,6 +7,8 @@ import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
 import { t } from '../lib/i18n/index.ts';
 import type { BadgeId, ProfileBadge } from '../lib/types.ts';
+import { firstTime } from '../lib/celebrate.ts';
+import { safeStorage } from '../lib/hints.ts';
 
 interface BadgeInfo {
   icon: () => ReactNode;
@@ -90,10 +92,21 @@ const VISIBLE_BADGES = 2;
  * Tocar num selo explica como ele se ganha; no próprio perfil a pessoa também pode esconder ou mostrar o selo
  * (escondido, só ela o vê, apagado).
  */
+/** Selos que a dona do perfil vê pela primeira vez neste aparelho. Na primeira visita de todas, guarda os que já tinha sem comemorar. */
+function freshBadges(ids: readonly string[]): ReadonlySet<string> {
+  const storage = safeStorage();
+  if (!storage) return new Set();
+  const seeded = storage.getItem('askout.celebrated.badge') !== null;
+  const fresh = ids.filter((id) => firstTime('badge', id, storage));
+  return new Set(seeded ? fresh : []);
+}
+
 export function ProfileBadges({ badges, isSelf, onChanged }: { badges: ProfileBadge[]; isSelf: boolean; onChanged: () => void }) {
   const [open, setOpen] = useState<ProfileBadge | undefined>(undefined);
   const [allOpen, setAllOpen] = useState(false);
   const list = known(badges);
+  // Selo recém-ganho entra com um salto e um reflexo, só na primeira vista.
+  const [fresh] = useState(() => (isSelf ? freshBadges(list.map((b) => b.id)) : new Set<string>()));
   if (list.length === 0) return null;
   const shown = list.length > VISIBLE_BADGES ? list.slice(0, VISIBLE_BADGES) : list;
   const rest = list.length - shown.length;
@@ -101,7 +114,7 @@ export function ProfileBadges({ badges, isSelf, onChanged }: { badges: ProfileBa
     <>
       <ul className="profile__badges" aria-label={t('Selos')}>
         {shown.map((b) => (
-          <li key={b.id}>
+          <li key={b.id} className={fresh.has(b.id) ? 'profile__badgewrap--new' : undefined}>
             <BadgeChip badge={b} onClick={() => setOpen(b)} />
           </li>
         ))}
