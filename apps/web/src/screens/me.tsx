@@ -33,7 +33,7 @@ import { INTERACTIONS_TABS, interactionsPath, tabFromSlug, type InteractionsTab 
 import { PhotoPickerSheet } from '../components/photo-picker.tsx';
 import { AvatarCropper } from '../components/avatar-cropper.tsx';
 import { AvatarViewer } from '../components/photo-viewer.tsx';
-import { AlertIcon, BellIcon, BlockIcon, BoltIcon, CameraIcon, HeartIcon, ChevronLeftIcon, ChevronRightIcon, DocIcon, GlobeIcon, HelpIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MoonIcon, ShieldIcon, SunIcon, TagIcon, UserIcon, UsersIcon } from '../components/icons.tsx';
+import { AlertIcon, BellIcon, BlockIcon, BoltIcon, CalendarIcon, CameraIcon, HeartIcon, ChevronLeftIcon, ChevronRightIcon, DocIcon, GlobeIcon, HelpIcon, LinkIcon, ListIcon, LockIcon, LogoutIcon, MoonIcon, ShieldIcon, SunIcon, TagIcon, UserIcon, UsersIcon } from '../components/icons.tsx';
 import { formatPhone, normalizePhone } from '../lib/phone.ts';
 import { supportMailto } from '../lib/help-mailto.ts';
 import { downloadJson } from '../lib/account.ts';
@@ -344,6 +344,7 @@ export function SettingsScreen() {
       <ul className="menulist">
         <SettingsRow to="/configuracao/notificacoes" icon={<BellIcon />} label={t('Notificações')} />
         <SettingsRow to="/configuracao/gostos" icon={<HeartIcon />} label={t('Seus gostos')} value={tastesSummary(tastes)} />
+        <SettingsRow to="/configuracao/encontros" icon={<CalendarIcon />} label={t('Seus encontros')} />
         <SettingsRow to="/configuracao/now" icon={<BoltIcon />} label={t('NOW')} value={radius === null ? t('Automático') : `${radius} km`} />
       </ul>
 

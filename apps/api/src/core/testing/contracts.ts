@@ -2158,6 +2158,11 @@ export function defineRepositoryContract(
         assert.equal(await h.meetups.countCreatedSince(ana, at(0)), 1);
         assert.equal(await h.meetups.countCreatedSince(ana, at(5)), 0);
         assert.equal(await h.meetups.countCreatedSince(bia, at(0)), 0);
+        await h.meetups.remove(m.id);
+        assert.equal(await h.meetups.find(m.id), undefined, 'apagado some');
+        assert.deepEqual(await h.meetups.listForUser(bia, 10), []);
+        await h.meetups.remove(randomUUID());
+        await h.meetups.remove('nao-e-uuid');
       });
 
       it('mensagem de encontro guarda o id e volta na leitura', async () => {

@@ -85,6 +85,7 @@ const HelpScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => (
 const InteractionsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.InteractionsScreen })));
 const NotificationSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NotificationSettingsScreen })));
 const NowSettingsScreen = lazyWithReload(() => import('./screens/me.tsx').then((m) => ({ default: m.NowSettingsScreen })));
+const MyMeetupsScreen = lazyWithReload(() => import('./screens/my-meetups.tsx').then((m) => ({ default: m.MyMeetupsScreen })));
 const MyReportsScreen = lazyWithReload(() => import('./screens/my-reports.tsx').then((m) => ({ default: m.MyReportsScreen })));
 const RacesScreen = lazyWithReload(() => import('./screens/races.tsx').then((m) => ({ default: m.RacesScreen })));
 const TaggedPostsScreen = lazyWithReload(() => import('./screens/tagged-posts.tsx').then((m) => ({ default: m.TaggedPostsScreen })));
@@ -120,6 +121,7 @@ const warmScreens = [
   () => import('./screens/legal.tsx'),
   () => import('./screens/me.tsx'),
   () => import('./screens/mfa-settings.tsx'),
+  () => import('./screens/my-meetups.tsx'),
   () => import('./screens/my-reports.tsx'),
   () => import('./screens/posts.tsx'),
   () => import('./screens/privacy-data.tsx'),
@@ -215,6 +217,7 @@ const PRIVATE_ROUTES: RouteDef[] = [
   { path: '/configuracao/publicacoes-marcadas', render: () => <TaggedPostsScreen /> },
   { path: '/corridas', render: () => <RacesScreen /> },
   { path: '/configuracao/denuncias', render: () => <MyReportsScreen /> },
+  { path: '/configuracao/encontros', render: () => <MyMeetupsScreen /> },
   { path: '/configuracao/gostos', render: () => <TastesSettingsScreen /> },
   { path: '/configuracao/agenda', render: () => <Redirect to="/agenda" /> },
   { path: '/privacidade', render: () => <PrivacyScreen /> },

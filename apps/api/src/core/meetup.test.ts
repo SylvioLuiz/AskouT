@@ -193,3 +193,35 @@ test('página do evento: quem criou o encontro vê o grupo dele e pode cancelar;
   await w.core.meetups.respond(bia, direct.id, 'accept');
   assert.equal((await w.core.eventPages.get(bia, 'e1')).group?.conversationId, direct.conversationId);
 });
+
+test('apagar encontro: só quem organiza, some da lista e avisa quem ia', async () => {
+  const { w, users, ana, event } = await setup();
+  const [bia, caio] = [users['bia']!, users['caio']!];
+  await event('e2', 4);
+  const first = await w.core.meetups.create(ana, { eventId: 'e1', guestIds: [bia] });
+  const dup = await w.core.meetups.create(ana, { eventId: 'e2', guestIds: [bia] });
+  await w.core.meetups.respond(bia, dup.id, 'accept');
+
+  await rejectsWith(w.core.meetups.remove(bia, dup.id), 'FORBIDDEN');
+  await rejectsWith(w.core.meetups.remove(caio, dup.id), 'NOT_FOUND');
+
+  assert.deepEqual(await w.core.meetups.remove(ana, dup.id), { ok: true });
+  assert.deepEqual((await w.core.meetups.listMine(ana)).map((m) => m.id), [first.id]);
+  assert.deepEqual((await w.core.meetups.listMine(bia)).map((m) => m.id), [first.id]);
+  await rejectsWith(w.core.meetups.get(ana, dup.id), 'NOT_FOUND');
+  await rejectsWith(w.core.meetups.remove(ana, dup.id), 'NOT_FOUND');
+
+  const chat = await w.core.conversations.messages(bia, first.conversationId);
+  assert.ok(chat.messages.some((m) => m.kind === 'SYSTEM' && m.body.includes('apagou o encontro')));
+});
+
+test('apagar encontro cancelado não avisa ninguém de novo', async () => {
+  const { w, users, ana } = await setup();
+  const bia = users['bia']!;
+  const m = await w.core.meetups.create(ana, { eventId: 'e1', guestIds: [bia] });
+  await w.core.meetups.cancel(ana, m.id);
+  await w.core.meetups.remove(ana, m.id);
+  const chat = await w.core.conversations.messages(bia, m.conversationId);
+  assert.equal(chat.messages.filter((x) => x.body.includes('apagou o encontro')).length, 0);
+  assert.deepEqual(await w.core.meetups.listMine(ana), []);
+});

@@ -1206,6 +1206,8 @@ export function createApi(deps: ApiDeps) {
     inviteMeetup: (meetupId: string, guestIds: string[]) => request<MeetupView>('POST', `/meetups/${id(meetupId)}/invite`, { body: { guestIds } }),
     renameMeetup: (meetupId: string, title: string) => request<MeetupView>('PATCH', `/meetups/${id(meetupId)}`, { body: { title } }),
     cancelMeetup: (meetupId: string) => request<MeetupView>('POST', `/meetups/${id(meetupId)}/cancel`),
+    /** Quem criou apaga o encontro de vez (limpar encontros repetidos). */
+    deleteMeetup: (meetupId: string) => request<{ ok: true }>('DELETE', `/meetups/${id(meetupId)}`),
     datePolls: () => request<{ items: PollSummary[] }>('GET', '/date-polls'),
     /** Corrida até o evento (grupo de evento particular). */
     raceBoard: (conversationId: string) => request<RaceBoardView>('GET', `/conversations/${id(conversationId)}/races`),
