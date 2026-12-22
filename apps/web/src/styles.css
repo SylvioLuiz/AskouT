@@ -9613,6 +9613,8 @@ body:has(.photoview) .sheet { z-index: 1001; }
    Enquanto ela voa, a tela nova entra só com fade (sem deslocar, para a foto de destino não sair do lugar) e a foto em
    tela cheia não faz o "pop" de sempre, porque quem cresce agora é a própria foto. */
 .heroghost { position: fixed; z-index: 1100; margin: 0; object-fit: cover; pointer-events: none; will-change: left, top, width, height; box-shadow: 0 18px 48px rgb(0 0 0 / 0.18); }
+/* Entre páginas ela passa por baixo das barras fixas (20), que continuam na tela. */
+.heroghost--page { z-index: 19; }
 @keyframes hero-content-in { from { opacity: 0; } to { opacity: 1; } }
 html.hero-page #conteudo { animation: hero-content-in 340ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 html.hero-flying .photoview__track { animation: none; }

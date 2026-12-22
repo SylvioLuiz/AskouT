@@ -5,6 +5,7 @@ import { CommentGifView, CommentTools, ReplyBanner, ReplyButton } from './commen
 import { removeComment, replyPrefill, threadComments } from '../lib/comment-threads.ts';
 import { Carousel } from './post.tsx';
 import { PhotoViewer } from './photo-viewer.tsx';
+import { heroImageKey, launchHero } from '../lib/hero.ts';
 import { ArrowUpIcon, BellIcon, BellOffIcon, CameraIcon, CommentIcon, HeartIcon, MoreIcon, PhotoIcon, PlusIcon, TrashIcon, XIcon } from './icons.tsx';
 import { PhotoPrivacy } from './photo-privacy.tsx';
 import { EmojiSheet } from './emoji-sheet.tsx';
@@ -295,7 +296,7 @@ function FeedPostCard({ post, onChange, onGone, onComments, onApprove, onReject,
         ) : null}
       </header>
       {post.body ? <RichText body={post.body} mentions={post.mentions} className="feedpost__text" /> : null}
-      {images.length > 0 ? <Carousel key={images.map((i) => i.id).join()} images={images} onOpen={(i) => setViewing(i)} onDoubleTap={() => (post.reactions.mine ? undefined : void react('❤️'))} /> : null}
+      {images.length > 0 ? <Carousel key={images.map((i) => i.id).join()} images={images} onOpen={(i, el) => { const image = images[i]; if (image) launchHero(el, heroImageKey(image.id)); setViewing(i); }} onDoubleTap={() => (post.reactions.mine ? undefined : void react('❤️'))} /> : null}
       {viewing !== undefined ? <PhotoViewer images={images} start={viewing} onClose={() => setViewing(undefined)} downloadName={`askout-${post.author.username}`} /> : null}
       {problem ? <p className="field__error">{problem}</p> : null}
       {published ? (

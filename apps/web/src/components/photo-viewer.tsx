@@ -1,4 +1,4 @@
-import { heroImageKey } from '../lib/hero.ts';
+import { flyHome, heroImageKey } from '../lib/hero.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { swipeAxis } from '../lib/media-gallery.ts';
@@ -148,14 +148,27 @@ export function PhotoViewer({
   const closing = useRef(false);
 
   /**
-   * Fecha animando: pelo X a foto encolhe para dentro do botão; arrastada, sai na direção do arrasto;
-   * pelo Esc ou pelo "voltar", diminui no lugar.
+   * Fecha animando: a foto volta para o lugar dela na tela de trás. Quando esse lugar não está à vista: pelo X ela
+   * encolhe para dentro do botão; arrastada, sai na direção do arrasto; pelo Esc ou pelo "voltar", diminui no lugar.
    */
   function dismiss(how: 'x' | 'drag' | 'still', drag?: { x: number; y: number }) {
     if (closing.current) return;
     closing.current = true;
     const root = rootRef.current;
     const finish = () => closeRef.current();
+    const open = photos[indexRef.current];
+    const shown = currentImg();
+    const home = open && shown ? flyHome(shown, heroImageKey(open.id)) : undefined;
+    if (home !== undefined) {
+      root?.classList.add('photoview--closing');
+      const bg = viewerBackdrop(root);
+      if (bg) {
+        bg.style.transition = `opacity ${home}ms ease`;
+        bg.style.opacity = '0';
+      }
+      window.setTimeout(finish, home);
+      return;
+    }
     if (how === 'drag' && track.current && drag) {
       return playDismiss(track.current, exitAlong(drag, drag, { width: window.innerWidth, height: window.innerHeight }), root, 'photoview--closing', finish);
     }
