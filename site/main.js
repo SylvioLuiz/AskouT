@@ -21,16 +21,22 @@
     document.body.classList.remove("is-loading");
     document.body.classList.add("is-ready");
   };
-  // Progresso: sobe até 90% no tempo mínimo e só completa quando a página carregou
+  // Progresso: sobe até 90% no tempo mínimo e completa quando as fontes chegaram. Não espera o "load" da página
+  // inteira (imagens lá de baixo): o texto da abertura é o que o Google mede como maior pintura (LCP).
+  // Na mesma visita (voltou de outra página, recarregou) e com movimento reduzido, a abertura entra direto.
+  let seen = false;
+  try { seen = sessionStorage.getItem("askout-intro") === "1"; sessionStorage.setItem("askout-intro", "1"); } catch {}
+  const MIN_MS = seen || reduced ? 0 : 900;
   let loaded = false, loadP = 0;
   Promise.race([
-    Promise.all([document.fonts ? document.fonts.ready : null, new Promise((r) => addEventListener("load", r))]),
-    new Promise((r) => setTimeout(r, 4000)),
+    document.fonts ? document.fonts.ready : Promise.resolve(),
+    new Promise((r) => setTimeout(r, 1600)),
   ]).then(() => { loaded = true; });
-  (() => {
+  if (!MIN_MS) { loaded = true; loadP = 1; finishLoading(); }
+  else (() => {
     const fill = $("#loaderFill"), count = $("#loaderCount"), t0 = performance.now();
     const tick = (now) => {
-      const minT = clamp((now - t0) / 1500);
+      const minT = clamp((now - t0) / MIN_MS);
       const target = Math.min(minT, loaded ? 1 : 0.9);
       loadP += (target - loadP) * 0.12;
       if (target === 1 && loadP > 0.995) loadP = 1;
@@ -53,7 +59,8 @@
   function rand(a, b) { return a + Math.random() * (b - a); }
 
   function buildScene() {
-    DPR = Math.min(devicePixelRatio || 1, lite ? 1.25 : 2);
+    // No celular a cena é fundo desfocado: 1x basta e poupa a pintura (no Lighthouse, o tempo de bloqueio)
+    DPR = Math.min(devicePixelRatio || 1, lite ? 1 : 2);
     canvas.width = W * DPR;
     canvas.height = H * DPR;
 
@@ -109,7 +116,7 @@
         x === -20 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
       }
       ctx.strokeStyle = color;
-      ctx.globalAlpha = 0.07; ctx.lineWidth = 22; ctx.stroke();
+      if (!lite) { ctx.globalAlpha = 0.07; ctx.lineWidth = 22; ctx.stroke(); }
       ctx.globalAlpha = 0.16; ctx.lineWidth = 8; ctx.stroke();
       ctx.globalAlpha = 0.75; ctx.lineWidth = 1.6; ctx.stroke();
     });
@@ -219,6 +226,8 @@
 
   function onFrame(t) {
     requestAnimationFrame(onFrame);
+    // Enquanto a tela de carregando cobre tudo, não desenha nada por baixo: libera o celular para pintar a página
+    if (document.body.classList.contains("is-loading")) return;
     // A página pode ter carregado sem tamanho (aba em segundo plano): refaz o layout quando ele aparece
     if (!W && innerWidth && !onResize.t) onResize();
     const y = scrollY;
