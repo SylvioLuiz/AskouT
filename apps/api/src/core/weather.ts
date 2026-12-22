@@ -1,5 +1,7 @@
 import type { CoreDeps } from './ports.ts';
 import type { EventPageService } from './event-page-service.ts';
+import type { SchedulingService } from './scheduling-service.ts';
+import { zonedTimeToUtc } from './scheduling.ts';
 
 /** Condições do tempo, já traduzidas de cada fonte (WeatherKit, Open-Meteo) para um conjunto pequeno que o app desenha. */
 export type WeatherCondition = 'CLEAR' | 'PARTLY_CLOUDY' | 'CLOUDY' | 'FOG' | 'DRIZZLE' | 'RAIN' | 'HEAVY_RAIN' | 'THUNDERSTORM' | 'SNOW' | 'WINDY';
@@ -50,7 +52,7 @@ export const WEATHER_ATTRIBUTION: Record<WeatherProvider, { name: string; url: s
   MET_NORWAY: { name: 'MET Norway (CC BY 4.0)', url: 'https://api.met.no/doc/License' },
 };
 
-export type WeatherUnavailableReason = 'DISABLED' | 'NO_DATE' | 'NO_LOCATION' | 'ENDED' | 'CANCELLED' | 'TOO_FAR' | 'UNAVAILABLE';
+export type WeatherUnavailableReason = 'DISABLED' | 'NO_DATE' | 'NO_LOCATION' | 'ENDED' | 'CANCELLED' | 'TOO_FAR' | 'UNAVAILABLE' | 'CLOSED';
 
 export interface WeatherSummary {
   condition: WeatherCondition;
@@ -78,6 +80,20 @@ export type EventWeatherView =
       day: WeatherSummary;
       /** No horário do evento (até 4 horas a partir do início), quando a previsão hora a hora já chega lá. */
       during: (WeatherSummary & { hours: EventWeatherHourView[] }) | null;
+      attribution: { provider: WeatherProvider; name: string; url: string };
+    };
+
+/** Previsão de uma opção da votação: `TIME` no horário votado/preferido, `DAY` quando só há o resumo do dia. */
+export type PollOptionWeather = WeatherSummary & { scope: 'TIME' | 'DAY' };
+
+export type PollWeatherView =
+  | { available: false; reason: WeatherUnavailableReason }
+  | {
+      available: true;
+      /** Por dia (AAAA-MM-DD). Só os dias que a previsão já alcança. */
+      days: Record<string, PollOptionWeather>;
+      /** Por horário (HH:MM) na votação de horários de um dia só (BEST_TIME). */
+      times: Record<string, PollOptionWeather>;
       attribution: { provider: WeatherProvider; name: string; url: string };
     };
 
@@ -126,15 +142,24 @@ export function pickEventWeather(forecast: WeatherForecast, at: Date, until: Dat
   };
 }
 
+/** Dias AAAA-MM-DD de `from` a `to`, inclusive (no máximo 62, o maior intervalo de uma votação com folga). */
+function daysBetweenInclusive(from: string, to: string): string[] {
+  const out: string[] = [];
+  for (let d = Date.parse(`${from}T00:00:00Z`), end = Date.parse(`${to}T00:00:00Z`); d <= end && out.length < 62; d += 24 * H) out.push(new Date(d).toISOString().slice(0, 10));
+  return out;
+}
+
 /** Previsão do tempo na página do evento: para o dia e o lugar do evento, só quando a previsão já alcança a data. */
 export class WeatherService {
   private readonly deps: CoreDeps;
   private readonly events: EventPageService;
+  private readonly scheduling: SchedulingService;
   private readonly geocoded = new Map<string, { lat: number; lng: number } | null>();
 
-  constructor(deps: CoreDeps, events: EventPageService) {
+  constructor(deps: CoreDeps, events: EventPageService, scheduling: SchedulingService) {
     this.deps = deps;
     this.events = events;
+    this.scheduling = scheduling;
   }
 
   get enabled(): boolean {
@@ -161,6 +186,56 @@ export class WeatherService {
     const picked = pickEventWeather(forecast, at, endsAt);
     if (!picked) return { available: false, reason: 'TOO_FAR' };
     return { available: true, ...picked, attribution: { provider: forecast.provider, ...WEATHER_ATTRIBUTION[forecast.provider] } };
+  }
+
+  /**
+   * Previsão de cada opção de uma votação de data, no lugar do evento que ela decide. Só enquanto a votação está aberta
+   * (votando ou confirmando); depois que a data sai, a previsão passa a aparecer na página do evento.
+   */
+  async forPoll(viewerId: string, rawPollId: unknown): Promise<PollWeatherView> {
+    const poll = await this.scheduling.record(viewerId, rawPollId);
+    const source = this.deps.weather;
+    if (!source) return { available: false, reason: 'DISABLED' };
+    if (poll.status !== 'VOTING' && poll.status !== 'CONFIRMING') return { available: false, reason: 'CLOSED' };
+    const post = poll.eventPostId ? (await this.deps.posts.findById(poll.eventPostId))?.post : undefined;
+    if (!post) return { available: false, reason: 'NO_LOCATION' };
+    const venue = post.placeVenueId ? await this.deps.places.findVenue(post.placeVenueId) : undefined;
+    const point = venue ? { lat: venue.lat, lng: venue.lng } : await this.geocode(post.placeAddress || post.placeName);
+    if (!point) return { available: false, reason: 'NO_LOCATION' };
+    const forecast = await source.forecast(point).catch(() => undefined);
+    if (!forecast) return { available: false, reason: 'UNAVAILABLE' };
+
+    const now = this.deps.clock.now().getTime();
+    const durationMs = Math.max(poll.durationMinutes, 60) * 60_000;
+    const option = (day: string, time: string | null): PollOptionWeather | undefined => {
+      const at = zonedTimeToUtc(day, time ?? '12:00', poll.timezone);
+      if (at.getTime() + durationMs <= now) return undefined;
+      const picked = pickEventWeather(forecast, new Date(Math.max(at.getTime(), now)), new Date(at.getTime() + durationMs));
+      if (!picked) return undefined;
+      // Sem horário (dia com horário ainda em votação), ou sem previsão hora a hora: vale o resumo do dia.
+      if (time === null || !picked.during) return { ...picked.day, scope: 'DAY' };
+      const { hours: _hours, ...during } = picked.during;
+      return { ...during, scope: 'TIME' };
+    };
+    const days: Record<string, PollOptionWeather> = {};
+    const times: Record<string, PollOptionWeather> = {};
+    if (poll.schedulingMode === 'BEST_TIME') {
+      const day = option(poll.rangeStart, null);
+      if (day) days[poll.rangeStart] = day;
+      for (const time of poll.candidateTimes ?? []) {
+        const w = option(poll.rangeStart, time);
+        if (w) times[time] = w;
+      }
+    } else {
+      // Dias votados com hora fixa (BEST_DATE): no horário preferido (padrão 19h). Com horários em votação: o dia todo.
+      const time = poll.schedulingMode === 'BEST_DATE' ? poll.preferredTimeStart ?? '19:00' : null;
+      for (const day of daysBetweenInclusive(poll.rangeStart, poll.rangeEnd)) {
+        const w = option(day, time);
+        if (w) days[day] = w;
+      }
+    }
+    if (Object.keys(days).length === 0 && Object.keys(times).length === 0) return { available: false, reason: 'TOO_FAR' };
+    return { available: true, days, times, attribution: { provider: forecast.provider, ...WEATHER_ATTRIBUTION[forecast.provider] } };
   }
 
   /** Evento sem local cadastrado: acha a posição pelo endereço digitado, só nas fontes gratuitas (OpenStreetMap). */

@@ -93,6 +93,7 @@ export function createCore(input: CoreInput) {
   const auth = new AuthService(deps);
   const posts = new PostService(deps, profiles);
   const eventPages = new EventPageService(deps, profiles, input.notifications);
+  const scheduling = new SchedulingService(deps);
   const judicial = new JudicialService(deps);
   const conversations = new ConversationService(deps, flash, judicial);
   const interests = new InterestService(deps);
@@ -164,7 +165,7 @@ export function createCore(input: CoreInput) {
     meetups,
     /** Widgets da tela inicial e da tela bloqueada (iPhone e Android). */
     widgets: new WidgetService(deps, { flash, meetups, eventPages, conversations }),
-    scheduling: new SchedulingService(deps),
+    scheduling,
     profileEvents: new ProfileEventService(deps, profiles),
     posts,
     eventExtras: new EventExtrasCatalog(deps),
@@ -204,7 +205,7 @@ export function createCore(input: CoreInput) {
     age: new AgeService(deps),
     gifs: new GifService(deps),
     /** Previsão do tempo para o dia e o lugar do evento. */
-    weather: new WeatherService(deps, eventPages),
+    weather: new WeatherService(deps, eventPages, scheduling),
     /** Busca de fotos na web (Pexels) para a capa do evento. */
     webImages: new WebImageService(deps),
     notifications,

@@ -15,6 +15,9 @@ import { toApiError } from '../lib/errors.ts';
 import { isoToLocalInput } from '../lib/post-draft.ts';
 import { Link, navigate } from '../router.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
+import { WeatherIcon } from '../components/event-weather.tsx';
+import { conditionLabel, weatherLine } from '../lib/weather.ts';
+import type { PollOptionWeather } from '../lib/weather.ts';
 
 const WEEK_HEAD = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 const BRUSHES: VoteStatus[] = ['YES', 'MAYBE', 'NO'];
@@ -55,6 +58,10 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
   const myGoing = useAsync(() => api.myGoingEvents(), []);
   const commitments = useMemo(() => agendaEvents(myMeetups.data?.items ?? [], myGoing.data?.items ?? []), [myMeetups.data, myGoing.data]);
   const eventsOn = (date: string): AgendaEvent[] => agendaEventsOnDay(commitments, date);
+  // Previsão do tempo de cada opção, no lugar do evento: só enquanto se vota (depois aparece na página do evento).
+  const pollOpen = poll.status === 'VOTING' || poll.status === 'CONFIRMING';
+  const weatherLoad = useAsync(() => (pollOpen && poll.eventPostId ? api.pollWeather(poll.id).catch(() => null) : Promise.resolve(null)), [poll.id, pollOpen, poll.eventPostId]);
+  const weather = weatherLoad.data && weatherLoad.data.available ? weatherLoad.data : undefined;
   // Aviso antes de dizer "posso" num dia que já tem compromisso.
   const [conflict, setConflict] = useState<{ dates: string[]; busyDays: { date: string; events: AgendaEvent[] }[] } | undefined>();
   // Os toques viram pedidos em fila, para a resposta mais velha não apagar a mais nova.
@@ -262,8 +269,13 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
                   ? `dpcal__cell dpcal__cell--${mine ?? 'NONE'}`
                   : `dpcal__cell dpcal__cell--L${stats.level}`;
               return (
-                <button key={di} type="button" role="gridcell" className={`${cls}${selected === date ? ' is-selected' : ''}`} aria-label={`${cellLabel(stats, mine)}${busyEvents.length > 0 ? t(', você já tem compromisso: {titles}', { titles: busyEvents.map((e) => e.title).join(', ') }) : ''}`} aria-selected={selected === date} onClick={() => tapDay(date)}>
+                <button key={di} type="button" role="gridcell" className={`${cls}${selected === date ? ' is-selected' : ''}`} aria-label={`${cellLabel(stats, mine)}${weather?.days[date] ? `, ${t('previsão: {weather}', { weather: weatherLine(weather.days[date]!) })}` : ''}${busyEvents.length > 0 ? t(', você já tem compromisso: {titles}', { titles: busyEvents.map((e) => e.title).join(', ') }) : ''}`} aria-selected={selected === date} onClick={() => tapDay(date)}>
                   {busyEvents.length > 0 ? <span className="dpcal__busy" aria-hidden="true" /> : null}
+                  {weather?.days[date] ? (
+                    <span className="dpcal__wx" title={conditionLabel(weather.days[date]!.condition)} aria-hidden="true">
+                      <WeatherIcon condition={weather.days[date]!.condition} />
+                    </span>
+                  ) : null}
                   <span className="dpcal__day">{Number(date.slice(8, 10))}</span>
                   {tab === 'mine' ? (
                     <span className="dpcal__mark" aria-hidden="true">
@@ -294,6 +306,7 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
           <span className="dpoll__busyicon" aria-hidden="true" /> {t('Você já tem evento ou compromisso neste dia.')}
         </p>
       ) : null}
+      {weather && Object.keys(weather.days).length > 0 ? <WeatherCredit weather={weather} /> : null}
       </>
       ) : null}
 
@@ -311,6 +324,12 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
                   <button type="button" className={`${cls}${selectedTime === stats.date ? ' is-selected' : ''}`} aria-pressed={selectedTime === stats.date} aria-label={`${stats.date}, ${mine ? t('sua resposta: {answer}', { answer: VOTE_LABEL[mine] }) : t('sem resposta sua')}, ${stats.compatibility === null ? t('sem votos') : t('{compat} de compatibilidade', { compat: percent(stats.compatibility) })}`} onClick={() => tapTime(stats.date)}>
                     <span className="dptimes__time">{stats.date}</span>
                     <span className="dptimes__info">{t('{yes} posso, {maybe} talvez, {no} não posso', { yes: stats.yes, maybe: stats.maybe, no: stats.no })}</span>
+                    {weather?.times[stats.date] ? (
+                      <span className="dptimes__wx" title={weatherLine(weather.times[stats.date]!)}>
+                        <WeatherIcon condition={weather.times[stats.date]!.condition} />
+                        {weather.times[stats.date]!.tempMax}°
+                      </span>
+                    ) : null}
                     <span className="dptimes__mark" aria-hidden="true">
                       {tab === 'mine' ? (mine ? VOTE_MARK[mine] : '') : stats.compatibility === null ? '' : `${percent(stats.compatibility)}${stats.lowCoverage ? '*' : ''}`}
                     </span>
@@ -319,12 +338,13 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
               );
             })}
           </ul>
+          {!votesDays && Object.keys(weather?.times ?? {}).length > 0 ? <WeatherCredit weather={weather!} /> : null}
           {!votesDays ? <p className="dpoll__legend muted">{tab === 'mine' ? t('Horário sem marca fica “sem resposta” e não conta como “não posso”.') : t('Verde {green}% ou mais · laranja {orange}% a {greenBelow}% · vermelho abaixo · cinza: poucos votos.', { green: poll.thresholds.green, orange: poll.thresholds.orange, greenBelow: poll.thresholds.green - 1 })}</p> : null}
         </section>
       ) : null}
 
-      {selectedStats ? <DayDetail stats={selectedStats} title={longDay(selectedStats.date)} /> : null}
-      {selectedTimeStats ? <DayDetail stats={selectedTimeStats} title={votesDays ? t('Às {time}', { time: selectedTimeStats.date }) : whenLabel(poll.rangeStart, selectedTimeStats.date)} /> : null}
+      {selectedStats ? <DayDetail stats={selectedStats} title={longDay(selectedStats.date)} weather={weather?.days[selectedStats.date]} /> : null}
+      {selectedTimeStats ? <DayDetail stats={selectedTimeStats} weather={weather?.times[selectedTimeStats.date]} title={votesDays ? t('Às {time}', { time: selectedTimeStats.date }) : whenLabel(poll.rangeStart, selectedTimeStats.date)} /> : null}
       {canPropose ? (
         <div className="dpoll__propose">
           {proposeDay && (!votesTimes || proposeTime) ? (
@@ -599,10 +619,31 @@ function BestOption({ label, stats, busy, onConfirm, onLater }: { label: string;
   );
 }
 
-function DayDetail({ stats, title }: { stats: DateStats; title: string }) {
+/** Legenda dos ícones de tempo, com o crédito que a fonte da previsão exige. */
+function WeatherCredit({ weather }: { weather: { attribution: { name: string; url: string } } }) {
+  return (
+    <p className="dpoll__legend muted dpoll__wxcredit">
+      {t('Ícones: previsão do tempo no lugar do evento.')}{' '}
+      <a href={weather.attribution.url} target="_blank" rel="noopener noreferrer">
+        {t('Dados: {source}', { source: weather.attribution.name })}
+      </a>
+    </p>
+  );
+}
+
+function DayDetail({ stats, title, weather }: { stats: DateStats; title: string; weather?: PollOptionWeather | undefined }) {
   return (
     <section className="dpoll__detail" aria-label={t('Detalhes de {date}', { date: title })}>
       <h2 className="dpoll__h">{title}</h2>
+      {weather ? (
+        <p className="dpoll__wxline">
+          <WeatherIcon condition={weather.condition} />
+          <span>
+            {weatherLine(weather)}
+            <span className="muted"> · {weather.scope === 'TIME' ? t('no horário') : t('no dia')}</span>
+          </span>
+        </p>
+      ) : null}
       <div className="dpoll__top">
         <div className="dpoll__ring" style={{ '--v': Math.max(0, Math.min(100, stats.compatibility ?? 0)) } as CSSProperties} role="img" aria-label={stats.compatibility === null ? t('Compatibilidade: sem votos') : t('Compatibilidade: {compatibility}', { compatibility: percent(stats.compatibility) })}>
           <span>{percent(stats.compatibility)}</span>
