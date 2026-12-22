@@ -37,18 +37,37 @@
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-        <TextView
-            android:id="@+id/widget_initial"
-            android:layout_width="34dp"
-            android:layout_height="34dp"
+        <!-- Quem está no encontro: uma bolinha; no grupo, uma segunda por cima com a outra inicial ou "+N". -->
+        <LinearLayout
+            android:id="@+id/widget_faces"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
             android:layout_marginEnd="10dp"
-            android:background="@drawable/widget_initial"
-            android:gravity="center"
-            android:text="A"
-            android:textColor="#FFFFFFFF"
-            android:textSize="15sp"
-            android:textStyle="bold"
-            android:visibility="gone" />
+            android:orientation="horizontal"
+            android:visibility="gone">
+            <TextView
+                android:id="@+id/widget_initial"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:background="@drawable/widget_initial"
+                android:gravity="center"
+                android:text="A"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+            <TextView
+                android:id="@+id/widget_initial2"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_marginStart="-10dp"
+                android:visibility="gone"
+                android:background="@drawable/widget_initial_alt"
+                android:gravity="center"
+                android:text="A"
+                android:textColor="#FFFFFFFF"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+        </LinearLayout>
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"

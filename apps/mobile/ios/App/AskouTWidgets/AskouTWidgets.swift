@@ -186,6 +186,37 @@ struct Initial: View {
     }
 }
 
+/// Quem está no encontro do NOW: uma bolinha no encontro de dois; no grupo, até três sobrepostas e "+N".
+struct MeetFaces: View {
+    let match: WidgetNowMatch
+    let size: CGFloat
+    /// Quantas bolinhas com nome antes do "+N" (menos no widget pequeno, para o nome caber ao lado).
+    var maxFaces: Int = 3
+
+    var body: some View {
+        if match.isGroup {
+            let small = size * 0.8
+            let shown = Array(match.names.prefix(maxFaces).enumerated())
+            let rest = match.total - shown.count
+            HStack(spacing: -small * 0.32) {
+                ForEach(shown, id: \.offset) { item in
+                    Initial(name: item.element, size: small).overlay(Circle().stroke(Brand.card, lineWidth: 2))
+                }
+                if rest > 0 {
+                    Text("+\(rest)")
+                        .font(.system(size: small * 0.38, weight: .heavy))
+                        .foregroundStyle(Brand.ink)
+                        .frame(width: small, height: small)
+                        .background(Circle().fill(Brand.wash))
+                        .overlay(Circle().stroke(Brand.card, lineWidth: 2))
+                }
+            }
+        } else {
+            Initial(name: match.withName, size: size)
+        }
+    }
+}
+
 /// Barra que anda sozinha do começo ao fim (o iPhone atualiza sem gastar uma busca).
 struct TimeBar: View {
     let start: Date
@@ -379,7 +410,7 @@ struct ActivePlanView: View {
         VStack(alignment: .leading, spacing: 2) {
             switch active {
             case .now(let m):
-                Label("NOW com \(m.withName)", systemImage: "bolt.fill").font(.system(size: 13, weight: .bold)).widgetAccentable().lineLimit(1)
+                Label("NOW com \(m.shortWith)", systemImage: "bolt.fill").font(.system(size: 13, weight: .bold)).widgetAccentable().lineLimit(1)
                 Text(m.placeName ?? "Escolham o lugar").font(.system(size: 13)).lineLimit(1)
                 TimeBar(start: m.startedAt, end: m.expiresAt)
             case .plan(let p):
@@ -404,9 +435,9 @@ struct ActivePlanView: View {
                 Eyebrow(text: "NOW ao vivo", color: Brand.pink, live: true)
                 Spacer(minLength: 0)
                 HStack(spacing: 10) {
-                    Initial(name: m.withName, size: wide ? 40 : 32)
+                    MeetFaces(match: m, size: wide ? 40 : 32, maxFaces: wide ? 3 : 2)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Com \(m.withName)").font(.system(size: wide ? 17 : 15, weight: .bold)).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text("Com \(wide ? m.withName : m.shortWith)").font(.system(size: wide ? 17 : 15, weight: .bold)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.85)
                         Text(m.placeName ?? "Escolham o lugar").font(.system(size: 12)).foregroundStyle(Brand.muted).lineLimit(1)
                     }
                 }
@@ -729,7 +760,7 @@ struct NowComboView: View {
         return VStack(alignment: .leading, spacing: 1) {
             switch active {
             case .now(let m):
-                Label("NOW com \(m.withName)", systemImage: "bolt.fill").font(.system(size: 13, weight: .bold)).widgetAccentable().lineLimit(1)
+                Label("NOW com \(m.shortWith)", systemImage: "bolt.fill").font(.system(size: 13, weight: .bold)).widgetAccentable().lineLimit(1)
                 TimeBar(start: m.startedAt, end: m.expiresAt)
             case .plan(let p):
                 Label(p.title, systemImage: "sparkles").font(.system(size: 13, weight: .bold)).widgetAccentable().lineLimit(1)
@@ -753,9 +784,9 @@ struct NowComboView: View {
                 Eyebrow(text: "NOW ao vivo", color: Brand.pink, live: true)
                 Spacer(minLength: 0)
                 HStack(spacing: 8) {
-                    Initial(name: m.withName, size: big ? 40 : 30)
+                    MeetFaces(match: m, size: big ? 40 : 30, maxFaces: big ? 3 : 2)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text("Com \(m.withName)").font(.system(size: big ? 17 : 14, weight: .bold)).foregroundStyle(Brand.ink).lineLimit(1)
+                        Text("Com \(big ? m.withName : m.shortWith)").font(.system(size: big ? 17 : 14, weight: .bold)).foregroundStyle(Brand.ink).lineLimit(1).minimumScaleFactor(0.85)
                         Text(m.placeName ?? "Escolham o lugar").font(.system(size: 12)).foregroundStyle(Brand.muted).lineLimit(1)
                     }
                 }

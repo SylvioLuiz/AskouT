@@ -15,10 +15,17 @@ struct WidgetPlan: Codable, Hashable {
     let people: Int?
 }
 
-/// Encontro do NOW aceito e ainda valendo.
+/// Encontro do NOW aceito e ainda valendo (de dois ou em grupo).
 struct WidgetNowMatch: Codable, Hashable {
     let id: String
+    /// "Ana" no encontro de dois; "Ana e Caio" / "Ana, Caio e mais 2" no grupo.
     let withName: String
+    /// Primeiros nomes de todos os outros do encontro (servidor antigo não manda: vale `withName`).
+    var people: [String]? = nil
+    /// Quantos outros estão no encontro (1 no encontro de dois).
+    var peopleCount: Int? = nil
+    /// Encontro em grupo.
+    var group: Bool? = nil
     let startedAt: Date
     let expiresAt: Date
     let placeName: String?
@@ -67,11 +74,27 @@ struct WidgetSnapshot: Codable {
         return WidgetSnapshot(
             now: date,
             plans: base.plans,
-            matches: [WidgetNowMatch(id: "x", withName: "Ana", startedAt: date.addingTimeInterval(-600), expiresAt: date.addingTimeInterval(5400), placeName: "Bar do Zé", url: "/now")],
+            matches: [WidgetNowMatch(id: "x", withName: "Ana", people: ["Ana"], peopleCount: 1, group: false, startedAt: date.addingTimeInterval(-600), expiresAt: date.addingTimeInterval(5400), placeName: "Bar do Zé", url: "/now")],
             flash: Flash(on: true, expiresAt: date.addingTimeInterval(5400)),
             friendsOnNow: base.friendsOnNow,
             pendingInvites: 0
         )
+    }
+}
+
+extension WidgetNowMatch {
+    var isGroup: Bool { group ?? false }
+    /// Nomes para as bolinhas (pelo menos um).
+    var names: [String] {
+        let list = people ?? []
+        return list.isEmpty ? [withName] : list
+    }
+    var total: Int { max(peopleCount ?? names.count, names.count) }
+
+    /// Com quem, curto o bastante para a linha pequena: "Ana", "Ana e Caio", "Ana e mais 3".
+    var shortWith: String {
+        guard isGroup, total > 2, let first = names.first else { return withName }
+        return "\(first) e mais \(total - 1)"
     }
 }
 

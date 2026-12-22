@@ -12,6 +12,7 @@ import android.graphics.Bitmap;
 import android.view.View;
 import android.widget.RemoteViews;
 import br.com.askout.R;
+import java.util.Locale;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -197,14 +198,27 @@ public final class WidgetUpdater {
      * Lado do encontro (widget_active e widget_combo usam os mesmos ids): encontro do NOW, plano rolando ou, sem nada,
      * os atalhos para ligar o NOW (ou ver quem está livre, se já está ligado) e convidar alguém.
      */
+    private static String initial(String name) {
+        String t = name == null ? "" : name.trim();
+        return t.isEmpty() ? "?" : t.substring(0, t.offsetByCodePoints(0, 1)).toUpperCase(Locale.ROOT);
+    }
+
     private static void fillMeetup(Context context, RemoteViews v, WidgetData.Snapshot s, long now, int code, boolean showNext) {
         WidgetData.NowMatch m = s.activeMatch(now);
         WidgetData.Plan p = m == null ? s.activePlan(now) : null;
         if (m != null) {
             v.setTextViewText(R.id.widget_eyebrow, "NOW AO VIVO");
-            v.setViewVisibility(R.id.widget_initial, View.VISIBLE);
-            v.setTextViewText(R.id.widget_initial, m.withName.isEmpty() ? "?" : m.withName.substring(0, 1).toUpperCase());
-            v.setTextViewText(R.id.widget_title, "Com " + m.withName);
+            v.setViewVisibility(R.id.widget_faces, View.VISIBLE);
+            String first = m.people.isEmpty() ? m.withName : m.people.get(0);
+            v.setTextViewText(R.id.widget_initial, initial(first));
+            // Encontro em grupo: a segunda bolinha mostra a outra pessoa (grupo de três) ou quantos mais ("+3").
+            if (m.group && m.peopleCount >= 2) {
+                v.setViewVisibility(R.id.widget_initial2, View.VISIBLE);
+                v.setTextViewText(R.id.widget_initial2, m.peopleCount == 2 && m.people.size() >= 2 ? initial(m.people.get(1)) : "+" + (m.peopleCount - 1));
+            } else {
+                v.setViewVisibility(R.id.widget_initial2, View.GONE);
+            }
+            v.setTextViewText(R.id.widget_title, "Com " + (showNext ? m.withName : m.shortWith()));
             v.setTextViewText(R.id.widget_subtitle, m.placeName != null ? m.placeName : "Escolham o lugar");
             v.setViewVisibility(R.id.widget_progress, View.VISIBLE);
             v.setProgressBar(R.id.widget_progress, 100, percent(m.startedAt, m.expiresAt, now), false);
@@ -214,7 +228,7 @@ public final class WidgetUpdater {
             v.setOnClickPendingIntent(R.id.widget_root, open(context, m.url, code));
         } else if (p != null) {
             v.setTextViewText(R.id.widget_eyebrow, "ROLANDO AGORA");
-            v.setViewVisibility(R.id.widget_initial, View.GONE);
+            v.setViewVisibility(R.id.widget_faces, View.GONE);
             v.setTextViewText(R.id.widget_title, p.title);
             v.setTextViewText(R.id.widget_subtitle, p.venueName != null ? p.venueName : (p.meetup ? "Encontro" : "Evento"));
             v.setViewVisibility(R.id.widget_progress, View.VISIBLE);
@@ -236,7 +250,7 @@ public final class WidgetUpdater {
             if (showNext && next != null) line += " · Próximo: " + WidgetData.when(next.startsAt, now);
             else if (!mine && next != null) line = "Próximo: " + WidgetData.when(next.startsAt, now);
             v.setTextViewText(R.id.widget_eyebrow, mine ? "NOW LIGADO" : "AGORA");
-            v.setViewVisibility(R.id.widget_initial, View.GONE);
+            v.setViewVisibility(R.id.widget_faces, View.GONE);
             v.setTextViewText(R.id.widget_title, "Nada rolando agora");
             v.setTextViewText(R.id.widget_subtitle, line);
             v.setViewVisibility(R.id.widget_progress, View.GONE);
