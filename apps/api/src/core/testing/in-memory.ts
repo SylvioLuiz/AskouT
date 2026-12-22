@@ -1874,6 +1874,10 @@ export class InMemoryMeetupRepository implements MeetupRepository {
   async countCreatedSince(userId: string, since: Date): Promise<number> {
     return [...this.meetups.values()].filter((m) => m.organizerId === userId && m.createdAt >= since).length;
   }
+
+  async remove(meetupId: string): Promise<void> {
+    this.meetups.delete(meetupId);
+  }
 }
 
 export class InMemoryPlaceRepository implements PlaceRepository {

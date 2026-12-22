@@ -190,6 +190,26 @@ export class MeetupService {
     return this.get(actorId, meetupId);
   }
 
+  /**
+   * Quem organiza apaga o encontro de vez (ex.: encontros repetidos no mesmo evento).
+   * Se ainda estava valendo, quem não recusou recebe o aviso e a conversa registra; o cartão do encontro some da conversa.
+   */
+  async remove(actorId: string, meetupId: string): Promise<{ ok: true }> {
+    const meetup = await this.visible(actorId, meetupId);
+    if (meetup.organizerId !== actorId) throw forbidden('Só quem organiza pode apagar o encontro');
+    const live = meetup.status !== 'CANCELLED' && meetup.endsAt > this.deps.clock.now();
+    await this.deps.meetups.remove(meetupId);
+    if (live) {
+      await this.say(meetup, actorId, `${await this.realNameOf(actorId)} apagou o encontro "${meetup.title}"`);
+      const actorName = await this.nameOf(actorId);
+      for (const p of meetup.participants) {
+        if (p.userId === actorId || p.status === 'DECLINED') continue;
+        await this.deps.notifier.notify({ userId: p.userId, type: 'MEETUP_CANCELLED', title: meetup.title, body: `${actorName} apagou o encontro`, url: `/conversas/${meetup.conversationId}`, actorId });
+      }
+    }
+    return { ok: true };
+  }
+
   private async managed(actorId: string, meetupId: string): Promise<MeetupRecord> {
     const meetup = await this.visible(actorId, meetupId);
     if (meetup.organizerId !== actorId) throw forbidden('Só quem organiza pode mudar o encontro');
