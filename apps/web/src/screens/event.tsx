@@ -60,6 +60,7 @@ import { EventReminderSheet } from '../components/event-reminders.tsx';
 import { EventSkeleton } from '../components/skeletons.tsx';
 import { PullRefresh } from '../components/pull-refresh.tsx';
 import { dailySession } from '../lib/daily-session.ts';
+import { heroEventKey } from '../lib/hero.ts';
 
 const MiniPlaceMap = lazyWithReload(() => import('../components/mini-place-map.tsx'));
 
@@ -662,7 +663,7 @@ export function EventScreen({ eventId }: { eventId: string }) {
           <section {...coverPress} className={`evhero evhero--${e.kind.toLowerCase()} evtone evtone-${eventTone(e.id)}${coverVideo ? ' evhero--video' : ''}${cover ? ' evhero--hold' : ''}`} aria-label={t('Capa do evento')}>
             {/* Fundo desfocado da capa: só aparece no computador (no celular fica display: none). */}
             {cover ? <img className="evhero__backdrop" src={cover} alt="" aria-hidden="true" referrerPolicy="no-referrer" /> : null}
-            {cover ? <img className="evhero__img" src={cover} alt="" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} /> : null}
+            {cover ? <img className="evhero__img" data-hero={heroEventKey(e.id)} src={cover} alt="" referrerPolicy="no-referrer" onError={() => setCoverFailed(true)} /> : null}
             {coverVideo && playingCover ? <HeroVideo src={coverVideo} poster={cover} /> : null}
             {coverVideo && !playingCover ? (
               <span className="evhero__videohint" aria-hidden="true">

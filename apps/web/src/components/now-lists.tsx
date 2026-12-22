@@ -70,7 +70,7 @@ export function NowListsSheet({ active, onClose, onFeedback }: { active: boolean
       {lists.error && !lists.data ? <ErrorState message={lists.error.message} onRetry={lists.reload} /> : null}
       {lists.data && items.length === 0 ? <EmptyState compact title={t('Você ainda não tem listas. Crie uma, por exemplo "Rolê de sexta" ou "Galera do trampo".')} /> : null}
       {items.length > 0 ? (
-        <ul className="nowlists" role="radiogroup" aria-label={t('Escolha a lista')}>
+        <ul className="nowlists" role={active ? 'radiogroup' : undefined} aria-label={active ? t('Escolha a lista') : t('Suas listas')}>
           {items.map((l) => (
             <li key={l.id} className="nowlists__row">
               <span className="nowlists__main">
@@ -79,15 +79,25 @@ export function NowListsSheet({ active, onClose, onFeedback }: { active: boolean
                     <NowFace key={m.userId} profile={m} size={28} link />
                   ))}
                 </span>
-                <button type="button" role="radio" aria-checked={selected?.id === l.id} className="nowlists__item" onClick={() => setChosen(l.id)}>
-                  <span className="nowpick__name">
-                    <strong>{l.name}</strong>
-                    <span>{l.members.length === 1 ? t('1 amigo') : t('{count} amigos', { count: l.members.length })}</span>
+                {active ? (
+                  <button type="button" role="radio" aria-checked={selected?.id === l.id} className="nowlists__item" onClick={() => setChosen(l.id)}>
+                    <span className="nowpick__name">
+                      <strong>{l.name}</strong>
+                      <span>{l.members.length === 1 ? t('1 amigo') : t('{count} amigos', { count: l.members.length })}</span>
+                    </span>
+                    <span className="nowpick__check" aria-hidden="true">
+                      {selected?.id === l.id ? <CheckIcon /> : null}
+                    </span>
+                  </button>
+                ) : (
+                  // NOW desligado: não há o que mandar, então a escolha da lista fica desativada (só dá para editar).
+                  <span className="nowlists__item nowlists__item--off" aria-disabled="true">
+                    <span className="nowpick__name">
+                      <strong>{l.name}</strong>
+                      <span>{l.members.length === 1 ? t('1 amigo') : t('{count} amigos', { count: l.members.length })}</span>
+                    </span>
                   </span>
-                  <span className="nowpick__check" aria-hidden="true">
-                    {selected?.id === l.id ? <CheckIcon /> : null}
-                  </span>
-                </button>
+                )}
               </span>
               <button type="button" className="nowlists__edit" aria-label={t('Editar a lista {name}', { name: l.name })} onClick={() => setEditing(l)}>
                 <EditIcon />

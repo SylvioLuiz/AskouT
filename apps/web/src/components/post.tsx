@@ -31,6 +31,7 @@ import { replayFirst } from '../hooks.ts';
 import type { CachedFirst } from '../hooks.ts';
 import { Link, navigate } from '../router.tsx';
 import { PostMediaViewer } from './post-media-viewer.tsx';
+import { heroEventKey, heroImageKey, launchHero } from '../lib/hero.ts';
 import { DateRail } from './date-rail.tsx';
 import { railBefore, railMonths } from '../lib/date-rail.ts';
 import type { RailMonth } from '../lib/date-rail.ts';
@@ -79,7 +80,7 @@ function VenueFollowChip({ venueId, name, following, onDark }: { venueId: string
   );
 }
 
-function Slide({ image, index, total, onFirstLoad, onOpen, onTap }: { image: PostImage; index: number; total: number; onFirstLoad?: (w: number, h: number) => void; onOpen?: (index: number) => void; /** Com dois toques ligado, o Carousel cuida do toque (decide entre abrir e curtir). */ onTap?: (index: number, x: number, y: number) => void }) {
+function Slide({ image, index, total, onFirstLoad, onOpen, onTap }: { image: PostImage; index: number; total: number; onFirstLoad?: (w: number, h: number) => void; onOpen?: (index: number, el?: Element) => void; /** Com dois toques ligado, o Carousel cuida do toque (decide entre abrir e curtir). */ onTap?: (index: number, x: number, y: number) => void }) {
   const [failed, setFailed] = useState(false);
   // O navegador só deixa o vídeo começar sozinho sem som; quem quiser o som toca no botão.
   const shared = useContext(PostSound);
@@ -116,6 +117,7 @@ function Slide({ image, index, total, onFirstLoad, onOpen, onTap }: { image: Pos
       {image.videoPath ? (
         <video
           ref={videoRef}
+          data-hero={heroImageKey(image.id)}
           src={api.assetUrl(image.videoPath)}
           poster={image.path ? api.assetUrl(image.path) : undefined}
           controls
@@ -131,11 +133,12 @@ function Slide({ image, index, total, onFirstLoad, onOpen, onTap }: { image: Pos
       ) : image.path && !failed ? (
         <img
           src={api.assetUrl(image.path)}
+          data-hero={heroImageKey(image.id)}
           alt=""
           loading={index === 0 ? 'lazy' : 'eager'}
           referrerPolicy="no-referrer"
           className={onOpen ? 'pcarousel__open' : undefined}
-          onClick={onTap ? (event) => onTap(index, event.clientX, event.clientY) : onOpen ? () => onOpen(index) : undefined}
+          onClick={onTap ? (event) => onTap(index, event.clientX, event.clientY) : onOpen ? (event) => onOpen(index, event.currentTarget) : undefined}
           onError={() => setFailed(true)}
           onLoad={(event) => {
             if (index === 0) onFirstLoad?.(event.currentTarget.naturalWidth, event.currentTarget.naturalHeight);
@@ -153,7 +156,7 @@ function Slide({ image, index, total, onFirstLoad, onOpen, onTap }: { image: Pos
 /** Fotos lado a lado, que se arrastam com o dedo; mostra "2/5" quando há mais de uma. */
 /** `onOpen`: tocar numa foto abre o destino do post (a foto em tela cheia, o evento ou o local). */
 /** `onDoubleTap`: dois toques na foto curtem (como no Instagram); um toque só abre depois de esperar o segundo. */
-export function Carousel({ images, onOpen, onDoubleTap }: { images: PostImage[]; onOpen?: (index: number) => void; onDoubleTap?: () => void }) {
+export function Carousel({ images, onOpen, onDoubleTap }: { images: PostImage[]; onOpen?: (index: number, el?: Element) => void; onDoubleTap?: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
   const [ratio, setRatio] = useState(4 / 5);
@@ -173,7 +176,7 @@ export function Carousel({ images, onOpen, onDoubleTap }: { images: PostImage[];
     }
     lastTap.current = { at: now, x, y };
     window.clearTimeout(openTimer.current);
-    if (onOpen) openTimer.current = window.setTimeout(() => onOpen(slide), DOUBLE_TAP_MS);
+    if (onOpen) openTimer.current = window.setTimeout(() => onOpen(slide, ref.current?.children[slide]?.querySelector('img, video') ?? undefined), DOUBLE_TAP_MS);
   }
   function onScroll() {
     const el = ref.current;
@@ -314,10 +317,17 @@ export function PostCard({ post: initial, onGone, asEvent, poster, track, openCo
   const cartaz = poster === true && !eventCard && !textOnly;
   const [viewing, setViewing] = useState<number | undefined>();
   // Tocar na foto: post de evento abre o evento; post de um local abre a página do local; os outros abrem a foto em tela cheia.
-  function openMedia(index: number) {
-    if (post.event) navigate(`/eventos/${encodeURIComponent(post.id)}`);
-    else if (post.venue) navigate(`/bares/${encodeURIComponent(post.venue.id)}`);
-    else setViewing(index);
+  // A foto tocada cresce até o lugar dela na tela que abre (como no Instagram): a capa do evento ou a foto em tela cheia.
+  function openMedia(index: number, el?: Element) {
+    if (post.event) {
+      launchHero(el, heroEventKey(post.id), { page: true });
+      navigate(`/eventos/${encodeURIComponent(post.id)}`);
+    } else if (post.venue) navigate(`/bares/${encodeURIComponent(post.venue.id)}`);
+    else {
+      const image = post.images[index];
+      if (image && !image.videoPath) launchHero(el, heroImageKey(image.id));
+      setViewing(index);
+    }
   }
   const hasVideo = post.images.some((i) => i.videoPath);
   const [muted, setMuted] = useState(true);
@@ -898,7 +908,7 @@ export function PostGrid({ username, kind, quiet, onCount }: { username: string;
           const first = post.images[0];
           return (
             <li key={post.id}>
-              <Link to={`/posts/${encodeURIComponent(post.id)}`} className="postgrid__item" aria-label={post.caption ? t('Post: {caption}', { caption: post.caption }) : t('Abrir post')}>
+              <Link to={`/posts/${encodeURIComponent(post.id)}`} onClick={(event) => { if (first && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) launchHero(event.currentTarget.querySelector('img'), heroImageKey(first.id), { page: true }); }} className="postgrid__item" aria-label={post.caption ? t('Post: {caption}', { caption: post.caption }) : t('Abrir post')}>
                 {first?.path ? <img src={api.assetUrl(first.path)} alt="" loading="lazy" referrerPolicy="no-referrer" /> : !first && (post.event?.title || post.caption) ? <span className="postgrid__text"><span className="postgrid__clamp">{post.event?.title ?? post.caption}</span></span> : <span className="postgrid__none" />}
                 {post.event ? <span className="postgrid__event">{t('Evento')}</span> : null}
                 {post.images.length > 1 ? (

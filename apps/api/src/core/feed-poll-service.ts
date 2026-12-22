@@ -6,6 +6,8 @@ import { brtParts } from './now-nudge-service.ts';
 import type { CoreDeps } from './ports.ts';
 import type { Actor, PublicProfile } from './types.ts';
 
+/** Quantas enquetes saem por dia. O feed espalha elas entre os outros posts. */
+export const FEED_POLLS_PER_DAY = 3;
 export const FEED_POLL_LIMITS = { questionMin: 5, questionMax: 90, optionMax: 30, optionsMin: 2, optionsMax: 5 } as const;
 /** Quantas pessoas a enquete sugere por vez. */
 export const FEED_POLL_PEOPLE_MAX = 10;
@@ -106,12 +108,22 @@ export class FeedPollService {
     return this.repo;
   }
 
-  /** A enquete de hoje. A primeira pessoa do dia a abrir o app publica a próxima da fila: dia sem ninguém não gasta enquete. */
-  async today(viewerId: string): Promise<FeedPollView | null> {
-    if (!this.repo) return null;
+  /**
+   * As enquetes de hoje, até FEED_POLLS_PER_DAY. A primeira pessoa do dia a abrir o app publica as próximas da fila: dia
+   * sem ninguém não gasta enquete. Se a fila acaba no meio do dia, sai o que houver.
+   */
+  async today(viewerId: string): Promise<FeedPollView[]> {
+    if (!this.repo) return [];
     const day = pollDay(this.deps.clock.now());
-    const poll = (await this.repo.findByDay(day)) ?? (await this.repo.publishNext(day));
-    return poll ? this.view(viewerId, poll) : null;
+    const polls = await this.repo.listByDay(day);
+    for (let slot = 0; slot < FEED_POLLS_PER_DAY; slot += 1) {
+      if (polls.some((p) => p.slot === slot)) continue;
+      const poll = await this.repo.publishNext(day, slot);
+      if (!poll) break;
+      polls.push(poll);
+    }
+    const shown = polls.sort((a, b) => a.slot - b.slot).slice(0, FEED_POLLS_PER_DAY);
+    return Promise.all(shown.map((p) => this.view(viewerId, p)));
   }
 
   /**
@@ -170,7 +182,9 @@ export class FeedPollService {
     const counts = await repo.counts(rows.map((r) => r.id));
     const credit = creditOutcomes(await repo.outcomes());
     const queue = rows.filter((r) => r.day === null).sort((a, b) => a.position - b.position);
-    const first = rows.some((r) => r.day === today) ? addDays(today, 1) : today;
+    // As vagas de hoje que ainda estão livres são as primeiras da fila.
+    const filled = Math.min(FEED_POLLS_PER_DAY, rows.filter((r) => r.day === today).length);
+    const queuedDay = (i: number) => addDays(today, Math.floor((filled + i) / FEED_POLLS_PER_DAY));
     const row = (r: FeedPollRecord, status: AdminFeedPollRow['status'], day: string): AdminFeedPollRow => {
       const options = r.options.map((o) => ({ ...o, votes: counts.find((c) => c.pollId === r.id && c.option === o.id)?.count ?? 0 }));
       return {
@@ -187,9 +201,9 @@ export class FeedPollService {
     return {
       today,
       polls: [
-        ...rows.filter((r) => r.day === today).map((r) => row(r, 'TODAY', today)),
-        ...queue.map((r, i) => row(r, 'QUEUED', addDays(first, i))),
-        ...rows.filter((r) => r.day !== null && r.day !== today).sort((a, b) => (a.day! < b.day! ? 1 : -1)).map((r) => row(r, 'PAST', r.day!)),
+        ...rows.filter((r) => r.day === today).sort((a, b) => a.slot - b.slot).map((r) => row(r, 'TODAY', today)),
+        ...queue.map((r, i) => row(r, 'QUEUED', queuedDay(i))),
+        ...rows.filter((r) => r.day !== null && r.day !== today).sort((a, b) => (a.day! < b.day! ? 1 : a.day! > b.day! ? -1 : a.slot - b.slot)).map((r) => row(r, 'PAST', r.day!)),
       ],
       friendships: {
         total: credit.friendships.length,
@@ -218,7 +232,7 @@ export class FeedPollService {
     const repo = this.need();
     const { question, options } = this.parse(input);
     const last = (await repo.list(LIST_MAX)).reduce((max, r) => Math.max(max, r.position), 0);
-    const poll: FeedPollRecord = { id: this.deps.ids.next(), question, options, day: null, position: last + 1, createdById: actor.userId, createdAt: this.deps.clock.now() };
+    const poll: FeedPollRecord = { id: this.deps.ids.next(), question, options, day: null, slot: 0, position: last + 1, createdById: actor.userId, createdAt: this.deps.clock.now() };
     await repo.create(poll);
     await this.audit(actor, 'FEED_POLL_CREATED', poll);
     return this.adminList(actor);

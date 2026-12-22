@@ -1,3 +1,4 @@
+import { heroImageKey } from '../lib/hero.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import { swipeAxis } from '../lib/media-gallery.ts';
@@ -421,6 +422,7 @@ export function PhotoViewer({
             <span className="photoview__imgbox">
               <img
                 src={/^(https?:|blob:|data:)/.test(photo.path!) ? photo.path! : api.assetUrl(photo.path!)}
+                data-hero={heroImageKey(photo.id)}
                 alt=""
                 decoding="async"
                 referrerPolicy="no-referrer"
