@@ -1,7 +1,7 @@
 import { recordAudit } from './audit.ts';
 import { renderMarkdown, plainText, slugify } from './blog-markdown.ts';
 import { BlogWriterError } from './blog-ports.ts';
-import type { ArticleReader, BlogPostRecord, BlogPostRepository, BlogPostSource, BlogSitePublisher, BlogSource, BlogWriter, NewsFeedReader, NewsItem } from './blog-ports.ts';
+import type { ArticleReader, BlogNewsRepository, BlogPostRecord, BlogPostRepository, BlogPostSource, BlogSitePublisher, BlogSource, BlogSourceKind, BlogWriter, NewsFeedReader, NewsItem, StoredNewsItem } from './blog-ports.ts';
 import { conflict, forbidden, notFound, validationError } from './errors.ts';
 import type { CoreDeps } from './ports.ts';
 import type { Actor } from './types.ts';
@@ -13,9 +13,14 @@ import type { Actor } from './types.ts';
  */
 
 const SOURCES_KEY = 'blog.sources';
-const FEED_TTL_MS = 10 * 60_000;
+const COLLECT_KEY = 'blog.collect';
+const DAY_MS = 86_400_000;
+/** De quanto em quanto tempo a coleta automática roda (o job confere a cada 10 minutos). */
+export const BLOG_COLLECT_EVERY_MS = 5 * 3_600_000;
+/** Notícias gravadas somem depois disto (o banco é pequeno). */
+export const BLOG_NEWS_KEEP_DAYS = 30;
 const MAX_SOURCES = 30;
-const MAX_RESULTS = 60;
+const MAX_RESULTS = 100;
 const MAX_ARTICLES = 5;
 const ARTICLE_CHARS = 6000;
 const LIST_LIMIT = 100;
@@ -32,10 +37,27 @@ export const DEFAULT_BLOG_SOURCES: BlogSource[] = [
   { name: 'The Verge', feedUrl: 'https://www.theverge.com/rss/index.xml' },
   { name: 'TechCrunch', feedUrl: 'https://techcrunch.com/feed/' },
   { name: 'Engadget', feedUrl: 'https://www.engadget.com/rss.xml' },
+  // Newsletters com feed público (o mesmo texto que vai por e-mail).
+  { name: 'Manual do Usuário', feedUrl: 'https://manualdousuario.net/feed/', kind: 'NEWSLETTER' },
+  { name: 'Platformer', feedUrl: 'https://www.platformer.news/rss/', kind: 'NEWSLETTER' },
+  { name: 'Stratechery', feedUrl: 'https://stratechery.com/feed/', kind: 'NEWSLETTER' },
+  { name: 'Garbage Day', feedUrl: 'https://www.garbageday.email/feed', kind: 'NEWSLETTER' },
 ];
+
+/** Resultado da última coleta (guardado nas configurações, mostrado na gestão). */
+export interface BlogCollectState {
+  at: string;
+  found: number;
+  added: number;
+  removed: number;
+  total: number;
+  failures: { source: string; error: string }[];
+}
 
 export interface BlogDeps {
   posts: BlogPostRepository;
+  /** Notícias gravadas pela coleta automática (base da pesquisa). */
+  news: BlogNewsRepository;
   feeds: NewsFeedReader;
   articles: ArticleReader;
   /** Sem a chave da IA (GEMINI_API_KEY), dá para escrever à mão, mas não gerar. */
@@ -103,7 +125,7 @@ function countWords(body: string): number {
 export class BlogService {
   private readonly deps: CoreDeps;
   private readonly blog: BlogDeps | undefined;
-  private readonly feedCache = new Map<string, { at: number; items: NewsItem[] }>();
+  private collecting: Promise<BlogCollectState> | undefined;
 
   constructor(deps: CoreDeps) {
     this.deps = deps;
@@ -165,6 +187,9 @@ export class BlogService {
       siteUrl: this.blog?.siteUrl ?? null,
       sources: await this.sources(),
       limits: BLOG_LIMITS,
+      collect: await this.lastCollect(),
+      collectEveryHours: BLOG_COLLECT_EVERY_MS / 3_600_000,
+      keepDays: BLOG_NEWS_KEEP_DAYS,
     };
   }
 
@@ -178,67 +203,114 @@ export class BlogService {
     raw.forEach((item, i) => {
       const o = (typeof item === 'object' && item !== null ? item : {}) as Record<string, unknown>;
       const name = str(o.name).slice(0, 60);
+      const kind: BlogSourceKind = o.kind === 'NEWSLETTER' ? 'NEWSLETTER' : 'SITE';
       const feedUrl = str(o.feedUrl);
       if (!name) throw validationError('Site sem nome', { [`sources.${i}.name`]: 'Dê um nome ao site' });
       if (!isHttpUrl(feedUrl)) throw validationError('Endereço do feed inválido', { [`sources.${i}.feedUrl`]: 'Use o endereço completo do feed RSS (https://...)' });
       if (seen.has(feedUrl)) return;
       seen.add(feedUrl);
-      list.push({ name, feedUrl });
+      list.push({ name, feedUrl, kind });
     });
     await this.deps.settings.set({ key: SOURCES_KEY, value: JSON.stringify(list), updatedAt: this.deps.clock.now(), updatedBy: actor.userId });
     await recordAudit(this.deps, { actorId: actor.userId, actorKind: 'ADMIN', action: 'BLOG_SOURCES_CHANGED', targetType: 'SETTING', targetId: SOURCES_KEY, targetLabel: `${list.length} site(s) de notícias do blog` });
     return { sources: list };
   }
 
-  private async readFeed(source: BlogSource): Promise<NewsItem[]> {
-    const now = this.deps.clock.now().getTime();
-    const hit = this.feedCache.get(source.feedUrl);
-    if (hit && now - hit.at < FEED_TTL_MS) return hit.items;
-    const items = await this.need().feeds.read(source);
-    this.feedCache.set(source.feedUrl, { at: now, items });
-    return items;
+  private async lastCollect(): Promise<BlogCollectState | null> {
+    const row = await this.deps.settings.get(COLLECT_KEY);
+    if (!row || row.value === '') return null;
+    try {
+      return JSON.parse(row.value) as BlogCollectState;
+    } catch {
+      return null;
+    }
   }
 
   /**
-   * Busca nos feeds da lista. Sem termo, traz as mais recentes. Todas as palavras do termo precisam aparecer
-   * no título ou no resumo. `days` limita a idade (padrão 14).
+   * Coleta: lê todos os feeds da lista e grava as notícias novas (só título, resumo, link e data), sem repetir
+   * link. Apaga as gravadas há mais de 30 dias. Roda a cada 5 horas pelo job e quando a gestão pede.
    */
-  async search(actor: Actor, body: Record<string, unknown>): Promise<{ items: NewsItem[]; failures: { source: string; error: string }[] }> {
+  async collect(): Promise<BlogCollectState> {
+    // Duas chamadas ao mesmo tempo (job e botão) usam a mesma coleta.
+    if (!this.collecting) this.collecting = this.runCollect().finally(() => (this.collecting = undefined));
+    return this.collecting;
+  }
+
+  private async runCollect(): Promise<BlogCollectState> {
+    const blog = this.need();
+    const now = this.deps.clock.now();
+    const oldest = now.getTime() - BLOG_NEWS_KEEP_DAYS * DAY_MS;
+    const failures: { source: string; error: string }[] = [];
+    const found: StoredNewsItem[] = [];
+    const sources = await this.sources();
+    // Poucos feeds por vez, para não sobrecarregar a API nem os sites.
+    for (let i = 0; i < sources.length; i += 5) {
+      await Promise.all(
+        sources.slice(i, i + 5).map(async (s) => {
+          try {
+            for (const it of await blog.feeds.read(s)) {
+              if (it.publishedAt && new Date(it.publishedAt).getTime() < oldest) continue;
+              found.push({ ...it, source: s.name, kind: s.kind ?? 'SITE', collectedAt: now });
+            }
+          } catch (error) {
+            failures.push({ source: s.name, error: error instanceof Error ? error.message.slice(0, 200) : 'Não deu para ler o feed' });
+          }
+        }),
+      );
+    }
+    const added = await blog.news.save(found);
+    const removed = await blog.news.purge(new Date(oldest));
+    const state: BlogCollectState = { at: now.toISOString(), found: found.length, added, removed, total: await blog.news.count(), failures };
+    await this.deps.settings.set({ key: COLLECT_KEY, value: JSON.stringify(state), updatedAt: now, updatedBy: null });
+    return state;
+  }
+
+  /** O job chama a cada 10 minutos: coleta só se a última tiver mais de 5 horas (vale também depois de reiniciar a API). */
+  async collectIfDue(): Promise<BlogCollectState | null> {
+    if (!this.blog) return null;
+    const last = await this.lastCollect();
+    if (last && this.deps.clock.now().getTime() - new Date(last.at).getTime() < BLOG_COLLECT_EVERY_MS) return null;
+    return this.collect();
+  }
+
+  /** "Buscar agora" na gestão. */
+  async collectNow(actor: Actor): Promise<BlogCollectState> {
     this.requireAdmin(actor);
     this.need();
+    return this.collect();
+  }
+
+  /**
+   * Pesquisa nas notícias gravadas. Sem termo, traz as mais recentes. Todas as palavras do termo precisam aparecer
+   * no título ou no resumo. `days` limita a idade (padrão 14); `sources` (nomes) e `kind` filtram a origem.
+   */
+  async search(actor: Actor, body: Record<string, unknown>): Promise<{ items: NewsItem[]; failures: { source: string; error: string }[]; collect: BlogCollectState | null }> {
+    this.requireAdmin(actor);
+    const blog = this.need();
     const query = str(body.query).slice(0, 200);
-    const sourceFilter = Array.isArray(body.sources) ? body.sources.filter((s): s is string => typeof s === 'string') : null;
+    const sourceFilter = Array.isArray(body.sources) ? body.sources.filter((s): s is string => typeof s === 'string' && s !== '') : [];
+    const kind = body.kind === 'NEWSLETTER' || body.kind === 'SITE' ? body.kind : null;
     const daysRaw = typeof body.days === 'number' ? body.days : 14;
-    const days = Math.min(90, Math.max(1, Math.round(daysRaw)));
-    const all = await this.sources();
-    const chosen = sourceFilter && sourceFilter.length ? all.filter((s) => sourceFilter.includes(s.feedUrl)) : all;
-    const failures: { source: string; error: string }[] = [];
-    const lists = await Promise.all(
-      chosen.map(async (s) => {
-        try {
-          return await this.readFeed(s);
-        } catch (error) {
-          failures.push({ source: s.name, error: error instanceof Error ? error.message.slice(0, 200) : 'Não deu para ler o feed' });
-          return [];
-        }
-      }),
-    );
+    const days = Math.min(BLOG_NEWS_KEEP_DAYS, Math.max(1, Math.round(daysRaw)));
+    // Primeira vez (nada gravado ainda): coleta na hora.
+    let collect = await this.lastCollect();
+    if (!collect) collect = await this.collect();
+    const since = this.deps.clock.now().getTime() - days * DAY_MS;
     const words = fold(query).split(/\s+/).filter((w) => w.length > 1);
-    const since = this.deps.clock.now().getTime() - days * 86_400_000;
-    const seen = new Set<string>();
-    const items = lists
-      .flat()
+    const stored = await blog.news.recent(new Date(since), 5000);
+    const items = stored
       .filter((it) => {
-        if (seen.has(it.url)) return false;
-        seen.add(it.url);
-        if (it.publishedAt && new Date(it.publishedAt).getTime() < since) return false;
+        if (sourceFilter.length && !sourceFilter.includes(it.source)) return false;
+        if (kind && it.kind !== kind) return false;
+        if (new Date(it.publishedAt ?? it.collectedAt).getTime() < since) return false;
         if (!words.length) return true;
         const hay = fold(`${it.title} ${it.summary}`);
         return words.every((w) => hay.includes(w));
       })
-      .sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? ''))
-      .slice(0, MAX_RESULTS);
-    return { items, failures };
+      .sort((a, b) => (b.publishedAt ?? b.collectedAt.toISOString()).localeCompare(a.publishedAt ?? a.collectedAt.toISOString()))
+      .slice(0, MAX_RESULTS)
+      .map(({ title, url, source, publishedAt, summary }) => ({ title, url, source, publishedAt, summary }));
+    return { items, failures: collect.failures, collect };
   }
 
   /**

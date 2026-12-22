@@ -30,7 +30,7 @@ import {
   PrismaEventRaceRepository,
   PrismaProfileEventRepository,
   PrismaPostRepository,
-  PrismaPushSubscriptionRepository, PrismaAdminPushRepository, PrismaSocialPostRepository, PrismaBlogPostRepository,
+  PrismaPushSubscriptionRepository, PrismaAdminPushRepository, PrismaSocialPostRepository, PrismaBlogPostRepository, PrismaBlogNewsRepository,
   PrismaPlaceRepository,
   PrismaVenueClaimRepository,
   PrismaVenueSignupRepository,
@@ -167,6 +167,7 @@ export const coreProvider = {
       // Blog do site: a página aparece sempre; gerar com IA e atualizar o site sozinho dependem das variáveis.
       blog: {
         posts: new PrismaBlogPostRepository(prisma),
+        news: new PrismaBlogNewsRepository(prisma),
         feeds: new RssFeedReader(),
         articles: new HttpArticleReader(),
         ...(config.blog.gemini ? { writer: new GeminiBlogWriter(config.blog.gemini) } : {}),

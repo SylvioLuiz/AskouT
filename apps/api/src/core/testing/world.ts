@@ -1,6 +1,6 @@
 import { InMemoryJudicialRepository } from './in-memory-judicial.ts';
 import { FakeSocialClient, InMemorySocialPostRepository } from './social-fakes.ts';
-import { FakeArticleReader, FakeBlogWriter, FakeFeedReader, FakeSitePublisher, InMemoryBlogPostRepository } from './blog-fakes.ts';
+import { FakeArticleReader, FakeBlogWriter, FakeFeedReader, FakeSitePublisher, InMemoryBlogNewsRepository, InMemoryBlogPostRepository } from './blog-fakes.ts';
 import { AesGcmSecretBox, HmacMfaChallengeTokens, HmacOneTimeCodes, HmacPushReplyTokens, HmacLiveActivityTokens, Hs256TokenService, ScryptPasswordHasher } from '../adapters/crypto.ts';
 import { createCore } from '../index.ts';
 import { InMemoryReportInboxRepository } from './in-memory-report-inbox.ts';
@@ -147,10 +147,11 @@ export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnable
   const codes = new HmacOneTimeCodes({ secret: TEST_SECRET, generate: () => String((codeCounter += 1)) });
   const blogPosts = new InMemoryBlogPostRepository();
   const blogFeeds = new FakeFeedReader();
+  const blogNews = new InMemoryBlogNewsRepository();
   const blogArticles = new FakeArticleReader();
   const blogWriter = new FakeBlogWriter();
   const blogSite = new FakeSitePublisher();
-  const blog = options.noBlog ? undefined : { posts: blogPosts, feeds: blogFeeds, articles: blogArticles, ...(options.noBlogWriter ? {} : { writer: blogWriter }), ...(options.noBlogSite ? {} : { site: blogSite }), siteUrl: 'https://site.exemplo.com' };
+  const blog = options.noBlog ? undefined : { posts: blogPosts, news: blogNews, feeds: blogFeeds, articles: blogArticles, ...(options.noBlogWriter ? {} : { writer: blogWriter }), ...(options.noBlogSite ? {} : { site: blogSite }), siteUrl: 'https://site.exemplo.com' };
   const core = createCore({ ...(social ? { social } : {}), ...(blog ? { blog } : {}), users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, eventRaces, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, venueSignups, siteStats, calendars, calendarFetcher, personalCalendars, ...(googleCalendar ? { googleCalendar } : {}), ...(microsoftCalendar ? { microsoftCalendar } : {}), oauthStates, admin, reportInbox, contentAlerts, contentAlertNotifier, placeSource, ...(options.routes ? { routes: options.routes } : {}), ...(options.gifs ? { gifs: options.gifs } : {}), ...(options.weather ? { weather: options.weather } : {}), ...(options.webImages ? { webImages: options.webImages } : {}), ...(options.googlePicker ? { googlePicker: options.googlePicker } : {}), ...(options.areas ? { areas: options.areas } : {}), pending, passwordResets, phoneCodes, ...(options.noSms ? {} : { sms }), mfa, secretBox, mfaChallenges, pushReplies, liveActivityTokens, boosts, offers, discovery, boostStats, dwell, searchSignals, activity, regions, consents, cloakroom, account, judicial, payments, settings, referrals, ...(store ? { storeVerifier: store } : {}), ...(options.boostsEnabled === undefined ? {} : { boostsEnabled: options.boostsEnabled }), ...(options.pricePerDayCents === undefined ? {} : { boostPricePerDayCents: options.pricePerDayCents }), ...(options.storePricePerDayCents === undefined ? {} : { boostStorePricePerDayCents: options.storePricePerDayCents }), identities, verifier, mailer, codes, hasher, tokens, clock, ids });
 
   /** Cadastro completo (dados -> código por e-mail -> confirmação). Devolve a sessão. */
@@ -171,7 +172,7 @@ export function makeWorld(options: { payments?: FakePaymentGateway; boostsEnable
     return out;
   }
 
-  return { blogPosts, blogFeeds, blogArticles, blogWriter, blogSite, socialPosts, instagram, linkedin, judicial, reportInbox, contentAlerts, contentAlertNotifier, liveActivityTokens, personalCalendars, googleCalendar, microsoftCalendar, oauthStates, mfa, secretBox, mfaChallenges, core, users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, eventRaces, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, venueSignups, siteStats, calendars, calendarFetcher, admin, placeSource, pending, passwordResets, phoneCodes, sms, boosts, offers, discovery, boostStats, dwell, searchSignals, regions, consents, cloakroom, account, payments, settings, referrals, identities, verifier, mailer, clock, ids, hasher, tokens, codes, signUp, signUpMany };
+  return { blogPosts, blogNews, blogFeeds, blogArticles, blogWriter, blogSite, socialPosts, instagram, linkedin, judicial, reportInbox, contentAlerts, contentAlertNotifier, liveActivityTokens, personalCalendars, googleCalendar, microsoftCalendar, oauthStates, mfa, secretBox, mfaChallenges, core, users, follows, blocks, availability, flash, conversations, meetups, scheduling, profileEvents, posts, eventRoom, albums, venueStories, feed, guestLists, eventShopping, eventRaces, notifications, pushSubscriptions, push, adminPushes, autoPushes, logins, places, claims, venueSignups, siteStats, calendars, calendarFetcher, admin, placeSource, pending, passwordResets, phoneCodes, sms, boosts, offers, discovery, boostStats, dwell, searchSignals, regions, consents, cloakroom, account, payments, settings, referrals, identities, verifier, mailer, clock, ids, hasher, tokens, codes, signUp, signUpMany };
 }
 
 /** Nos testes sem verificação em duas etapas, o login sempre devolve a sessão. */

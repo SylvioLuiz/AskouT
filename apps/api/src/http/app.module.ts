@@ -57,6 +57,7 @@ import { EventReminders } from './event-reminders.ts';
 import { GroupStreakJob } from './group-streak-job.ts';
 import { AdminPushJob } from './admin-push-job.ts';
 import { SocialPostJob } from './social-post-job.ts';
+import { BlogNewsJob } from './blog-news-job.ts';
 import { SocialController } from './controllers/social.controller.ts';
 import { BlogController } from './controllers/blog.controller.ts';
 import { NowNudgeJob } from './now-nudge-job.ts';
@@ -94,6 +95,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
     GroupStreakJob,
     AdminPushJob,
     SocialPostJob,
+    BlogNewsJob,
     NowNudgeJob,
     AlbumJobs,
     CalendarImportJob,

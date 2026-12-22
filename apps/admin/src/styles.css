@@ -724,6 +724,7 @@ tr.clickable:hover td { background: color-mix(in srgb, var(--ink) 4%, transparen
 .blog__post { display: grid; gap: 6px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
 .blog__post p { margin: 0; }
 .blog__sources { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 8px; }
-.blog__sources li { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+.blog__sources li { display: grid; grid-template-columns: minmax(120px, 200px) minmax(0, 1fr) 130px auto; gap: 8px; align-items: center; }
+.blog__collect { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
 .blog__sources li > .alert { grid-column: 1 / -1; }
 @media (max-width: 640px) { .blog__sources li { grid-template-columns: 1fr; } }

@@ -1645,6 +1645,22 @@ model EventStoryReport {
 }
 
 /// Posts da gestão para o Instagram e o LinkedIn da marca (Gestão > Redes sociais). A conexão (tokens cifrados) fica em AppSetting `social.<REDE>`.
+/// Notícias coletadas a cada 5 horas dos sites e newsletters da lista do blog (só título, resumo, link e data).
+/// Apagadas 30 dias depois da coleta.
+model BlogNews {
+  id          String    @id @db.Uuid
+  url         String    @unique
+  title       String
+  summary     String
+  source      String
+  /// SITE ou NEWSLETTER.
+  kind        String    @default("SITE")
+  publishedAt DateTime?
+  collectedAt DateTime
+
+  @@index([collectedAt])
+}
+
 /// Postagens do blog do site de apresentação (Gestão > Blog do site). O build do site baixa as publicadas.
 model BlogPost {
   id          String    @id @db.Uuid

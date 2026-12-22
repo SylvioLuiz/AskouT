@@ -48,3 +48,4 @@ export { PrismaContentAlertRepository } from './prisma-content-alert.repository.
 export { PrismaDiscoveryRepository } from './prisma-discovery.repository.ts';
 export { PrismaSocialPostRepository } from './prisma-social-post.repository.ts';
 export { PrismaBlogPostRepository } from './prisma-blog-post.repository.ts';
+export { PrismaBlogNewsRepository } from './prisma-blog-news.repository.ts';

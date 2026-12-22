@@ -3,7 +3,7 @@ import { renderMarkdown } from '../../../api/src/core/blog-markdown.ts';
 import { api, ApiError } from '../api.ts';
 import { useAsync } from '../hooks.ts';
 import { formatDate, formatDateTime } from '../labels.ts';
-import type { BlogNewsItem, BlogOverview, BlogPost, BlogPostSource, BlogSiteUpdate, BlogSource } from '../types.ts';
+import type { BlogCollectState, BlogNewsItem, BlogOverview, BlogPost, BlogPostSource, BlogSiteUpdate, BlogSource } from '../types.ts';
 import { Badge, Loadable, PageHead, Tabs } from '../ui.tsx';
 
 type Tab = 'escrever' | 'postagens' | 'sites';
@@ -37,6 +37,8 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
   const [days, setDays] = useState(7);
   const [onlySource, setOnlySource] = useState('');
   const [results, setResults] = useState<{ items: BlogNewsItem[]; failures: { source: string; error: string }[] } | null>(null);
+  const [collect, setCollect] = useState<BlogCollectState | null>(o.collect);
+  const [collecting, setCollecting] = useState(false);
   const [picked, setPicked] = useState<BlogNewsItem[]>([]);
   const [angle, setAngle] = useState('');
   const [notes, setNotes] = useState('');
@@ -48,11 +50,27 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
     setBusy('search');
     setError(undefined);
     try {
-      setResults(await api.blogSearch({ query, days, ...(onlySource ? { sources: [onlySource] } : {}) }));
+      const filter = onlySource === 'NEWSLETTER' || onlySource === 'SITE' ? { kind: onlySource as 'SITE' | 'NEWSLETTER' } : onlySource ? { sources: [onlySource] } : {};
+      const r = await api.blogSearch({ query, days, ...filter });
+      setResults(r);
+      if (r.collect) setCollect(r.collect);
     } catch (e) {
       setError(errorText(e, 'Não deu para buscar agora.'));
     } finally {
       setBusy(undefined);
+    }
+  }
+
+  async function collectNow() {
+    setCollecting(true);
+    setError(undefined);
+    try {
+      setCollect(await api.blogCollect());
+      if (results) await search();
+    } catch (e) {
+      setError(errorText(e, 'Não deu para buscar agora.'));
+    } finally {
+      setCollecting(false);
     }
   }
 
@@ -78,7 +96,17 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
     <div className="pushform">
       <div className="pushform__main">
         <section className="pushform__step">
-          <h3>1. Pesquisar nos sites de tecnologia</h3>
+          <h3>1. Pesquisar nas notícias gravadas</h3>
+          <div className="blog__collect small">
+            <span className="muted">
+              {collect
+                ? `Busca automática a cada ${o.collectEveryHours} h nos sites e newsletters da lista. Última: ${formatDateTime(collect.at)}, ${collect.added} nova(s) · ${collect.total} gravada(s) nos últimos ${o.keepDays} dias.`
+                : `Busca automática a cada ${o.collectEveryHours} h nos sites e newsletters da lista. Ainda não rodou.`}
+            </span>
+            <button type="button" className="btn btn--small" onClick={() => void collectNow()} disabled={collecting}>
+              {collecting ? 'Buscando nos sites…' : 'Buscar agora'}
+            </button>
+          </div>
           <form
             className="blog__search"
             onSubmit={(e) => {
@@ -90,12 +118,14 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
             <select className="pushform__input" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Período">
               <option value={2}>Últimos 2 dias</option>
               <option value={7}>Última semana</option>
-              <option value={30}>Último mês</option>
+              <option value={30}>Últimos 30 dias</option>
             </select>
             <select className="pushform__input" value={onlySource} onChange={(e) => setOnlySource(e.target.value)} aria-label="Site">
-              <option value="">Todos os sites ({o.sources.length})</option>
+              <option value="">Sites e newsletters ({o.sources.length})</option>
+              <option value="SITE">Só sites</option>
+              <option value="NEWSLETTER">Só newsletters</option>
               {o.sources.map((s) => (
-                <option key={s.feedUrl} value={s.feedUrl}>
+                <option key={s.feedUrl} value={s.name}>
                   {s.name}
                 </option>
               ))}
@@ -104,7 +134,7 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
               {busy === 'search' ? 'Buscando…' : 'Buscar'}
             </button>
           </form>
-          {results?.failures.length ? <span className="muted small">Não deu para ler: {results.failures.map((f) => `${f.source} (${f.error})`).join(' · ')}</span> : null}
+          {collect?.failures.length ? <span className="muted small">Na última busca não deu para ler: {collect.failures.map((f) => `${f.source} (${f.error})`).join(' · ')}. Confira o endereço na aba “Sites”.</span> : null}
           {results ? (
             results.items.length ? (
               <ul className="blog__results">
@@ -133,7 +163,7 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
               <p className="muted small">Nada encontrado. Tente outra palavra ou um período maior.</p>
             )
           ) : (
-            <p className="muted small">Busca nos feeds dos sites da aba “Sites”. Abra a matéria para ler antes de escolher.</p>
+            <p className="muted small">Pesquisa nas notícias que a busca automática gravou (título, resumo, link e data). Abra a matéria para ler antes de escolher.</p>
           )}
         </section>
         <section className="pushform__step">
@@ -410,13 +440,17 @@ function Sources({ initial, onSaved }: { initial: BlogSource[]; onSaved: (n: Not
 
   return (
     <section className="pushform__step">
-      <h3>Sites de onde vêm as notícias</h3>
-      <span className="muted small">Use o endereço do feed RSS do site (quase todo site de notícia tem: costuma ser /feed/ ou /rss/). Até 30 sites.</span>
+      <h3>Sites e newsletters de onde vêm as notícias</h3>
+      <span className="muted small">Use o endereço do feed RSS (quase todo site tem: costuma ser /feed/ ou /rss/). Newsletters do Substack têm em /feed, as do Ghost em /rss/ e as do beehiiv em rss.beehiiv.com. Até 30.</span>
       <ul className="blog__sources">
         {list.map((s, i) => (
           <li key={i}>
             <input className="pushform__input" value={s.name} onChange={(e) => update(i, 'name', e.target.value)} placeholder="Nome" aria-label="Nome do site" />
             <input className="pushform__input" value={s.feedUrl} onChange={(e) => update(i, 'feedUrl', e.target.value)} placeholder="https://site.com.br/feed/" aria-label="Endereço do feed" />
+            <select className="pushform__input" value={s.kind ?? 'SITE'} onChange={(e) => update(i, 'kind', e.target.value)} aria-label="Tipo">
+              <option value="SITE">Site</option>
+              <option value="NEWSLETTER">Newsletter</option>
+            </select>
             <button type="button" className="btn btn--small btn--danger-quiet" onClick={() => setList((cur) => cur.filter((_, j) => j !== i))}>
               Tirar
             </button>
@@ -425,8 +459,8 @@ function Sources({ initial, onSaved }: { initial: BlogSource[]; onSaved: (n: Not
         ))}
       </ul>
       <span className="social__actions">
-        <button type="button" className="btn btn--small" onClick={() => setList((cur) => [...cur, { name: '', feedUrl: '' }])} disabled={list.length >= 30}>
-          Adicionar site
+        <button type="button" className="btn btn--small" onClick={() => setList((cur) => [...cur, { name: '', feedUrl: '', kind: 'SITE' }])} disabled={list.length >= 30}>
+          Adicionar
         </button>
         <button type="button" className="btn btn--small btn--primary" onClick={() => void save()} disabled={busy}>
           {busy ? 'Salvando…' : 'Salvar sites'}

@@ -1265,6 +1265,16 @@ export interface GrowthReport {
 export interface BlogSource {
   name: string;
   feedUrl: string;
+  kind?: 'SITE' | 'NEWSLETTER';
+}
+
+export interface BlogCollectState {
+  at: string;
+  found: number;
+  added: number;
+  removed: number;
+  total: number;
+  failures: { source: string; error: string }[];
 }
 
 export interface BlogNewsItem {
@@ -1307,6 +1317,9 @@ export interface BlogOverview {
   siteRebuild: boolean;
   siteUrl: string | null;
   sources: BlogSource[];
+  collect: BlogCollectState | null;
+  collectEveryHours: number;
+  keepDays: number;
   limits: { titleMin: number; titleMax: number; summaryMin: number; summaryMax: number; bodyMin: number; bodyMax: number; angleMin: number; angleMax: number; notesMax: number };
 }
 
