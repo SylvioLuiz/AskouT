@@ -28,7 +28,7 @@ import { buildExperimentReport } from './reco-experiment.ts';
 import type { ExperimentReport, RecoExperiment, RecoExperimentState } from './reco-experiment.ts';
 import { LoginLogService } from './login-log.ts';
 import type { LoginMethod, LoginSummary, LoginSurface } from './login-log.ts';
-import { conversationReportEvidence } from './conversation-service.ts';
+import { conversationReportEvidence, hasReportMedia, messageReportEvidence, REPORT_FLAG } from './conversation-service.ts';
 import type { Actor, AdminVenueFilter, AdminPlaceEventExtras, AdminPostDetail, AdminUserExtras, AdminUserStats, AdminVenueExtras, FeedPolicy, AdminFeedCommentRow, AdminFeedPlace, AdminFeedPostRow, AdminFeedReportRow, FeedPostStatus, FeedPostWithImages, FeedTarget, AdminConversationReportRow, AdminReportMediaItem, AdminUserReportRow, AdminPlaceEventRow, AdminPostReportRow, AdminPostRow, AdminStats, AdminStoryReportRow, AdminUserRow, AdminVenueRow, AuditAction, AuditChange, AuditFilter, AuditRecord, AuditRow, Page, PageSort, ReportResolution, UserStatus, VenueRecord } from './types.ts';
 import { ADMIN_SORTS, AUDIT_ACTOR_KINDS, AUDIT_TARGET_TYPES, REPORT_RESOLUTIONS } from './types.ts';
 import { ReportInboxService, replyText } from './report-inbox.ts';
@@ -1811,12 +1811,38 @@ export class AdminService {
     this.assertAdmin(actor);
     const report = typeof reportId === 'string' && reportId.length <= 64 ? await this.deps.admin.findConversationReport(reportId) : undefined;
     if (!report) throw notFound('Denúncia não encontrada');
-    if (report.messageId || report.evidence !== '') throw conflict('Esta denúncia já tem o trecho guardado');
-    const { evidence, media } = await conversationReportEvidence(this.deps, report.reporterId, report.conversationId, report.createdAt);
-    if (evidence === '') throw notFound('A conversa não tem mais mensagens até o horário da denúncia');
-    if (!(await this.deps.admin.fillConversationReportEvidence(report.id, evidence, media))) throw conflict('Esta denúncia já tem o trecho guardado');
-    await this.log(actor.userId, 'REPORT_EVIDENCE_RECOVERED', 'CONVERSATION_REPORT', report.id, `Buscou ${evidence.split('\n').length} mensagem(ns) até o horário da denúncia`, { targetLabel: report.reportedUserId ? await this.userLabel(report.reportedUserId) : null });
-    return { evidence, media: media.map(({ messageId, kind, mime, sender, sentAt }) => ({ messageId, kind, mime, sender, sentAt })) };
+    const { evidence, media } = report.messageId
+      ? await this.completeMessageReport({ ...report, messageId: report.messageId })
+      : await this.rebuildConversationReport(report);
+    if (!(await this.deps.admin.fillConversationReportEvidence(report.id, report.evidence, evidence, media))) throw conflict('Esta denúncia já tem o trecho guardado');
+    await this.log(actor.userId, 'REPORT_EVIDENCE_RECOVERED', 'CONVERSATION_REPORT', report.id, report.messageId ? 'Completou a mensagem denunciada com o que faltava' : `Buscou ${evidence.split('\n').length} mensagem(ns) até o horário da denúncia`, { targetLabel: report.reportedUserId ? await this.userLabel(report.reportedUserId) : null });
+    return { evidence, media: media.map(({ messageId, kind, mime, fileName, sender, sentAt }) => ({ messageId, kind, mime, fileName, sender, sentAt })) };
+  }
+
+  private async rebuildConversationReport(report: { reporterId: string; conversationId: string; evidence: string; createdAt: Date }) {
+    if (report.evidence !== '') throw conflict('Esta denúncia já tem o trecho guardado');
+    const found = await conversationReportEvidence(this.deps, report.reporterId, report.conversationId, report.createdAt);
+    if (found.evidence === '') throw notFound('A conversa não tem mais mensagens até o horário da denúncia');
+    return found;
+  }
+
+  /**
+   * Denúncia antiga de uma mensagem que ficou cortada ou sem a foto, o áudio ou o arquivo: pega só o que falta dela.
+   * O trecho que já estava guardado não muda, porque as mensagens ao redor podem ter sido apagadas depois.
+   */
+  private async completeMessageReport(report: { reporterId: string; messageId: string; evidence: string; createdAt: Date; mediaIds: string[] }) {
+    const message = await this.deps.conversations.findMessage(report.messageId);
+    if (!message || message.deletedAt) throw notFound('A mensagem denunciada já foi apagada da conversa');
+    const full = await messageReportEvidence(this.deps, report.reporterId, message, report.createdAt);
+    const fullLine = full.evidence.split('\n').find((l) => l.startsWith(REPORT_FLAG)) ?? '';
+    const lines = report.evidence === '' ? [] : report.evidence.split('\n');
+    const at = lines.findIndex((l) => l.startsWith(REPORT_FLAG));
+    const cut = at === -1 || (lines[at] !== fullLine && fullLine.startsWith(lines[at]!));
+    const media = report.mediaIds.includes(message.id) ? [] : full.media.filter((m) => m.messageId === message.id);
+    if (!cut && media.length === 0) throw conflict(hasReportMedia(message) && !report.mediaIds.includes(message.id) ? 'O arquivo desta mensagem não está mais disponível' : 'Esta denúncia já tem a mensagem guardada');
+    if (cut && at === -1) lines.push(fullLine);
+    else if (cut) lines[at] = fullLine;
+    return { evidence: report.evidence === '' ? full.evidence : lines.join('\n'), media };
   }
 
   /** Foto, vídeo ou áudio copiado para uma denúncia de conversa. Quem abriu fica na auditoria (uma vez por hora por denúncia). */

@@ -518,6 +518,12 @@ export class PrismaConversationRepository implements ConversationRepository {
     return (rows as MessageRow[]).reverse().map(toMessage);
   }
 
+  async listMessagesAfter(conversationId: string, limit: number, after: Date): Promise<MessageRecord[]> {
+    if (!isUuid(conversationId)) return [];
+    const rows = await this.prisma.message.findMany({ where: { conversationId, createdAt: { gt: after } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], take: limit });
+    return (rows as MessageRow[]).map(toMessage);
+  }
+
   async setCleared(conversationId: string, userId: string, at: Date): Promise<void> {
     if (!isUuid(conversationId) || !isUuid(userId)) return;
     await this.prisma.conversationParticipant.updateMany({ where: { conversationId, userId }, data: { clearedAt: at } });
@@ -541,7 +547,7 @@ export class PrismaConversationRepository implements ConversationRepository {
       await tx.conversationReportMedia.deleteMany({ where: { reportId: saved.id } });
       const media = report.media ?? [];
       if (media.length > 0) {
-        await tx.conversationReportMedia.createMany({ data: media.map((m) => ({ reportId: saved.id, messageId: m.messageId, kind: m.kind, mime: m.mime, data: Buffer.from(m.data), sender: m.sender, sentAt: m.sentAt })) });
+        await tx.conversationReportMedia.createMany({ data: media.map((m) => ({ reportId: saved.id, messageId: m.messageId, kind: m.kind, mime: m.mime, fileName: m.fileName, data: Buffer.from(m.data), sender: m.sender, sentAt: m.sentAt })) });
       }
     });
   }

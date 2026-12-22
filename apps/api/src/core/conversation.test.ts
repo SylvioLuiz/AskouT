@@ -479,3 +479,43 @@ test('arquivo: PDF vira mensagem FILE com o nome, baixa com o nome e só para qu
   await rejectsWith(w.core.conversations.media(caio, id, sent.id), 'NOT_FOUND');
   await rejectsWith(w.core.conversations.send(ana, id, { file: { mime: 'application/pdf', data: new Uint8Array(Buffer.from('MZ', 'latin1')), name: 'x.pdf' } }), 'VALIDATION');
 });
+
+test('reportMessage: a mensagem denunciada entra inteira mesmo com mensagens longas em volta', async () => {
+  const { w, ana, bia, id } = await friends();
+  for (let i = 0; i < 8; i++) {
+    await w.core.conversations.send(ana, id, { body: `antes ${i} ${'x'.repeat(1_500)}` });
+    w.clock.tick(1_000);
+  }
+  const bad = await w.core.conversations.send(bia, id, { body: `${'y'.repeat(1_900)} fim da ofensa` });
+  w.clock.tick(1_000);
+  await w.core.conversations.send(bia, id, { body: 'logo depois' });
+  await w.core.conversations.reportMessage(ana, id, bad.id, 'OFFENSIVE');
+  const { evidence } = [...w.conversations.reports.values()][0]!;
+  const flagged = evidence.split('\n').find((l) => l.startsWith('>>> DENUNCIADA '));
+  assert.ok(flagged?.endsWith(`${'y'.repeat(1_900)} fim da ofensa`));
+  assert.match(evidence, /antes 7/, 'fica o contexto mais perto dela');
+  assert.match(evidence, /logo depois/);
+  assert.ok(evidence.length <= 4_000);
+});
+
+test('reportMessage: mensagem antiga leva as que vieram logo depois dela, não as mais recentes', async () => {
+  const { w, ana, bia, id } = await friends();
+  const bad = await w.core.conversations.send(bia, id, { body: 'ofensa antiga' });
+  for (let i = 1; i <= 60; i++) {
+    w.clock.tick(5_000);
+    await w.core.conversations.send(i % 2 ? ana : bia, id, { body: `resposta ${i}.` });
+  }
+  await w.core.conversations.reportMessage(ana, id, bad.id, 'OFFENSIVE');
+  const { evidence } = [...w.conversations.reports.values()][0]!;
+  assert.deepEqual(evidence.split('\n').map((l) => l.split(': ')[1]), ['ofensa antiga', 'resposta 1.', 'resposta 2.', 'resposta 3.', 'resposta 4.']);
+});
+
+test('reportMessage: copia o arquivo denunciado com o nome, e ele fica mesmo se apagarem', async () => {
+  const { w, ana, bia, id } = await friends();
+  const data = new Uint8Array(Buffer.from('%PDF-1.4 teste'));
+  const bad = await w.core.conversations.send(bia, id, { file: { mime: 'application/pdf', data, name: 'golpe.pdf' } });
+  await w.core.conversations.reportMessage(ana, id, bad.id, 'SPAM');
+  await w.core.conversations.deleteMessage(bia, id, bad.id);
+  const media = [...w.conversations.reports.values()][0]!.media ?? [];
+  assert.deepEqual(media.map((m) => [m.messageId, m.kind, m.fileName, m.data.length]), [[bad.id, 'FILE', 'golpe.pdf', data.length]]);
+});
