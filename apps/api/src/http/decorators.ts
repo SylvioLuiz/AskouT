@@ -18,6 +18,8 @@ export interface AuthedRequest {
   originalUrl?: string;
   socket?: { remotePort?: number };
   actor?: Actor;
+  /** A conta pode ver eventos +18 (posto pelo AuthGuard). Sem conta, vale o cabeçalho do visitante (AdultContentInterceptor). */
+  adultContent?: boolean;
 }
 
 /** Quem está autenticado; o guard global garante que existe em toda rota não pública. */

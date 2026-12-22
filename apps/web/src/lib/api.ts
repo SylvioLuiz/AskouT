@@ -180,6 +180,8 @@ export interface ApiDeps {
   onToken?: (token: string) => void;
   /** Cache das respostas GET neste aparelho: cada resposta é guardada pelo caminho, e `replayFromCache` as reaproveita. */
   cache?: { read: (path: string) => unknown; write: (path: string, payload: unknown) => void };
+  /** Sem login: o visitante respondeu que tem 18 anos ou mais (vai no cabeçalho; sem ele, a API esconde os eventos +18). */
+  visitorAdult?: () => boolean;
 }
 
 /** Resultado de `replayFromCache`: a mesma carga da tela, respondida só com o que estava no cache. */
@@ -268,6 +270,7 @@ export function createApi(deps: ApiDeps) {
 
     const headers: Record<string, string> = { Accept: 'application/json' };
     if (token !== undefined) headers['Authorization'] = t('Bearer {token}', { token });
+    else if (deps.visitorAdult?.()) headers['X-Askout-Adult'] = '1';
     let body: string | undefined;
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json';

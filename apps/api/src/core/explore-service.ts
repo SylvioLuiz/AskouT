@@ -6,6 +6,7 @@ import { notFound, validationError } from './errors.ts';
 import { fold, nameMatches, normalizeTag, placeMatchesQuery, searchWords } from './explore-match.ts';
 import { distanceMeters } from './geo.ts';
 import { VISITOR_ID } from './visitor.ts';
+import { isAdultEvent } from './adult-content.ts';
 import { categoriesForText, loadTastes, tasteIdsOfEvent } from './tastes.ts';
 import type { CoreDeps } from './ports.ts';
 import type { BoostService } from './boost-service.ts';
@@ -178,6 +179,8 @@ export interface ExploreEventItem {
   publishedAt?: string;
   /** Cancelado por quem organiza. Só vem quando está cancelado. */
   cancelled?: boolean;
+  /** Só para maiores de 18 (ver adult-content.ts). Só vem quando é: some da resposta para quem não pode ver. */
+  adultOnly?: boolean;
   /** Adiado sem nova data (a data guardada é a antiga). Só vem quando está adiado. */
   postponed?: boolean;
   /** Listas da Home e do Explorar: as próximas datas do mesmo evento no mesmo lugar, que não aparecem como outros itens. */
@@ -286,6 +289,7 @@ export function toEventItem(event: PlaceEventRecord, venue: VenueRecord, distanc
     ...(event.createdAt ? { publishedAt: event.createdAt.toISOString() } : {}),
     ...(event.cancelledAt ? { cancelled: true } : {}),
     ...(event.postponedAt && !event.postponedFrom ? { postponed: true } : {}),
+    ...(isAdultEvent(event, venue) ? { adultOnly: true } : {}),
   };
 }
 

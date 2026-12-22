@@ -360,7 +360,7 @@ test('login: o token devolvido autentica o usuário', async () => {
   const w = makeWorld();
   const reg = await w.signUp('ana');
   const login = await asSession(w.core.auth.login({ identifier: 'ana@exemplo.com', password: PASSWORD }));
-  assert.deepEqual(await w.core.auth.authenticate(login.token), { userId: reg.user.id, role: 'USER' });
+  assert.deepEqual(await w.core.auth.authenticate(login.token), { userId: reg.user.id, role: 'USER', adultContent: true });
 });
 
 test('login: senha errada e conta inexistente dão a mesma resposta, por e-mail ou por usuario', async () => {

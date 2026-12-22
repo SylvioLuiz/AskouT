@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { canSeeAdultContent } from './adult-content.ts';
 import { DomainError, conflict, forbidden, notFound, rateLimited, unauthorized, validationError } from './errors.ts';
 import type { CoreDeps, SocialProviderInfo } from './ports.ts';
 import { checkSignupConsent } from './age-service.ts';
@@ -800,7 +801,8 @@ export class AuthService {
    * Valida o token e confere o usuário no banco a cada chamada, para que
    * suspensão e mudança de papel valham imediatamente.
    */
-  async authenticate(token: unknown): Promise<Actor & { profilePending?: boolean }> {
+  /** `adultContent`: a conta pode ver eventos +18 (data de nascimento informada e 18 anos ou mais). Ver adult-content.ts. */
+  async authenticate(token: unknown): Promise<Actor & { profilePending?: boolean; adultContent: boolean }> {
     const raw = asString(token);
     const claims = raw ? this.deps.tokens.verify(raw) : undefined;
     if (!claims) throw unauthorized('Sessão inválida');
@@ -808,7 +810,8 @@ export class AuthService {
     if (!user || user.status === 'SUSPENDED') throw unauthorized('Sessão inválida');
     // Senha trocada (aqui ou em "esqueci a senha") derruba as sessões emitidas antes. Tokens antigos sem carimbo valem até expirar.
     if (claims.pwd !== undefined && claims.pwd !== passwordStamp(user.passwordHash)) throw unauthorized('Sua senha foi alterada. Entre novamente.');
-    return user.profilePending ? { userId: user.id, role: user.role, profilePending: true } : { userId: user.id, role: user.role };
+    const adultContent = canSeeAdultContent(user.birthDate, this.deps.clock.now());
+    return user.profilePending ? { userId: user.id, role: user.role, profilePending: true, adultContent } : { userId: user.id, role: user.role, adultContent };
   }
 
   /** Dados da própria sessão (inclui o e-mail, que só o dono vê). */

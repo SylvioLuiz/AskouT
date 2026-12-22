@@ -1,4 +1,5 @@
 import { AppReleaseController } from './controllers/app-release.controller.ts';
+import { AdultContentInterceptor } from './adult-content.interceptor.ts';
 import { Module } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ResendEmailSender } from '../infra/email/resend-email-sender.ts';
@@ -110,6 +111,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
     },
     { provide: APP_INTERCEPTOR, useClass: ReportAlertInterceptor },
     { provide: APP_INTERCEPTOR, useClass: LoginRecorderInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: AdultContentInterceptor },
     { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
   ],

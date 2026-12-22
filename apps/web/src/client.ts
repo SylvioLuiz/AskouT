@@ -5,6 +5,7 @@ import { createSessionStore } from './lib/session.ts';
 import type { StorageLike } from './lib/session.ts';
 import { withShareSession } from './lib/share-session.ts';
 import { readApiCache, writeApiCache } from './lib/screen-cache.ts';
+import { readVisitorAge } from './lib/visitor-age.ts';
 
 function browserStorage(): StorageLike | undefined {
   try {
@@ -37,6 +38,7 @@ export const api = createApi({
   onToken: (token) => session.set(token),
   // As telas aparecem na hora com a última resposta guardada e trocam quando chega a nova (hooks.ts).
   cache: { read: readApiCache, write: writeApiCache },
+  visitorAdult: () => readVisitorAge(browserStorage()) === 'ADULT',
 });
 
 /** Envios de conversa que esperam a internet voltar (guardados neste aparelho). */

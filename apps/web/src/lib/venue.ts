@@ -68,6 +68,8 @@ export interface VenueEventDraft {
   tags: string;
   /** Link para comprar ingresso (opcional). */
   ticketUrl: string;
+  /** Só para maiores de 18: some para visitante que disse ter menos de 18 e para conta de menor. */
+  adultOnly?: boolean;
 }
 
 /** Capa enviada antes, servida pela própria API. */
@@ -132,11 +134,12 @@ export function venueEventBody(d: VenueEventDraft): VenueEventBody {
     ...(d.imageData !== '' ? { imageData: d.imageData } : { imageUrl: d.imageUrl.trim() === '' ? null : d.imageUrl.trim() }),
     tags: parseTags(d.tags),
     ticketUrl: d.ticketUrl.trim() === '' ? null : d.ticketUrl.trim(),
+    ...(d.adultOnly !== undefined ? { adultOnly: d.adultOnly } : {}),
   };
 }
 
 export function draftFromEvent(e: VenueEvent, isoToLocalInput: (iso: string) => string): VenueEventDraft {
-  return { title: e.title, description: e.description ?? '', kind: e.kind, starts: isoToLocalInput(e.startsAt), ends: isoToLocalInput(e.endsAt), isFree: e.isFree, imageUrl: e.imageUrl ?? '', imageData: '', tags: e.tags.map((t) => `#${t}`).join(' '), ticketUrl: e.ticketUrl ?? '' };
+  return { title: e.title, description: e.description ?? '', kind: e.kind, starts: isoToLocalInput(e.startsAt), ends: isoToLocalInput(e.endsAt), isFree: e.isFree, imageUrl: e.imageUrl ?? '', imageData: '', tags: e.tags.map((t) => `#${t}`).join(' '), ticketUrl: e.ticketUrl ?? '', adultOnly: e.adultMarked === true };
 }
 
 export function phaseLabel(phase: VenueEvent['phase']): string {

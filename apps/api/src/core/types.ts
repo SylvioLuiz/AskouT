@@ -514,6 +514,8 @@ export interface PlaceEventRecord {
   tags: string[];
   /** Link https para comprar ingresso (site do próprio local ou de uma bilheteria). Ausente/nulo: sem link. */
   ticketUrl?: string | null;
+  /** Só para maiores de 18 (marcado por quem organiza). Ausente: não marcado. Ver `isAdultEvent`, que soma a idade mínima do local. */
+  adultOnly?: boolean;
   /** Adiado: quando foi marcado. Nulo/ausente: não está adiado. */
   postponedAt?: Date | null;
   /** Adiado com nova data: o início de antes. Nulo com `postponedAt`: nova data a definir (o início guardado é o antigo). */

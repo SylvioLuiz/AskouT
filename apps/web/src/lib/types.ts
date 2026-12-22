@@ -916,6 +916,8 @@ export interface ExploreEvent {
   publishedAt?: string;
   /** Evento que se repete: as próximas datas, que não vêm como outros itens da lista. */
   otherDates?: EventDateRef[];
+  /** Só para maiores de 18. */
+  adultOnly?: boolean;
 }
 
 /** Quem publica no feed: todos que veem a página, todos com aprovação do dono, ou só o dono. */
@@ -1576,6 +1578,10 @@ export interface VenueEvent {
   /** Cancelado por quem administra o local. */
   cancelled?: boolean;
   sample: boolean;
+  /** Quem organiza marcou "Só para maiores de 18". */
+  adultMarked?: boolean;
+  /** Evento +18 (marcado ou local com idade mínima 18+). */
+  adultOnly?: boolean;
 }
 
 /** Agenda (iCal / Google Agenda) ligada ao local. O endereço nunca volta inteiro: só o site. */
@@ -1719,6 +1725,8 @@ export interface VenueEventBody {
   ticketUrl?: string | null;
   /** Só na edição: a mudança de data é um adiamento. */
   postponed?: boolean;
+  /** Só para maiores de 18; ausente mantém. */
+  adultOnly?: boolean;
 }
 
 // ---------- Impulsionamento ----------
