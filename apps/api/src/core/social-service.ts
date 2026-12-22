@@ -21,6 +21,7 @@ export const REFRESH_BEFORE_MS = 10 * DAY;
 export const WARN_BEFORE_MS = 7 * DAY;
 const STATE_TTL_MS = 15 * 60_000;
 const LIST_LIMIT = 50;
+const CALENDAR_LIMIT = 500;
 
 export const NETWORK_NAME: Record<SocialNetwork, string> = { INSTAGRAM: 'Instagram', LINKEDIN: 'LinkedIn' };
 
@@ -294,14 +295,27 @@ export class SocialService {
     return this.toView({ ...rest, hasImage: image !== null });
   }
 
-  async listPosts(actor: Actor): Promise<{ posts: SocialPostView[] }> {
+  /**
+   * Sem `range`: os mais recentes. Com `range` ({from, to} em ISO): a agenda, com os posts marcados ou publicados
+   * nesse intervalo (até 62 dias, para caber um mês com as semanas das pontas).
+   */
+  async listPosts(actor: Actor, range?: { from: unknown; to: unknown }): Promise<{ posts: SocialPostView[] }> {
     this.requireAdmin(actor);
+    if (range && (range.from !== undefined || range.to !== undefined)) {
+      const from = typeof range.from === 'string' ? new Date(range.from) : null;
+      const to = typeof range.to === 'string' ? new Date(range.to) : null;
+      if (!from || !to || Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || to.getTime() <= from.getTime()) throw validationError('Período inválido', { from: 'Use datas ISO, com from antes de to' });
+      if (to.getTime() - from.getTime() > 62 * DAY) throw validationError('Período longo demais', { to: 'Até 62 dias por vez' });
+      const rows = await this.posts().between(from, to, CALENDAR_LIMIT);
+      return { posts: rows.map((r) => this.toView(r)) };
+    }
     const rows = await this.posts().list(LIST_LIMIT);
     return { posts: rows.map((r) => this.toView(r)) };
   }
 
   /**
    * Cria ou edita um post. `action`: DRAFT (guarda), SCHEDULE (com `scheduledAt`) ou PUBLISH (sai agora).
+   * Rascunho pode levar `scheduledAt` como data planejada na agenda: não sai sozinho, só o agendado sai.
    * `image`: data URL JPEG nova, `null` para tirar, ausente para manter.
    */
   async savePost(actor: Actor, idValue: string | null, body: Record<string, unknown>): Promise<SocialPostView> {
@@ -351,6 +365,10 @@ export class SocialService {
       if (!d || Number.isNaN(d.getTime())) errors['scheduledAt'] = 'Escolha dia e hora';
       else if (d.getTime() <= now.getTime() + 60_000) errors['scheduledAt'] = 'Escolha um horário no futuro';
       else if (d.getTime() > now.getTime() + 90 * DAY) errors['scheduledAt'] = 'Até 90 dias para a frente';
+      else scheduledAt = d;
+    } else if (action === 'DRAFT' && typeof body['scheduledAt'] === 'string' && body['scheduledAt'] !== '') {
+      const d = new Date(body['scheduledAt']);
+      if (Number.isNaN(d.getTime())) errors['scheduledAt'] = 'Data inválida';
       else scheduledAt = d;
     }
     if (action !== 'DRAFT') {
