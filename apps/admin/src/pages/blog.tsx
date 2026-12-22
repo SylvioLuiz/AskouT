@@ -61,6 +61,12 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
     }
   }
 
+  // Abre já com a lista das notícias coletadas (as mais recentes da última semana).
+  useEffect(() => {
+    void search();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function collectNow() {
     setCollecting(true);
     setError(undefined);
@@ -96,7 +102,7 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
     <div className="pushform">
       <div className="pushform__main">
         <section className="pushform__step">
-          <h3>1. Pesquisar nas notícias gravadas</h3>
+          <h3>1. Notícias coletadas: escolha de 1 a 5 (ou pesquise)</h3>
           <div className="blog__collect small">
             <span className="muted">
               {collect
@@ -151,7 +157,9 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
                         </a>
                         <span className="muted small">
                           {it.source}
-                          {it.publishedAt ? ` · ${formatDateTime(it.publishedAt)}` : ''}
+                          {it.kind === 'NEWSLETTER' ? ' (newsletter)' : ''}
+                          {it.publishedAt ? ` · notícia de ${formatDateTime(it.publishedAt)}` : ''}
+                          {it.collectedAt ? ` · coletada ${formatDateTime(it.collectedAt)}` : ''}
                         </span>
                         {it.summary ? <p className="small">{it.summary}</p> : null}
                       </div>
@@ -163,7 +171,7 @@ function Writer({ o, onDraft }: { o: BlogOverview; onDraft: (p: BlogPost) => voi
               <p className="muted small">Nada encontrado. Tente outra palavra ou um período maior.</p>
             )
           ) : (
-            <p className="muted small">Pesquisa nas notícias que a busca automática gravou (título, resumo, link e data). Abra a matéria para ler antes de escolher.</p>
+            <p className="muted small">Carregando as notícias coletadas…</p>
           )}
         </section>
         <section className="pushform__step">
@@ -722,7 +730,7 @@ export function BlogPage() {
                   onChange={setTab}
                   options={[
                     { value: 'sugestoes', label: 'Sugestões' },
-                    { value: 'escrever', label: 'Escrever com IA' },
+                    { value: 'escrever', label: 'Notícias coletadas' },
                     { value: 'postagens', label: 'Postagens', ...(posts.data ? { count: posts.data.posts.length } : {}) },
                     { value: 'sites', label: 'Sites' },
                   ]}
