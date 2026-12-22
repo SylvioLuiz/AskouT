@@ -5,7 +5,7 @@ import { sortParams } from './sort.ts';
 import type { Sort } from './sort.ts';
 import type {
   VenueFilter,
-  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SocialAccount, SocialNetwork, SocialPost, SocialPostInput } from './types.ts';
+  AuditFilter, AuditRow, AuthResult, EventEdit, PostDetail, UserDetail, VenueEdit, VenueImportResult, GeocodeHit, GoogleSuggestion, GooglePlaceFill, GoogleVenueHit, GoogleVenueSaveResult, HunterLogState, HunterOverview, VenueDetail, EventDetail, EventExtra, EventExtraInput, EventType, EventTypeInput, Taste, TasteInput, AlertWord, AlertWordMode, ContentAlert, MfaChallenge, FeedCommentRow, FeedPostRow, FeedReportRow, PaymentsState, RecoExperimentState, RetentionReport, TopInviter, Claim, ClaimStatus, VenueSignup, ConversationReportRow, UserReportRow, Page, PlaceEventRow, PostReportRow, PostRow, Resolution, StoryReportRow, VenueStoryReportRow, SessionUser, Stats, UserActivityItem, TasteProfile, UserRow, UserStats, UserStatus, VenueRow, AdminPushDetail, AdminPushInput, AdminPushItem, AutoPushFilter, AutoPushRow, PushArea, PushPreview, JudicialExportInput, JudicialExportResult, JudicialOverview, PreservedAccount, ReportDecision, NowNudgeConfig, NowNudgeState, AppVersionConfig, VenueTopView, StoreReport, SiteSpeedReport, SpeedSite, SpeedSiteView, SpeedStrategy, SocialAccount, SocialNetwork, SocialPost, SocialPostInput } from './types.ts';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -170,6 +170,10 @@ export const api = {
   setRecoExperiment: (enabled: boolean, controlPercent: number, note: string) => request<RecoExperimentState>('PUT', '/admin/reco-experiment', { enabled, controlPercent, note }),
   retention: (days: number) => request<RetentionReport>('GET', `/admin/retention${query({ days })}`),
   stores: (days: number) => request<StoreReport>('GET', `/admin/stores${query({ days })}`),
+  /** Velocidade dos sites (PageSpeed Insights): lista, troca da lista e medição na hora (10 a 60 s). */
+  siteSpeed: () => request<SiteSpeedReport>('GET', '/admin/site-speed'),
+  saveSpeedSites: (sites: (Omit<SpeedSite, 'id'> & { id?: string })[]) => request<SiteSpeedReport>('PUT', '/admin/site-speed/sites', { sites }),
+  measureSite: (id: string, strategy: SpeedStrategy) => request<SpeedSiteView>('POST', `/admin/site-speed/${encodeURIComponent(id)}/measure`, { strategy }),
 
   claims: (status: ClaimStatus) => request<Claim[]>('GET', `/admin/claims${query({ status })}`),
   /** Baixa o documento com o token e devolve um endereço temporário para exibir. */

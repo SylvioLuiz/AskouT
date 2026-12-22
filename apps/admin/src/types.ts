@@ -1186,3 +1186,45 @@ export interface StoreReport {
   };
   app: StorePiece<{ day: string; iosSignups: number; androidSignups: number; iosUsers: number; androidUsers: number }[]>;
 }
+
+/** Velocidade dos sites (igual ao PageSpeed Insights). Espelha `core/site-speed.ts` da API. */
+export type SpeedStrategy = 'mobile' | 'desktop';
+export type SpeedScoreId = 'performance' | 'accessibility' | 'bestPractices' | 'seo';
+export type SpeedScores = Record<SpeedScoreId, number | null>;
+export type LabMetricId = 'FCP' | 'LCP' | 'TBT' | 'CLS' | 'SI';
+export type FieldMetricId = 'LCP' | 'INP' | 'CLS' | 'FCP' | 'TTFB';
+export type FieldCategory = 'FAST' | 'AVERAGE' | 'SLOW';
+export interface SpeedResult {
+  finalUrl: string;
+  fetchedAt: string;
+  lighthouseVersion: string | null;
+  scores: SpeedScores;
+  metrics: { id: LabMetricId; value: number | null; display: string | null; score: number | null }[];
+  field: { category: FieldCategory | null; scope: 'page' | 'origin'; metrics: { id: FieldMetricId; p75: number; category: FieldCategory }[] } | null;
+  opportunities: { id: string; title: string; display: string | null; savingsMs: number; score: number | null }[];
+  screenshot: string | null;
+}
+export interface SpeedHistoryPoint {
+  at: string;
+  scores: SpeedScores;
+  lcpMs: number | null;
+  cls: number | null;
+  tbtMs: number | null;
+}
+export interface SpeedRunState {
+  last: SpeedResult | null;
+  error: { at: string; message: string } | null;
+  history: SpeedHistoryPoint[];
+}
+export interface SpeedSite {
+  id: string;
+  name: string;
+  url: string;
+}
+export interface SpeedSiteView extends SpeedSite {
+  runs: Record<SpeedStrategy, SpeedRunState>;
+}
+export interface SiteSpeedReport {
+  sites: SpeedSiteView[];
+  keyConfigured: boolean;
+}

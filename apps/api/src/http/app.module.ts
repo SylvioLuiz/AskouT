@@ -50,6 +50,7 @@ import { FlashPurge } from './flash-purge.ts';
 import { RaceSweep } from './race-sweep.ts';
 import { EventRacesController } from './controllers/event-races.controller.ts';
 import { AccessLogPurge } from './access-log-purge.ts';
+import { SiteSpeedJob } from './site-speed-job.ts';
 import { AutoPushPurge } from './auto-push-purge.ts';
 import { EventReminders } from './event-reminders.ts';
 import { GroupStreakJob } from './group-streak-job.ts';
@@ -84,6 +85,7 @@ import { CONFIG, PRISMA } from './tokens.ts';
     FlashPurge,
     RaceSweep,
     AccessLogPurge,
+    SiteSpeedJob,
     AutoPushPurge,
     PollDeadlines,
     EventReminders,

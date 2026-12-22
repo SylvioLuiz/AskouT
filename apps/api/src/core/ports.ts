@@ -2020,6 +2020,8 @@ export interface CoreDeps {
   logins?: LoginEventRepository;
   /** Números das lojas (App Store e Google Play) para a página Lojas da gestão. Sem isto, os blocos aparecem desligados. */
   storeAnalytics?: StoreAnalyticsSource;
+  /** PageSpeed Insights do Google para a página Velocidade dos sites da gestão. Sem isto, a medição avisa que está desligada. */
+  siteSpeed?: import('./site-speed.ts').SiteSpeedSource;
   /** Municípios e estados (IBGE) para a notificação por localização. Sem isto, só dá para usar raio. */
   areas?: AreaCatalog;
   /** Reels do perfil dos locais. Sem isto, o local não tem reels próprios (só os dos álbuns). */

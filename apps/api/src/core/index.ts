@@ -49,6 +49,7 @@ import { PaymentsSwitch } from './payments-switch.ts';
 import { EventExtrasCatalog } from './event-extras.ts';
 import { AppReleaseService, loadAppVersion } from './app-version.ts';
 import { StoreAnalyticsService } from './store-analytics.ts';
+import { SiteSpeedService } from './site-speed.ts';
 import { TastesCatalog } from './tastes.ts';
 import { EventTypesCatalog } from './event-types.ts';
 import { ConsentService } from './consent-service.ts';
@@ -184,6 +185,8 @@ export function createCore(input: CoreInput) {
     appReleases: new AppReleaseService(deps),
     /** Análise das lojas (Gestão › Relatórios › Lojas): notas, avaliações, downloads e falhas. */
     storeAnalytics: new StoreAnalyticsService(deps),
+    /** Velocidade dos sites (Gestão › Relatórios), igual ao PageSpeed Insights. */
+    siteSpeed: new SiteSpeedService(deps),
     tastes: new TastesCatalog(deps),
     eventTypes: new EventTypesCatalog(deps),
     albums,
