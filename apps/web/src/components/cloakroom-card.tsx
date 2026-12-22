@@ -1,5 +1,6 @@
 import { Stepper } from './stepper.tsx';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { haptic } from '../lib/haptics.ts';
 import { api } from '../client.ts';
 import { useAsync } from '../hooks.ts';
 import { formatBrl } from '../lib/boost.ts';
@@ -24,6 +25,18 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
   const [copied, setCopied] = useState<string | undefined>();
   const [error, setError] = useState<string | undefined>();
   const view = loaded.data;
+  // Ticket que mudou de estado desde a última vez (ex.: ficou pronto para retirar): salta e a faixa de status gira.
+  const lastStatus = useRef(new Map<string, string>());
+  const changed = new Set<string>();
+  for (const ticket of view?.mine ?? []) {
+    const before = lastStatus.current.get(ticket.id);
+    if (before !== undefined && before !== ticket.status) changed.add(ticket.id);
+  }
+  const changedKey = [...changed].join(',');
+  useEffect(() => {
+    lastStatus.current = new Map((view?.mine ?? []).map((x) => [x.id, x.status]));
+    if (changedKey) haptic('success');
+  }, [view, changedKey]);
 
   // Pagamento aberto: o aviso do provedor pode levar alguns instantes (o Pix, alguns minutos), então confere de tempos em tempos.
   const waiting = view?.mine.some((x) => x.paymentStatus === 'PENDING' && (x.status === 'ISSUED' || x.status === 'STORED')) ?? false;
@@ -123,12 +136,12 @@ export function CloakroomCard({ eventId }: { eventId: string }) {
           {view.mine.map((ticket) => {
             const paid = paymentLabel(ticket.paymentStatus);
             return (
-              <li key={ticket.id} className={`cloak__ticket cloak__ticket--${ticket.status.toLowerCase()}`}>
+              <li key={ticket.id} className={`cloak__ticket cloak__ticket--${ticket.status.toLowerCase()}${changed.has(ticket.id) ? ' cloak__ticket--changed' : ''}`}>
                 <span className="cloak__code" aria-label={t('Código do ticket')}>{ticket.code}</span>
                 <span className="cloak__what">
                   #{ticket.number} · {ticket.description} ({ticket.bagSize ? t('{n} × saco {size}', { n: ticket.itemCount, size: ticket.bagSize }) : ticket.itemCount})
                 </span>
-                <span className="cloak__status">
+                <span key={ticket.status} className="cloak__status">
                   {ticketStatusLabel(ticket.status)}
                   {paid ? <span className={`cloak__paid cloak__paid--${ticket.paymentStatus?.toLowerCase()}`}>{paid}</span> : null}
                 </span>

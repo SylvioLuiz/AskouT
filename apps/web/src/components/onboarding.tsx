@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { api } from '../client.ts';
 import { useAuthContext, useUser } from '../auth.tsx';
@@ -215,6 +215,11 @@ export function Onboarding() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
   const [step, setStep] = useState(0);
+  // Passo mostrado por último: diz para que lado o próximo entra.
+  const shownStep = useRef(0);
+  useEffect(() => {
+    shownStep.current = step;
+  }, [step]);
   const [chosen, setChosen] = useState<ReadonlySet<ThemeId>>(new Set());
   const [genres, setGenres] = useState<ReadonlySet<string>>(new Set());
   const [invited, setInvited] = useState<string | undefined>();
@@ -272,6 +277,8 @@ export function Onboarding() {
             <span key={i} className={`onb__dot${i === step ? ' onb__dot--on' : ''}`} />
           ))}
         </div>
+        {/* O passo novo entra deslizando: da direita ao avançar, da esquerda ao voltar. */}
+        <div key={step} className={`onb__stepbody${step < shownStep.current ? ' onb__stepbody--back' : ''}`}>
         {step === 0 ? (
           <ThemeStep
             chosen={chosen}
@@ -305,6 +312,7 @@ export function Onboarding() {
         ) : (
           <FollowStep themes={themeFilter([...chosen])} onDone={() => setStep(3)} />
         )}
+        </div>
       </div>
     </div>
   );

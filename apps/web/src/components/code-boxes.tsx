@@ -1,13 +1,19 @@
 import { useEffect, useRef } from 'react';
 import type { ClipboardEvent, KeyboardEvent } from 'react';
 import { t } from '../lib/i18n/index.ts';
+import { shake } from '../lib/shake.ts';
 
 /**
  * Código de N números em caixinhas, como nos apps com verificação em duas etapas: avança sozinho, apagar volta,
  * colar (ou o preenchimento automático do iPhone/Android) espalha os números e `onComplete` dispara quando enche.
  */
-export function CodeBoxes({ value, onChange, onComplete, length = 6, disabled, error, autoFocus }: { value: string; onChange: (value: string) => void; onComplete?: (value: string) => void; length?: number; disabled?: boolean; error?: string | undefined; autoFocus?: boolean }) {
+export function CodeBoxes({ value, onChange, onComplete, length = 6, disabled, error, autoFocus, ok }: { value: string; onChange: (value: string) => void; onComplete?: (value: string) => void; length?: number; disabled?: boolean; error?: string | undefined; autoFocus?: boolean; ok?: boolean }) {
   const refs = useRef<(HTMLInputElement | null)[]>([]);
+  const row = useRef<HTMLDivElement>(null);
+  // Código recusado: as caixinhas balançam. Aceito (`ok`): ficam verdes em onda, da esquerda para a direita (CSS).
+  useEffect(() => {
+    if (error) shake(row.current);
+  }, [error]);
   const digits = Array.from({ length }, (_, i) => value[i] ?? '');
 
   useEffect(() => {
@@ -55,8 +61,8 @@ export function CodeBoxes({ value, onChange, onComplete, length = 6, disabled, e
   }
 
   return (
-    <div className={`codeboxes${error ? ' codeboxes--error' : ''}`}>
-      <div className="codeboxes__row" role="group" aria-label={t('Código de {length} números', { length })}>
+    <div className={`codeboxes${error ? ' codeboxes--error' : ''}${ok ? ' codeboxes--ok' : ''}`}>
+      <div ref={row} className="codeboxes__row" role="group" aria-label={t('Código de {length} números', { length })}>
         {digits.map((digit, i) => (
           <input
             key={i}

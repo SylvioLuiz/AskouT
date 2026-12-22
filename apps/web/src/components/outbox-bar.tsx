@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { outbox } from '../client.ts';
 import type { OutboxJob } from '../lib/outbox.ts';
 import { t } from '../lib/i18n/index.ts';
-import { PlayIcon, XIcon } from './icons.tsx';
+import { CheckIcon, PlayIcon, XIcon } from './icons.tsx';
 
 /** O que está esperando a internet nesta conversa (atualiza sozinho quando a fila muda). */
 export function useQueued(owner: string | undefined, conversationId: string): readonly OutboxJob[] {
@@ -23,7 +23,31 @@ export function useQueued(owner: string | undefined, conversationId: string): re
 export function OutboxBar({ queued, onRetry }: { queued: readonly OutboxJob[]; onRetry: () => void }) {
   const previews = useMemo(() => new Map(queued.flatMap((job) => (job.kind === 'media' && job.blob.type.startsWith('image/') ? [[job.id, URL.createObjectURL(job.blob)] as const] : []))), [queued]);
   useEffect(() => () => previews.forEach((url) => URL.revokeObjectURL(url)), [previews]);
-  if (queued.length === 0) return null;
+  // A fila esvaziou porque tudo saiu (e não porque a pessoa tirou o último): a faixa fica verde com "Enviado" e desce.
+  const [sent, setSent] = useState(false);
+  const was = useRef(queued.length);
+  const discarded = useRef(false);
+  useEffect(() => {
+    const before = was.current;
+    was.current = queued.length;
+    if (before > 0 && queued.length === 0 && !discarded.current) setSent(true);
+    if (queued.length > 0) setSent(false);
+    discarded.current = false;
+  }, [queued.length]);
+  useEffect(() => {
+    if (!sent) return;
+    const done = window.setTimeout(() => setSent(false), 1400);
+    return () => window.clearTimeout(done);
+  }, [sent]);
+  if (queued.length === 0) {
+    return sent ? (
+      <div className="stagebar outboxbar outboxbar--sent" role="status" aria-live="polite">
+        <p className="outboxbar__text">
+          <CheckIcon /> {t('Enviado')}
+        </p>
+      </div>
+    ) : null;
+  }
   return (
     <div className="stagebar outboxbar" role="status" aria-live="polite">
       <p className="outboxbar__text">
@@ -48,7 +72,10 @@ export function OutboxBar({ queued, onRetry }: { queued: readonly OutboxJob[]; o
             ) : (
               <span className="outboxbar__label outboxbar__label--text">{job.body}</span>
             )}
-            <button type="button" className="stagebar__remove" aria-label={t('Tirar da fila')} onClick={() => void outbox.discard(job.id)}>
+            <button type="button" className="stagebar__remove" aria-label={t('Tirar da fila')} onClick={() => {
+                discarded.current = true;
+                void outbox.discard(job.id);
+              }}>
               <XIcon />
             </button>
           </li>

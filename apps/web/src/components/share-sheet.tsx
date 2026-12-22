@@ -307,8 +307,9 @@ export function ShareSheet({ title = t('Compartilhar'), link, card, send, onShar
                 <>
                   <li>
                     <button type="button" className="sharesheet__action" onClick={() => void copyLink()}>
-                      <span className="sharesheet__bubble">{copied ? <CheckIcon /> : <CopyIcon />}</span>
-                      <span>{copied ? t('Copiado') : t('Copiar link')}</span>
+                      {/* Copiou: o check se desenha na bolinha e o texto troca subindo (a chave muda com o estado). */}
+                      <span key={String(copied)} className={`sharesheet__bubble${copied ? ' sharesheet__bubble--copied' : ''}`}>{copied ? <CheckIcon /> : <CopyIcon />}</span>
+                      <span key={`l-${String(copied)}`} className={copied ? 'sharesheet__copied' : undefined}>{copied ? t('Copiado') : t('Copiar link')}</span>
                     </button>
                   </li>
                   {prepared ? (
