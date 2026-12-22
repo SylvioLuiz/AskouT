@@ -7874,6 +7874,8 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowhow li > span:last-child { display: grid; gap: 2px; }
 .nowhow strong { font-size: 0.9375rem; }
 .nowhow li > span:last-child > span { color: var(--muted); font-size: 0.875rem; }
+/* Texto de abertura do "Perguntar se está livre": respiro antes da busca. */
+.nowask-lead { margin: 0 0 14px; }
 .nowpick { display: grid; gap: 2px; max-height: 46dvh; margin: 8px 0 14px; padding: 0; list-style: none; overflow-y: auto; }
 .nowpick__item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 4px; border: 0; border-radius: 12px; background: transparent; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
 .nowpick__item[aria-pressed='true'] { background: color-mix(in srgb, var(--now-pink) 10%, transparent); }
