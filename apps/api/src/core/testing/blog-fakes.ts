@@ -1,5 +1,5 @@
 import { BlogWriterError } from '../blog-ports.ts';
-import type { ArticleReader, BlogDraft, BlogDraftRequest, BlogPostRecord, BlogPostRepository, BlogSitePublisher, BlogSource, BlogWriter, NewsFeedReader, NewsItem } from '../blog-ports.ts';
+import type { ArticleReader, BlogNewsRepository, StoredNewsItem, BlogDraft, BlogDraftRequest, BlogPostRecord, BlogPostRepository, BlogSitePublisher, BlogSource, BlogWriter, NewsFeedReader, NewsItem } from '../blog-ports.ts';
 
 const clone = (p: BlogPostRecord): BlogPostRecord => ({ ...p, sources: p.sources.map((s) => ({ ...s })) });
 
@@ -90,5 +90,40 @@ export class FakeSitePublisher implements BlogSitePublisher {
   async rebuild(urls: string[]) {
     this.calls.push(urls);
     return !this.fail;
+  }
+}
+
+export class InMemoryBlogNewsRepository implements BlogNewsRepository {
+  readonly rows = new Map<string, StoredNewsItem>();
+
+  async save(items: StoredNewsItem[]) {
+    let added = 0;
+    for (const it of items) {
+      if (this.rows.has(it.url)) continue;
+      this.rows.set(it.url, { ...it });
+      added += 1;
+    }
+    return added;
+  }
+
+  async recent(since: Date, limit: number) {
+    return [...this.rows.values()]
+      .filter((r) => r.collectedAt.getTime() >= since.getTime())
+      .sort((a, b) => b.collectedAt.getTime() - a.collectedAt.getTime())
+      .slice(0, limit)
+      .map((r) => ({ ...r }));
+  }
+
+  async purge(before: Date) {
+    let n = 0;
+    for (const [k, r] of this.rows) if (r.collectedAt.getTime() < before.getTime()) {
+      this.rows.delete(k);
+      n += 1;
+    }
+    return n;
+  }
+
+  async count() {
+    return this.rows.size;
   }
 }

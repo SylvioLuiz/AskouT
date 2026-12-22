@@ -43,24 +43,47 @@ test('blog: só a gestão mexe; o público só vê as publicadas', async () => {
   assert.equal('angle' in pub[0]!, false, 'o ponto de vista não sai no público');
 });
 
-test('blog: busca nos sites da lista, sem acento, só recentes, e segue quando um feed cai', async () => {
+test('blog: primeira pesquisa coleta e grava; depois pesquisa no que foi gravado, sem acento e só recentes', async () => {
   const s = await setup();
   const r = await s.w.core.blog.search(s.admin, { query: 'grupos' });
   assert.deepEqual(r.items.map((i) => i.url).sort(), ['https://canaltech.com.br/apps-sair', 'https://tecnoblog.net/whatsapp-enquetes']);
+  assert.equal(s.w.blogNews.rows.size, 3, 'a notícia de 60 dias atrás não é gravada');
+  assert.equal(r.collect!.added, 3);
   assert.equal((await s.w.core.blog.search(s.admin, { query: 'inteligencia' })).items[0]!.source, 'Tecnoblog');
   assert.equal((await s.w.core.blog.search(s.admin, {})).items.length, 3, 'sem termo traz as recentes');
-  s.w.blogFeeds.failing.add(FEED2);
-  s.w.clock.tick(11 * 60_000); // passa o cache
-  const r2 = await s.w.core.blog.search(s.admin, { query: 'grupos' });
-  assert.deepEqual(r2.items.map((i) => i.url), ['https://tecnoblog.net/whatsapp-enquetes']);
-  assert.equal(r2.failures[0]!.source, 'Canaltech');
+  assert.equal((await s.w.core.blog.search(s.admin, { sources: ['Canaltech'] })).items.length, 1);
+  const reads = s.w.blogFeeds.reads;
+  await s.w.core.blog.search(s.admin, { query: 'grupos' });
+  assert.equal(s.w.blogFeeds.reads, reads, 'pesquisar não lê os feeds de novo');
 });
 
-test('blog: feed fica em cache por alguns minutos', async () => {
+test('blog: coleta a cada 5 horas, sem repetir link, com newsletters, falhas registradas e limpeza após 30 dias', async () => {
   const s = await setup();
-  await s.w.core.blog.search(s.admin, { sources: [FEED] });
-  await s.w.core.blog.search(s.admin, { sources: [FEED] });
-  assert.equal(s.w.blogFeeds.reads, 1);
+  const first = await s.w.core.blog.collectIfDue();
+  assert.equal(first!.added, 3);
+  assert.equal(await s.w.core.blog.collectIfDue(), null, 'ainda não deu 5 horas');
+  s.w.clock.tick(5 * 3_600_000);
+  const nl = DEFAULT_BLOG_SOURCES.find((x) => x.kind === 'NEWSLETTER')!;
+  s.w.blogFeeds.items.set(nl.feedUrl, [{ title: 'Edição da semana: apps sociais', url: 'https://news.exemplo/edicao-1', source: '', publishedAt: s.w.clock.now().toISOString(), summary: 'apps' }]);
+  s.w.blogFeeds.failing.add(FEED2);
+  const second = await s.w.core.blog.collectIfDue();
+  assert.equal(second!.added, 1, 'só a edição nova da newsletter');
+  assert.equal(second!.total, 4);
+  assert.deepEqual(second!.failures.map((f) => f.source), ['Canaltech']);
+  assert.equal(s.w.blogNews.rows.get('https://news.exemplo/edicao-1')!.kind, 'NEWSLETTER');
+  assert.equal((await s.w.core.blog.search(s.admin, { kind: 'NEWSLETTER' })).items.length, 1);
+  assert.deepEqual((await s.w.core.blog.overview(s.admin)).collect!.failures.map((f) => f.source), ['Canaltech']);
+  s.w.clock.tick(31 * 86_400_000);
+  s.w.blogFeeds.items.clear();
+  const later = await s.w.core.blog.collectIfDue();
+  assert.equal(later!.removed, 4);
+  assert.equal(s.w.blogNews.rows.size, 0);
+});
+
+test('blog: "buscar agora" só para a gestão', async () => {
+  const s = await setup();
+  await assert.rejects(s.w.core.blog.collectNow(s.bia), /administradores/);
+  assert.equal((await s.w.core.blog.collectNow(s.admin)).added, 3);
 });
 
 test('blog: gerar exige o ponto de vista, usa o texto da matéria e salva como rascunho', async () => {
@@ -136,8 +159,8 @@ test('blog: lista de sites editável e validada', async () => {
   const s = await setup();
   assert.equal((await s.w.core.blog.overview(s.admin)).sources.length, DEFAULT_BLOG_SOURCES.length);
   await assert.rejects(s.w.core.blog.setSources(s.admin, { sources: [{ name: 'X', feedUrl: 'ftp://x' }] }), /feed/);
-  const r = await s.w.core.blog.setSources(s.admin, { sources: [{ name: 'Meu site', feedUrl: 'https://meusite.com/feed' }, { name: 'Dup', feedUrl: 'https://meusite.com/feed' }] });
-  assert.deepEqual(r.sources, [{ name: 'Meu site', feedUrl: 'https://meusite.com/feed' }]);
+  const r = await s.w.core.blog.setSources(s.admin, { sources: [{ name: 'Meu site', feedUrl: 'https://meusite.com/feed' }, { name: 'Dup', feedUrl: 'https://meusite.com/feed' }, { name: 'Minha newsletter', feedUrl: 'https://x.substack.com/feed', kind: 'NEWSLETTER' }] });
+  assert.deepEqual(r.sources, [{ name: 'Meu site', feedUrl: 'https://meusite.com/feed', kind: 'SITE' }, { name: 'Minha newsletter', feedUrl: 'https://x.substack.com/feed', kind: 'NEWSLETTER' }]);
   assert.deepEqual((await s.w.core.blog.overview(s.admin)).sources, r.sources);
 });
 
