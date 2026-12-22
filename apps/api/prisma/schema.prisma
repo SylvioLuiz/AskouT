@@ -587,13 +587,15 @@ model ConversationReport {
   @@index([resolvedAt])
 }
 
-/// Cópia das fotos, vídeos e áudios do trecho de uma denúncia de conversa, feita na hora da denúncia.
+/// Cópia das fotos, vídeos, áudios e arquivos do trecho de uma denúncia de conversa, feita na hora da denúncia.
 /// Fica mesmo se a mensagem for apagada depois (como nos apps de mensagem); só a gestão vê.
 model ConversationReportMedia {
   reportId  String   @db.Uuid
   messageId String   @db.Uuid
   kind      String
   mime      String
+  /// Nome do arquivo (só em FILE).
+  fileName  String?
   data      Bytes
   sender    String
   sentAt    DateTime

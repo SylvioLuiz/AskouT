@@ -221,7 +221,7 @@ export class PrismaAdminRepository implements AdminRepository {
         id: true, conversationId: true, messageId: true, reason: true, details: true, evidence: true, createdAt: true, resolvedAt: true, resolution: true, resolutionNote: true,
         reporter: { select: { id: true, profile: { select: { username: true } } } },
         reported: { select: { id: true, status: true, profile: { select: { username: true } } } },
-        media: { select: { messageId: true, kind: true, mime: true, sender: true, sentAt: true }, orderBy: { sentAt: 'asc' } },
+        media: { select: { messageId: true, kind: true, mime: true, fileName: true, sender: true, sentAt: true }, orderBy: { sentAt: 'asc' } },
       },
     });
     return rows.map((r) => ({
@@ -322,17 +322,18 @@ export class PrismaAdminRepository implements AdminRepository {
 
   async findConversationReport(id: string) {
     if (!isUuid(id)) return undefined;
-    const r = await this.prisma.conversationReport.findUnique({ where: { id }, select: { id: true, conversationId: true, reporterId: true, messageId: true, reportedUserId: true, evidence: true, createdAt: true, resolvedAt: true } });
-    return r ? { ...r, messageId: r.messageId || null } : undefined;
+    const r = await this.prisma.conversationReport.findUnique({ where: { id }, select: { id: true, conversationId: true, reporterId: true, messageId: true, reportedUserId: true, evidence: true, createdAt: true, resolvedAt: true, media: { select: { messageId: true } } } });
+    if (!r) return undefined;
+    const { media, ...rest } = r;
+    return { ...rest, messageId: r.messageId || null, mediaIds: media.map((m) => m.messageId) };
   }
 
-  async fillConversationReportEvidence(id: string, evidence: string, media: ReportMediaRecord[]): Promise<boolean> {
+  async fillConversationReportEvidence(id: string, previous: string, evidence: string, media: ReportMediaRecord[]): Promise<boolean> {
     if (!isUuid(id)) return false;
     return this.prisma.$transaction(async (tx) => {
-      const r = await tx.conversationReport.updateMany({ where: { id, evidence: '' }, data: { evidence } });
+      const r = await tx.conversationReport.updateMany({ where: { id, evidence: previous }, data: { evidence } });
       if (r.count === 0) return false;
-      await tx.conversationReportMedia.deleteMany({ where: { reportId: id } });
-      if (media.length > 0) await tx.conversationReportMedia.createMany({ data: media.map((m) => ({ reportId: id, messageId: m.messageId, kind: m.kind, mime: m.mime, data: Buffer.from(m.data), sender: m.sender, sentAt: m.sentAt })) });
+      if (media.length > 0) await tx.conversationReportMedia.createMany({ data: media.map((m) => ({ reportId: id, messageId: m.messageId, kind: m.kind, mime: m.mime, fileName: m.fileName, data: Buffer.from(m.data), sender: m.sender, sentAt: m.sentAt })), skipDuplicates: true });
       return true;
     });
   }

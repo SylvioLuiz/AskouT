@@ -372,6 +372,22 @@ function flaggedLine(r: ConversationReportRow): string | null {
   return line ? line.slice(FLAGGED.length) : null;
 }
 
+/** Texto que a mensagem com mídia deixa no trecho: "Foto", "Vídeo", "Mensagem de voz" ou "[arquivo] nome". */
+const MEDIA_LINE = /: (?:Foto|Vídeo|Mensagem de voz|\[arquivo\].*)$/;
+/** Antes o texto parava em 1.000 letras e o trecho em 4.000: uma mensagem longa podia ficar cortada. */
+const OLD_TEXT_MAX = 1000;
+const OLD_EVIDENCE_MAX = 4000;
+
+/** Denúncia de mensagem feita antes de o app guardar tudo: falta a mensagem, o fim dela ou o arquivo. */
+function messageIncomplete(r: ConversationReportRow, evidence: string, media: ConversationReportRow['media']): boolean {
+  if (!r.messageId) return false;
+  const line = flaggedLine({ ...r, evidence });
+  if (line === null) return true;
+  if (MEDIA_LINE.test(line)) return !media.some((m) => m.messageId === r.messageId);
+  const text = line.slice(line.indexOf(': ') + 2);
+  return text.length === OLD_TEXT_MAX || (evidence.length === OLD_EVIDENCE_MAX && evidence.endsWith(line));
+}
+
 function ConversationReportCard({ r, onAction }: { r: ConversationReportRow; onAction: (a: ActionSpec) => void }) {
   const open = r.resolution === null;
   const target = r.reported;
@@ -729,7 +745,8 @@ function ConvEvidence({ r }: { r: ConversationReportRow }) {
     setBusy(true);
     setProblem(undefined);
     try {
-      setFound(await api.recoverConversationReportEvidence(r.id));
+      const got = await api.recoverConversationReportEvidence(r.id);
+      setFound({ evidence: got.evidence, media: [...r.media, ...got.media.filter((m) => !r.media.some((x) => x.messageId === m.messageId))] });
     } catch (failure) {
       setProblem(failure instanceof Error ? failure.message : 'Não foi possível buscar as mensagens.');
     } finally {
@@ -751,12 +768,23 @@ function ConvEvidence({ r }: { r: ConversationReportRow }) {
   return (
     <>
       <pre className="evidence analyze__evidence">{evidence || 'Nada guardado.'}</pre>
+      {messageIncomplete(r, evidence, media) ? (
+        <div className="evidence">
+          <p>Esta denúncia é antiga e a mensagem denunciada não foi guardada por completo.</p>
+          <p className="muted small">Se ela ainda estiver na conversa, dá para buscar o texto inteiro e a foto, o áudio ou o arquivo dela. Fica registrado na auditoria.</p>
+          <button type="button" className="btn btn--small" onClick={recover} disabled={busy} aria-busy={busy || undefined}>
+            {busy ? 'Buscando…' : 'Buscar a mensagem denunciada'}
+          </button>
+          {problem ? <p className="muted small">{problem}</p> : null}
+        </div>
+      ) : null}
       {media.length ? (
         <div className="analyze__gallery">
           {media.map((m) => (
             <figure key={m.messageId} className="analyze__report-media">
               <ReportMedia reportId={r.id} item={m} />
               <figcaption className="muted small">
+                {m.messageId === r.messageId ? <strong>Denunciada · </strong> : null}
                 {m.sender} · {formatDateTime(m.sentAt)}
               </figcaption>
             </figure>
@@ -788,6 +816,13 @@ function ReportMedia({ reportId, item }: { reportId: string; item: ConversationR
   }, [reportId, item.messageId]);
   if (problem) return <p className="muted small">Não foi possível abrir.</p>;
   if (!media) return <p className="muted small">Carregando…</p>;
+  if (item.kind === 'FILE') {
+    return (
+      <a className="btn btn--small" href={media.url} download={item.fileName ?? 'arquivo'}>
+        Baixar {item.fileName ?? 'arquivo'}
+      </a>
+    );
+  }
   if (item.kind === 'AUDIO') return <audio src={media.url} controls />;
   if (item.kind === 'VIDEO') return <video className="analyze__media" src={media.url} controls playsInline />;
   return (

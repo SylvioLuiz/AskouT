@@ -1031,11 +1031,13 @@ export interface ConversationReportRecord {
   resolutionNote?: string | null;
 }
 
-/** Foto, vídeo ou áudio copiado para a denúncia (só a gestão vê). */
+/** Foto, vídeo, áudio ou arquivo copiado para a denúncia (só a gestão vê). */
 export interface ReportMediaRecord {
   messageId: string;
-  kind: 'IMAGE' | 'VIDEO' | 'AUDIO';
+  kind: 'IMAGE' | 'VIDEO' | 'AUDIO' | 'FILE';
   mime: string;
+  /** Nome do arquivo (só em FILE). */
+  fileName: string | null;
   data: Uint8Array;
   /** "@usuário" ou "quem denunciou", como ficou no trecho. */
   sender: string;
@@ -1047,6 +1049,7 @@ export interface AdminReportMediaItem {
   messageId: string;
   kind: ReportMediaRecord['kind'];
   mime: string;
+  fileName: string | null;
   sender: string;
   sentAt: Date;
 }

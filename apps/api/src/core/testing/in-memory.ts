@@ -1737,6 +1737,10 @@ export class InMemoryConversationRepository implements ConversationRepository {
     return all.slice(Math.max(0, all.length - limit)).map((m) => ({ ...m }));
   }
 
+  async listMessagesAfter(conversationId: string, limit: number, after: Date): Promise<MessageRecord[]> {
+    return this.messages.filter((m) => m.conversationId === conversationId && m.createdAt > after).slice(0, limit).map((m) => ({ ...m }));
+  }
+
   async setCleared(conversationId: string, userId: string, at: Date): Promise<void> {
     if (this.participants.get(conversationId)?.has(userId)) this.cleared.set(`${conversationId}|${userId}`, at);
   }
@@ -4021,7 +4025,7 @@ export class InMemoryAdminRepository implements AdminRepository {
       const reported = r.reportedUserId ? this.users.users.get(r.reportedUserId) : undefined;
       rows.push({
         id: r.id, conversationId: r.conversationId, messageId: r.messageId || null, reason: r.reason, details: r.details, evidence: r.evidence, createdAt: r.createdAt,
-        media: (r.media ?? []).map(({ messageId, kind, mime, sender, sentAt }) => ({ messageId, kind, mime, sender, sentAt })),
+        media: (r.media ?? []).map(({ messageId, kind, mime, fileName, sender, sentAt }) => ({ messageId, kind, mime, fileName, sender, sentAt })),
         reporter: { id: r.reporterId, username: this.username(r.reporterId) },
         reported: r.reportedUserId && reported ? { id: r.reportedUserId, username: this.username(r.reportedUserId), status: reported.status } : null,
         resolvedAt: r.resolvedAt ?? null, resolution: r.resolution ?? null, resolutionNote: r.resolutionNote ?? null,
@@ -4114,15 +4118,16 @@ export class InMemoryAdminRepository implements AdminRepository {
   }
 
   async findConversationReport(id: string) {
-    for (const r of this.conversations.reports.values()) if (r.id === id) return { id: r.id, conversationId: r.conversationId, reporterId: r.reporterId, messageId: r.messageId || null, reportedUserId: r.reportedUserId, evidence: r.evidence, createdAt: r.createdAt, resolvedAt: r.resolvedAt ?? null };
+    for (const r of this.conversations.reports.values()) if (r.id === id) return { id: r.id, conversationId: r.conversationId, reporterId: r.reporterId, messageId: r.messageId || null, reportedUserId: r.reportedUserId, evidence: r.evidence, createdAt: r.createdAt, resolvedAt: r.resolvedAt ?? null, mediaIds: (r.media ?? []).map((m) => m.messageId) };
     return undefined;
   }
 
-  async fillConversationReportEvidence(id: string, evidence: string, media: ReportMediaRecord[]) {
+  async fillConversationReportEvidence(id: string, previous: string, evidence: string, media: ReportMediaRecord[]) {
     for (const [key, r] of this.conversations.reports) {
       if (r.id !== id) continue;
-      if (r.evidence !== '') return false;
-      this.conversations.reports.set(key, { ...r, evidence, media });
+      if (r.evidence !== previous) return false;
+      const had = r.media ?? [];
+      this.conversations.reports.set(key, { ...r, evidence, media: [...had, ...media.filter((m) => !had.some((x) => x.messageId === m.messageId))] });
       return true;
     }
     return false;
