@@ -31,7 +31,7 @@ import { replayFirst } from '../hooks.ts';
 import type { CachedFirst } from '../hooks.ts';
 import { Link, navigate } from '../router.tsx';
 import { PostMediaViewer } from './post-media-viewer.tsx';
-import { heroEventKey, heroImageKey, launchHero } from '../lib/hero.ts';
+import { heroEventKey, heroImageKey, isPlainClick, launchHero } from '../lib/hero.ts';
 import { DateRail } from './date-rail.tsx';
 import { railBefore, railMonths } from '../lib/date-rail.ts';
 import type { RailMonth } from '../lib/date-rail.ts';
@@ -612,8 +612,14 @@ function PlaceEventFeedCard({ item }: { item: PlaceEventFeedItem }) {
           <span className="post__repostwhen"> · {timeAgo(item.repostedAt, new Date())}</span>
         </span>
       </p>
-      <Link to={`/eventos/${encodeURIComponent(e.id)}`} className="evcard__link">
-        {e.imageUrl ? <img className="post__placeimg" src={e.imageUrl} alt="" loading="lazy" /> : null}
+      <Link
+        to={`/eventos/${encodeURIComponent(e.id)}`}
+        className="evcard__link"
+        onClick={(event) => {
+          if (isPlainClick(event)) launchHero(event.currentTarget.querySelector('img'), heroEventKey(e.id), { page: true });
+        }}
+      >
+        {e.imageUrl ? <img className="post__placeimg" data-hero-card={heroEventKey(e.id)} src={e.imageUrl} alt="" loading="lazy" /> : null}
         <div className="evcard__body">
           <h3 className="evcard__title">{e.title}</h3>
           <p className="evcard__venue">{e.venueName}</p>
@@ -908,7 +914,7 @@ export function PostGrid({ username, kind, quiet, onCount }: { username: string;
           const first = post.images[0];
           return (
             <li key={post.id}>
-              <Link to={`/posts/${encodeURIComponent(post.id)}`} onClick={(event) => { if (first && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) launchHero(event.currentTarget.querySelector('img'), heroImageKey(first.id), { page: true }); }} className="postgrid__item" aria-label={post.caption ? t('Post: {caption}', { caption: post.caption }) : t('Abrir post')}>
+              <Link to={`/posts/${encodeURIComponent(post.id)}`} onClick={(event) => { if (first && isPlainClick(event)) launchHero(event.currentTarget.querySelector('img'), heroImageKey(first.id), { page: true }); }} className="postgrid__item" aria-label={post.caption ? t('Post: {caption}', { caption: post.caption }) : t('Abrir post')}>
                 {first?.path ? <img src={api.assetUrl(first.path)} alt="" loading="lazy" referrerPolicy="no-referrer" /> : !first && (post.event?.title || post.caption) ? <span className="postgrid__text"><span className="postgrid__clamp">{post.event?.title ?? post.caption}</span></span> : <span className="postgrid__none" />}
                 {post.event ? <span className="postgrid__event">{t('Evento')}</span> : null}
                 {post.images.length > 1 ? (

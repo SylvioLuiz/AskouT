@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import type { ReactNode } from 'react';
+import { useRef, useState } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { api } from '../client.ts';
 import { toApiError } from '../lib/errors.ts';
+import { heroEventKey, isPlainClick, launchHero } from '../lib/hero.ts';
 import { confirmedLabel, dateTile } from '../lib/poster.ts';
 import { Link } from '../router.tsx';
 import { GoingChoiceSheet, UngoingFlashSheet, myFlashCount } from './going-choice.tsx';
@@ -136,16 +137,22 @@ export function PosterEvent({
     }
   }
 
+  // A foto do cartaz cresce até a capa do evento (e volta para cá no "voltar").
+  const bg = useRef<HTMLDivElement>(null);
+  function openEvent(event: MouseEvent) {
+    if (isPlainClick(event)) launchHero(bg.current?.querySelector('img'), heroEventKey(eventId), { page: true });
+  }
+
   const over = startsAt !== null && Date.parse(endsAt ?? startsAt) <= Date.now();
   const label = confirmedLabel(confirmed);
   return (
     <article className={`poster poster--event${className ? ` ${className}` : ''}`}>
-      <div className="poster__bg" aria-hidden="true">
-        {image && !failed ? <img src={image} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : fallback}
+      <div className="poster__bg" aria-hidden="true" ref={bg}>
+        {image && !failed ? <img src={image} data-hero-card={heroEventKey(eventId)} alt="" loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} /> : fallback}
       </div>
       <div className="poster__scrim" aria-hidden="true" />
       {/* O cartaz inteiro abre o evento; o título continua sendo o link para teclado e leitor de tela. */}
-      <Link to={`/eventos/${encodeURIComponent(eventId)}`} className="poster__hit" tabIndex={-1} aria-hidden="true">{null}</Link>
+      <Link to={`/eventos/${encodeURIComponent(eventId)}`} onClick={openEvent} className="poster__hit" tabIndex={-1} aria-hidden="true">{null}</Link>
       {startsAt ? <DateBadge startsAt={startsAt} endsAt={endsAt} /> : null}
       {tags ? <div className="poster__tags">{tags}</div> : null}
       <div className="poster__info">
@@ -154,7 +161,7 @@ export function PosterEvent({
           <span> · {whenText}</span>
         </div>
         <h3 className="poster__title">
-          <Link to={`/eventos/${encodeURIComponent(eventId)}`} className="poster__link">
+          <Link to={`/eventos/${encodeURIComponent(eventId)}`} onClick={openEvent} className="poster__link">
             {title}
           </Link>
         </h3>
