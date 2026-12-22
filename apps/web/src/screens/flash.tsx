@@ -74,6 +74,7 @@ const NowMap = lazyWithReload(() => import('../components/now-map.tsx'));
 
 const ORDER_KEY = 'askout.now.order';
 const NOW_CARD_KEY = 'askout.now.card-open';
+const NOW_MAP_KEY = 'askout.now.friends-map-open';
 
 /** Posição do aparelho para ordenar "mais perto". Se a pessoa negar ou demorar, o NOW liga sem ela. */
 function approxPosition(): Promise<{ lat: number; lng: number } | undefined> {
@@ -185,6 +186,17 @@ function FlashContent() {
     setNowCardOpen(next);
     try {
       safeStorage()?.setItem(NOW_CARD_KEY, next ? '1' : '0');
+    } catch {
+      // sem armazenamento: vale só nesta visita
+    }
+  }
+  // Com encontro em andamento, o mapa de você e os amigos também vira uma barra fina (o encontro já tem o mapa dele),
+  // para não ficarem dois mapas na tela; quem quiser abre (e a escolha fica).
+  const [friendsMapOpen, setFriendsMapOpen] = useState(() => safeStorage()?.getItem(NOW_MAP_KEY) === '1');
+  function openFriendsMap(next: boolean) {
+    setFriendsMapOpen(next);
+    try {
+      safeStorage()?.setItem(NOW_MAP_KEY, next ? '1' : '0');
     } catch {
       // sem armazenamento: vale só nesta visita
     }
@@ -745,6 +757,15 @@ function FlashContent() {
         />
       ) : null}
 
+      {matches.length > 0 && (share.mine || friends.some((f) => exactById.has(f.profile.userId) || f.point)) ? (
+        <button type="button" className={`nowfold${friendsMapOpen ? ' nowfold--open' : ''}`} aria-expanded={friendsMapOpen} aria-controls="mapa-amigos" onClick={() => openFriendsMap(!friendsMapOpen)}>
+          <MapIcon />
+          <span>{t('Você e seus amigos agora')}</span>
+          <ChevronDownIcon />
+        </button>
+      ) : null}
+      {matches.length > 0 && !friendsMapOpen ? null : (
+      <div id="mapa-amigos" className={matches.length > 0 ? 'nowinline-fold' : undefined}>
       <NowPageMap
         sectionRef={mapRef}
         friends={friends}
@@ -758,6 +779,8 @@ function FlashContent() {
         onChanged={reloadAll}
         onFeedback={setFeedback}
       />
+      </div>
+      )}
 
       <section className="nowfree" aria-labelledby="livres-titulo">
         <div className="nowfree__row">
@@ -795,8 +818,10 @@ function FlashContent() {
                       onClick={() => {
                         setMapFriend(f.profile.userId);
                         setMapExpanded(true);
+                        if (matches.length > 0 && !friendsMapOpen) openFriendsMap(true);
                         const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-                        mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+                        // Espera o mapa abrir (quando estava recolhido) para rolar até ele.
+                        requestAnimationFrame(() => mapRef.current?.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' }));
                       }}
                     >
                       <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>

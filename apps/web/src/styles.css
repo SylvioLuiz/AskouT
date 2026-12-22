@@ -8692,6 +8692,9 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowfold--open { border-radius: 20px 20px 0 0; border-bottom: 0; }
 .nowfold--open > svg:last-child { transform: rotate(180deg); }
 .nowfold--open + .nowcard--folded { margin-top: -12px; border-top-left-radius: 0; border-top-right-radius: 0; }
+/* Mapa de você e os amigos dobrado embaixo do encontro: abre colado na barra, sem repetir o título. */
+.nowfold--open + .nowinline-fold { margin-top: -12px; padding: 4px 10px 10px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 20px 20px; background: var(--surface); }
+.nowinline-fold .nowinline__title { display: none; }
 
 /* Página do encontro: "O que {name} vê" e "Lugares entre vocês" recolhido. */
 .whereis .livebadge { justify-self: center; }
