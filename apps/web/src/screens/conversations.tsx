@@ -846,6 +846,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   /** A página inteira rola: vai até o fim do documento, para a última mensagem ficar acima da barra de envio (que é fixa no rodapé). */
   const scrollToEnd = () => window.scrollTo({ top: document.documentElement.scrollHeight });
   const stickToEnd = useRef(true);
+  /** Mensagens que a pessoa acabou de mandar daqui: o balão sobe do campo de texto (uma vez só). */
+  const justSent = useRef(new Set<string>());
   const loadedFirst = useRef(false);
   /** Primeira mensagem não lida ao abrir: a divisória "Mensagens novas" vem antes dela. */
   const [unreadFrom, setUnreadFrom] = useState<string | undefined>();
@@ -1467,6 +1469,8 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
         try {
           const message = await now();
           stickToEnd.current = true;
+          justSent.current.add(message.id);
+          window.setTimeout(() => justSent.current.delete(message.id), 1000);
           setMessages((current) => mergeMessages(current, [message]));
           return;
         } catch (failure) {
@@ -1625,7 +1629,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   }
 
   const row = (m: ChatMessage, pos: RunPosition, cell: boolean) => (
-    <SwipeRow key={m.id} className={`msg${m.mine ? ' msg--mine' : ''} msg--run-${pos}${cell ? ' msg--cell' : ''}${selected ? ' msg--selecting' : ''}${selected?.includes(m.id) ? ' msg--selected' : ''}${flashId === m.id ? ' msg--flash' : ''}`} id={`msg-${m.id}`} enabled={data.canSend && hasActions(m) && !selected} onReply={() => startReply(m)}>
+    <SwipeRow key={m.id} className={`msg${m.mine ? ' msg--mine' : ''} msg--run-${pos}${cell ? ' msg--cell' : ''}${selected ? ' msg--selecting' : ''}${selected?.includes(m.id) ? ' msg--selected' : ''}${flashId === m.id ? ' msg--flash' : ''}${justSent.current.has(m.id) ? ' msg--sent' : ''}`} id={`msg-${m.id}`} enabled={data.canSend && hasActions(m) && !selected} onReply={() => startReply(m)}>
       {selected && hasActions(m) ? (
         <button type="button" className="msg__pick" role="checkbox" aria-checked={selected.includes(m.id)} aria-label={t('Selecionar mensagem de {name}, {time}', { name: m.mine ? t('você') : (m.senderName ?? t('contato')), time: formatClock(m.createdAt) })} onClick={() => toggleChosen(m.id)}>
           <span className={`msg__check${selected.includes(m.id) ? ' is-on' : ''}`} aria-hidden="true">{selected.includes(m.id) ? <CheckIcon /> : null}</span>
@@ -1793,7 +1797,7 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
           });
           }}
         />
-        {seen ? <p className="chat__seen">{seen}</p> : null}
+        {seen ? <p key={seen} className="chat__seen">{seen}</p> : null}
         {data.typing.length > 0 ? (
           <div className="msg msg--typing" role="status">
             <span className="msg__face">{typingFace}</span>

@@ -1,5 +1,6 @@
 import { lazyWithReload } from '../lib/chunk-reload.ts';
-import { Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { haptic } from '../lib/haptics.ts';
+import { Suspense, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { BellIcon, BoltIcon, ChatIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, ClockIcon, HelpIcon, InfoIcon, LocationIcon, LockIcon, MapIcon, PlusIcon, RefreshIcon, RouteIcon, UserPlusIcon, UsersIcon, XIcon } from '../components/icons.tsx';
 import { InviteFocusCard, NowFace, joinNames, useTick } from '../components/now-invite.tsx';
 import type { NowPin } from '../components/now-map.tsx';
@@ -287,6 +288,7 @@ function FlashContent() {
     try {
       const next = await api.flashOn(minutes, note.trim(), await approxPosition());
       status.setData(next);
+      haptic('success');
       const until = next.expiresAt ? new Date(next.expiresAt) : new Date(Date.now() + minutes * 60_000);
       setStarted({ text: t('{duration}, até {time}', { duration: formatFlashDuration(minutes), time: until.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' }) }), offerNote: !next.note });
       available.reload();
@@ -620,7 +622,7 @@ function FlashContent() {
         </button>
       ) : null}
       {matches.length > 0 && !nowCardOpen ? null : (
-      <section className={`nowcard${matches.length > 0 ? ' nowcard--folded' : ''}`} id="seu-now" aria-label={t('Seu NOW')}>
+      <section className={`nowcard${matches.length > 0 ? ' nowcard--folded' : ''}${started ? ' nowcard--fresh' : ''}`} id="seu-now" aria-label={t('Seu NOW')}>
         <button type="button" className="nowcard__plus" aria-haspopup="menu" aria-expanded={plusOpen} aria-label={t('Estender o NOW')} disabled={left >= 179} onClick={() => setPlusOpen((o) => !o)}>
           <PlusIcon />
         </button>
@@ -780,11 +782,12 @@ function FlashContent() {
             </div>
             {listMeta && !listMeta.nearAvailable ? <p className="muted nowsort__hint">{t('Para ver quem está mais perto, libere a localização e ligue o NOW de novo.')}</p> : null}
             <ul className="nowfriends">
-              {friends.map((f) => {
+              {friends.map((f, i) => {
                 const dir = f.invite?.direction;
                 const state = dir === 'MATCHED' ? t('Encontro') : dir === 'SENT' ? t('Convidado') : dir === 'RECEIVED' ? t('Te chamou') : '';
                 return (
-                  <li key={f.profile.userId}>
+                  // Entram em cascata (e quem fica livre depois entra sozinho), como gente chegando.
+                  <li key={f.profile.userId} className="nowfriends__in" style={{ '--i': Math.min(i, 8) } as CSSProperties}>
                     <div className="nowfriend">
                       <span className={`nownote nownote--light${f.note ? '' : ' nownote--none'}`}>{f.note ?? '.'}</span>
                       <NowFace profile={f.profile} size={52} link />

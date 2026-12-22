@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import '@fontsource-variable/bricolage-grotesque/wght.css';
 import './styles.css';
 import './desktop.css';
+import './motion.css';
 
 import { installChunkReload } from './lib/chunk-reload.ts';
 

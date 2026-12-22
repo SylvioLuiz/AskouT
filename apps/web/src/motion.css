@@ -1,0 +1,71 @@
+/*
+ * Animações dos momentos de decisão (ver o artefato "Animações para o AskouT"): confirmar presença, ligar o NOW,
+ * mandar mensagem, fazer check-in, tocar num card e a barra compacta da página do evento.
+ * Curvas iguais às do resto do app: saída suave para quase tudo, mola só para o que "estoura".
+ * Tudo aqui some (ou vira um fade curto) com prefers-reduced-motion, no fim do arquivo.
+ */
+:root {
+  --motion-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --motion-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
+}
+
+@keyframes motion-draw { to { stroke-dashoffset: 0; } }
+@keyframes motion-pop { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+
+/* "Eu vou": o botão salta, uma onda sai dele, o check se desenha e o número de confirmados sobe. */
+.evgo--went > .btn[aria-pressed='true'] { animation: went-pop 420ms var(--motion-spring), went-ring 650ms var(--motion-ease); }
+.evgo--went > .btn[aria-pressed='true'] .icon path { stroke-dasharray: 24; stroke-dashoffset: 24; animation: motion-draw 380ms 120ms var(--motion-ease) forwards; }
+@keyframes went-pop { 0% { transform: scale(0.94); } 55% { transform: scale(1.04); } 100% { transform: none; } }
+@keyframes went-ring { from { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 55%, transparent); } to { box-shadow: 0 0 0 14px transparent; } }
+.evstats__main--bump { animation: count-up 480ms var(--motion-spring); }
+@keyframes count-up { from { opacity: 0; transform: translateY(70%); } to { opacity: 1; transform: none; } }
+
+/* NOW ligado agora: duas ondas saem da foto, o relógio acende e os amigos livres chegam um a um. */
+.nowcard__ring { position: relative; }
+.nowcard--fresh .nowcard__ring::before,
+.nowcard--fresh .nowcard__ring::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--now-pink); opacity: 0; pointer-events: none; animation: now-wave 1.1s var(--motion-ease); }
+.nowcard--fresh .nowcard__ring::after { animation-delay: 250ms; }
+@keyframes now-wave { from { opacity: 0.9; transform: scale(1); } to { opacity: 0; transform: scale(1.9); } }
+.nowcard--fresh .nowcard__time { animation: now-time-in 420ms 150ms var(--motion-ease) both; }
+@keyframes now-time-in { from { opacity: 0; transform: translateY(8px); } }
+.nowfriends__in { animation: now-friend-in 420ms var(--motion-spring) both; animation-delay: calc(var(--i, 0) * 60ms + 120ms); }
+.nowfriends__in .nownote:not(.nownote--none) { transform-origin: 50% 100%; animation: motion-pop 320ms var(--motion-spring) both; animation-delay: calc(var(--i, 0) * 60ms + 340ms); }
+@keyframes now-friend-in { from { opacity: 0; transform: translateY(14px) scale(0.85); } }
+
+/* Mensagem que a pessoa acabou de mandar: o balão nasce perto do campo de texto e sobe para o lugar dele. */
+.msg--sent { transform-origin: 100% 100%; animation: msg-sent 380ms var(--motion-spring); }
+@keyframes msg-sent { from { opacity: 0.2; transform: translateY(40px) scale(0.75); } }
+/* "Enviado" virando "Visto": troca com um fade curto em vez de piscar. */
+.chat__seen { animation: seen-in 240ms var(--motion-ease); }
+@keyframes seen-in { from { opacity: 0; transform: translateY(4px); } }
+
+/* Check-in: o QR lido cobre a câmera de verde com um check; a tela de "Check-in feito!" desenha o mesmo check. */
+.checkflood { position: absolute; inset: 0; z-index: 2; display: grid; place-content: center; justify-items: center; gap: 8px; background: #1fa95a; color: #fff; font-weight: 700; clip-path: circle(0% at 50% 50%); animation: flood-in 480ms var(--motion-ease) forwards; }
+.checkflood svg { width: 72px; height: 72px; fill: none; stroke: #fff; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: motion-draw 380ms 300ms var(--motion-ease) forwards; }
+@keyframes flood-in { to { clip-path: circle(75% at 50% 50%); } }
+.empty__icon:has(.drawncheck) { width: 76px; height: 76px; background: none; }
+.empty__icon .drawncheck { width: 76px; height: 76px; overflow: visible; }
+.drawncheck circle { fill: #1fa95a; transform-origin: 50% 50%; animation: motion-pop 420ms var(--motion-spring) both; }
+.drawncheck path { fill: none; stroke: #fff; stroke-width: 4.5; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 34; stroke-dashoffset: 34; animation: motion-draw 360ms 260ms var(--motion-ease) forwards; }
+
+/* Toque nos cards grandes: afunda um pouco enquanto o dedo está nele, para mostrar que o toque foi recebido. */
+.evcard, .foryou__card, .nowask { transition: scale 140ms var(--motion-ease), filter 140ms var(--motion-ease); }
+.evcard:has(.evcard__link:active), .foryou__card:has(.foryou__link:active), .nowask:active { scale: 0.97; filter: brightness(0.94); }
+
+/* Página do evento: quando a capa sai da tela, uma barra fina fica no topo com o voltar, o título e o menu. */
+.evhero__end { display: block; height: 0; }
+.evbar { position: fixed; top: 0; left: 0; right: 0; z-index: 25; display: flex; align-items: center; gap: 4px; padding: calc(4px + var(--sa-top)) 6px 4px; background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: saturate(180%) blur(20px); backdrop-filter: saturate(180%) blur(20px); border-bottom: 0.5px solid var(--line-strong); opacity: 0; translate: 0 -100%; pointer-events: none; transition: opacity 200ms ease, translate 260ms var(--motion-ease); }
+.evbar--on { opacity: 1; translate: 0 0; pointer-events: auto; }
+.evbar__title { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-weight: 700; }
+.evbar__btn { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--ink); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.evbar__btn:focus-visible { outline: 3px solid var(--brand); outline-offset: -3px; }
+@media (min-width: 900px) { .evbar { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .evgo--went > .btn[aria-pressed='true'], .evstats__main--bump, .nowcard--fresh .nowcard__ring::before, .nowcard--fresh .nowcard__ring::after,
+  .nowcard--fresh .nowcard__time, .nowfriends__in, .nowfriends__in .nownote, .msg--sent, .chat__seen, .drawncheck circle { animation: none; }
+  .evgo--went > .btn[aria-pressed='true'] .icon path, .checkflood svg, .drawncheck path { animation: none; stroke-dashoffset: 0; }
+  .checkflood { animation: none; clip-path: none; }
+  .evcard, .foryou__card, .nowask, .evbar { transition: none; }
+  .evcard:has(.evcard__link:active), .foryou__card:has(.foryou__link:active), .nowask:active { scale: none; }
+}
