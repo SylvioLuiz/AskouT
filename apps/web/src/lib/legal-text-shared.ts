@@ -1,9 +1,9 @@
 // Tipos e dados comuns aos textos legais (pt-BR, en e es).
 
 /** Data da versão do texto (mudar a cada alteração). */
-export const LEGAL_UPDATED = '22 de outubro de 2026';
-export const LEGAL_UPDATED_EN = 'October 22, 2026';
-export const LEGAL_UPDATED_ES = '22 de octubre de 2026';
+export const LEGAL_UPDATED = '22 de dezembro de 2026';
+export const LEGAL_UPDATED_EN = 'December 22, 2026';
+export const LEGAL_UPDATED_ES = '22 de diciembre de 2026';
 
 export interface LegalBlock {
   title: string;
