@@ -296,6 +296,11 @@ export class AdminController {
     return this.core.admin.retention(actor, q);
   }
 
+  @Get('stores')
+  stores(@CurrentActor() actor: Actor, @Query() q: { days?: unknown }) {
+    return this.core.storeAnalytics.report(actor, q);
+  }
+
   @Get('claims')
   claims(@CurrentActor() actor: Actor, @Query() q: { status?: unknown; limit?: unknown }) {
     return this.core.admin.listClaims(actor, q);

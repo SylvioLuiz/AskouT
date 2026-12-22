@@ -638,6 +638,27 @@ body.is-ready .intro__word span:nth-child(6) { transition-delay: 1.58s; }
 .venues__head .btn { margin-top: 22px; }
 .news__item h3 { font-size: 18px; margin-bottom: 6px; }
 .news__item p { color: var(--muted); font-size: 15px; }
+
+/* ---------- Perguntas frequentes ---------- */
+.faq { padding: clamp(90px, 12vh, 160px) var(--pad) clamp(60px, 8vh, 100px); max-width: 1100px; margin: 0 auto; }
+.faq__list { display: grid; gap: 12px; }
+.faq__item {
+  border-radius: 20px; border: 1px solid var(--line);
+  background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .015));
+}
+.faq__item summary {
+  list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding: 20px 24px;
+}
+.faq__item summary::-webkit-details-marker { display: none; }
+.faq__item summary::after {
+  content: "+"; flex: none; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
+  border: 1px solid var(--line); font-size: 20px; line-height: 1; color: var(--pink); transition: transform .3s var(--ease);
+}
+.faq__item[open] summary::after { transform: rotate(45deg); }
+.faq__item summary:focus-visible { outline: 2px solid var(--pink); outline-offset: 2px; border-radius: 20px; }
+.faq__item h3 { font-size: clamp(16px, 1.3vw, 19px); font-weight: 700; }
+.faq__item p { color: var(--muted); font-size: 15px; line-height: 1.6; padding: 0 24px 22px; max-width: 62em; }
 .news__dots { display: none; }
 
 /* Final */

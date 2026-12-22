@@ -1099,3 +1099,37 @@ export interface TasteProfile {
   venues: TasteProfileVenue[];
   searches: number;
 }
+
+/** Análise das lojas (GET /admin/stores). Cada bloco: pronto, desligado (falta credencial) ou com erro. */
+export type StorePiece<T> = { state: 'ok'; data: T } | { state: 'off'; need: string } | { state: 'error'; error: string };
+
+export interface StoreReview {
+  id: string;
+  store: 'APPLE' | 'GOOGLE';
+  rating: number;
+  title: string | null;
+  text: string;
+  author: string | null;
+  at: string;
+  version: string | null;
+  where: string | null;
+  replied: boolean;
+}
+
+export interface StoreReport {
+  days: number;
+  from: string;
+  to: string;
+  generatedAt: string;
+  apple: {
+    listing: StorePiece<{ rating: number | null; ratingCount: number; ratingCurrentVersion: number | null; ratingCountCurrentVersion: number | null; version: string | null; versionDate: string | null; url: string | null }>;
+    reviews: StorePiece<StoreReview[]>;
+    downloads: StorePiece<{ daily: { day: string; downloads: number | null; redownloads: number | null; updates: number | null }[]; byCountry: { country: string; downloads: number }[] }>;
+  };
+  google: {
+    reviews: StorePiece<StoreReview[]>;
+    installs: StorePiece<{ daily: { day: string; installs: number | null; uninstalls: number | null; updates: number | null; activeDevices: number | null; rating: number | null }[]; rating: number | null; activeDevices: number | null }>;
+    vitals: StorePiece<{ daily: { day: string; crashRate: number | null; anrRate: number | null }[]; crashRate: number | null; anrRate: number | null; crashLimit: number; anrLimit: number }>;
+  };
+  app: StorePiece<{ day: string; iosSignups: number; androidSignups: number; iosUsers: number; androidUsers: number }[]>;
+}

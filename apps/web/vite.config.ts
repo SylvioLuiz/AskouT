@@ -1,3 +1,5 @@
+import { cpSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import type { PluginOption } from 'vite';
@@ -14,6 +16,22 @@ const plugins: PluginOption[] = [react()];
 if (useHttps) {
   const { default: basicSsl } = await import('@vitejs/plugin-basic-ssl');
   plugins.push(basicSsl());
+}
+
+// Site de apresentação (pasta /site da raiz) publicado também em askout.com.br/sobre/, no domínio principal, para o
+// Google juntar a força das buscas num endereço só (o canonical do site aponta para lá). Só no deploy do
+// Cloudflare Pages (CF_PAGES=1) ou com SITE_SOBRE=1: o build do app (Capacitor) não leva o site junto.
+if (process.env['CF_PAGES'] === '1' || process.env['SITE_SOBRE'] === '1') {
+  const site = fileURLToPath(new URL('../../site', import.meta.url));
+  plugins.push({
+    name: 'askout-site-sobre',
+    apply: 'build',
+    closeBundle() {
+      if (!existsSync(site)) return;
+      const out = fileURLToPath(new URL('./dist/sobre', import.meta.url));
+      cpSync(site, out, { recursive: true, filter: (src) => !/serve\.mjs$|robots\.txt$/.test(src) });
+    },
+  });
 }
 
 export default defineConfig({

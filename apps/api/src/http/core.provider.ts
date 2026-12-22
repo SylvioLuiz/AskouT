@@ -2,6 +2,7 @@ import { IbgeAreaCatalog } from '../infra/geo/ibge-area-catalog.ts';
 import { AppleJwsPurchaseVerifier } from '../infra/store/apple-purchase-verifier.ts';
 import { GooglePlayPurchaseVerifier, StorePurchaseRouter } from '../infra/store/google-play-verifier.ts';
 import { GoogleAccessTokens } from '../infra/google/service-account.ts';
+import { StoreAnalyticsFetcher } from '../infra/store/store-analytics-source.ts';
 import { FcmSender, NativePushRouter } from '../infra/push/fcm-sender.ts';
 import type { PrismaClient } from '@prisma/client';
 import { AesGcmSecretBox, HmacMfaChallengeTokens, HmacOAuthStateTokens, HmacPushReplyTokens, HmacLiveActivityTokens, HmacOneTimeCodes, Hs256TokenService, ScryptPasswordHasher } from '../core/adapters/crypto.ts';
@@ -198,6 +199,11 @@ export const coreProvider = {
             }),
           }
         : {}),
+      // Página Lojas da gestão: nota pública da App Store sempre; o resto liga com a chave do App Store Connect e a conta de serviço do Google.
+      storeAnalytics: new StoreAnalyticsFetcher({
+        apple: { bundleId: config.apns?.bundleId ?? config.appleAppId ?? 'br.com.askout', ...(config.appStoreConnect ? { asc: config.appStoreConnect } : {}) },
+        google: { packageName: config.googlePlayPackage, ...(googleTokens ? { tokens: googleTokens } : {}), ...(config.googlePlayReportsBucket ? { reportsBucket: config.googlePlayReportsBucket } : {}) },
+      }),
       identities: new PrismaIdentityRepository(prisma),
       verifier: new OidcIdentityVerifier({ googleClientId: config.googleClientId, googleIosClientId: config.googleIosClientId, appleClientId: config.appleClientId, appleAppId: config.appleAppId }),
       mailer: config.resend ? new ResendEmailSender({ ...config.resend, siteUrl: config.webBaseUrl }) : new ConsoleEmailSender(),

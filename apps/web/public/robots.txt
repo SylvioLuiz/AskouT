@@ -1,0 +1,23 @@
+# askout.com.br: o que é público (início, site de apresentação, eventos e bares) pode ser lido por buscadores e por
+# assistentes de IA (Google, Bing, ChatGPT, Perplexity, Claude, Gemini). As telas abaixo só abrem com login e não
+# têm o que indexar.
+User-agent: *
+Allow: /
+Disallow: /conversas
+Disallow: /configuracao
+Disallow: /perfil
+Disallow: /agenda
+Disallow: /now
+Disallow: /flash
+Disallow: /criar
+Disallow: /atividades
+Disallow: /arquivados
+Disallow: /interacoes
+Disallow: /albuns
+Disallow: /planejar
+Disallow: /grupos
+Disallow: /privacidade/apagar-conta
+Disallow: /esqueci-senha
+Disallow: /api/
+
+Sitemap: https://askout.com.br/sitemap.xml

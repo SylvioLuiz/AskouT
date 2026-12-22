@@ -2,11 +2,15 @@
 // Nos links /eventos/<id>, /bares/<id> e /locais/<id> ele só mexe quando quem pede é o robô de prévia do WhatsApp,
 // Instagram, Telegram etc.: devolve o index.html com título, descrição e a capa (og:image), para o link aparecer
 // com a imagem na conversa. Pessoas recebem a página normal; com o app instalado o link já abre direto nele.
+// Para buscadores (Google, Bing) e assistentes de IA vai também: endereço canônico, dados estruturados
+// (schema.org Event ou BarOrPub, que dão o card de evento na busca) e o texto da página dentro do #root, que o
+// React troca pela tela de verdade quando carrega. Evento criado por pessoa (não por um local) vai com noindex:
+// é o rolê de alguém, não deve aparecer na busca do Google mesmo sendo público no app.
 // Sem isto, um arquivo de /assets que não existe mais (de um deploy anterior) caía no fallback do SPA e voltava
 // como index.html (text/html), e o navegador recusava o módulo. Aqui o arquivo inexistente vira 404 de verdade,
 // e os que existem ganham cache longo: o nome tem o hash do conteúdo, então nunca mudam.
 const API = 'https://api.askout.com.br';
-const BOT = /whatsapp|facebookexternalhit|facebot|meta-externalagent|twitterbot|telegrambot|slackbot|linkedinbot|discordbot|skypeuripreview|pinterest|googlebot|bingbot|applebot|iMessage|vkshare|embedly|redditbot/i;
+const BOT = /whatsapp|facebookexternalhit|facebot|meta-externalagent|twitterbot|telegrambot|slackbot|linkedinbot|discordbot|skypeuripreview|pinterest|googlebot|google-inspectiontool|bingbot|applebot|iMessage|vkshare|embedly|redditbot|duckduckbot|yandex|gptbot|oai-searchbot|chatgpt-user|perplexitybot|claudebot|claude-user|claude-searchbot/i;
 const SHARE_PATH = /^\/(eventos|bares|locais)\/([A-Za-z0-9._:~%-]{1,128})\/?$/;
 
 const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -36,6 +40,63 @@ function when(iso) {
   return day + ' às ' + hour;
 }
 
+const clip = (v, n) => { const t = String(v || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+
+/** Lugar do evento no formato do schema.org (o Google exige nome e endereço para o card de evento). */
+function place(v) {
+  if (!v || !v.name) return undefined;
+  const out = { '@type': 'Place', name: v.name, address: v.address || v.name };
+  if (typeof v.lat === 'number' && typeof v.lng === 'number') out.geo = { '@type': 'GeoCoordinates', latitude: v.lat, longitude: v.lng };
+  return out;
+}
+
+/** Evento (https://developers.google.com/search/docs/appearance/structured-data/event). Sem data ou sem lugar, não há card. */
+function eventLd(d, image) {
+  const start = d.session ? d.session.startsAt : d.startsAt;
+  const location = place(d.venue);
+  if (!start || !location) return undefined;
+  const end = d.session ? d.session.endsAt : d.endsAt;
+  const ld = {
+    '@context': 'https://schema.org',
+    '@type': 'Event',
+    name: d.title,
+    startDate: start,
+    eventStatus: d.cancelled ? 'https://schema.org/EventCancelled' : d.postponed ? (d.postponedFrom ? 'https://schema.org/EventRescheduled' : 'https://schema.org/EventPostponed') : 'https://schema.org/EventScheduled',
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+    location,
+    image: [image],
+    description: clip(d.description || [d.title, d.venue && d.venue.name].filter(Boolean).join(' · '), 500),
+    inLanguage: 'pt-BR',
+  };
+  if (end) ld.endDate = end;
+  if (d.postponedFrom) ld.previousStartDate = d.postponedFrom;
+  if (d.venue && d.venue.id) ld.organizer = { '@type': 'Organization', name: d.venue.name, url: 'https://askout.com.br/bares/' + encodeURIComponent(d.venue.id) };
+  if (d.isFree) ld.isAccessibleForFree = true;
+  if (d.ticketUrl) ld.offers = { '@type': 'Offer', url: d.ticketUrl, availability: 'https://schema.org/InStock', ...(d.isFree ? { price: 0, priceCurrency: 'BRL' } : {}) };
+  else if (d.isFree) ld.offers = { '@type': 'Offer', price: 0, priceCurrency: 'BRL', availability: 'https://schema.org/InStock', url: 'https://askout.com.br/eventos/' + encodeURIComponent(d.id) };
+  return ld;
+}
+
+/** Bar ou casa (LocalBusiness). Nota só com avaliações de verdade e em quantidade que faça sentido. */
+function venueLd(d, image) {
+  const ld = {
+    '@context': 'https://schema.org',
+    '@type': 'BarOrPub',
+    name: d.name,
+    image: [image],
+    url: 'https://askout.com.br/bares/' + encodeURIComponent(d.id),
+  };
+  if (d.address) ld.address = d.address;
+  if (typeof d.lat === 'number' && typeof d.lng === 'number') ld.geo = { '@type': 'GeoCoordinates', latitude: d.lat, longitude: d.lng };
+  if (d.description) ld.description = clip(d.description, 500);
+  const events = (d.upcomingEvents || []).slice(0, 10).map((e) => e && e.id && e.title && e.startsAt ? {
+    '@type': 'Event', name: e.title, startDate: e.startsAt, url: 'https://askout.com.br/eventos/' + encodeURIComponent(e.id),
+    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode', location: place({ name: d.name, address: d.address, lat: d.lat, lng: d.lng }),
+  } : undefined).filter(Boolean);
+  if (events.length) ld.event = events;
+  return ld;
+}
+
 /** Título, descrição e capa do link, ou undefined quando não dá para mostrar (evento privado, apagado, API fora). */
 export async function sharePreview(kind, id) {
   try {
@@ -45,10 +106,12 @@ export async function sharePreview(kind, id) {
     if (kind === 'eventos') {
       if (!d.title) return undefined;
       const desc = [when(d.session ? d.session.startsAt : d.startsAt), d.venue && d.venue.name, d.isFree ? 'Entrada grátis' : ''].filter(Boolean).join(' · ');
-      return { title: d.title, description: desc || 'Veja esse evento no AskouT', image: shareImage(kind, id, d.coverPath) };
+      const image = shareImage(kind, id, d.coverPath);
+      return { title: d.title, description: desc || 'Veja esse evento no AskouT', image, about: d.source === 'PLACE' ? d.description : undefined, index: d.source === 'PLACE' && !d.sample, ld: eventLd(d, image) };
     }
     if (!d.name) return undefined;
-    return { title: d.name, description: [d.address, 'Veja no AskouT'].filter(Boolean).join(' · '), image: shareImage(kind, id, d.coverUrl || d.photoPath) };
+    const image = shareImage(kind, id, d.coverUrl || d.photoPath);
+    return { title: d.name, description: [d.address, 'Veja no AskouT'].filter(Boolean).join(' · '), image, about: d.description, index: !d.sample, ld: venueLd(d, image) };
   } catch {
     return undefined;
   }
@@ -79,8 +142,19 @@ export function withPreview(html, url, p) {
       '<meta name="twitter:image" content="' + esc(p.image) + '" />',
     );
   }
-  const titled = html.replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(p.title) + ' · AskouT</title>');
-  return titled.replace(/<\/head>/i, tags.join('\n    ') + '\n  </head>');
+  tags.push('<link rel="canonical" href="' + esc(url) + '" />');
+  if (p.index === false) tags.push('<meta name="robots" content="noindex" />');
+  if (p.ld && p.index !== false) tags.push('<script type="application/ld+json">' + JSON.stringify(p.ld).replace(/</g, '\\u003c') + '</script>');
+  // A prévia padrão do index.html (título, descrição, og:*, twitter:*, robots) sai para não ficar repetida.
+  const clean = html
+    .replace(/\s*<meta (?:property="og:[^"]*"|name="(?:twitter:[^"]*|description|robots)")[^>]*>/gi, '')
+    .replace(/<title>[\s\S]*?<\/title>/i, '<title>' + esc(p.title) + ' · AskouT</title>');
+  // Texto da página para quem não roda JavaScript; o React substitui o conteúdo do #root ao montar.
+  const body = '<main><h1>' + esc(p.title) + '</h1><p>' + esc(p.description) + '</p>' + (p.about ? '<p>' + esc(clip(p.about, 1500)) + '</p>' : '') +
+    '<p><a href="https://askout.com.br/sobre/">Conheça o AskouT</a>: bares, eventos e amigos.</p></main>';
+  return clean
+    .replace(/<\/head>/i, tags.join('\n    ') + '\n  </head>')
+    .replace(/<div id="root"><\/div>/i, '<div id="root">' + body + '</div>');
 }
 
 export default {

@@ -1,4 +1,5 @@
 import type { PostponedState } from './event-changes.ts';
+import type { StoreAnalyticsSource } from './store-analytics.ts';
 import type { LoginEventRepository } from './login-log.ts';
 import type { ReportInboxRepository } from './report-inbox.ts';
 import type { ContentAlertNotifier, ContentAlertRepository } from './content-watch.ts';
@@ -1992,6 +1993,8 @@ export interface CoreDeps {
   nowNudgeAudience?: NowNudgeAudienceRepository;
   /** Registro de logins (último login, quantos e o aparelho, em Pessoas na gestão). Sem isto, nada é registrado. */
   logins?: LoginEventRepository;
+  /** Números das lojas (App Store e Google Play) para a página Lojas da gestão. Sem isto, os blocos aparecem desligados. */
+  storeAnalytics?: StoreAnalyticsSource;
   /** Municípios e estados (IBGE) para a notificação por localização. Sem isto, só dá para usar raio. */
   areas?: AreaCatalog;
   /** Reels do perfil dos locais. Sem isto, o local não tem reels próprios (só os dos álbuns). */

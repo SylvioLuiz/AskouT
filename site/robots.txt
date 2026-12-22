@@ -1,0 +1,5 @@
+# Site de apresentação do AskouT. O endereço oficial é https://askout.com.br/sobre/ (ver o canonical da página).
+User-agent: *
+Allow: /
+
+Sitemap: https://askout.com.br/sitemap.xml

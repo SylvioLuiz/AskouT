@@ -3,7 +3,7 @@ import { AUTO_PUSH_SEALED_PREFIX, AUTO_PUSH_STATUSES } from '../../core/ports.ts
 import type { AutoPushDelivery, AutoPushFilter, AutoPushRecord, AutoPushRepository, AutoPushStatus } from '../../core/ports.ts';
 import type { NotificationType } from '../../core/types.ts';
 import { LOGIN_METHODS } from '../../core/login-log.ts';
-import type { LoginEventRecord, LoginEventRepository, LoginMethod, LoginSummary } from '../../core/login-log.ts';
+import type { AppPlatformDay, LoginEventRecord, LoginEventRepository, LoginMethod, LoginSummary } from '../../core/login-log.ts';
 import { isUuid, onlyUuids } from './helpers.ts';
 
 function deliveriesOf(raw: Prisma.JsonValue): AutoPushDelivery[] {
@@ -122,5 +122,31 @@ export class PrismaLoginEventRepository implements LoginEventRepository {
     if (!isUuid(userId)) return [];
     const rows = await this.prisma.loginEvent.findMany({ where: { userId }, orderBy: { at: 'desc' }, take: limit });
     return rows.map((r) => ({ ...r, method: methodOf(r.method), surface: r.surface === 'ADMIN' ? 'ADMIN' : 'APP' }));
+  }
+
+  async appActivity(since: Date, until: Date): Promise<AppPlatformDay[]> {
+    // Mesma regra de appPlatformOf (core/login-log.ts): só o app nativo ("App · ..."), iPhone/iPad/iPod ou Android.
+    const rows = await this.prisma.$queryRaw<{ day: string; platform: 'IOS' | 'ANDROID'; signups: number; users: number }[]>`
+      SELECT to_char((("at" AT TIME ZONE 'UTC') AT TIME ZONE 'America/Sao_Paulo')::date, 'YYYY-MM-DD') AS day,
+             CASE WHEN "device" ~ '\\m(iPhone|iPad|iPod)\\M' THEN 'IOS' ELSE 'ANDROID' END AS platform,
+             (COUNT(*) FILTER (WHERE "method" = 'SIGNUP'))::int AS signups,
+             COUNT(DISTINCT "userId")::int AS users
+        FROM "LoginEvent"
+       WHERE "surface" = 'APP' AND "at" >= ${since} AND "at" < ${until}
+         AND "device" LIKE 'App ·%' AND "device" ~ '\\m(iPhone|iPad|iPod|Android)\\M'
+       GROUP BY 1, 2`;
+    const days = new Map<string, AppPlatformDay>();
+    for (const r of rows) {
+      const d = days.get(r.day) ?? { day: r.day, iosSignups: 0, androidSignups: 0, iosUsers: 0, androidUsers: 0 };
+      days.set(r.day, d);
+      if (r.platform === 'IOS') {
+        d.iosSignups += Number(r.signups);
+        d.iosUsers += Number(r.users);
+      } else {
+        d.androidSignups += Number(r.signups);
+        d.androidUsers += Number(r.users);
+      }
+    }
+    return [...days.values()].sort((a, b) => a.day.localeCompare(b.day));
   }
 }

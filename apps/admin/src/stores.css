@@ -1,0 +1,44 @@
+/* Página Lojas (Relatórios › Lojas). */
+.charts.stores__charts { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.kpis.stores__kpis { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+.stores__status { align-self: flex-start; border-radius: 6px; padding: 0 6px; }
+.chart .bar.stores__bar--android { fill: var(--info); }
+.chart .bar.stores__bar--bad { fill: var(--danger); }
+.chart .bar.stores__bar--warn { fill: var(--warn); }
+.chart .bar.stores__bar--android:hover, .chart .bar.stores__bar--bad:hover, .chart .bar.stores__bar--warn:hover { fill: color-mix(in srgb, var(--ink) 40%, var(--info)); }
+.chart .stores__limit { stroke: var(--danger); stroke-width: 1; stroke-dasharray: 4 3; }
+.stores__legend { margin: 6px 0 2px; }
+.stores__legend i.bar { background: var(--brand); }
+.stores__legend i.stores__bar--android { background: var(--info); }
+.stores__legend i.stores__bar--bad { background: var(--danger); }
+.stores__legend i.stores__bar--warn { background: var(--warn); }
+
+.stores__hbars { display: grid; gap: 6px; margin-top: 10px; }
+.stores__hbar { display: grid; grid-template-columns: 34px 1fr 44px; align-items: center; gap: 8px; font-size: 12px; }
+.stores__hbar:has(.stores__hbar-label--wide) { grid-template-columns: 110px 1fr 44px; }
+.stores__hbar-label { color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stores__hbar-track { height: 10px; border-radius: 5px; background: color-mix(in srgb, var(--ink) 7%, transparent); overflow: hidden; }
+.stores__hbar-fill { display: block; height: 100%; border-radius: 5px; background: var(--brand); min-width: 2px; }
+.stores__hbar-fill--low { background: var(--danger); }
+.stores__hbar-n { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.stores__filters { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 12px; }
+.stores__check { display: inline-flex; gap: 6px; align-items: center; font-size: 14px; }
+.stores__reviews { list-style: none; margin: 0 0 16px; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; }
+.stores__review { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; min-width: 0; }
+.stores__review--low { border-left: 4px solid var(--danger); }
+.stores__review-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.stores__review-title { font-weight: 650; margin: 8px 0 0; }
+.stores__review-text { margin: 6px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.stores__review-meta { margin: 8px 0 0; }
+.stores__stars { color: #e3a008; letter-spacing: 1px; font-size: 15px; }
+.stores__stars-off { color: color-mix(in srgb, var(--ink) 18%, transparent); }
+
+.stores__setup { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 4px 16px 12px; margin: 8px 0 14px; }
+.stores__setup-list { margin: 0 0 8px; padding-left: 18px; display: grid; gap: 6px; }
+.stores__howto { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.stores__howto ol { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+
+@media (max-width: 700px) {
+  .stores__reviews { grid-template-columns: 1fr; }
+}
