@@ -107,7 +107,8 @@ export function RecentRecap({ reloadKey }: { reloadKey: string }) {
           </h2>
         </div>
       )}
-      <ul id="recap-lista" hidden={collapsed} className={`recap__list${items.length > 1 ? ' recap__list--many' : ''}`}>
+      {/* Aberta pelo título: a lista desce suave em vez de empurrar a Home de uma vez. */}
+      <ul id="recap-lista" hidden={collapsed} className={`recap__list${items.length > 1 ? ' recap__list--many' : ''}${expanded ? ' recap__list--open' : ''}`}>
         {items.map((r) => (
           <RecapCard
             key={r.id}
@@ -128,6 +129,14 @@ export function RecentRecap({ reloadKey }: { reloadKey: string }) {
 
 function RecapCard({ recap: r, now, onOpen, onDone, onHide }: { recap: AlbumRecap; now: Date; onOpen: () => void; onDone: () => void; onHide: () => void }) {
   const input = useRef<HTMLInputElement>(null);
+  // Dispensado: o cartão sai de lado e só depois some da lista (os de baixo sobem para o lugar).
+  const [leaving, setLeaving] = useState(false);
+  const leave = () => {
+    if (leaving) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return onHide();
+    setLeaving(true);
+    window.setTimeout(onHide, 260);
+  };
   const [upload, setUpload] = useState<{ files: File[]; album: AlbumDetail } | undefined>();
   const name = albumName(r);
 
@@ -159,7 +168,7 @@ function RecapCard({ recap: r, now, onOpen, onDone, onHide }: { recap: AlbumReca
   const openHref = r.eventId ? `/eventos/${encodeURIComponent(r.eventId)}` : albumHref(r);
   return (
     <li
-      className="recap__card recap__card--tap"
+      className={`recap__card recap__card--tap${leaving ? ' recap__card--leaving' : ''}`}
       onClick={(ev) => {
         // Só o que está no próprio cartão: a aba de enviar fotos (aberta por cima) também repassa o clique para cá.
         if (!(ev.target instanceof Element) || !ev.currentTarget.contains(ev.target) || ev.target.closest('a, button, input, label')) return;
@@ -178,7 +187,7 @@ function RecapCard({ recap: r, now, onOpen, onDone, onHide }: { recap: AlbumReca
           <span className="recap__hint">{recapHint(r)}</span>
         </span>
       </Link>
-      <button type="button" className="recap__close" onClick={onHide} aria-label={t('Não mostrar mais {name}', { name })}>
+      <button type="button" className="recap__close" onClick={leave} aria-label={t('Não mostrar mais {name}', { name })}>
         <XIcon />
       </button>
       <div className="recap__actions">

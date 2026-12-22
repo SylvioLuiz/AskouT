@@ -13,6 +13,7 @@ import { CONFIRMATION_LABEL, LEVEL_LABEL, chipDay, confirmStepText, dayInZone, P
 import type { ConfirmationAnswer, DateStats, PollView, VoteStatus } from '../lib/date-poll.ts';
 import { toApiError } from '../lib/errors.ts';
 import { isoToLocalInput } from '../lib/post-draft.ts';
+import { useFlip } from '../lib/flip.ts';
 import { Link, navigate } from '../router.tsx';
 import { intlLocale, t } from '../lib/i18n/index.ts';
 import { WeatherIcon } from '../components/event-weather.tsx';
@@ -53,6 +54,15 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
   const [editing, setEditing] = useState(false);
   // Com a data já proposta, os votos ficam recolhidos: o que importa agora é confirmar a data.
   const [votesOpen, setVotesOpen] = useState(false);
+  // Ranking que mudou com um voto: a data que subiu no pódio sobe de novo na tela, e as de baixo deslizam para o lugar novo.
+  const rankOrder = poll.ranking.map((d) => d.date).join(',');
+  const lastPlace = useRef<Map<string, number> | undefined>(undefined);
+  const place = lastPlace.current;
+  useEffect(() => {
+    lastPlace.current = new Map(poll.ranking.map((d, i) => [d.date, i]));
+  }, [rankOrder]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rankList = useRef<HTMLOListElement>(null);
+  useFlip(rankList, rankOrder);
   // Dias em que você já tem compromisso (encontros e eventos confirmados ou criados por você).
   const myMeetups = useAsync(() => api.myMeetups(), []);
   const myGoing = useAsync(() => api.myGoingEvents(), []);
@@ -416,11 +426,11 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
                 const d = poll.ranking[i];
                 if (!d) return <li key={i} className="dpoll__pcol dpoll__pcol--empty" aria-hidden="true" />;
                 return (
-                  <li key={d.date} className={`dpoll__pcol dpoll__pcol--${i + 1}`}>
+                  <li key={d.date} className={`dpoll__pcol dpoll__pcol--${i + 1}${place && (place.get(d.date) ?? 99) > i ? ' dpoll__pcol--up' : ''}`}>
                     <button type="button" className="dpoll__pbtn" onClick={() => { setSelected(d.date); setTab('group'); }} aria-label={t('{i}º lugar: {date}, {compatibility} de compatibilidade', { i: i + 1, date: longDay(d.date), compatibility: percent(d.compatibility) })}>
                       {i === 0 ? <span className="dpoll__crown" aria-hidden="true">👑</span> : <span className="dpoll__ppos" aria-hidden="true">{i + 1}º</span>}
                       <span className="dpoll__pday">{podiumDay(d.date)}</span>
-                      <span className="dpoll__ppct">{percent(d.compatibility)}{i === 0 ? t(' compatível') : ''}</span>
+                      <span key={d.compatibility} className="dpoll__ppct">{percent(d.compatibility)}{i === 0 ? t(' compatível') : ''}</span>
                       <span className="dpoll__pblock" aria-hidden="true">{i + 1}</span>
                     </button>
                   </li>
@@ -436,9 +446,9 @@ function PollBody({ poll, setPoll }: { poll: PollView; setPoll: (p: PollView) =>
               </p>
             ) : null}
             {showAll && poll.ranking.length > 3 ? (
-              <ol className="dpoll__rank" start={4}>
+              <ol className="dpoll__rank" start={4} ref={rankList}>
                 {poll.ranking.slice(3).map((d, i) => (
-                  <li key={d.date}>
+                  <li key={d.date} data-flip={d.date}>
                     <button type="button" className="dpoll__rankrow" onClick={() => { setSelected(d.date); setTab('group'); }}>
                       <span className="dpoll__pos">{i + 4}º</span>
                       <span className="dpoll__rankmain">

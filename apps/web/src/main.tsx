@@ -7,12 +7,14 @@ import './motion.css';
 
 import { installChunkReload } from './lib/chunk-reload.ts';
 import { installImageFade } from './lib/image-fade.ts';
+import { installTabSlide } from './lib/tab-slide.ts';
 
 import { getLocale, loadLocale } from './lib/i18n/index.ts';
 import { applyTheme, readTheme, syncWidgetTheme } from './lib/theme.ts';
 
 installChunkReload();
 installImageFade();
+installTabSlide();
 
 document.documentElement.lang = getLocale();
 

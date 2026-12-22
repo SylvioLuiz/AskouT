@@ -65,11 +65,11 @@ function isActive(item: NavItem, pathname: string): boolean {
   return [item.to, ...(item.also ?? [])].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
-function NavLink({ item, pathname, badge, tour }: { item: NavItem; pathname: string; badge?: boolean; tour?: string }) {
+function NavLink({ item, pathname, badge, tour, ring = 0 }: { item: NavItem; pathname: string; badge?: boolean; tour?: string; ring?: number }) {
   const active = isActive(item, pathname);
   return (
     <Link to={item.to} className={`navlink${active ? ' navlink--active' : ''}`} aria-current={active ? 'page' : undefined} data-tour={tour}>
-      <span className="navlink__icon">
+      <span key={ring} className={`navlink__icon${ring > 0 ? ' navlink__icon--ring' : ''}`}>
         {item.icon}
         {badge ? <span className="navlink__badge" aria-hidden="true" /> : null}
       </span>
@@ -253,6 +253,16 @@ function MainShell({ children }: { children: ReactNode }) {
     storage = undefined;
   }
   const hasPending = hasNewActivity({ latestUnreadAt: unreadNews.data?.latestUnreadAt ?? null, requests: user.profile.isPrivate ? pending.data?.total ?? 0 : 0 }, readActivitySeen(storage, user.id));
+  // Chegou notificação com a tela aberta: o sino balança uma vez (a primeira leitura não conta).
+  const latestNews = unreadNews.data?.latestUnreadAt ?? null;
+  const lastNews = useRef<string | null | undefined>(undefined);
+  const [ring, setRing] = useState(0);
+  useEffect(() => {
+    if (unreadNews.data === undefined) return;
+    const before = lastNews.current;
+    lastNews.current = latestNews;
+    if (before !== undefined && latestNews && latestNews !== before) setRing((n) => n + 1);
+  }, [latestNews, unreadNews.data]);
   // Flash: o raio fica cheio com o Flash ligado e ganha uma bolinha quando alguém te convida.
   const flash = useAsync(() => api.flashStatus(), []);
   const flashInvites = useAsync(() => api.flashInvites(), []);
@@ -335,7 +345,7 @@ function MainShell({ children }: { children: ReactNode }) {
           <NavLink item={flashItem} pathname={pathname} badge={flashInvited} tour="now" />
           <NavLink item={AGENDA} pathname={pathname} tour="agenda" />
           <NavLink item={CHATS} pathname={pathname} badge={hasUnread} tour="chats" />
-          <NavLink item={activities} pathname={pathname} badge={hasPending} />
+          <NavLink item={activities} pathname={pathname} badge={hasPending} ring={ring} />
           <NavLink item={profile} pathname={pathname} tour="profile" />
         </nav>
         <Link to={`/u/${encodeURIComponent(user.profile.username)}`} className="rail__me">
@@ -351,7 +361,9 @@ function MainShell({ children }: { children: ReactNode }) {
         <TopbarBrand />
         <nav className="topbar__actions" aria-label={t('Conta')}>
           <Link to="/atividades" className="iconbtn" aria-label={hasPending ? t('Notificações, há novidades') : t('Notificações')} aria-current={pathname === '/atividades' ? 'page' : undefined}>
-            <BellIcon />
+            <span key={ring} className={`topbar__bell${ring > 0 ? ' navlink__icon--ring' : ''}`}>
+              <BellIcon />
+            </span>
             {hasPending ? <span className="navlink__badge" aria-hidden="true" /> : null}
           </Link>
           <Link to="/perfil" data-tour="profile" className="iconbtn" aria-label={t('Perfil')} aria-current={isActive(profile, pathname) ? 'page' : undefined}>

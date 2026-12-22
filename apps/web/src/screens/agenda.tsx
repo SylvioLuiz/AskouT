@@ -108,10 +108,16 @@ function BusyList({ blocks, day, colorOf }: { blocks: BusyBlock[]; day: string; 
 }
 
 function SlotList({ slots, day, onRemove }: { slots: Slot[]; day: string; onRemove?: (slot: Slot) => void }) {
+  // Horário recém-marcado abre de cima para baixo; os que já estavam na tela ficam parados.
+  const seen = useRef<Set<string> | undefined>(undefined);
+  const known = seen.current;
+  useEffect(() => {
+    seen.current = new Set([...(seen.current ?? []), ...slots.map((slot) => slot.id)]);
+  }, [slots]);
   return (
     <ul className="slots">
       {slots.map((slot) => (
-        <li key={slot.id} className={`slot slot--${slot.state.toLowerCase()}`}>
+        <li key={slot.id} className={`slot slot--${slot.state.toLowerCase()}${known && !known.has(slot.id) ? ' slot--new' : ''}`}>
           <div className="slot__body">
             <span className="slot__time">{timeRangeLabel(slot, day)}</span>
             <StateMark state={slot.state} />

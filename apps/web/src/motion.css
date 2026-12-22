@@ -201,6 +201,55 @@
 .empty__icon { animation: empty-float 900ms var(--motion-ease); }
 @keyframes empty-float { 40% { transform: translateY(-6px); } }
 
+/* ---------- Primeira rodada, o que faltava ---------- */
+
+/* Agenda: horário recém-marcado abre de cima para baixo, e a bolinha do dia aparece com um salto. */
+.slot--new { animation: slot-open 320ms var(--motion-ease); transform-origin: top; }
+@keyframes slot-open { from { opacity: 0; transform: scaleY(0.6); clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+.daychip__marks .daymark { animation: daymark-in 300ms var(--motion-spring) 120ms backwards; }
+@keyframes daymark-in { from { transform: scale(0); } }
+
+/* Votação de datas: a data que subiu no pódio sobe de novo, e a porcentagem que mudou salta. */
+.dpoll__pcol--up .dpoll__pbtn { animation: pod-up 520ms var(--motion-spring); }
+@keyframes pod-up { from { opacity: 0.3; transform: translateY(24px); } }
+.dpoll__ppct { display: inline-block; animation: motion-bump 360ms var(--motion-spring); }
+
+/* Seguir: o número de seguidores rola um dígito (a largura do botão é animada em lib/morph-width.ts). */
+.countroll { display: inline-block; animation: step-up 240ms var(--motion-ease); }
+
+/* Sino: balança uma vez quando chega notificação com a tela aberta. */
+.navlink__icon--ring > .icon, .topbar__bell.navlink__icon--ring > .icon { animation: bell-ring 700ms ease; transform-origin: 50% 10%; }
+.topbar__bell { display: grid; place-items: center; }
+.navlink__icon--ring > .navlink__badge { animation: motion-bump 420ms var(--motion-spring) 150ms backwards; }
+@keyframes bell-ring { 15% { transform: rotate(14deg); } 30% { transform: rotate(-12deg); } 45% { transform: rotate(8deg); } 60% { transform: rotate(-5deg); } 75% { transform: rotate(2deg); } }
+
+/* Abas: o sublinhado desliza da aba antiga para a nova (lib/tab-slide.ts). */
+.tabslide { position: absolute; left: 0; height: 3px; background: var(--brand); border-radius: 3px 3px 0 0; pointer-events: none; }
+.segtabs__tab.is-sliding, .tabs__tab.is-sliding { border-bottom-color: transparent; }
+
+/* Seus últimos rolês: a lista desce ao abrir, e o cartão dispensado sai de lado. */
+.recap__list--open { animation: recap-open 320ms var(--motion-ease); }
+@keyframes recap-open { from { opacity: 0; transform: translateY(-8px); clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 -20px 0); } }
+.recap__card--leaving { animation: recap-leave 260ms var(--motion-ease) forwards; pointer-events: none; }
+@keyframes recap-leave { to { opacity: 0; transform: translateX(110%); } }
+
+/* Selo novo: entra com um salto e um reflexo atravessa o chip, só na primeira vista. */
+.profile__badgewrap--new .profile__badge { position: relative; overflow: hidden; animation: motion-bump 480ms var(--motion-spring) 200ms backwards; }
+.profile__badgewrap--new .profile__badge::after { content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.7) 50%, transparent 70%); transform: translateX(-110%); animation: badge-shine 900ms ease 650ms forwards; }
+@keyframes badge-shine { to { transform: translateX(110%); } }
+
+/* Corrida: quem chega ganha a bandeirinha e um punhado de confete. */
+.racerow--arrived { position: relative; }
+.racerow--arrived .racerow__place { animation: motion-bump 480ms var(--motion-spring); }
+.racerow__confetti { position: absolute; left: 13px; top: 50%; width: 0; height: 0; pointer-events: none; }
+.racerow__confetti i { position: absolute; width: 6px; height: 6px; border-radius: 1px; background: var(--brand); animation: race-confetti 900ms ease-out forwards; }
+.racerow__confetti i:nth-child(3n) { background: #ffc23a; }
+.racerow__confetti i:nth-child(3n + 1) { background: var(--ok); }
+@keyframes race-confetti {
+  from { transform: rotate(calc(var(--i) * 45deg)) translateX(0); opacity: 1; }
+  to { transform: rotate(calc(var(--i) * 45deg + 90deg)) translateX(34px); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .evgo--went > .btn[aria-pressed='true'], .evstats__main--bump, .nowcard--fresh .nowcard__ring::before, .nowcard--fresh .nowcard__ring::after,
   .nowcard--fresh .nowcard__time, .nowfriends__in, .nowfriends__in .nownote, .msg--sent, .chat__seen, .drawncheck circle { animation: none; }
@@ -219,5 +268,9 @@
   .outboxbar--sent { animation-duration: 1ms; animation-delay: 1.2s; }
   .sharesheet__bubble--copied .icon path { animation: none; stroke-dashoffset: 0; }
   .onb__dot { transition: none; }
+  .slot--new, .daychip__marks .daymark, .dpoll__pcol--up .dpoll__pbtn, .dpoll__ppct, .countroll, .navlink__icon--ring > .icon,
+  .topbar__bell.navlink__icon--ring > .icon, .navlink__icon--ring > .navlink__badge, .recap__list--open, .recap__card--leaving,
+  .profile__badgewrap--new .profile__badge, .racerow--arrived .racerow__place { animation: none; }
+  .profile__badgewrap--new .profile__badge::after, .racerow__confetti, .tabslide { display: none; }
   .evcard:has(.evcard__link:active), .foryou__card:has(.foryou__link:active), .nowask:active { scale: none; }
 }

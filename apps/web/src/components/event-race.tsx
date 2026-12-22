@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
+import { haptic } from '../lib/haptics.ts';
 import { api } from '../client.ts';
 import { useAsync, usePolling } from '../hooks.ts';
 import { freshFix, raceSummary, runnerLine, RACE_UNAVAILABLE, type RaceBoardView, type RaceFix, type RaceView } from '../lib/event-race.ts';
@@ -93,6 +94,22 @@ function RaceSheet({ race, board, onClose, onChanged }: { race: RaceView; board:
   const [error, setError] = useState<string | undefined>();
   const [confirm, setConfirm] = useState<'giveUp' | 'end' | 'leave' | undefined>();
   const [denied, setDenied] = useState(false);
+  // Alguém chegou com a folha aberta: a linha ganha a bandeirinha e um punhado de confete, uma vez.
+  const lastStatus = useRef(new Map(race.runners.map((r) => [r.user.userId, r.status])));
+  const arrivedNow = race.runners.filter((r) => r.status === 'ARRIVED' && lastStatus.current.get(r.user.userId) !== undefined && lastStatus.current.get(r.user.userId) !== 'ARRIVED').map((r) => r.user.userId);
+  const [cheer, setCheer] = useState<ReadonlySet<string>>(() => new Set());
+  const arrivedKey = arrivedNow.join(',');
+  useEffect(() => {
+    lastStatus.current = new Map(race.runners.map((r) => [r.user.userId, r.status]));
+    if (!arrivedKey) return;
+    setCheer(new Set(arrivedKey.split(',')));
+    haptic('success');
+  }, [race.runners, arrivedKey]);
+  useEffect(() => {
+    if (cheer.size === 0) return;
+    const done = window.setTimeout(() => setCheer(new Set()), 1600);
+    return () => window.clearTimeout(done);
+  }, [cheer]);
   useEffect(() => onRaceTracker((s) => setDenied(s.raceId === race.id && s.problem === 'denied')), [race.id]);
 
   async function act(name: string, run: () => Promise<RaceBoardView>) {
@@ -146,7 +163,12 @@ function RaceSheet({ race, board, onClose, onChanged }: { race: RaceView; board:
 
         <ol className="racesheet__list">
           {(finished ? race.runners.filter((r) => !onPodium(r)) : race.runners).map((r) => (
-            <li key={r.user.userId} className={`racerow racerow--${r.status.toLowerCase()}${r.isMe ? ' racerow--me' : ''}${running ? ' racerow--run' : ''}`}>
+            <li key={r.user.userId} className={`racerow racerow--${r.status.toLowerCase()}${r.isMe ? ' racerow--me' : ''}${running ? ' racerow--run' : ''}${cheer.has(r.user.userId) ? ' racerow--arrived' : ''}`}>
+              {cheer.has(r.user.userId) ? (
+                <span className="racerow__confetti" aria-hidden="true">
+                  {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <i key={i} style={{ '--i': i } as CSSProperties} />)}
+                </span>
+              ) : null}
               <span className="racerow__place" aria-label={r.place ? t('{place}º lugar', { place: r.place }) : undefined}>
                 {r.place && (finished || r.status === 'ARRIVED') ? `${r.place}º` : ''}
               </span>

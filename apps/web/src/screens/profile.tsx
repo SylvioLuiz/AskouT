@@ -34,6 +34,7 @@ import { ProfileSkeleton } from '../components/skeletons.tsx';
 import { useMediaQuery } from '../lib/use-desktop.ts';
 import { useSwipeTabs } from '../components/swipe-tabs.ts';
 import { setTopbarTitle } from '../components/topbar-title.tsx';
+import { useWidthMorph } from '../lib/morph-width.ts';
 
 type Pending = 'unfollow' | undefined;
 
@@ -151,6 +152,10 @@ export function ProfileScreen({ username }: { username: string }) {
       setPhotoBusy(false);
     }
   }
+
+  // Seguir ↔ Seguindo: o botão muda de largura devagar, e o número de seguidores rola um dígito.
+  const actionsRef = useRef<HTMLDivElement>(null);
+  useWidthMorph(actionsRef, data ? profileAction(data.relationship).kind : '');
 
   if (view.loading && !data) return <ProfileSkeleton self={ownUsername === username} />;
   if (view.error && !data) return <NotFoundProfile error={view.error} onRetry={view.reload} />;
@@ -284,7 +289,7 @@ export function ProfileScreen({ username }: { username: string }) {
           {canViewContent ? (
             <>
               <Link to={`${base}/seguidores`}>
-                <strong>{formatCount(counts.followers)}</strong> {counts.followers === 1 ? t('seguidor') : t('seguidores')}
+                <strong key={counts.followers} className="countroll">{formatCount(counts.followers)}</strong> {counts.followers === 1 ? t('seguidor') : t('seguidores')}
               </Link>
               <Link to={`${base}/seguindo`}>
                 <strong>{formatCount(counts.following)}</strong> {t('seguindo')}
@@ -293,7 +298,7 @@ export function ProfileScreen({ username }: { username: string }) {
           ) : (
             <>
               <span>
-                <strong>{formatCount(counts.followers)}</strong> {counts.followers === 1 ? t('seguidor') : t('seguidores')}
+                <strong key={counts.followers} className="countroll">{formatCount(counts.followers)}</strong> {counts.followers === 1 ? t('seguidor') : t('seguidores')}
               </span>
               <span>
                 <strong>{formatCount(counts.following)}</strong> {t('seguindo')}
@@ -328,7 +333,7 @@ export function ProfileScreen({ username }: { username: string }) {
       ) : null}
 
       {!relationship.isSelf ? (
-        <div className="profile__actions">
+        <div className="profile__actions" ref={actionsRef}>
           {action.kind === 'follow' ? (
             <Button small loading={busy} onClick={() => run(() => api.follow(profile.userId), (r) => (!r.isFriend && takeFirstFollowHint(safeStorage()) ? FOLLOW_HINT : undefined))}>
               {action.label}
