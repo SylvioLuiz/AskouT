@@ -1,0 +1,57 @@
+# Avisa o Bing (e os outros buscadores do IndexNow, como Yandex e Seznam) que o site e o app mudaram, logo depois de
+# cada publicação da main. Manda as URLs dos sitemaps públicos dos dois endereços:
+#   - https://askout-site.onrender.com/sitemap.xml (site de apresentação, pasta site/)
+#   - https://askout.com.br/sitemap.xml (app, apps/web/public/)
+# A chave do IndexNow é pública por natureza: é o arquivo <chave>.txt servido na raiz de cada endereço.
+# Também roda à mão: GitHub → Actions → "IndexNow → avisar buscadores" → Run workflow.
+name: IndexNow → avisar buscadores
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'apps/web/public/sitemap.xml'
+      - 'apps/web/index.html'
+
+concurrency:
+  group: indexnow
+  cancel-in-progress: true
+
+env:
+  KEY: 0e49ad17e1484194af157d94891730e6
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Esperar o Render e o Cloudflare publicarem
+        run: sleep 240
+
+      - name: Enviar as URLs dos sitemaps
+        run: |
+          set -u
+          falhou=0
+          for base in https://askout-site.onrender.com https://askout.com.br; do
+            host="${base#https://}"
+            # O arquivo da chave precisa estar no ar, senão o IndexNow recusa (403). Espera até ~10 min.
+            ok=0
+            for i in $(seq 1 20); do
+              if [ "$(curl -fsS "$base/$KEY.txt" 2>/dev/null)" = "$KEY" ]; then ok=1; break; fi
+              sleep 30
+            done
+            if [ "$ok" != 1 ]; then echo "::warning::$base/$KEY.txt ainda não está no ar; pulei $host"; falhou=1; continue; fi
+
+            urls=$(curl -fsS "$base/sitemap.xml" | grep -o '<loc>[^<]*</loc>' | sed 's#</\?loc>##g' | grep "^$base/" || true)
+            if [ -z "$urls" ]; then echo "::warning::sitemap de $host sem URLs"; falhou=1; continue; fi
+            body=$(jq -n --arg host "$host" --arg key "$KEY" --arg loc "$base/$KEY.txt" --arg urls "$urls" \
+              '{host: $host, key: $key, keyLocation: $loc, urlList: ($urls | split("\n") | map(select(length > 0)))}')
+            echo "$host: $(echo "$urls" | wc -l) URL(s)"
+            code=$(curl -sS -o /tmp/resp.txt -w '%{http_code}' -X POST https://api.indexnow.org/IndexNow \
+              -H 'Content-Type: application/json; charset=utf-8' -d "$body")
+            echo "IndexNow respondeu $code para $host"; cat /tmp/resp.txt; echo
+            case "$code" in 200|202) ;; *) falhou=1 ;; esac
+          done
+          exit $falhou
