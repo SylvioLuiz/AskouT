@@ -58,7 +58,7 @@ export interface AppConfig {
    */
   social: {
     publicApiBase: string;
-    instagram: { appId: string; appSecret: string; redirectUri: string } | undefined;
+    instagram: { appId: string; appSecret: string; redirectUri: string; configId?: string } | undefined;
     linkedin: { clientId: string; clientSecret: string; redirectUri: string; postAs: 'organization' | 'person'; apiVersion: string; organizationId?: string } | undefined;
   };
   /** ID de serviço da Apple (Services ID) para "Entrar com a Apple". Sem ele, o botão não aparece. */
@@ -329,14 +329,16 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     else microsoftCalendar = { clientId: msClient, clientSecret: msSecret, redirectUri };
   }
 
-  // Redes sociais da marca: Instagram (app da Meta com "Instagram API with Instagram Login") e LinkedIn (app no LinkedIn Developers).
+  // Redes sociais da marca: Instagram (app da Meta com "Instagram API with Instagram Login", ou com login unificado quando há INSTAGRAM_CONFIG_ID) e LinkedIn (app no LinkedIn Developers).
   const publicApiBase = (env.PUBLIC_API_URL?.trim() || 'https://api.askout.com.br').replace(/\/+$/, '');
   if (!/^https?:\/\/[^\s/]+$/.test(publicApiBase)) problems.push('PUBLIC_API_URL deve ser o endereço público da API, sem barra no fim (ex.: https://api.askout.com.br)');
   let instagram: AppConfig['social']['instagram'];
   const igId = env.INSTAGRAM_APP_ID?.trim() ?? '';
   const igSecret = env.INSTAGRAM_APP_SECRET?.trim() ?? '';
-  if (igId !== '' && igSecret !== '') instagram = { appId: igId, appSecret: igSecret, redirectUri: `${publicApiBase}/social/instagram/callback` };
+  const igConfigId = env.INSTAGRAM_CONFIG_ID?.trim() ?? '';
+  if (igId !== '' && igSecret !== '') instagram = { appId: igId, appSecret: igSecret, redirectUri: `${publicApiBase}/social/instagram/callback`, ...(igConfigId ? { configId: igConfigId } : {}) };
   else if (igId !== '' || igSecret !== '') problems.push('Para o Instagram, defina INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET juntos');
+  else if (igConfigId !== '') problems.push('INSTAGRAM_CONFIG_ID precisa de INSTAGRAM_APP_ID e INSTAGRAM_APP_SECRET');
   let linkedin: AppConfig['social']['linkedin'];
   const liId = env.LINKEDIN_CLIENT_ID?.trim() ?? '';
   const liSecret = env.LINKEDIN_CLIENT_SECRET?.trim() ?? '';
