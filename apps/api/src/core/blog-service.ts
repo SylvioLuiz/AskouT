@@ -330,7 +330,7 @@ export class BlogService {
    * Pesquisa nas notícias gravadas. Sem termo, traz as mais recentes. Todas as palavras do termo precisam aparecer
    * no título ou no resumo. `days` limita a idade (padrão 14); `sources` (nomes) e `kind` filtram a origem.
    */
-  async search(actor: Actor, body: Record<string, unknown>): Promise<{ items: NewsItem[]; failures: { source: string; error: string }[]; collect: BlogCollectState | null }> {
+  async search(actor: Actor, body: Record<string, unknown>): Promise<{ items: (NewsItem & { kind: BlogSourceKind; collectedAt: string })[]; failures: { source: string; error: string }[]; collect: BlogCollectState | null }> {
     this.requireAdmin(actor);
     const blog = this.need();
     const query = str(body.query).slice(0, 200);
@@ -355,7 +355,7 @@ export class BlogService {
       })
       .sort((a, b) => (b.publishedAt ?? b.collectedAt.toISOString()).localeCompare(a.publishedAt ?? a.collectedAt.toISOString()))
       .slice(0, MAX_RESULTS)
-      .map(({ title, url, source, publishedAt, summary }) => ({ title, url, source, publishedAt, summary }));
+      .map(({ title, url, source, publishedAt, summary, kind, collectedAt }) => ({ title, url, source, publishedAt, summary, kind, collectedAt: collectedAt.toISOString() }));
     return { items, failures: collect.failures, collect };
   }
 

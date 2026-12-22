@@ -1283,6 +1283,8 @@ export interface BlogNewsItem {
   source: string;
   publishedAt: string | null;
   summary: string;
+  kind?: 'SITE' | 'NEWSLETTER';
+  collectedAt?: string;
 }
 
 export interface BlogPostSource {
