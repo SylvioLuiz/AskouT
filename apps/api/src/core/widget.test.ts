@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { makeWorld } from './testing/world.ts';
+import { meetWithName } from './widget-service.ts';
 
 const H = 3_600_000;
 
@@ -75,6 +76,47 @@ test('widgets: encontro do NOW em andamento, amigos com NOW ligado e convites es
   await w.core.flash.chooseDestination(bia, invite.id, { name: 'Bar do Zé', lat: -23.58, lng: -46.65 });
   assert.equal((await w.core.widgets.snapshot(ana)).matches[0]?.placeName, 'Bar do Zé');
   assert.equal(JSON.stringify(matched).includes('"lat"'), false, 'nunca leva posição');
+});
+
+test('widgets: encontro do NOW em grupo mostra todo mundo, para quem começou e para quem entrou depois', async () => {
+  const w = makeWorld();
+  const { ana, bia, caio, duda } = await w.signUpMany('ana', 'bia', 'caio', 'duda');
+  for (const [a, b] of [[ana, bia], [ana, caio], [ana, duda], [bia, caio]] as const) {
+    await w.core.follows.follow(a!, b!);
+    await w.core.follows.follow(b!, a!);
+  }
+  for (const id of [ana, bia, caio, duda]) await w.core.flash.turnOn(id!, { hours: 2 });
+  const invite = await w.core.flash.invite(ana!, bia!);
+  await w.core.flash.respond(bia!, invite.id, 'accept');
+
+  const two = (await w.core.widgets.snapshot(ana!)).matches[0]!;
+  assert.deepEqual([two.withName, two.people, two.peopleCount, two.group], ['bia', ['bia'], 1, false]);
+
+  await w.core.flash.inviteToMeet(ana!, invite.id, { userIds: [caio!, duda!] });
+  for (const id of [caio!, duda!]) {
+    const received = (await w.core.flash.listInvites(id)).received[0]!;
+    await w.core.flash.respond(id, received.id, 'accept', { lat: -23.55, lng: -46.63, accuracyM: 10 });
+  }
+  await w.core.flash.chooseDestination(bia!, invite.id, { name: 'Bar do Zé', lat: -23.58, lng: -46.65 });
+
+  const forAna = await w.core.widgets.snapshot(ana!);
+  assert.equal(forAna.matches.length, 1, 'o grupo é um encontro só');
+  const g = forAna.matches[0]!;
+  assert.deepEqual([g.id, g.group, g.peopleCount, g.people, g.withName], [invite.id, true, 3, ['bia', 'caio', 'duda'], 'bia, caio e duda']);
+  assert.equal(g.placeName, 'Bar do Zé');
+
+  const forDuda = (await w.core.widgets.snapshot(duda!)).matches;
+  assert.equal(forDuda.length, 1);
+  assert.deepEqual([forDuda[0]!.id, forDuda[0]!.url, forDuda[0]!.peopleCount, forDuda[0]!.people], [invite.id, `/now/encontro/${invite.id}`, 3, ['ana', 'bia', 'caio']]);
+  assert.equal(forDuda[0]!.placeName, 'Bar do Zé', 'quem entrou depois também vê o lugar');
+  assert.equal(forDuda[0]!.startedAt, g.startedAt, 'a barra conta do começo do encontro para todos');
+});
+
+test('meetWithName: curto para uma linha', () => {
+  assert.equal(meetWithName(['Bia'], 1), 'Bia');
+  assert.equal(meetWithName(['Bia', 'Caio'], 2), 'Bia e Caio');
+  assert.equal(meetWithName(['Bia', 'Caio', 'Duda'], 3), 'Bia, Caio e Duda');
+  assert.equal(meetWithName(['Bia', 'Caio', 'Duda', 'Edu'], 5), 'Bia, Caio e mais 3');
 });
 
 const WEBM_VOICE = `data:audio/webm;codecs=opus;base64,${Buffer.from([0x1a, 0x45, 0xdf, 0xa3, ...new Array(40).fill(7)]).toString('base64')}`;

@@ -1106,11 +1106,20 @@ export function ChatScreen({ conversationId }: { conversationId: string }) {
   useLayoutEffect(() => {
     const root = chatRef.current;
     if (!root || typeof ResizeObserver === 'undefined') return;
+    let last = '';
     const measure = () => {
       const top = root.querySelector<HTMLElement>(':scope > .chathead, :scope > .selectbar');
       const bottom = root.querySelector<HTMLElement>(':scope > .chat__dock, :scope > .selectactions');
-      root.style.setProperty('--chat-top', `${top?.offsetHeight ?? 0}px`);
-      root.style.setProperty('--chat-bottom', `${bottom?.offsetHeight ?? 0}px`);
+      const topH = top?.offsetHeight ?? 0;
+      const bottomH = bottom?.offsetHeight ?? 0;
+      // Só age quando o topo ou a caixa mudaram de altura de fato. Ao rolar, a etiqueta do dia e o botão de descer entram e
+      // saem da conversa (o MutationObserver chama de novo): perto do fim, isso puxava a tela de volta para a última
+      // mensagem a cada rolagem, e a conversa tremia.
+      const key = `${topH}|${bottomH}`;
+      if (key === last) return;
+      last = key;
+      root.style.setProperty('--chat-top', `${topH}px`);
+      root.style.setProperty('--chat-bottom', `${bottomH}px`);
       // A caixa cresceu (resposta, fotos na fila, texto de várias linhas): continua mostrando a última mensagem.
       if (stickToEnd.current) scrollToEnd();
     };

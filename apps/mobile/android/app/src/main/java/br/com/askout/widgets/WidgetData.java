@@ -170,7 +170,13 @@ public final class WidgetData {
     }
 
     static final class NowMatch {
+        /** "Ana" no encontro de dois; "Ana e Caio" / "Ana, Caio e mais 2" no grupo. */
         final String withName;
+        /** Primeiros nomes de todos os outros do encontro (servidor antigo não manda: fica só `withName`). */
+        final List<String> people = new ArrayList<>();
+        /** Quantos outros estão no encontro (1 no encontro de dois). */
+        final int peopleCount;
+        final boolean group;
         final long startedAt;
         final long expiresAt;
         final String placeName;
@@ -178,10 +184,24 @@ public final class WidgetData {
 
         NowMatch(JSONObject o) {
             withName = o.optString("withName");
+            JSONArray names = o.optJSONArray("people");
+            if (names != null) for (int i = 0; i < names.length(); i++) {
+                String n = names.optString(i, "");
+                if (!n.isEmpty()) people.add(n);
+            }
+            if (people.isEmpty() && !withName.isEmpty()) people.add(withName);
+            peopleCount = Math.max(o.optInt("peopleCount", people.size()), people.size());
+            group = o.optBoolean("group", false);
             startedAt = parseDate(o.optString("startedAt"));
             expiresAt = parseDate(o.optString("expiresAt"));
             placeName = o.isNull("placeName") ? null : o.optString("placeName");
             url = o.optString("url", "/now");
+        }
+
+        /** Com quem, curto: "Ana", "Ana e Caio", "Ana e mais 3". */
+        String shortWith() {
+            if (!group || peopleCount <= 2 || people.isEmpty()) return withName;
+            return people.get(0) + " e mais " + (peopleCount - 1);
         }
     }
 

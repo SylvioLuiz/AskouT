@@ -8,6 +8,18 @@ import type { CoreDeps } from './ports.ts';
 export const WIDGET_PLANS_MAX = 12;
 /** Quantos amigos com o NOW ligado vão com nome (o resto entra só na contagem). */
 export const WIDGET_FRIENDS_MAX = 6;
+/** Quantos nomes do encontro em grupo vão para o widget (as bolinhas mostram até 3). */
+export const WIDGET_MEET_NAMES_MAX = 4;
+
+/** "Bia", "Bia e Caio", "Bia, Caio e mais 2": com quem é o encontro, curto o bastante para uma linha. */
+export function meetWithName(names: string[], total: number): string {
+  const shown = names.slice(0, 2);
+  const rest = total - shown.length;
+  if (shown.length === 0) return 'o grupo';
+  if (rest <= 0) return shown.join(' e ');
+  if (rest === 1 && names.length >= 3) return `${shown.join(', ')} e ${names[2]}`;
+  return `${shown.join(', ')} e mais ${rest}`;
+}
 
 /** Um plano da agenda pessoal: encontro confirmado ou evento com "Eu vou". */
 export interface WidgetPlan {
@@ -24,10 +36,20 @@ export interface WidgetPlan {
   people: number | null;
 }
 
-/** Encontro do NOW aceito e ainda valendo (os dois combinaram de se ver agora). */
+/** Encontro do NOW aceito e ainda valendo (os dois, ou o grupo, combinaram de se ver agora). */
 export interface WidgetNowMatch {
   id: string;
+  /**
+   * Com quem, pronto para "Com …": no encontro de dois, o primeiro nome da outra pessoa; no grupo, "Bia e Caio" ou
+   * "Bia, Caio e mais 2" (widgets antigos, que só leem este campo, já mostram o grupo).
+   */
   withName: string;
+  /** Primeiros nomes de todos os outros do encontro, na ordem em que entraram (até WIDGET_MEET_NAMES_MAX). */
+  people: string[];
+  /** Quantos outros estão no encontro (1 no encontro de dois). */
+  peopleCount: number;
+  /** Encontro em grupo (mais de duas pessoas, ou alguém do começo saiu e entrou outra). */
+  group: boolean;
   startedAt: string;
   expiresAt: string;
   /** Lugar escolhido no mapa; nulo enquanto ninguém escolheu. */
@@ -247,13 +269,25 @@ export class WidgetService {
       .slice(0, WIDGET_PLANS_MAX);
 
     const records = new Map(open.map((r) => [r.id, r] as const));
+    // No encontro em grupo, `m.id` é o convite que começou o encontro; quem entrou depois não é dele, então busca.
+    for (const m of invites.matches) {
+      if (!records.has(m.id)) {
+        const root = await this.deps.flash.getInvite(m.id);
+        if (root) records.set(m.id, root);
+      }
+    }
     const matches: WidgetNowMatch[] = invites.matches
       .filter((m) => Date.parse(m.expiresAt) > nowMs)
       .map((m) => {
         const record = records.get(m.id);
+        const members = m.meet?.members ?? [m.other];
+        const names = members.slice(0, WIDGET_MEET_NAMES_MAX).map((p) => firstName(p.displayName, p.username));
         return {
           id: m.id,
-          withName: firstName(m.other.displayName, m.other.username),
+          withName: meetWithName(names, members.length),
+          people: names,
+          peopleCount: members.length,
+          group: m.meet !== undefined,
           startedAt: (record?.respondedAt ?? record?.createdAt ?? now).toISOString(),
           expiresAt: m.expiresAt,
           placeName: record?.destination?.name ?? null,

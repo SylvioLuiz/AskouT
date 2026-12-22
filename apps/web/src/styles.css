@@ -7892,6 +7892,8 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .nowlists__faces > * { box-shadow: 0 0 0 2px var(--bg, #fff); border-radius: 50%; }
 .nowlists__faces > * + * { margin-left: -8px; }
 .nowlists__item--off { cursor: default; }
+.nowlists__send { display: grid; gap: 14px; }
+.nowlists__send > p { margin: 0; }
 .nowlists__edit { display: grid; flex: none; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
 .nowlists__edit svg { width: 18px; height: 18px; }
 .nowlists__new { margin-bottom: 14px; }
@@ -8622,7 +8624,10 @@ button.nownote--edit { font: inherit; font-size: 0.6875rem; font-weight: 600; cu
 .herocard__text strong { font-size: 1rem; line-height: 1.25; }
 .herocard__text span { color: var(--brand-text); font-size: 0.8125rem; }
 .herocard__h { margin: 0 0 6px; font-weight: 700; font-size: 0.9375rem; }
-.herocard__map .matchmap { height: 150px; margin-bottom: 8px; }
+.herocard__map { position: relative; height: 150px; margin-bottom: 8px; border-radius: var(--radius-panel); overflow: hidden; transition: height 0.25s ease; }
+.herocard__map--open { height: min(48dvh, 360px); }
+.herocard__map .matchmap { height: 100%; margin: 0; }
+@media (prefers-reduced-motion: reduce) { .herocard__map { transition: none; } }
 .herocard__list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .herocard__place { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
 .herocard__place > span:last-child { display: grid; min-width: 0; }
