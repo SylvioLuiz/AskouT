@@ -50,6 +50,23 @@ function place(v) {
   return out;
 }
 
+/** Situação do evento no schema.org (cancelado, adiado sem data, remarcado ou confirmado). */
+function status(e) {
+  if (e.cancelled) return 'https://schema.org/EventCancelled';
+  if (e.postponed) return e.postponedFrom ? 'https://schema.org/EventRescheduled' : 'https://schema.org/EventPostponed';
+  return 'https://schema.org/EventScheduled';
+}
+
+/**
+ * Ingresso: com link de venda, a oferta aponta para ele; grátis, preço 0. Evento pago sem link fica sem oferta, porque
+ * o AskouT não sabe o preço (o Google só avisa, não é erro). Atração (performer) também não é cadastrada, então não vai.
+ */
+function offers(e) {
+  const url = e.ticketUrl || 'https://askout.com.br/eventos/' + encodeURIComponent(e.id);
+  if (!e.ticketUrl && !e.isFree) return undefined;
+  return { '@type': 'Offer', url, availability: 'https://schema.org/InStock', ...(e.isFree ? { price: 0, priceCurrency: 'BRL' } : {}) };
+}
+
 /** Evento (https://developers.google.com/search/docs/appearance/structured-data/event). Sem data ou sem lugar, não há card. */
 function eventLd(d, image) {
   const start = d.session ? d.session.startsAt : d.startsAt;
@@ -61,7 +78,7 @@ function eventLd(d, image) {
     '@type': 'Event',
     name: d.title,
     startDate: start,
-    eventStatus: d.cancelled ? 'https://schema.org/EventCancelled' : d.postponed ? (d.postponedFrom ? 'https://schema.org/EventRescheduled' : 'https://schema.org/EventPostponed') : 'https://schema.org/EventScheduled',
+    eventStatus: status(d),
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     location,
     image: [image],
@@ -72,8 +89,8 @@ function eventLd(d, image) {
   if (d.postponedFrom) ld.previousStartDate = d.postponedFrom;
   if (d.venue && d.venue.id) ld.organizer = { '@type': 'Organization', name: d.venue.name, url: 'https://askout.com.br/bares/' + encodeURIComponent(d.venue.id) };
   if (d.isFree) ld.isAccessibleForFree = true;
-  if (d.ticketUrl) ld.offers = { '@type': 'Offer', url: d.ticketUrl, availability: 'https://schema.org/InStock', ...(d.isFree ? { price: 0, priceCurrency: 'BRL' } : {}) };
-  else if (d.isFree) ld.offers = { '@type': 'Offer', price: 0, priceCurrency: 'BRL', availability: 'https://schema.org/InStock', url: 'https://askout.com.br/eventos/' + encodeURIComponent(d.id) };
+  const offer = offers(d);
+  if (offer) ld.offers = offer;
   return ld;
 }
 
@@ -89,10 +106,27 @@ function venueLd(d, image) {
   if (d.address) ld.address = d.address;
   if (typeof d.lat === 'number' && typeof d.lng === 'number') ld.geo = { '@type': 'GeoCoordinates', latitude: d.lat, longitude: d.lng };
   if (d.description) ld.description = clip(d.description, 500);
-  const events = (d.upcomingEvents || []).slice(0, 10).map((e) => e && e.id && e.title && e.startsAt ? {
-    '@type': 'Event', name: e.title, startDate: e.startsAt, url: 'https://askout.com.br/eventos/' + encodeURIComponent(e.id),
-    eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode', location: place({ name: d.name, address: d.address, lat: d.lat, lng: d.lng }),
-  } : undefined).filter(Boolean);
+  // Próximos eventos do local, com os mesmos campos da página do evento (o Search Console cobra endDate,
+  // eventStatus, organizer e offers também aqui).
+  const venuePlace = place({ name: d.name, address: d.address, lat: d.lat, lng: d.lng });
+  const organizer = { '@type': 'Organization', name: d.name, url: 'https://askout.com.br/bares/' + encodeURIComponent(d.id) };
+  const events = (d.upcomingEvents || []).slice(0, 10).map((e) => {
+    if (!e || !e.id || !e.title || !e.startsAt || e.sample) return undefined;
+    const start = e.session ? e.session.startsAt : e.startsAt;
+    const end = e.session ? e.session.endsAt : e.endsAt;
+    const ev = {
+      '@type': 'Event', name: e.title, startDate: start, url: 'https://askout.com.br/eventos/' + encodeURIComponent(e.id),
+      eventStatus: status(e), eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode', location: venuePlace, organizer,
+      image: [shareImage('eventos', e.id, e.imageUrl)],
+      description: clip(e.description || [e.title, d.name].join(' · '), 500),
+    };
+    if (end) ev.endDate = end;
+    if (e.postponedFrom) ev.previousStartDate = e.postponedFrom;
+    if (e.isFree) ev.isAccessibleForFree = true;
+    const offer = offers(e);
+    if (offer) ev.offers = offer;
+    return ev;
+  }).filter(Boolean);
   if (events.length) ld.event = events;
   return ld;
 }
